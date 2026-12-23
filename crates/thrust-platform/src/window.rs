@@ -6,7 +6,11 @@ use winit::dpi::PhysicalSize;
 use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
+#[cfg(windows)]
+use winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
 use winit::window::{CursorGrabMode, Fullscreen, WindowId};
+#[cfg(windows)]
+use winit::window::{Icon, WindowAttributes};
 
 pub struct WindowConfig {
     pub title: String,
@@ -108,6 +112,8 @@ impl<H: Host> Runner<'_, H> {
         let attributes = winit::window::Window::default_attributes()
             .with_title(&self.config.title)
             .with_inner_size(PhysicalSize::new(self.config.width, self.config.height));
+        #[cfg(windows)]
+        let attributes = with_icons(attributes);
         let window = Window(
             target
                 .create_window(attributes)
@@ -225,6 +231,19 @@ impl<H: Host> ApplicationHandler for Runner<'_, H> {
             self.input.look[1] += delta.1 as f32;
         }
     }
+}
+
+#[cfg(windows)]
+fn with_icons(attributes: WindowAttributes) -> WindowAttributes {
+    const PROJECT_ICON: u16 = 1;
+    const ENGINE_ICON: u16 = 32000;
+    let icon = |side: u32| {
+        let size = Some(PhysicalSize::new(side, side));
+        [PROJECT_ICON, ENGINE_ICON]
+            .into_iter()
+            .find_map(|id| Icon::from_resource(id, size).ok())
+    };
+    attributes.with_window_icon(icon(32)).with_taskbar_icon(icon(64))
 }
 
 fn map_key(code: KeyCode) -> Option<Key> {

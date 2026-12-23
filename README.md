@@ -13,7 +13,7 @@
 ![Platform](https://img.shields.io/badge/Windows-x64-0B7BD1?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-MIT-3BA55D?style=for-the-badge)
 
-<img src="docs/media/hero_dawn.jpg" alt="A Norwegian village at dawn, rendered in real time" width="100%">
+<img src="docs/media/hero.jpg" alt="A Norwegian village by a fjord at sunset, seen through spruce branches" width="100%">
 
 [Highlights](#highlights) · [Graphics](#graphics) · [Performance](#performance) · [Getting started](#getting-started) · [Architecture](#architecture) · [Roadmap](#roadmap)
 
@@ -35,7 +35,7 @@
 
 ## Gallery
 
-All pictures are 1080p captures of ThrustVillage, the engine's demo scene, using the built-in renderer.
+All pictures are 1080p captures of ThrustVillage, the engine's demo scene. The ones below use the built-in renderer. The one at the top adds DLSS and the experimental neural pass.
 
 | | |
 |:---:|:---:|
@@ -43,8 +43,8 @@ All pictures are 1080p captures of ThrustVillage, the engine's demo scene, using
 | Refracted water, caustics and cloth flags | FFT waves and traced reflections |
 | <img src="docs/media/night.jpg" alt="Village street at night"> | <img src="docs/media/window.jpg" alt="Lit windows at night"> |
 | Lamp light and puddles at night | Real rooms behind the windows |
-
-<img src="docs/media/sunset.jpg" alt="Sunset over the village" width="100%">
+| <img src="docs/media/hero_dawn.jpg" alt="Wet road at dawn"> | <img src="docs/media/sunset.jpg" alt="Sunset over the village"> |
+| Low sun, fog and a wet road at dawn | Sunset over the village |
 
 ## Graphics
 
@@ -130,7 +130,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-gpu` | The only crate that touches Vulkan |
 | `thrust-ngx-relay` | Small helper library for NVIDIA NGX |
 | `thrust-shader` | Slang compilation and shader cache |
-| `thrust-platform` | Window, input and other OS calls |
+| `thrust-platform` | Window, input, default icon and other OS calls |
 | `thrust-audio` | Sound output, clips and synthesis |
 | `thrust-spatial` | Spatial data structures |
 | `thrust-core` | Errors, hashing, random numbers, parallel helpers |
