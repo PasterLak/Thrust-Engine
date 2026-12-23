@@ -10,7 +10,7 @@ use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Commands, Format, Gpu, ImageDesc, ImageId, ImageUpload, Uploader};
 
 const NO_TEXTURE: u32 = u32::MAX;
-const MAX_SLOTS: usize = 1024;
+const MAX_SLOTS: usize = 2048;
 const TAIL_SIDE: u32 = 128;
 const REFERENCE_MIP: i32 = 10;
 const STAGING_BYTES: u64 = 6 << 20;

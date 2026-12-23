@@ -28,12 +28,16 @@ Format: choice, reason, cost, and what would reverse it. Versions were checked o
 | D21 | Primary visibility by ray query in compute, no raster pass yet | One path for all rays, simple code | Needs a ray tracing GPU | M4 adds GPU-driven raster |
 | D22 | Dependencies in use: `ash`, `ash-window`, `raw-window-handle`, `winit`, `glam`, `bytemuck` | Vulkan, window and math without own bindings | Version updates | Measured cost |
 | D23 | Asset dependencies: `gltf`, `image`, `texpresso`, `meshopt`, `zstd` | Import, block compression, simplification, packs | `meshopt` and `zstd` build C or C++ code | A cook-only crate separates them |
-| D24 | Release packs: one zstd file with cooked assets and SPIR-V | Players need no SDK, sources or compiler | The whole pack is held in memory while loading | Streaming (spec 008) |
+| D24 | Release packs: one zstd file with cooked assets and SPIR-V | Players need no SDK, sources or compiler | Players cannot edit assets | - |
 | D25 | Own spatial structures in `thrust-spatial` | Index-based, no allocation in queries, no dependency | More code to test | - |
 | D26 | `cpal` for audio output | Small, WASAPI without own bindings | - | Other platforms need more |
 | D27 | `fontdue` for text in overlays | Rasterizes one font without system libraries | No shaping | Complex scripts |
 | D28 | NGX SDK directly behind the feature `dlss`, `libloading` for the neural library | Vulkan support without Streamline | Own bindings | Frame generation is wanted |
 | D29 | Own cloth solver in `thrust-physics` | Deterministic, headless, no dependency | No self-collision | Rigid bodies arrive with `rapier3d` |
+| D30 | `rapier3d` for rigid bodies, wrapped by `RigidBodies` in `thrust-physics` | Mature contacts, sleeping and CCD, headless | About 30 more crates and its own `glam` version | A second physics backend |
+| D31 | Texture streaming with a feedback buffer in `thrust-render` | Fixed video memory, short loading | Fine mips appear a few frames late | Sparse textures |
+| D32 | RCAS after upscaling | Restores detail lost in temporal upscaling for little time | Can lift noise | DLSS sharpens itself |
+| D33 | Rooms behind windows are real geometry with baked light volumes | Realistic at any angle, light bounces cost nothing per frame | 774 KB per room, needs a new bake when a room changes | Dynamic global illumination is fast enough |
 
 ## Candidates to confirm when first needed
 `gpu-allocator` for GPU memory, `winit` for windows (0.31 is still beta, so compare the stable release and direct Win32), `glam` for math, `crossbeam-deque` for stealing, `meshopt` for meshlets, `gltf` for import, `tracy-client` for profiling, `rmcp` for MCP, `rapier3d` for physics, `openxr` for VR.

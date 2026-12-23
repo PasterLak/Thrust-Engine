@@ -19,6 +19,10 @@ Start with a depth prepass and G-buffer in M4. Move to the visibility buffer whe
 ## Contract for temporal techniques
 Every view provides jitter, unjittered matrices for the current and previous frames, motion vectors for all moving geometry, linear depth, exposure and a reset flag. Render and output resolution are always separate values. This contract exists from M4, because adding it later means touching every material.
 
+## Texture filtering and sharpening
+- Compute shaders choose mips from ray cones and take up to 16 samples along the stretched axis (`Settings::anisotropy`).
+- After upscaling, contrast-adaptive sharpening (RCAS) runs with `Settings::sharpness`. 0 turns it off.
+
 ## Ray tracing
 - Static meshes: compacted bottom-level structures built once. Deforming meshes: refit, with periodic rebuild. Top level: rebuilt each frame, on async compute where available.
 - Ray query in compute comes first. Ray tracing pipelines are added when material variety makes them faster.

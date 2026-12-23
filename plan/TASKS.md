@@ -21,6 +21,6 @@ Format: state, id, specs, work, acceptance. States: space open, `~` active, `x` 
 - [ ] M1.7 | 009 | GPU timestamps and first measurement of the budgets | Budgets confirmed or corrected in spec 009
 
 ## Later, requested by the owner
-- [ ] X.1 | 008 | Texture streaming: the GPU records the mip level each texture needs, a fixed-size pool loads and evicts mips | A scene with 8 GB of textures runs in a 2 GB pool without visible gaps
+- [x] X.1 | 008 | Texture streaming: the GPU records the mip level each texture needs, a fixed-size pool loads and evicts mips | A scene with 8 GB of textures runs in a 2 GB pool without visible gaps
 - [ ] X.2 | 011, 013 | VR view through `thrust-xr` | ThrustVillage in stereo at the headset rate
 - [ ] X.3 | 013 | Cloth self-collision | A folded flag does not pass through itself

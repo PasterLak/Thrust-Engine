@@ -10,7 +10,7 @@ use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use std::cell::RefCell;
 use thrust_core::{Error, Result, parallel};
 
-pub(crate) const MAX_IMAGES: u32 = 1024;
+pub(crate) const MAX_IMAGES: u32 = 2048;
 pub(crate) const PUSH_BYTES: u32 = 72;
 pub(crate) const MAX_PASSES: u32 = 64;
 pub(crate) const FRAMES: usize = 2;

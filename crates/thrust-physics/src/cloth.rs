@@ -14,6 +14,7 @@ pub struct ClothDesc {
     pub mass_per_area: f32,
     pub bend_compliance: f32,
     pub hoist: Vec3,
+    pub edge: Vec3,
     pub fly: Vec3,
     pub pole_radius: f32,
 }
@@ -55,9 +56,10 @@ impl Cloth {
         let positions: Vec<_> = (0..=rows)
             .flat_map(|row| (0..=columns).map(move |column| (column, row)))
             .map(|(column, row)| {
-                let side = desc.fly.cross(Vec3::Y) * ((column as f32 * 0.6 + row as f32 * 0.35).sin() * 0.02);
+                let side =
+                    desc.edge.cross(desc.fly) * ((column as f32 * 0.6 + row as f32 * 0.35).sin() * 0.02);
                 let bow = side * f32::from(column > 0);
-                desc.hoist + desc.fly * (column as f32 * cell.x) - Vec3::Y * (row as f32 * cell.y) + bow
+                desc.hoist + desc.fly * (column as f32 * cell.x) + desc.edge * (row as f32 * cell.y) + bow
             })
             .collect();
         let mut links = Vec::new();
@@ -266,6 +268,7 @@ mod tests {
             mass_per_area: 0.13,
             bend_compliance: 0.4,
             hoist: vec3(0.0, 8.0, 0.0),
+            edge: Vec3::NEG_Y,
             fly: Vec3::X,
             pole_radius: 0.04,
         })
@@ -283,6 +286,26 @@ mod tests {
 
     fn fly_corner(cloth: &Cloth) -> Vec3 {
         cloth.positions()[22]
+    }
+
+    #[test]
+    fn washing_hangs_from_a_level_edge() {
+        let mut sheet = Cloth::new(ClothDesc {
+            edge: Vec3::X,
+            fly: Vec3::NEG_Y,
+            pole_radius: 0.0,
+            ..flag().desc
+        });
+        let calm = Wind {
+            velocity: Vec3::ZERO,
+            turbulence: 0.0,
+        };
+        (0..240).for_each(|_| sheet.advance(1.0 / 60.0, calm));
+        let stride = sheet.desc.cells[0] + 1;
+        for row in sheet.positions().chunks_exact(stride) {
+            assert_eq!(row[0].y, sheet.desc.hoist.y);
+            assert!(row[stride - 1].y < row[0].y - sheet.desc.size.x * 0.9);
+        }
     }
 
     #[test]

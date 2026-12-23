@@ -12,7 +12,7 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - `Motion::Detail` carries size, range and whether the tile is the finest or coarsest level.
 
 ## Cloth
-- `thrust-physics` is headless and deterministic. `Cloth` is a grid with position-based constraints, fixed substeps of 1/480 s and one attached edge.
+- `thrust-physics` is headless and deterministic. `Cloth` is a grid with position-based constraints, fixed substeps of 1/480 s and one attached edge. `ClothDesc::edge` points along that edge: down a pole for a flag, along a line for washing.
 - Forces: gravity, pressure along the surface normal and friction from the air speed relative to each cell. Gusts and travelling eddies approximate vortex shedding, no fluid is solved.
 - A reach limit per row stops stretch. The pole is a cylinder collider. Self-collision is not handled.
 - Cost: about 0.8 ms of CPU per frame for 1485 particles on an i7-12700K. `cost_per_frame` in the tests prints it. The demo pauses cloth beyond 100 m.
@@ -27,6 +27,7 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 ## Ground transitions
 - `MaterialFlags::BLENDED` marks strips such as roads and trails. `uv.x` is the distance in metres beyond the paved edge, negative inside, `uv.y` runs along the strip. Textures use world coordinates.
 - `Material::base` is the terrain material below, `Material::verge` the width of the gravel band. The shader mixes paving, gravel and terrain by noise and height, one mesh covers all three.
+- `MaterialFlags::TARMAC` mixes two rotated samples and broad tone, and takes cracks from the next material, a scanned cracked surface shown only in random patches. No pattern repeats.
 
 ## Sky
 - The sky map is 1536x1536. Each frame computes 1/16 of it and averages it with earlier passes.
@@ -41,10 +42,22 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - Irregular fine rays and a soft halo, no lens ghosts. Strength falls when the light is away from the view centre, for lamps down to 10 %.
 - Fog picks one lamp per cell and traces its shadow.
 
-## Windows
-- Rooms are traced analytically: five kinds of furniture, wallpaper, lamps, curtains and things on the sill come from one seed. Bounce rays use a flat average.
+## Wind
+- `Environment::wind_heading` is the one wind direction. Waves, grass, trees, rain, clouds, fog and cloth all follow it. Applications feed the same heading to `Wind`.
 
-- `MaterialFlags::HALL` turns a window into a view of one large church hall with pews, a chandelier and windows on the far side.
+## Rooms behind windows
+- `MaterialFlags::WINDOW` marks glass. `Material::rooms` is the range of `SceneDesc::rooms` a pane may show. Each pane picks one by its position, may mirror it and tints cloth and wallpaper. A range of one room is shared by all its panes, as in a church hall.
+- A `Room` is real geometry with `Visibility::Interior`, built once away from the scene. `windows.slang` maps the view ray into it and traces only interior geometry. Only visible panes pay for it, reflections and bounce rays see a flat glow.
+- `Renderer::bake_rooms` path-traces light once with six bounces into a 32x18x28 grid per room, six directions, one set for the lamp and one for the sky. A room takes 774 KB. `SceneDesc::room_light` takes the result. Without it rooms have direct light only.
+- Shadows of the lamp, highlights, sunlight through the pane, contact shadows and mirrors are computed per frame, so rooms follow the time of day.
+- `MaterialFlags::CLOTH` lets light through curtains.
+
+## Rigid bodies
+- `RigidBodies` wraps `rapier3d` behind engine types: a terrain grid, fixed boxes, one walking capsule and dynamic balls or convex hulls. Headless, fixed substeps of 1/120 s, poses are interpolated.
+- Bodies start asleep and cost nothing until touched. `advance` reports only bodies that moved.
+- Only small, light things are dynamic. Heavy objects stay fixed.
+- `Motion::Guided` marks an instance placed by the CPU, `Renderer::guide` moves it.
+- Water lies at height 0. `BodyDesc::buoyancy` above 1 floats.
 
 ## Footsteps
 - `Clip` reads 16-bit WAV, `Playhead` plays it at any pace. The demo mixes two CC0 recordings per step by surface and wetness, and does not repeat a recording twice in a row where a surface has several. Gravel and mud have one each and vary only in pitch, tone and level.
@@ -59,4 +72,5 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 ## Acceptance
 - The demo at 1920x1080 stays above 60 fps on an RTX 3060 Ti in `--bench`.
 - No validation messages in `--shots` with `--validation`.
+- Rigid body tests cover pushing, walls, sleep and floating.
 - Cloth tests cover rest, gale, stretch, determinism and frame-rate independence.
