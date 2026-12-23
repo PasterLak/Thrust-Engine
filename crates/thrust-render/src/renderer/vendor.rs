@@ -1,14 +1,14 @@
 use super::Renderer;
 use crate::settings::Upscaler;
-#[cfg(feature = "dlss")]
+#[cfg(all(feature = "dlss", windows))]
 use std::path::PathBuf;
-#[cfg(not(feature = "dlss"))]
+#[cfg(not(all(feature = "dlss", windows)))]
 use thrust_core::Error;
 use thrust_core::Result;
 use thrust_gpu::Gpu;
 
 impl Renderer {
-    #[cfg(feature = "dlss")]
+    #[cfg(all(feature = "dlss", windows))]
     pub(super) fn start_neural(&mut self, gpu: &mut Gpu, scale: f32) -> Result<()> {
         let sdk = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../third_party/sdk/dlss");
         let beside = std::env::current_exe()
@@ -26,12 +26,12 @@ impl Renderer {
         Ok(())
     }
 
-    #[cfg(not(feature = "dlss"))]
+    #[cfg(not(all(feature = "dlss", windows)))]
     pub(super) fn start_neural(&mut self, _: &mut Gpu, _: f32) -> Result<()> {
         Err(Error::new("render.neural", "built without DLSS"))
     }
 
-    #[cfg(feature = "dlss")]
+    #[cfg(all(feature = "dlss", windows))]
     pub(super) fn start_upscaler(&mut self, gpu: &mut Gpu) -> Result<()> {
         use thrust_gpu::DlssMode;
         let mode = match self.settings.upscaler {
@@ -60,7 +60,7 @@ impl Renderer {
         outcome
     }
 
-    #[cfg(not(feature = "dlss"))]
+    #[cfg(not(all(feature = "dlss", windows)))]
     pub(super) fn start_upscaler(&mut self, _: &mut Gpu) -> Result<()> {
         match self.settings.upscaler {
             Upscaler::BuiltIn => Ok(()),

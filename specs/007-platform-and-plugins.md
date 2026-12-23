@@ -4,7 +4,16 @@
 Contain operating system differences in one crate and make development reloads fast.
 
 ## Platform
-`thrust-platform` covers windows, input, clocks, files, dynamic libraries and thread placement. Windows is implemented and tested. Linux must keep compiling once CI exists, and is supported in M10. Headless crates are tested on Linux from M2, because servers usually run there. Paths, line endings and case sensitivity are handled as if Linux were already supported.
+`thrust-platform` covers windows, input, clocks, files, dynamic libraries and thread placement. Windows is the main system. Linux builds, passes all tests and opens windows on X11 and Wayland. Headless crates are tested on Linux from M2, because servers usually run there. Paths, line endings and case sensitivity are handled as if Linux were already supported.
+
+### Linux
+- Packages on Ubuntu: `build-essential pkg-config libasound2-dev libxkbcommon-x11-0 curl xz-utils git python3`, a Vulkan 1.3 driver with ray query, and Rust from rustup. Other distributions have the same parts under other names.
+- `tools/setup-sdk.sh` installs the pinned Vulkan SDK with `slangc` into `third_party/sdk/vulkan/x86_64`. `VULKAN_SDK` may point to another one.
+- `dlss` compiles to nothing outside Windows. The built-in upscaler is used and a request for DLSS returns `render.dlss`.
+- The GPU keeps the window and the display connection alive until it is destroyed, because closing a surface after the connection crashes Wayland drivers.
+- X11 cannot lock the pointer, so it is confined to the window there.
+- Mesa 25.2.8 loses instances or crashes when their mask changes between zero and another value from one frame to the next. Outside Windows `PARK_HIDDEN` keeps hidden instances in the tree, tiny and far below the scene, with a mask bit no ray uses.
+- Mesa's software driver `lvp` runs the engine at a few frames per second, which is enough for checks without a GPU: `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`. No real GPU has been tested on Linux yet.
 
 Input arrives as raw events with timestamps and becomes a snapshot per simulation step. Actions map to devices by code. Recorded input is stored at the snapshot level.
 

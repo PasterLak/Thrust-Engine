@@ -289,6 +289,7 @@ static const uint FLAG_PORTAL = 1u << 27;
 static const uint FLAG_SHELL = 1u << 28;
 static const uint FLAG_VEIL = 1u << 29;
 [vk::constant_id(0)] const bool STUDIO = false;
+[vk::constant_id(1)] const bool PARK_HIDDEN = false;
 static const float MATTE_KIND = 0.1;
 static const uint FLAG_LEAFY = FLAG_FOLIAGE | FLAG_GRASS | FLAG_NEEDLES;
 static const float SHELTER_EXTENT = 256.0;

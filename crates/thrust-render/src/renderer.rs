@@ -131,7 +131,10 @@ impl Renderer {
         store: &AssetStore,
         studio: Option<Studio>,
     ) -> Result<Self> {
-        let pipelines = gpu.create_pipelines(&load_shaders(store)?, &[u32::from(studio.is_some())])?;
+        let pipelines = gpu.create_pipelines(
+            &load_shaders(store)?,
+            &[u32::from(studio.is_some()), u32::from(cfg!(not(windows)))],
+        )?;
         let size = size_of::<FrameData>() as u64;
         Ok(Self {
             pipelines,

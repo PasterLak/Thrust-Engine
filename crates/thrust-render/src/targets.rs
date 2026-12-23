@@ -89,7 +89,7 @@ impl Targets {
         })
     }
 
-    #[cfg(feature = "dlss")]
+    #[cfg(all(feature = "dlss", windows))]
     pub fn ensure_upscaler_depth(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
         if self.upscaler_depth.is_none() {
             self.upscaler_depth = Some(target(gpu, size, Format::R32Float)?);
@@ -97,7 +97,7 @@ impl Targets {
         Ok(())
     }
 
-    #[cfg(feature = "dlss")]
+    #[cfg(all(feature = "dlss", windows))]
     pub fn ensure_neural(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
         if self.neural.is_none() {
             self.neural = Some([
@@ -147,7 +147,7 @@ impl Targets {
         Ok(())
     }
 
-    #[cfg(feature = "dlss")]
+    #[cfg(all(feature = "dlss", windows))]
     pub fn ensure_guides(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
         if self.guides.is_none() {
             self.guides = Some([

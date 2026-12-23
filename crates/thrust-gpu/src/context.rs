@@ -1,6 +1,7 @@
 use crate::failed;
 use ash::{ext, khr, vk};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
+use std::any::Any;
 use std::ffi::{CStr, c_char, c_void};
 use std::sync::atomic::{AtomicU32, Ordering};
 use thrust_core::{Error, Result};
@@ -8,8 +9,12 @@ use thrust_core::{Error, Result};
 const VALIDATION: &CStr = c"VK_LAYER_KHRONOS_validation";
 static VALIDATION_MESSAGES: AtomicU32 = AtomicU32::new(0);
 
+pub trait SharedWindow: HasWindowHandle + HasDisplayHandle + Clone + 'static {}
+
+impl<W: HasWindowHandle + HasDisplayHandle + Clone + 'static> SharedWindow for W {}
+
 pub(crate) struct Context {
-    #[cfg_attr(not(feature = "dlss"), expect(dead_code))]
+    #[cfg_attr(not(all(feature = "dlss", windows)), expect(dead_code))]
     pub entry: ash::Entry,
     pub instance: ash::Instance,
     pub device: ash::Device,
@@ -23,9 +28,10 @@ pub(crate) struct Context {
     pub scratch_alignment: u64,
     pub max_anisotropy: f32,
     pub timestamp_period: f32,
-    #[cfg(feature = "dlss")]
+    #[cfg(all(feature = "dlss", windows))]
     pub dlss_ready: bool,
     messenger: Option<(ext::debug_utils::Instance, vk::DebugUtilsMessengerEXT)>,
+    _window: Option<Box<dyn Any>>,
 }
 
 pub(crate) fn validation_messages() -> u32 {
@@ -46,7 +52,7 @@ unsafe extern "system" fn on_message(
 }
 
 impl Context {
-    pub fn new<W: HasWindowHandle + HasDisplayHandle>(window: Option<&W>, validation: bool) -> Result<Self> {
+    pub fn new<W: SharedWindow>(window: Option<&W>, validation: bool) -> Result<Self> {
         let entry = unsafe { ash::Entry::load() }.map_err(Error::wrap("gpu.loader", "Vulkan loader"))?;
         let handles = match window {
             Some(window) => Some((
@@ -92,7 +98,7 @@ impl Context {
                 accel_properties.min_acceleration_structure_scratch_offset_alignment,
             ),
             entry,
-            #[cfg(feature = "dlss")]
+            #[cfg(all(feature = "dlss", windows))]
             dlss_ready: has_dlss(&instance, physical)?,
             instance,
             device,
@@ -103,6 +109,7 @@ impl Context {
             surface_loader,
             surface,
             messenger,
+            _window: window.map(|window| Box::new(window.clone()) as Box<dyn Any>),
         })
     }
 }
@@ -238,7 +245,7 @@ fn select_device(
         })
 }
 
-#[cfg(feature = "dlss")]
+#[cfg(all(feature = "dlss", windows))]
 fn has_dlss(instance: &ash::Instance, physical: vk::PhysicalDevice) -> Result<bool> {
     for name in crate::dlss::EXTENSIONS {
         if !has_extension(instance, physical, name)? {
@@ -303,7 +310,7 @@ fn try_create_device(
     if prioritized {
         extensions.push(khr::global_priority::NAME.as_ptr());
     }
-    #[cfg(feature = "dlss")]
+    #[cfg(all(feature = "dlss", windows))]
     if has_dlss(instance, physical).unwrap_or(false) {
         extensions.extend(crate::dlss::EXTENSIONS.map(CStr::as_ptr));
     }
@@ -311,6 +318,7 @@ fn try_create_device(
         .shader_storage_image_read_without_format(true)
         .shader_storage_image_write_without_format(true)
         .shader_int64(true)
+        .shader_int16(true)
         .shader_sampled_image_array_dynamic_indexing(true)
         .sampler_anisotropy(true)
         .texture_compression_bc(true);
@@ -323,6 +331,7 @@ fn try_create_device(
         .descriptor_binding_storage_image_update_after_bind(true)
         .shader_sampled_image_array_non_uniform_indexing(true)
         .scalar_block_layout(true)
+        .shader_float16(true)
         .host_query_reset(true);
     let mut vulkan13 = vk::PhysicalDeviceVulkan13Features::default()
         .synchronization2(true)

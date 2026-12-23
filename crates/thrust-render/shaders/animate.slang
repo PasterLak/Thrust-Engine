@@ -45,18 +45,17 @@ void pose(Frame* frame, InstanceRecord record, float time, out float4 rows[3]) {
     }
 }
 
-bool drift(InstanceRecord record, float time, out float4 rows[3]) {
+void drift(InstanceRecord record, float time, out float4 rows[3]) {
     rows = record.rows;
     float phase = record.motion.x;
     float age = frac(time / record.motion.y + phase);
-    float size = smoothstep(0.0, 0.7, age) * smoothstep(1.0, 0.85, age);
+    float size = smoothstep(0.0, 0.7, age) * (1.0 - smoothstep(0.85, 1.0, age));
     float turn = time * record.motion.z * (0.4 + frac(phase * 37.0));
     float2 around = float2(rows[0].w, rows[2].w);
     rows[0].w = around.x * cos(turn) - around.y * sin(turn) + sin(time * 0.21 + phase * 71.0) * record.motion.w;
     rows[2].w = around.x * sin(turn) + around.y * cos(turn) + sin(time * 0.17 + phase * 53.0) * record.motion.w;
     rows[1].w += sin(time * 0.19 + phase * 91.0) * record.motion.w;
     for (int row = 0; row < 3; row++) rows[row].xyz *= max(size, 0.01);
-    return size > 0.02;
 }
 
 float gapTo(float2 eye, float2 center, float size) {
@@ -73,6 +72,14 @@ bool detailVisible(InstanceRecord record, float2 eye) {
     return reached && !refined;
 }
 
+void park(inout AnimatedInstance output, uint index) {
+    if (!PARK_HIDDEN || (output.packed >> 24) != 0) return;
+    output.packed |= 0x80000000;
+    output.rows[0] = float4(0.01, 0.0, 0.0, float(index & 127));
+    output.rows[1] = float4(0.0, 0.01, 0.0, -900.0);
+    output.rows[2] = float4(0.0, 0.0, 0.01, float(index >> 7));
+}
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void main(uint3 id: SV_DispatchThreadID) {
@@ -86,15 +93,17 @@ void main(uint3 id: SV_DispatchThreadID) {
         output.packed = (record.packed & 0xffffff) | (guide.mask << 24);
         output.flags = 1u << 24;
         output.blas = record.blas;
+        park(output, id.x);
         frame->animated[id.x] = output;
         for (int row = 0; row < 3; row++) frame->previousTransforms[id.x * 3 + row] = guide.before[row];
         return;
     }
     if (record.kind == 6) {
-        bool shown = drift(record, frame->time, output.rows);
-        output.packed = shown ? record.packed : record.packed & 0xffffff;
+        drift(record, frame->time, output.rows);
+        output.packed = record.packed;
         output.flags = 1u << 24;
         output.blas = record.blas;
+        park(output, id.x);
         frame->animated[id.x] = output;
         float4 earlier[3];
         drift(record, frame->previousTime, earlier);
@@ -113,6 +122,7 @@ void main(uint3 id: SV_DispatchThreadID) {
             output.blas = slot.blas;
         }
     }
+    park(output, id.x);
     frame->animated[id.x] = output;
     float4 before[3];
     pose(frame, record, frame->previousTime, before);

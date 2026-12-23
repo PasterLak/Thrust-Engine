@@ -1,12 +1,11 @@
 use crate::accel::{Accel, Refit};
-use crate::context::{Context, validation_messages};
+use crate::context::{Context, SharedWindow, validation_messages};
 use crate::failed;
 use crate::memory::Memory;
 use crate::resources::{Buffer, BufferId, BufferKind, Image, ImageDesc, ImageId};
 use crate::streaming::StreamPool;
 use crate::swapchain::Swapchain;
 use ash::vk;
-use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use std::cell::RefCell;
 use thrust_core::{Error, Result, parallel};
 
@@ -44,9 +43,9 @@ pub struct Gpu {
     pub(crate) pipelines: Vec<vk::Pipeline>,
     pub(crate) accels: Vec<(Accel, Option<Refit>)>,
     pub(crate) tlas: Option<(Accel, Refit)>,
-    #[cfg(feature = "dlss")]
+    #[cfg(all(feature = "dlss", windows))]
     pub(crate) dlss: Option<crate::dlss::Dlss>,
-    #[cfg(feature = "dlss")]
+    #[cfg(all(feature = "dlss", windows))]
     pub(crate) neural: Option<crate::neural::Neural>,
     pub(crate) frames: Vec<FrameSlot>,
     pub(crate) frame: usize,
@@ -64,7 +63,7 @@ pub struct Gpu {
 }
 
 impl Gpu {
-    pub fn new<W: HasWindowHandle + HasDisplayHandle>(config: GpuConfig, window: Option<&W>) -> Result<Self> {
+    pub fn new<W: SharedWindow>(config: GpuConfig, window: Option<&W>) -> Result<Self> {
         let context = Context::new(window, config.validation)?;
         let device = &context.device;
         let repeat = vk::SamplerAddressMode::REPEAT;
@@ -95,9 +94,9 @@ impl Gpu {
             pipelines: Vec::new(),
             accels: Vec::new(),
             tlas: None,
-            #[cfg(feature = "dlss")]
+            #[cfg(all(feature = "dlss", windows))]
             dlss: None,
-            #[cfg(feature = "dlss")]
+            #[cfg(all(feature = "dlss", windows))]
             neural: None,
             frames,
             frame: 0,
@@ -289,11 +288,11 @@ impl Gpu {
 impl Drop for Gpu {
     fn drop(&mut self) {
         let _ = self.wait_idle();
-        #[cfg(feature = "dlss")]
+        #[cfg(all(feature = "dlss", windows))]
         if let Some(neural) = self.neural.take() {
             neural.destroy(self);
         }
-        #[cfg(feature = "dlss")]
+        #[cfg(all(feature = "dlss", windows))]
         if let Some(dlss) = self.dlss.take() {
             dlss.destroy(&self.context);
         }

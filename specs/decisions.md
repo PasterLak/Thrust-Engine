@@ -38,6 +38,7 @@ Format: choice, reason, cost, and what would reverse it. Versions were checked o
 | D31 | Texture streaming with a feedback buffer in `thrust-render` | Fixed video memory, short loading | Fine mips appear a few frames late | Sparse textures |
 | D32 | RCAS after upscaling | Restores detail lost in temporal upscaling for little time | Can lift noise | DLSS sharpens itself |
 | D33 | Rooms behind windows are real geometry with baked light volumes | Realistic at any angle, light bounces cost nothing per frame | 774 KB per room, needs a new bake when a room changes | Dynamic global illumination is fast enough |
+| D34 | `winit` with X11 and Wayland on Linux, DLSS only on Windows | Both desktops without a second window layer. The Linux DLSS SDK is separate | ALSA headers at build time | DLSS on Linux is wanted |
 
 ## Candidates to confirm when first needed
 `gpu-allocator` for GPU memory, `winit` for windows (0.31 is still beta, so compare the stable release and direct Win32), `glam` for math, `crossbeam-deque` for stealing, `meshopt` for meshlets, `gltf` for import, `tracy-client` for profiling, `rmcp` for MCP, `rapier3d` for physics, `openxr` for VR.

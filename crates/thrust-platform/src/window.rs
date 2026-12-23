@@ -1,10 +1,11 @@
 use crate::{Input, Key};
 use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
+use std::sync::Arc;
 use thrust_core::{Error, Result};
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
 use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, OwnedDisplayHandle};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{CursorGrabMode, Fullscreen, WindowId};
 
@@ -14,7 +15,13 @@ pub struct WindowConfig {
     pub height: u32,
 }
 
-pub struct Window(winit::window::Window);
+#[derive(Clone)]
+pub struct Window(Arc<Shared>);
+
+struct Shared {
+    window: winit::window::Window,
+    _display: OwnedDisplayHandle,
+}
 
 #[derive(PartialEq, Eq)]
 pub enum Flow {
@@ -32,43 +39,44 @@ pub trait Host {
 
 impl Window {
     pub fn size(&self) -> [u32; 2] {
-        self.0.inner_size().into()
+        self.0.window.inner_size().into()
     }
 
     pub fn set_title(&self, title: &str) {
-        self.0.set_title(title);
+        self.0.window.set_title(title);
     }
 
     fn capture_cursor(&self, capture: bool) -> bool {
         let captured = capture
-            && (self.0.set_cursor_grab(CursorGrabMode::Locked).is_ok()
-                || self.0.set_cursor_grab(CursorGrabMode::Confined).is_ok());
+            && (self.0.window.set_cursor_grab(CursorGrabMode::Locked).is_ok()
+                || self.0.window.set_cursor_grab(CursorGrabMode::Confined).is_ok());
         if !captured {
-            let _ = self.0.set_cursor_grab(CursorGrabMode::None);
+            let _ = self.0.window.set_cursor_grab(CursorGrabMode::None);
         }
-        self.0.set_cursor_visible(!captured);
+        self.0.window.set_cursor_visible(!captured);
         captured
     }
 
     fn toggle_fullscreen(&self) {
         let next = self
             .0
+            .window
             .fullscreen()
             .is_none()
             .then_some(Fullscreen::Borderless(None));
-        self.0.set_fullscreen(next);
+        self.0.window.set_fullscreen(next);
     }
 }
 
 impl HasWindowHandle for Window {
     fn window_handle(&self) -> std::result::Result<WindowHandle<'_>, HandleError> {
-        self.0.window_handle()
+        self.0.window.window_handle()
     }
 }
 
 impl HasDisplayHandle for Window {
     fn display_handle(&self) -> std::result::Result<DisplayHandle<'_>, HandleError> {
-        self.0.display_handle()
+        self.0.window.display_handle()
     }
 }
 
@@ -108,13 +116,15 @@ impl<H: Host> Runner<'_, H> {
         let attributes = winit::window::Window::default_attributes()
             .with_title(&self.config.title)
             .with_inner_size(PhysicalSize::new(self.config.width, self.config.height));
-        let window = Window(
-            target
-                .create_window(attributes)
-                .map_err(Error::wrap("platform.window", "create window"))?,
-        );
+        let window = target
+            .create_window(attributes)
+            .map_err(Error::wrap("platform.window", "create window"))?;
+        let window = Window(Arc::new(Shared {
+            window,
+            _display: target.owned_display_handle(),
+        }));
         self.host.start(&window)?;
-        window.0.request_redraw();
+        window.0.window.request_redraw();
         self.window = Some(window);
         Ok(())
     }
@@ -141,7 +151,7 @@ impl<H: Host> Runner<'_, H> {
         }
         let result = self.host.frame(window, &self.input);
         self.input.end_frame();
-        window.0.request_redraw();
+        window.0.window.request_redraw();
         match result {
             Ok(Flow::Continue) => {}
             Ok(Flow::Exit) => target.exit(),

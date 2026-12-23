@@ -23,17 +23,28 @@ const OPTIONS: &[&str] = &[
     "-default-image-format-unknown",
 ];
 
+const COMPILER: &str = if cfg!(windows) { "slangc.exe" } else { "slangc" };
+const FOLDERS: &[&str] = if cfg!(windows) {
+    &["Bin"]
+} else {
+    &["bin", "x86_64/bin"]
+};
+
+fn find_compiler(sdk: &Path) -> Option<PathBuf> {
+    FOLDERS
+        .iter()
+        .map(|folder| sdk.join(folder).join(COMPILER))
+        .find(|path| path.is_file())
+}
+
 impl Compiler {
     pub fn new(root: &Path, sources: &Path) -> Result<Self> {
-        let name = if cfg!(windows) { "slangc.exe" } else { "slangc" };
-        let bundled = root.join("third_party/sdk/vulkan/Bin").join(name);
-        let slangc = if bundled.is_file() {
-            bundled
-        } else {
-            env::var_os("VULKAN_SDK")
-                .map(|sdk| PathBuf::from(sdk).join("Bin").join(name))
-                .unwrap_or(name.into())
-        };
+        let bundled = Some(root.join("third_party/sdk/vulkan"));
+        let slangc = bundled
+            .into_iter()
+            .chain(env::var_os("VULKAN_SDK").map(PathBuf::from))
+            .find_map(|sdk| find_compiler(&sdk))
+            .unwrap_or(COMPILER.into());
         let cache = root.join(".cache/shaders");
         fs::create_dir_all(&cache).map_err(Error::wrap("shader.cache", cache.display()))?;
         Ok(Self {
@@ -125,6 +136,19 @@ fn hash_sources(folder: &Path, name: &str) -> Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_compiler_is_found_inside_an_sdk_folder() {
+        let sdk = env::temp_dir().join(format!("thrust-sdk-{}", std::process::id()));
+        assert_eq!(find_compiler(&sdk), None);
+        for folder in FOLDERS {
+            let folder = sdk.join(folder);
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join(COMPILER), "").unwrap();
+            assert_eq!(find_compiler(&sdk), Some(folder.join(COMPILER)));
+            fs::remove_dir_all(&sdk).unwrap();
+        }
+    }
 
     #[test]
     fn a_shader_depends_only_on_the_files_it_includes() {

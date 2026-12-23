@@ -128,9 +128,9 @@ float sunVisibility(Frame* frame, float3 origin, float3 direction, float limit, 
     query.TraceRayInline(scene, RAY_FLAG_NONE, MASK_CASTERS, ray);
     while (query.Proceed()) {
         uint geometry = query.CandidateInstanceID() + query.CandidateGeometryIndex();
-        if (!passesCutout(frame, geometry, query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics(), 0.002, query.CandidateTriangleFrontFace(), direction)) continue;
+        if (!passesCutout(frame, geometry, query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics(), 0.002, query.CandidateTriangleFrontFace(), direction, true)) continue;
         bool leaf = (frame->materials[frame->geometries[geometry].material].flags & FLAG_FOLIAGE) != 0;
-        if (!leaf || random.next() > LEAF_LETS_THROUGH) query.CommitNonOpaqueTriangleHit();
+        if (STUDIO || !leaf || random.next() > LEAF_LETS_THROUGH) query.CommitNonOpaqueTriangleHit();
     }
     return query.CommittedStatus() == COMMITTED_NOTHING ? 1.0 : 0.0;
 }

@@ -5,10 +5,10 @@ mod accel_batch;
 mod commands;
 mod context;
 mod device;
-#[cfg(feature = "dlss")]
+#[cfg(all(feature = "dlss", windows))]
 mod dlss;
 mod memory;
-#[cfg(feature = "dlss")]
+#[cfg(all(feature = "dlss", windows))]
 mod neural;
 mod ranges;
 mod resources;
@@ -18,10 +18,11 @@ mod upload;
 
 pub use accel::{BlasGeometry, BlasId};
 pub use commands::{Commands, Dispatch, PassTiming, Resource};
+pub use context::SharedWindow;
 pub use device::{Gpu, GpuCaps, GpuConfig, PipelineId};
-#[cfg(feature = "dlss")]
+#[cfg(all(feature = "dlss", windows))]
 pub use dlss::{DlssGuides, DlssInputs, DlssMode};
-#[cfg(feature = "dlss")]
+#[cfg(all(feature = "dlss", windows))]
 pub use neural::NeuralInputs;
 pub use resources::{BufferId, BufferKind, Format, ImageDesc, ImageId};
 pub use streaming::ImageUpload;

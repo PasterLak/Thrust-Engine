@@ -1,4 +1,4 @@
-#[cfg(feature = "dlss")]
+#[cfg(all(feature = "dlss", windows))]
 use super::projection::view_matrices;
 use super::{MAX_PASS_IMAGES, Renderer};
 use crate::frame::{FrameData, PushData};
@@ -227,7 +227,7 @@ impl Renderer {
         }
     }
 
-    #[cfg(feature = "dlss")]
+    #[cfg(all(feature = "dlss", windows))]
     fn run_neural(
         &self,
         commands: &mut Commands<'_>,
@@ -265,7 +265,7 @@ impl Renderer {
         })
     }
 
-    #[cfg(not(feature = "dlss"))]
+    #[cfg(not(all(feature = "dlss", windows)))]
     fn run_neural(
         &self,
         _: &mut Commands<'_>,
@@ -277,7 +277,7 @@ impl Renderer {
         Ok(())
     }
 
-    #[cfg(feature = "dlss")]
+    #[cfg(all(feature = "dlss", windows))]
     fn run_dlss(
         &self,
         commands: &mut Commands<'_>,
@@ -310,7 +310,7 @@ impl Renderer {
         })
     }
 
-    #[cfg(not(feature = "dlss"))]
+    #[cfg(not(all(feature = "dlss", windows)))]
     fn run_dlss(&self, _: &mut Commands<'_>, _: &FrameData, _: ImageId, _: usize) -> Result<()> {
         Ok(())
     }

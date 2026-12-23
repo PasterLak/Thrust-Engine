@@ -5,6 +5,10 @@ MAX_LINES="${MAX_LINES:-30}"
 export PYTHONIOENCODING=utf-8 CARGO_TERM_COLOR=never
 cd "$ROOT"
 
+if ! command -v python >/dev/null 2>&1; then
+  python() { python3 "$@"; }
+fi
+
 die() {
   echo "error: $*" >&2
   exit 1
