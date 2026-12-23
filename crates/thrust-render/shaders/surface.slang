@@ -83,7 +83,7 @@ void applyWater(Frame* frame, inout Surface surface, float height, float2 uv) {
     surface.roughness = lerp(surface.roughness, surface.roughness * 0.5, damped);
     float2 slope = float2(cos(dot(p, float2(3.1, 1.7)) + frame->time * 1.3), cos(dot(p, float2(-2.3, 4.1)) + frame->time * 1.7)) * 0.003;
     if (frame->rain > 0.0) slope += rainRings(frame, p) * open * cover;
-    if (cover > 0.0) slope += stepRings(frame, p) * cover;
+    if (cover > 0.0) slope += splashRings(frame, p) * cover;
     float flow = valueNoise(float2(uv.x * 14.0, uv.y * 3.0 - frame->time * 2.6)) - 0.5;
     float ripple = valueNoise(float2(uv.x * 9.0 + 7.0, uv.y * 7.0 - frame->time * 3.4)) - 0.5;
     float3 still = normalize(float3(-slope.x, 1.0, -slope.y));
@@ -278,7 +278,7 @@ void shadeSea(Frame* frame, uint index, inout Surface surface, float depth, floa
     float crest;
     float2 slope = waveSlope(frame, p, direction, cone, shelter, lost, crest);
     if (frame->rain > 0.0 && cone < 0.05) slope += rainRings(frame, p);
-    if (depth < 1.0 && cone < 0.05) slope += stepRings(frame, p);
+    if (cone < 0.05) slope += splashRings(frame, p);
     surface.normal = float3(0.0, 1.0, 0.0);
     surface.shading = normalize(float3(-slope.x, 1.0, -slope.y));
     if (dot(surface.shading, direction) > -0.02) surface.shading = normalize(surface.shading - direction * (dot(surface.shading, direction) + 0.02));
@@ -286,6 +286,7 @@ void shadeSea(Frame* frame, uint index, inout Surface surface, float depth, floa
     surface.depth = max(depth, 0.0);
     surface.albedo = depth < 7.0 ? seaBed(frame, index, p, surface.depth, direction, slope, cone) : seaBody(depth, 0.0);
     surface.foam = max(seaFoam(frame, p, surface.depth, cone), crestFoam(frame, p, crest, cone));
+    if (cone < 0.05) surface.foam = max(surface.foam, splashFoam(frame, p));
     surface.roughness = lerp(surface.roughness, 0.7, surface.foam * 0.8);
     surface.occlusion = 1.0;
     surface.water = true;

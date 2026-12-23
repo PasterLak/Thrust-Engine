@@ -193,7 +193,7 @@ impl Renderer {
                 writes: &[t.resolved[now]],
             })?,
         }
-        self.record_paths(commands, data, &plain, t.resolved[now])?;
+        self.record_paths(commands, &plain, t.resolved[now])?;
         commands.generate_mips("bloom_mips", t.resolved[now]);
         let exposure = Resource::Buffer(self.exposure);
         commands.dispatch(&Dispatch {

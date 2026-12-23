@@ -249,6 +249,7 @@ fn map_key(code: KeyCode) -> Option<Key> {
         KeyCode::Digit5 => Key::Preset5,
         KeyCode::Digit6 => Key::Preset6,
         KeyCode::F1 => Key::Debug,
+        KeyCode::F12 => Key::Capture,
         KeyCode::F11 => Key::Fullscreen,
         KeyCode::Escape => Key::Escape,
         KeyCode::ArrowUp => Key::MenuUp,

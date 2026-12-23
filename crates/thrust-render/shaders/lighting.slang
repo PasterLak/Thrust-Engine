@@ -153,7 +153,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float visible = 0.0;
     float3 key = frame->lightDirection;
     if (dot(normal, key) > 0.0 || foliage) {
-        float3 start = foliage && dot(normal, key) < 0.0 ? offsetOrigin(position, -normal, distance) : origin;
+        float3 start = foliage ? leafOrigin(position, normal, shading, key, distance) : origin;
         visible = sunVisibility(frame, start, coneDirection(key, frame->lightAngle, random.next2()), 900.0, random) * cloudShadow(frame, position);
     }
 

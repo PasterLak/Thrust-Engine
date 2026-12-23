@@ -24,7 +24,7 @@ float3 sunLight(Frame* frame, Surface surface, float3 direction, bool foliage, f
     float3 key = frame->lightDirection;
     bool below = dot(surface.normal, key) <= 0.0;
     if (below && !foliage) return float3(0.0);
-    float3 origin = offsetOrigin(surface.position, below ? -surface.normal : surface.normal, 1.0);
+    float3 origin = foliage ? leafOrigin(surface.position, surface.normal, surface.shading, key, 1.0) : offsetOrigin(surface.position, surface.normal, 1.0);
     float visible = sunVisibility(frame, origin, coneDirection(key, frame->lightAngle, random.next2()), 900.0, random);
     if (visible <= 0.0) return float3(0.0);
     visible *= cloudShadow(frame, surface.position);
@@ -48,7 +48,11 @@ float3 sunLight(Frame* frame, Surface surface, float3 direction, bool foliage, f
     return frame->lightColor * visible * (base * nl + shape * fresnel);
 }
 
-float3 follow(Frame* frame, float3 origin, float3 direction, float2 uv, float spread, inout Random random) {
+float2 evenPoint(uint index, float2 seed) {
+    return frac(seed + float2(float(index & 4095u)) * float2(0.7548777, 0.5698403));
+}
+
+float3 follow(Frame* frame, float3 origin, float3 direction, float2 uv, float spread, float2 seed, inout Random random) {
     float3 sum = float3(0.0);
     float3 kept = float3(1.0);
     float limit = 14.0 / max(frame->exposure[0], 1e-3);
@@ -60,7 +64,7 @@ float3 follow(Frame* frame, float3 origin, float3 direction, float2 uv, float sp
         float3 found = float3(0.0);
         Surface surface = {};
         if (!hit.valid) {
-            found = mirrored ? celestial(frame, direction, bounce == 0) : skyRadiance(frame, direction, 1.0);
+            found = mirrored ? celestial(frame, direction, bounce == 0) : skyRadiance(frame, direction, 3.0);
         } else {
             surface = resolveMaterial(frame, hit, origin, direction, spread, bounce < 2);
             if ((surface.flags & FLAG_WINDOW) != 0) {
@@ -102,7 +106,9 @@ float3 follow(Frame* frame, float3 origin, float3 direction, float2 uv, float sp
             mirrored = surface.roughness < 0.35;
         } else {
             if (foliage && random.next() < 0.35) side = -1.0;
-            direction = cosineDirection(surface.shading * side, random.next2());
+            float2 u = random.next2();
+            if (bounce == 0) u = evenPoint(frame->samples, seed);
+            direction = cosineDirection(surface.shading * side, u);
             if (dot(direction, surface.normal) * side <= 0.0) direction = reflect(direction, surface.normal);
             kept *= base / (1.0 - chance);
             spread = 0.02;
@@ -148,10 +154,11 @@ void main(uint3 id: SV_DispatchThreadID) {
         direction = normalize(target - eye);
     }
     float spread = 2.0 * frame->tanY / float(frame->outputSize.y);
-    float3 color = follow(frame, eye, direction, uv, spread, random);
+    Random fixedNoise = Random(id.xy, 0, 71);
+    float3 color = follow(frame, eye, direction, uv, spread, fixedNoise.next2(), random);
     if (any(isnan(color)) || any(isinf(color))) color = float3(0.0);
     uint index = id.y * frame->outputSize.x + id.x;
-    float3 sum = frame->samples > 1 ? frame->accumulated[index] + color : color;
-    frame->accumulated[index] = sum;
-    images[frame->resolved][id.xy] = float4(sum / float(max(frame->samples, 1u)), 1.0);
+    float bright = luminance(color);
+    float4 found = float4(color, bright * bright);
+    frame->accumulated[index] = frame->samples > 1 ? frame->accumulated[index] + found : found;
 }

@@ -1,6 +1,6 @@
 #ifndef THRUST_RAIN
 #define THRUST_RAIN
-#include "common.slang"
+#include "sampling.slang"
 
 struct CellWalk {
     float2 cell;
@@ -122,6 +122,73 @@ float3 rainLight(Frame* frame, uint2 inner, float2 uv, float3 direction, float d
     float3 sky = textures[frame->sky].SampleLevel(samplers[1], float2(0.5), 7.0).rgb;
     float3 near = textures[frame->resolved].SampleLevel(samplers[1], uv, 5.0).rgb;
     return ((sky * 0.55 + near * 0.6) * drops * 0.55 + (sky * 0.5 + near * 0.8) * splashes * 1.25) * frame->rain;
+}
+
+float nearSegment(float3 direction, float3 a, float3 b, out float along) {
+    float3 step = b - a;
+    float3 flat = step - direction * dot(step, direction);
+    float3 start = a - direction * dot(a, direction);
+    float t = saturate(-dot(start, flat) / max(dot(flat, flat), 1e-9));
+    along = dot(a + step * t, direction);
+    return length(start + flat * t);
+}
+
+float flungWater(Frame* frame, Splash splash, float3 direction, float distance, float pixel) {
+    static const float BLUR = 0.011;
+    static const int DROPS = 64;
+    float size = splash.strength;
+    float life = 0.56 * size;
+    float age = frame->time - splash.time;
+    if (size <= 0.0 || age < 0.0 || age > life) return 0.0;
+    float3 middle = float3(splash.place.x, splash.height, splash.place.y) - frame->eye;
+    float3 bulk = middle + float3(0.0, 0.16 * size * size, 0.0);
+    float bound = 0.25 + 0.75 * size * max(size, 0.6);
+    float nearest = dot(bulk, direction);
+    if (length(bulk - direction * nearest) > bound || nearest < -bound || nearest > distance + bound) return 0.0;
+    float sum = 0.0;
+    for (int item = 0; item < DROPS; item++) {
+        float2 seed = float2(float(item) * 7.31, splash.seed * 91.0);
+        float pick = hash21(seed);
+        float other = hash21(seed + 17.7);
+        float turn = (float(item) + pick) * 2.39996;
+        float2 out = float2(cos(turn), sin(turn));
+        float rise = lerp(0.7, 2.5, pick * pick) * size;
+        float speed = lerp(0.35, 1.35, other) * size;
+        float2 drift = out * speed + splash.drift;
+        float before = max(age - BLUR, 0.0);
+        float height = rise * age - 4.9 * age * age;
+        if (height < 0.0) continue;
+        float3 root = middle + float3(out.x, 0.0, out.y) * (0.07 * size);
+        float3 now = root + float3(drift.x * age, height, drift.y * age);
+        float3 last = root + float3(drift.x * before, rise * before - 4.9 * before * before, drift.y * before);
+        float along;
+        float gap = nearSegment(direction, last, now, along);
+        if (along < 0.05 || along > distance + 0.03) continue;
+        float drop = lerp(0.002, 0.0058, pow(hash21(seed + 41.0), 2.0)) * sqrt(size);
+        float radius = max(drop, pixel * along * 0.8);
+        sum += saturate((1.0 - gap / radius) * 1.6) * (drop / radius);
+    }
+    float open = age / (0.2 * size);
+    if (open < 1.0) {
+        float3 hit = direction * ((middle.y + 0.012) / min(direction.y, -1e-3));
+        float2 away = hit.xz - middle.xz;
+        float ring = length(away) - (0.09 + open * 0.13) * size;
+        float ragged = valueNoise(float2(atan2(away.y, away.x) * 7.0, splash.seed * 50.0));
+        sum += exp(-ring * ring * 2600.0 / size) * (1.0 - open) * ragged * 0.45 / max(size, 1.0);
+    }
+    return sum * smoothstep(life, life * 0.6, age);
+}
+
+float3 splashLight(Frame* frame, float2 uv, float3 direction, float distance) {
+    if (frame->tracks == nullptr) return float3(0.0);
+    Tracks* tracks = frame->tracks;
+    float pixel = 2.0 * frame->tanY / float(frame->outputSize.y);
+    float drops = 0.0;
+    for (uint i = 0; i < SPLASHES; i++) drops += flungWater(frame, tracks->splashes[i], direction, distance, pixel);
+    if (drops <= 0.0) return float3(0.0);
+    float3 sky = textures[frame->sky].SampleLevel(samplers[1], float2(0.5), 7.0).rgb;
+    float3 near = textures[frame->resolved].SampleLevel(samplers[1], uv, 5.0).rgb;
+    return (sky * 0.75 + near * 0.8) * min(drops, 1.4);
 }
 
 #endif

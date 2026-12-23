@@ -30,9 +30,10 @@ pub enum Key {
     Interact,
     Crouch,
     Photo,
+    Capture,
 }
 
-const KEY_COUNT: usize = Key::Photo as usize + 1;
+const KEY_COUNT: usize = Key::Capture as usize + 1;
 
 #[derive(Default)]
 pub struct Input {

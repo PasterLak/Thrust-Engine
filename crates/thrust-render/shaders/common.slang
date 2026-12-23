@@ -99,6 +99,17 @@ struct Footprint {
     float side;
 };
 
+static const uint SPLASHES = 8;
+
+struct Splash {
+    float2 place;
+    float2 drift;
+    float height;
+    float time;
+    float strength;
+    float seed;
+};
+
 struct TrampleSlot {
     uint2 blas;
     uint instance;
@@ -114,6 +125,7 @@ static const uint TRAMPLE_SLOTS = 6;
 struct Tracks {
     TrampleSlot slots[TRAMPLE_SLOTS];
     Footprint prints[64];
+    Splash splashes[SPLASHES];
     float2 center;
     float radius;
     uint count;
@@ -229,7 +241,7 @@ struct Frame {
     float paperWhite;
     uint samples;
     float focus;
-    float3* accumulated;
+    float4* accumulated;
     Tracks* tracks;
     GuideRecord* guides;
     float3 studioSky;

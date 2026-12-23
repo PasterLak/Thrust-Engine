@@ -28,7 +28,7 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - `MaterialFlags::BLENDED` marks strips such as roads and trails. `uv.x` is the distance in metres beyond the paved edge, negative inside, `uv.y` runs along the strip. Textures use world coordinates.
 - `Material::base` is the terrain material below, `Material::verge` the width of the gravel band. The shader mixes paving, gravel and terrain by noise and height, one mesh covers all three.
 - `MaterialFlags::TARMAC` mixes two rotated samples and broad tone, and takes cracks from the next material, a scanned cracked surface shown only in random patches. No pattern repeats.
-- Strips choose layers and puddles by the interpolated vertex normal, never the face normal, so triangles stay invisible. Builders write the terrain normal into strip vertices.
+- Strips choose layers and puddles by the interpolated vertex normal, never the face normal, so triangles stay invisible. Builders write the terrain normal into strip vertices. At their outer edge strips take the normal of the terrain below by a short ray, so both sides of the seam choose the same layer. Beds under trees use the same blending, so every edge fades into the terrain.
 
 ## Sky
 - The sky map is 1536x1536. Each frame computes 1/16 of it and averages it with earlier passes.
@@ -55,7 +55,8 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - Rain on a pane bends the view ray: three sizes of still drops and thin running trails. Nothing is darkened.
 
 ## Tracks
-- `Renderer::tread` adds a footprint, the last 64 are kept. Soft ground is pressed in, paving gets wet prints when `Footprint::wet` is above 0, water gets rings.
+- `Renderer::tread` adds a footprint, the last 64 are kept. Soft ground is pressed in, paving gets wet prints when `Footprint::wet` is above 0.
+- `Renderer::splash` throws drops, rings and foam from a point on water, scaled by `Splash::strength` (1 is a step). The last 8 are kept. Applications call it for steps and for bodies that cross the surface.
 - `Motion::Grass` marks lawns that bend. `Renderer::stand` gives the walker. Six pooled copies of the nearest patches are deformed on the GPU, at most one rebuilt a frame and only while something moves.
 
 ## Light through thin things
