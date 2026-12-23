@@ -365,6 +365,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "crossbeam-deque"
+version = "0.8.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "622f3fc73690be383c7214310406f28a90e6edeadc3cea882f9d71e495b9711a"
+dependencies = [
+ "crossbeam-epoch",
+ "crossbeam-utils",
+]
+
+[[package]]
+name = "crossbeam-epoch"
+version = "0.9.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d"
+dependencies = [
+ "crossbeam-utils",
+]
+
+[[package]]
 name = "crossbeam-utils"
 version = "0.8.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1917,6 +1936,7 @@ dependencies = [
  "gltf",
  "image",
  "meshopt",
+ "png",
  "texpresso",
  "thrust-core",
  "zstd",
@@ -1939,6 +1959,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "thrust-ecs"
+version = "0.1.0"
+dependencies = [
+ "thrust-core",
+ "thrust-jobs",
+]
+
+[[package]]
 name = "thrust-gpu"
 version = "0.1.0"
 dependencies = [
@@ -1948,6 +1976,13 @@ dependencies = [
  "libloading",
  "raw-window-handle",
  "thrust-core",
+]
+
+[[package]]
+name = "thrust-jobs"
+version = "0.1.0"
+dependencies = [
+ "crossbeam-deque",
 ]
 
 [[package]]

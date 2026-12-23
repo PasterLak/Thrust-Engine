@@ -11,12 +11,14 @@ publish = false
 [workspace.dependencies]
 thrust-core = { path = "crates/thrust-core" }
 thrust-gpu = { path = "crates/thrust-gpu" }
+thrust-jobs = { path = "crates/thrust-jobs" }
 thrust-shader = { path = "crates/thrust-shader" }
 thrust-asset = { path = "crates/thrust-asset" }
 ash = { version = "0.38", default-features = false, features = ["loaded", "std", "debug"] }
 ash-window = "0.13"
 bytemuck = { version = "1.25", features = ["derive"] }
 cpal = { version = "0.18", default-features = false }
+crossbeam-deque = "0.8"
 fontdue = "0.9"
 glam = { version = "0.34", features = ["bytemuck"] }
 gltf = { version = "1.4", default-features = false, features = ["utils", "names", "KHR_texture_transform"] }
@@ -24,6 +26,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 libloading = "0.8"
 meshopt = "0.7"
 rapier3d = { version = "0.36", default-features = false, features = ["dim3", "f32", "std"] }
+png = "0.18"
 raw-window-handle = "0.6"
 texpresso = { version = "2.0", default-features = false }
 zstd = { version = "0.13", default-features = false }

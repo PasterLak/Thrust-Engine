@@ -4,12 +4,13 @@
 Iterate millions of components at memory speed, run systems in parallel safely, and keep results reproducible.
 
 ## World
-- Archetype storage in fixed-size chunks, one aligned column per component.
-- Entities are 64-bit: index and generation.
-- Sparse storage is opt-in for components that are added and removed often.
-- Change detection per chunk by default, per entity on request.
+- Archetype storage in 16 KB chunks, one column per component, aligned to 64 bytes. All chunks of an archetype but the last are full.
+- Entities are 64-bit: index and generation. An index is retired when its generations run out.
+- Sparse storage is opt-in with `Component::STORAGE`. It does not change the archetype. A query that needs a sparse component walks the smallest sparse set.
+- Change detection per chunk by default, per entity with `Component::TRACK_EACH`. `&mut T` marks what it visits, `Mut<T>` marks only what is written.
+- `WorldLimits` bounds entities and chunks. Reaching a limit is an error, not a panic. `World::memory` reports bytes and the chunk peak.
 - Structural changes go through command buffers applied at sync points in a fixed order.
-- Relations: parent and child first. General relations only if a real use appears.
+- Relations: parent and child first. General relations only if a real use appears. `Family` links siblings in place, children keep their insertion order, and despawning a parent despawns its descendants.
 
 ## Systems
 Systems are plain functions. Their parameters declare access.
@@ -18,16 +19,25 @@ fn integrate(time: Res<Time>, mut bodies: Query<(&mut Position, &Velocity)>) {
     bodies.par_each(|(position, velocity)| position.0 += velocity.0 * time.delta);
 }
 ```
-The schedule is built once from access sets and explicit ordering. Two systems that conflict without a declared order are an error at build time, not a silent choice. The valid schedules are those whose result is the same under any thread timing (`research.md`, Core ECS).
+Parameters: `Query`, `Res`, `ResMut`, `Commands`, `Local`, `RandomStream`, `&Jobs`. A system may return `Result<()>`. A system that takes `&mut World` runs alone.
+
+`each`, `each_slice` and their `par_` forms are the fast paths. `par_each_grain` sets the number of rows per job when one row is expensive.
+
+The schedule is built once from access sets and explicit ordering. Two systems that conflict without a declared order are an error at build time, not a silent choice. The valid schedules are those whose result is the same under any thread timing (`research.md`, Core ECS). Queries that `With` and `Without` make disjoint do not conflict.
+
+Commands are applied at a sync point placed before the first system ordered after them, and at the end of the run, in schedule order. `Commands::spawn` returns a `NewEntity`, valid only for commands of the same system run, because handing out real ids in parallel would depend on thread timing. Commands for a dead entity are skipped. If a system fails, the rest of the run finishes and the first error in schedule order is returned.
 
 ## Jobs
-- One worker per physical core by default, work stealing, no other thread pools in the engine.
-- Scoped parallel loops with grain size, and jobs with dependencies.
-- A waiting worker runs other jobs.
+- One worker per logical processor by default, `JobsConfig::workers` changes it. The calling thread is one of them. Work stealing, no other thread pools in the engine.
+- Up to `JobsConfig::guests` outside threads may run work at once. A further one runs its work alone.
+- Scoped parallel loops with grain size, ordered reductions, and `JobGraph` for jobs with dependencies. Nothing allocates while they run.
+- Each worker queues at most 64 jobs. When its queue is full, a job runs at once on the thread that made it.
+- A waiting worker runs other jobs. Idle workers spin briefly, then sleep.
+- A panic in a job reaches the caller after the other jobs end.
 - Blocking file access uses separate I/O threads.
 
 ## Determinism
-- Fixed-step simulation with seeded random streams per system.
+- Fixed-step simulation with seeded random streams per system, from `WorldLimits::seed` and the system name.
 - Iteration order does not depend on thread timing.
 - Parallel reductions combine in a fixed order.
 - Two levels. `local`: same binary, same machine type, always on. `portable`: same result on every supported platform, required for lockstep and rollback.
@@ -37,7 +47,21 @@ The schedule is built once from access sets and explicit ordering. Two systems t
 Components derive type data used for snapshots, agent queries and hot reload checks. It has no cost when unused.
 
 ## Build or adopt
-Decided: a custom ECS, because snapshots, determinism and agent queries depend on storage details. M2 ends with a comparison to `bevy_ecs`. If the custom version is more than 10% slower on the core benchmarks, adopt `bevy_ecs` behind our own API.
+Decided: a custom ECS, because snapshots, determinism and agent queries depend on storage details. If the custom version is more than 10% slower than `bevy_ecs` on the core benchmarks, adopt `bevy_ecs` behind our own API.
+
+First comparison, 2026-12-23, `bevy_ecs` 0.20.1, i7-12700K, 12 workers, microseconds. Medians, except the single spawn run. Timings moved by up to a factor of two between runs, so only large gaps mean something.
+
+| Benchmark | Ours | `bevy_ecs` |
+|---|---:|---:|
+| Spawn 1 million, new world | 24 700 | 33 900 |
+| Integrate 1 million, one thread | 1450 to 1550 | 1550 to 2180 |
+| Integrate 1 million, parallel | 220 to 400 | 680 |
+| Insert and remove a table component, 100 000 | 5900 | 7700 |
+| Insert and remove a sparse component, 100 000 | 3700 | 4700 |
+| Get by entity, 100 000 | 360 | 420 to 890 |
+| Schedule of 100 empty systems | 17 | 48 |
+
+`cargo run --release -p thrust-ecs --example measure 12` prints our side.
 
 ## Acceptance
 - In `portable`, a recording gives the same hash on Windows and Linux.

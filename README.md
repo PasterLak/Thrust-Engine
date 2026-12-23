@@ -82,6 +82,8 @@ NVIDIA libraries are not part of this repository. Without them the engine uses i
 
 | Area | What it does |
 |---|---|
+| **ECS** | Archetype chunks, sparse components, change detection, families and command buffers. Systems are plain functions, and a missing order between conflicting systems is an error |
+| **Jobs** | Work stealing, parallel loops and job graphs that do not allocate while they run |
 | **Physics** | Rigid bodies on top of Rapier, buoyancy, a walking capsule and a deterministic cloth solver |
 | **Spatial queries** | BVH, dynamic tree and k-d tree for ray, range and frustum queries |
 | **Assets** | glTF models, texture compression, mesh simplification and a disk cache |
@@ -132,7 +134,9 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-shader` | Slang compilation and shader cache |
 | `thrust-platform` | Window, input, default icon and other OS calls |
 | `thrust-audio` | Sound output, clips and synthesis |
+| `thrust-ecs` | World, queries, commands and system schedule, headless |
 | `thrust-spatial` | Spatial data structures |
+| `thrust-jobs` | Work-stealing job system |
 | `thrust-core` | Errors, hashing, random numbers, parallel helpers |
 
 The full design is in [`specs/`](specs/INDEX.md), and the reasons behind it are in [`decisions.md`](specs/decisions.md).
@@ -142,7 +146,7 @@ The full design is in [`specs/`](specs/INDEX.md), and the reasons behind it are 
 - [x] Ray-traced renderer with a reference path tracer
 - [x] DLSS Super Resolution and Ray Reconstruction
 - [x] Physics, cloth, audio and spatial queries
-- [ ] ECS and job system
+- [x] ECS and job system
 - [ ] Render graph and GPU-driven raster path
 - [ ] Agent tooling: observe and control a running project
 - [ ] Hot reload of project code

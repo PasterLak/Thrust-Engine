@@ -49,11 +49,6 @@ pub fn decode_heights(png: &[u8]) -> Result<([u32; 2], Vec<u16>)> {
     Ok((picture.dimensions().into(), picture.into_raw()))
 }
 
-pub fn save_png(path: &Path, size: [u32; 2], rgba: &[u8]) -> Result<()> {
-    image::save_buffer(path, rgba, size[0], size[1], image::ColorType::Rgba8)
-        .map_err(Error::wrap("asset.save", path.display()))
-}
-
 fn parse(header: &[u8]) -> Option<([u32; 2], u32)> {
     let header: Vec<u32> = bytemuck::pod_collect_to_vec(header);
     let [width, height, mips] = *header.first_chunk()?;
