@@ -1,12 +1,158 @@
-# ThrustEngine
+<div align="center">
 
-A code-only, Vulkan-first engine framework in Rust for games, applications and simulations. No editor. Built so AI agents can develop, run, observe and test projects without a human looking at the screen.
+# Thrust Engine
 
-Status: early. A ray-traced vertical slice works (`crates/`), shown by the ThrustVillage demo in a sibling folder. ECS, jobs, render graph, audio, networking and DLSS are planned and not written.
+**A code-only, ray-traced engine framework in Rust and Vulkan.**
+*Games, apps and simulations. No editor, just code.*
 
-- Rules for contributors and agents: `AGENTS.md`
-- Design: `specs/INDEX.md`
-- Plan: `plan/ROADMAP.md`, `plan/TASKS.md`
-- Scripts: `bash tools/help.sh`
+![Rust](https://img.shields.io/badge/Rust-2024_edition-F0401F?style=for-the-badge&logo=rust&logoColor=white)
+![Vulkan](https://img.shields.io/badge/Vulkan-ray_queries-AC162C?style=for-the-badge&logo=vulkan&logoColor=white)
+![Slang](https://img.shields.io/badge/Shaders-Slang-2F6BFF?style=for-the-badge)
+![Platform](https://img.shields.io/badge/Windows-x64-0B7BD1?style=for-the-badge)
+![License](https://img.shields.io/badge/License-MIT-3BA55D?style=for-the-badge)
 
-Requirements today: Windows 10/11 x64, Rust stable (MSVC), Git Bash, Python 3.11+. `bash tools/setup-sdk.sh` installs the Vulkan SDK with `slangc` into `third_party/`. `bash tools/doctor.sh` reports what is missing.
+<img src="docs/media/hero_dawn.jpg" alt="A Norwegian village at dawn, rendered in real time" width="100%">
+
+[Highlights](#highlights) · [Graphics](#graphics) · [Performance](#performance) · [Getting started](#getting-started) · [Architecture](#architecture) · [Roadmap](#roadmap)
+
+</div>
+
+> [!NOTE]
+> Thrust Engine is at an early stage. The ray-traced renderer, physics, audio and asset pipeline work today. The API still changes, and the [roadmap](#roadmap) shows what is not written yet.
+
+## Highlights
+
+| | |
+|---|---|
+| ⚡ **Built for speed** | CPU time, GPU time and memory drive every design choice. Caches and buffers have fixed limits, and the steady-state frame aims for zero heap allocations. |
+| 🔦 **Ray tracing first** | Shadows, reflections, bounce light and refraction use inline ray queries in compute shaders. |
+| 🧩 **Code only** | No editor and no hidden project state. A project is a normal Rust crate that is easy to diff, review and automate. |
+| 🤖 **Friendly to AI agents** | Short specs, one task list and quiet scripts let people and coding agents work side by side. |
+| 🧪 **Judged against ground truth** | A built-in path tracer shows what the real-time picture should look like. |
+| 🖥️ **Headless simulation** | Physics never touches the window, GPU or audio, so it also runs on a server or in a test. |
+
+## Gallery
+
+All pictures are 1080p captures of ThrustVillage, the engine's demo scene, using the built-in renderer.
+
+| | |
+|:---:|:---:|
+| <img src="docs/media/harbor.jpg" alt="Harbor with clear water"> | <img src="docs/media/islet.jpg" alt="House on a small island"> |
+| Refracted water, caustics and cloth flags | FFT waves and traced reflections |
+| <img src="docs/media/night.jpg" alt="Village street at night"> | <img src="docs/media/window.jpg" alt="Lit windows at night"> |
+| Lamp light and puddles at night | Real rooms behind the windows |
+
+<img src="docs/media/sunset.jpg" alt="Sunset over the village" width="100%">
+
+## Graphics
+
+### 💡 Light
+- Ray-traced sun and lamp shadows, reflections, contact occlusion and global illumination
+- **ReSTIR**-style reservoir resampling for bounce and lamp light
+- Baked light volumes for interiors, combined with live sun, lamps and mirrors
+- Volumetric light and fog, and light that shines through leaves, cloth and wax
+- Progressive **path-traced photo mode** with a noise filter that fades out as samples add up
+
+### 🌊 Water and weather
+- **FFT ocean** in three wave tiles, with foam, caustics and depth-based absorption
+- Refraction down to the real sea bed, and soft wet shorelines
+- Rain, puddles with rings, drops running down windows, splashes from steps and falling objects
+- Ray-marched clouds with multiple scattering, a sun halo and iridescent edges
+- One wind direction shared by waves, grass, trees, rain, clouds and flags
+
+### 🌿 World
+- Quadtree terrain with the level of detail chosen on the GPU
+- Grass that bends underfoot, footprints and wet tracks
+- Roads, gravel and terrain blended by height and noise, without visible repeats
+- Windows that open into **real geometry**, not a flat picture
+- Texture streaming within a fixed memory budget
+
+### 🎞️ Image
+- Built-in temporal upscaler with dynamic resolution
+- Optional **NVIDIA DLSS** Super Resolution, DLAA and **Ray Reconstruction**, switchable at run time
+- Experimental NVIDIA neural rendering pass
+- HDR output, motion blur, depth of field, RCAS sharpening and up to 16x anisotropic filtering
+- Nine picture filters, from Natural and Cinematic to Noir
+
+NVIDIA libraries are not part of this repository. Without them the engine uses its own upscaler.
+
+## Beyond rendering
+
+| Area | What it does |
+|---|---|
+| **Physics** | Rigid bodies on top of Rapier, buoyancy, a walking capsule and a deterministic cloth solver |
+| **Spatial queries** | BVH, dynamic tree and k-d tree for ray, range and frustum queries |
+| **Assets** | glTF models, texture compression, mesh simplification and a disk cache |
+| **Audio** | Low-latency output, WAV clips and procedural sound |
+
+## Performance
+
+ThrustVillage on an **RTX 3060 Ti**, 1920x1080 output, default settings, DLSS off:
+
+| Time of day | Median frame | 99th percentile | Slowest frame |
+|---|---:|---:|---:|
+| Morning | 11.8 ms | 14.1 ms | 14.2 ms |
+| Noon | 11.7 ms | 15.1 ms | 15.6 ms |
+| Sunset | 11.6 ms | 13.6 ms | 13.9 ms |
+| Night | 11.6 ms | 13.9 ms | 14.8 ms |
+
+The scene holds about 56 000 instances and 1.4 billion instanced triangles, and uses about 1.3 GB of VRAM. Dynamic resolution aims for 12.5 ms, so rays are traced at roughly 850x480 here and upscaled to 1080p. The gallery uses the Ultra preset at full resolution, which takes about 18 to 40 ms a frame.
+
+## Getting started
+
+**You need**
+- Windows 10 or 11, x64
+- A GPU and driver with Vulkan ray query support
+- Rust stable (MSVC), Git Bash and Python 3.11+
+
+```bash
+git clone https://github.com/PasterLak/Thrust-Engine.git
+cd Thrust-Engine
+bash tools/setup-sdk.sh
+bash tools/doctor.sh
+bash tools/check.sh
+bash tools/test.sh
+```
+
+`setup-sdk.sh` puts the Vulkan SDK with the Slang compiler into `third_party/`. `doctor.sh` lists anything that is still missing. The demo scene is a separate project and is not published yet.
+
+## Architecture
+
+Small crates in layers. A crate depends only on the layers below it.
+
+| Crate | Role |
+|---|---|
+| `thrust-render` | Ray-traced renderer, shaders, settings |
+| `thrust-physics` | Rigid bodies and cloth, headless |
+| `thrust-asset` | Models, textures, simplification, cache |
+| `thrust-gpu` | The only crate that touches Vulkan |
+| `thrust-ngx-relay` | Small helper library for NVIDIA NGX |
+| `thrust-shader` | Slang compilation and shader cache |
+| `thrust-platform` | Window, input and other OS calls |
+| `thrust-audio` | Sound output, clips and synthesis |
+| `thrust-spatial` | Spatial data structures |
+| `thrust-core` | Errors, hashing, random numbers, parallel helpers |
+
+The full design is in [`specs/`](specs/INDEX.md), and the reasons behind it are in [`decisions.md`](specs/decisions.md).
+
+## Roadmap
+
+- [x] Ray-traced renderer with a reference path tracer
+- [x] DLSS Super Resolution and Ray Reconstruction
+- [x] Physics, cloth, audio and spatial queries
+- [ ] ECS and job system
+- [ ] Render graph and GPU-driven raster path
+- [ ] Agent tooling: observe and control a running project
+- [ ] Hot reload of project code
+- [ ] Linux
+- [ ] Multiplayer and VR
+
+Milestones and their exit checks are in [`plan/ROADMAP.md`](plan/ROADMAP.md).
+
+## Contributing
+
+Read [`AGENTS.md`](AGENTS.md) first. It holds the rules for people and AI agents alike. `bash tools/help.sh` lists the scripts, and `check.sh` and `test.sh` must pass before a change reaches `main`.
+
+## License
+
+[MIT](LICENSE). Third-party SDKs keep their own licenses.
