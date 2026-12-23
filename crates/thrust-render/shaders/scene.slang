@@ -112,6 +112,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     smooth = dot(smooth, smooth) > 1e-12 ? normalize(smooth) : surface.normal;
     if (dot(smooth, surface.normal) < 0.0) smooth = -smooth;
     surface.shading = smooth;
+    surface.smooth = smooth;
     surface.albedo = material.color;
     surface.roughness = material.roughness;
     surface.metal = material.metal;
@@ -154,7 +155,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     lod = clamp(lod + (detailed ? -0.5 : 1.5), 0.0, 9.0);
     if (detailed && (frame->features & USE_RELIEF) != 0 && mapped && (flags & FLAG_RELIEF) != 0 && material.height != NO_TEXTURE && hit.distance < 16.0) {
         float fade = smoothstep(16.0, 9.0, hit.distance);
-        uv += reliefOffset(frame, material, uv, direction, alongU, alongV, surface.normal, lod) * fade;
+        uv += reliefOffset(frame, material, uv, direction, alongU, alongV, surface.smooth, lod) * fade;
     }
 
     float2 along = float2(0.0);

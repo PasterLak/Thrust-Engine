@@ -28,6 +28,7 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - `MaterialFlags::BLENDED` marks strips such as roads and trails. `uv.x` is the distance in metres beyond the paved edge, negative inside, `uv.y` runs along the strip. Textures use world coordinates.
 - `Material::base` is the terrain material below, `Material::verge` the width of the gravel band. The shader mixes paving, gravel and terrain by noise and height, one mesh covers all three.
 - `MaterialFlags::TARMAC` mixes two rotated samples and broad tone, and takes cracks from the next material, a scanned cracked surface shown only in random patches. No pattern repeats.
+- Strips choose layers and puddles by the interpolated vertex normal, never the face normal, so triangles stay invisible. Builders write the terrain normal into strip vertices.
 
 ## Sky
 - The sky map is 1536x1536. Each frame computes 1/16 of it and averages it with earlier passes.
@@ -51,6 +52,7 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - `Renderer::bake_rooms` path-traces light once with six bounces into a 32x18x28 grid per room, six directions, one set for the lamp and one for the sky. A room takes 774 KB. `SceneDesc::room_light` takes the result. Without it rooms have direct light only.
 - Shadows of the lamp, highlights, sunlight through the pane, contact shadows and mirrors are computed per frame, so rooms follow the time of day.
 - `MaterialFlags::CLOTH` lets light through curtains.
+- Rain on a pane bends the view ray: three sizes of still drops and thin running trails. Nothing is darkened.
 
 ## Rigid bodies
 - `RigidBodies` wraps `rapier3d` behind engine types: a terrain grid, fixed boxes, one walking capsule and dynamic balls or convex hulls. Headless, fixed substeps of 1/120 s, poses are interpolated.

@@ -38,6 +38,44 @@ float3 sunThroughWindow(Frame* frame, RoomRecord room, float3 origin, float3 key
     return frame->lightColor * (facing * 0.8 * traceVisibility(frame, beyond, frame->lightDirection, 300.0));
 }
 
+float2 dropAt(float2 offset, float radius, float pixel) {
+    float across = length(offset) / radius;
+    return offset / radius * across * smoothstep(1.0, 0.82, across) * saturate(2.0 - pixel / radius * 1.5);
+}
+
+float2 dropsOnGlass(Frame* frame, float2 p, float seed, float pixel) {
+    float2 bend = float2(0.0);
+    static const float SIZES[3] = { 0.034, 0.015, 0.0075 };
+    for (int layer = 0; layer < 3; layer++) {
+        float size = SIZES[layer];
+        if (pixel > size * 0.5) continue;
+        float angle = 0.7 + float(layer) * 1.3;
+        float2 grid = float2(p.x * cos(angle) - p.y * sin(angle), p.x * sin(angle) + p.y * cos(angle)) / size + seed * 57.0;
+        float2 cell = floor(grid);
+        float chance = hash21(cell + 9.0);
+        if (chance > 0.42 * frame->rain) continue;
+        float radius = lerp(0.1, 0.3, frac(chance * 71.0));
+        float2 middle = radius + (1.0 - 2.0 * radius) * float2(hash21(cell), hash21(cell + 4.0));
+        float2 local = (grid - cell - middle) * size;
+        float2 offset = float2(local.x * cos(angle) + local.y * sin(angle), local.y * cos(angle) - local.x * sin(angle));
+        bend += dropAt(offset, radius * size, pixel);
+    }
+    float column = floor(p.x / 0.055);
+    float lane = hash21(float2(column, seed * 91.0));
+    if (lane < 0.5 * frame->rain) {
+        float fall = frame->time * lerp(0.05, 0.16, frac(lane * 13.0)) + lane * 40.0;
+        float cycle = (p.y - fall) / 0.7;
+        float ahead = (1.0 - frac(cycle)) * 0.7;
+        float path = (column + 0.5) * 0.055 + (valueNoise(float2(p.y * 14.0, column)) - 0.5) * 0.022;
+        float2 offset = float2(p.x - path, 0.006 - ahead);
+        bend += dropAt(offset, 0.0042, pixel);
+        float tail = smoothstep(0.35, 0.01, ahead) * step(0.008, ahead);
+        float thin = 0.0016 * tail;
+        if (thin > 0.0003) bend.x += clamp(offset.x / thin, -1.0, 1.0) * smoothstep(thin * 1.6, thin, abs(offset.x)) * 0.5 * saturate(2.0 - pixel / thin);
+    }
+    return bend;
+}
+
 void shadeWindow(Frame* frame, inout Surface surface, Pane pane, float3 direction, float distance, float spread) {
     float seed = pane.seed;
     float width = pane.width;
@@ -54,6 +92,8 @@ void shadeWindow(Frame* frame, inout Surface surface, Pane pane, float3 directio
     float3x3 basis = float3x3(side, float3(0.0, 1.0, 0.0), inward);
     float3 ray = mul(basis, direction);
     float2 glass = float2((place.x - 0.5) * dot(pane.alongU, side), (1.0 - place.y) * tall);
+    float2 lens = frame->rain > 0.0 ? dropsOnGlass(frame, float2(pane.uv.x * width, pane.uv.y * tall), seed, distance * spread) : float2(0.0);
+    ray = normalize(ray - float3(lens.x * dot(pane.alongU, side) / width, -lens.y, 0.0));
     float3 start = room.origin + float3(glass.x, room.sill + glass.y, 0.0);
     float3 key = mul(basis, frame->lightDirection);
     float3 entry = surface.position - mul(float3(glass.x, room.sill + glass.y, 0.0), basis);
@@ -110,16 +150,7 @@ void shadeWindow(Frame* frame, inout Surface surface, Pane pane, float3 directio
         start = origin;
     }
     surface.emission = total;
-    if (frame->rain > 0.0) {
-        float2 grid = float2(pane.uv.x * width, pane.uv.y * tall) * 26.0;
-        float slide = step(0.8, hash21(float2(floor(grid.x), seed))) * frame->time * 3.0;
-        grid.y -= slide;
-        float2 cell = floor(grid);
-        float2 offset = frac(grid) - 0.5 - (float2(hash21(cell), hash21(cell + 4.0)) - 0.5) * 0.4;
-        float drop = smoothstep(0.32, 0.1, length(offset)) * step(0.45, hash21(cell + 9.0)) * frame->rain;
-        surface.shading = normalize(surface.normal + (pane.alongU / width * offset.x + pane.alongV / tall * offset.y) * drop * 2.2);
-        surface.emission *= 1.0 - drop * 0.35;
-    }
+    surface.shading = normalize(surface.normal + (pane.alongU / width * lens.x + pane.alongV / tall * lens.y) * 0.35);
 }
 
 [shader("compute")]

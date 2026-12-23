@@ -119,7 +119,7 @@ void shadeTerrain(Frame* frame, uint index, inout Surface surface, float cone, b
     if (detailed && (frame->features & USE_RELIEF) != 0 && range < 14.0 && layer != LAYER_ROCK) {
         float meters = LAYER_SIZES[layer];
         float lod = clamp(log2(max(cone, 1e-6) * 1024.0 / meters), 0.0, 9.0);
-        float2 shift = reliefOffset(frame, frame->materials[index + layer], q / meters, direction, float3(meters, 0.0, 0.0), float3(0.0, 0.0, meters), surface.normal, lod);
+        float2 shift = reliefOffset(frame, frame->materials[index + layer], q / meters, direction, float3(meters, 0.0, 0.0), float3(0.0, 0.0, meters), surface.smooth, lod);
         q += shift * meters * smoothstep(14.0, 8.0, range);
     }
     float3 tint = meadowTint(q);
@@ -237,7 +237,7 @@ void blendVerge(Frame* frame, Material material, inout Surface surface, float ed
         float lod = clamp(log2(max(cone, 1e-6) * 1024.0 / meters), 0.0, 9.0);
         float2 place = q;
         if (detailed && (frame->features & USE_RELIEF) != 0 && cone < 0.03) {
-            place += reliefOffset(frame, layer, q / meters, direction, float3(meters, 0.0, 0.0), float3(0.0, 0.0, meters), surface.normal, lod) * meters;
+            place += reliefOffset(frame, layer, q / meters, direction, float3(meters, 0.0, 0.0), float3(0.0, 0.0, meters), surface.smooth, lod) * meters;
         }
         stones = worldTexture(layer.height, place, meters, cone).r;
         float over = saturate((gravel * 1.75 - 1.0 + stones) * 4.0);
@@ -249,7 +249,7 @@ void blendVerge(Frame* frame, Material material, inout Surface surface, float ed
         surface.occlusion = lerp(surface.occlusion, lerp(0.55, 1.0, stones), over);
         if (detailed) {
             float2 xy = worldTexture(layer.normal, place, meters, cone).rg * 2.0 - 1.0;
-            float3 bent = normalize(surface.normal + float3(xy.x, 0.0, xy.y));
+            float3 bent = normalize(surface.smooth + float3(xy.x, 0.0, xy.y));
             surface.shading = normalize(lerp(surface.shading, bent, over));
         }
         surface.soil = over * 0.6;
@@ -258,7 +258,7 @@ void blendVerge(Frame* frame, Material material, inout Surface surface, float ed
     float hidden = saturate((covered * 1.8 - 0.9 + (0.5 - stones) * 0.8) * 2.0);
     if (hidden <= 0.0) return;
     Surface ground = surface;
-    ground.shading = surface.normal;
+    ground.shading = surface.smooth;
     shadeTerrain(frame, material.base, ground, cone, detailed, direction);
     surface.albedo = lerp(surface.albedo, ground.albedo, hidden);
     surface.roughness = lerp(surface.roughness, ground.roughness, hidden);

@@ -8,6 +8,7 @@ struct Surface {
     float foam;
     float3 position;
     float3 normal;
+    float3 smooth;
     float3 shading;
     float3 albedo;
     float roughness;
@@ -47,11 +48,11 @@ bool dripVisible(Frame* frame, float2 uv) {
     float across = abs(frac(uv.x * 13.0) - 0.5);
     float speed = 3.6 + seed;
     float fall = uv.y - frame->time * speed + seed * 23.0;
-    float cell = floor(fall * 0.9);
+    float cell = floor(fall * 1.7);
     float alive = hash21(float2(column, cell));
-    float along = frac(fall * 0.9);
+    float along = frac(fall * 1.7);
     float amount = frame->rain * lerp(0.15, 1.0, step(0.72, seed));
-    return alive < amount * 0.75 && along < 0.35 && across < 0.035 + 0.05 * along;
+    return alive < amount * 0.75 && along < 0.13 && across < 0.022 * smoothstep(0.0, 0.08, along) * smoothstep(0.13, 0.11, along);
 }
 
 void applyRain(Frame* frame, inout Surface surface) {
@@ -68,7 +69,7 @@ void applyWater(Frame* frame, inout Surface surface, float height, float2 uv) {
     float2 p = surface.position.xz;
     float open = openToSky(frame, surface.position + float3(0.0, 0.1, 0.0));
     float level = (fbm(p * 0.21 + 3.7, 3) - 0.53) * 4.0;
-    float flat = smoothstep(0.9925, 0.9995, surface.normal.y);
+    float flat = smoothstep(0.9925, 0.9995, surface.smooth.y);
     float depth = level + 0.2 + frame->wetness * 0.4 * open - height * 0.75;
     float damp = saturate(depth * 0.9 + 0.75);
     float inside = smoothstep(0.7, 0.1, uv.x) * (1.0 - surface.soil);
@@ -83,7 +84,7 @@ void applyWater(Frame* frame, inout Surface surface, float height, float2 uv) {
     float flow = valueNoise(float2(uv.x * 14.0, uv.y * 3.0 - frame->time * 2.6)) - 0.5;
     float ripple = valueNoise(float2(uv.x * 9.0 + 7.0, uv.y * 7.0 - frame->time * 3.4)) - 0.5;
     float3 still = normalize(float3(-slope.x, 1.0, -slope.y));
-    float3 running = normalize(surface.normal + float3(flow, 0.0, ripple) * 0.22);
+    float3 running = normalize(surface.smooth + float3(flow, 0.0, ripple) * 0.22);
     float3 target = normalize(lerp(running, still, cover));
     float wet = max(cover, stream * 0.85);
     surface.shading = normalize(lerp(surface.shading, target, wet));
@@ -113,7 +114,17 @@ void applyWear(Frame* frame, inout Surface surface, float3 paint, float base) {
     surface.albedo = lerp(surface.albedo, float3(0.045, 0.036, 0.024), soil * 0.6);
     float damp = saturate(surface.normal.y * 0.5 - surface.normal.z * 0.5 + 0.3) * (0.35 + soil + saturate(surface.normal.y) * 0.3);
     float moss = smoothstep(0.62, 0.8, fbm(float2(along, p.y + p.x * 0.3) * 1.9 + 4.0, 4) * 0.8 + damp * 0.28) * lerp(1.0, 0.3, smoothstep(0.86, 0.97, surface.normal.y));
-    surface.albedo = lerp(surface.albedo, float3(0.05, 0.075, 0.018), moss * 0.8);
+    if (moss > 0.0) {
+        float near = saturate(1.6 - length(p - frame->eye) * 0.08);
+        float tufts = lerp(0.5, valueNoise3(p * 31.0) * 0.45 + valueNoise3(p * 83.0) * 0.55, near);
+        float clumps = valueNoise3(p * 9.0);
+        moss = saturate((moss * 1.5 - 1.05 + clumps * 0.6 + (tufts - 0.5) * 1.1) * lerp(1.1, 2.6, near)) * lerp(0.6, 1.0, moss);
+        float3 pad = lerp(float3(0.016, 0.021, 0.007), float3(0.075, 0.08, 0.027), saturate(tufts * 0.8 + clumps * 0.35 - 0.1));
+        surface.albedo = lerp(surface.albedo, pad, moss * 0.85);
+        surface.metal *= 1.0 - moss;
+        float3 rough = float3(valueNoise3(p * 60.0), 0.5, valueNoise3(p.zxy * 60.0)) - 0.5;
+        surface.shading = normalize(surface.shading + rough * (moss * near * 0.7));
+    }
     surface.roughness = lerp(surface.roughness, 0.97, max(moss, soil * 0.6));
 }
 
