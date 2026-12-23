@@ -47,7 +47,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     bool foliage = (surface.flags & FLAG_LEAFY) != 0;
     float kind = surface.water ? 1.0 : foliage ? 0.5 : (surface.flags & FLAG_WINDOW) != 0 ? WINDOW_KIND : 0.0;
     bool lit = (surface.flags & (FLAG_GLOW | FLAG_PORTAL)) != 0;
-    if (lit || (surface.flags & FLAG_PIT) != 0) {
+    if (STUDIO && (lit || (surface.flags & FLAG_PIT) != 0)) {
         kind = MATTE_KIND;
         surface.metal = lit ? 1.0 : 0.0;
     }

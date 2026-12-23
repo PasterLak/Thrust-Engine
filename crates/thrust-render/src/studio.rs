@@ -26,8 +26,7 @@ pub(crate) struct StudioData {
     pit_center: Vec3,
     exposure: f32,
     shadow_glow: f32,
-    enabled: u32,
-    padding: [u32; 2],
+    padding: [u32; 3],
 }
 
 impl Studio {
@@ -40,8 +39,7 @@ impl Studio {
             pit_center: self.pit_center,
             exposure: self.exposure,
             shadow_glow: self.shadow_glow,
-            enabled: 1,
-            padding: [0; 2],
+            padding: [0; 3],
         };
         data.light_direction = self.light_direction;
         data.light_color = self.light_color;

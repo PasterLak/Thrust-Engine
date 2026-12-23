@@ -41,7 +41,7 @@ float3 lampGlow(Frame* frame, float3 position, float3 direction, inout Random ra
 [numthreads(8, 8, 1)]
 void main(uint3 id: SV_DispatchThreadID) {
     Frame* frame = push.frame;
-    if (frame->studio != 0) {
+    if (STUDIO) {
         images[frame->fog][id.xy] = float4(0.0);
         return;
     }

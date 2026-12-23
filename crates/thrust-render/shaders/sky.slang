@@ -104,7 +104,7 @@ float cloudDensity(Frame* frame, float3 p, float cover, bool detailed) {
 }
 
 float cloudShadow(Frame* frame, float3 position) {
-    if (frame->studio != 0) return 1.0;
+    if (STUDIO) return 1.0;
     float3 toward = frame->lightDirection;
     float level = CLOUD_BASE + 0.35;
     float2 p = position.xz * 0.001 + toward.xz / max(toward.y, 0.12) * level + cloudDrift(frame, frame->time);
@@ -125,7 +125,7 @@ float3 decodeSky(float2 uv) {
 }
 
 float3 skyRadiance(Frame* frame, float3 direction, float lod) {
-    if (frame->studio != 0) return frame->studioAmbient;
+    if (STUDIO) return frame->studioAmbient;
     float3 sky = textures[frame->sky].SampleLevel(samplers[1], encodeSky(direction), lod > 0.0 ? lod + 1.585 : 0.0).rgb;
     float below = saturate(-direction.y * 6.0);
     return lerp(sky, sky * float3(0.30, 0.28, 0.24), below);
@@ -138,7 +138,7 @@ float3 skyAmbient(Frame* frame, float3 normal) {
 }
 
 float3 celestial(Frame* frame, float3 direction, bool discs) {
-    if (frame->studio != 0) return frame->studioSky;
+    if (STUDIO) return frame->studioSky;
     float3 color = skyRadiance(frame, direction, 0.0);
     if (direction.y < 0.0) return color;
     float veil = textures[frame->sky].SampleLevel(samplers[1], encodeSky(direction), 0.0).a;

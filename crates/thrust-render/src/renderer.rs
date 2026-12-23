@@ -97,7 +97,25 @@ pub struct Renderer {
 
 impl Renderer {
     pub fn new(gpu: &mut Gpu, config: &RendererConfig, store: &AssetStore) -> Result<Self> {
-        let pipelines = gpu.create_pipelines(&load_shaders(store)?)?;
+        Self::build(gpu, config, store, None)
+    }
+
+    pub fn for_studio(
+        gpu: &mut Gpu,
+        config: &RendererConfig,
+        store: &AssetStore,
+        studio: Studio,
+    ) -> Result<Self> {
+        Self::build(gpu, config, store, Some(studio))
+    }
+
+    fn build(
+        gpu: &mut Gpu,
+        config: &RendererConfig,
+        store: &AssetStore,
+        studio: Option<Studio>,
+    ) -> Result<Self> {
+        let pipelines = gpu.create_pipelines(&load_shaders(store)?, &[u32::from(studio.is_some())])?;
         let size = size_of::<FrameData>() as u64;
         Ok(Self {
             pipelines,
@@ -126,7 +144,7 @@ impl Renderer {
             overlay: None,
             overlay_visible: false,
             restart: false,
-            studio: None,
+            studio,
         })
     }
 
@@ -157,8 +175,10 @@ impl Renderer {
         }
     }
 
-    pub fn set_studio(&mut self, studio: Option<Studio>) {
-        self.studio = studio;
+    pub fn set_studio(&mut self, studio: Studio) {
+        if let Some(current) = &mut self.studio {
+            *current = studio;
+        }
     }
 
     pub fn textures_settled(&self) -> bool {

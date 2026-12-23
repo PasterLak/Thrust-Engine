@@ -72,11 +72,11 @@ void main(uint3 id: SV_DispatchThreadID) {
             float2 offset = float2((i & 1) * 2 - 1, (i >> 1) * 2 - 1) * radius;
             offset.y *= aspect;
             float3 found = textures[frame->resolved].SampleLevel(samplers[1], uv + offset, float(level)).rgb;
-            tap += frame->studio != 0 ? max(found - 1.1, 0.0) : found;
+            tap += STUDIO ? max(found - 1.1, 0.0) : found;
         }
         bloom += tap * 0.25;
     }
-    color = frame->studio != 0 ? color + bloom * 0.12 : lerp(color, bloom / 5.0, 0.055);
+    color = STUDIO ? color + bloom * 0.12 : lerp(color, bloom / 5.0, 0.055);
     if ((frame->features & USE_FLARE) != 0) color += lensFlare(frame, uv, aspect);
     if (frame->rain > 0.0) {
         float3 direction = primaryDirection(frame, uv);
@@ -85,9 +85,9 @@ void main(uint3 id: SV_DispatchThreadID) {
         color += rainLight(frame, inner, uv, direction, distance);
     }
     float2 centered = uv - 0.5;
-    if (frame->studio == 0) color *= 1.0 - dot(centered, centered) * 0.45;
+    if (!STUDIO) color *= 1.0 - dot(centered, centered) * 0.45;
     float level = frame->exposure[0] * frame->brightness;
-    color = frame->studio != 0 ? pow(saturate(color * level), 1.0 / 2.2) : agx(color * level);
+    color = STUDIO ? pow(saturate(color * level), 1.0 / 2.2) : agx(color * level);
     if (frame->pictureFilter != 0) color = applyFilter(frame, color, agx(bloom / 5.0 * level), uv, id.xy);
     float noise = hash21(float2(id.xy) + float(frame->index % 64) * 5.3) - 0.5;
     if (frame->debug == 1) {

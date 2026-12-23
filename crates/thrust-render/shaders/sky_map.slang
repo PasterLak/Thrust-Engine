@@ -92,7 +92,7 @@ float4 highClouds(Frame* frame, float3 direction, float time, float3 ambient) {
 [numthreads(8, 8, 1)]
 void main(uint3 id: SV_DispatchThreadID) {
     Frame* frame = push.frame;
-    if (frame->studio != 0) return;
+    if (STUDIO) return;
     uint slot = frame->index & 15;
     uint2 pixel = frame->reset != 0 ? id.xy : id.xy * 4 + uint2(slot & 3, slot >> 2);
     float time = frame->time - float(slot) * frame->delta;

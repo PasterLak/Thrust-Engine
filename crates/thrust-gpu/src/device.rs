@@ -223,7 +223,17 @@ impl Gpu {
         unsafe { self.context.device.update_descriptor_sets(&writes[..count], &[]) };
     }
 
-    pub fn create_pipelines(&mut self, shaders: &[Vec<u32>]) -> Result<Vec<PipelineId>> {
+    pub fn create_pipelines(&mut self, shaders: &[Vec<u32>], constants: &[u32]) -> Result<Vec<PipelineId>> {
+        let entries: Vec<_> = (0..constants.len() as u32)
+            .map(|id| vk::SpecializationMapEntry {
+                constant_id: id,
+                offset: id * 4,
+                size: 4,
+            })
+            .collect();
+        let special = vk::SpecializationInfo::default()
+            .map_entries(&entries)
+            .data(bytemuck::cast_slice(constants));
         let first = self.pipelines.len() as u32;
         let (device, layout) = (&self.context.device, self.layout);
         let created = parallel::map(shaders, |code| {
@@ -233,7 +243,8 @@ impl Gpu {
             let stage = vk::PipelineShaderStageCreateInfo::default()
                 .stage(vk::ShaderStageFlags::COMPUTE)
                 .module(module)
-                .name(c"main");
+                .name(c"main")
+                .specialization_info(&special);
             let info = [vk::ComputePipelineCreateInfo::default()
                 .stage(stage)
                 .layout(layout)];
