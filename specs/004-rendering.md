@@ -35,7 +35,7 @@ Every view provides jitter, unjittered matrices for the current and previous fra
 `Settings::resampling` reuses the bounce and lamp samples of the last frame and of three neighbours (24 bytes a pixel, two buffers, freed when off). Reservoirs are stored before the final visibility ray, storing them after it darkens the image.
 
 ## Reference path tracer
-`Renderer::trace_paths(true)` adds one path a pixel each frame at output resolution, up to seven segments, with the real lens blur. A moved camera starts over. The 12 byte a pixel sum is freed when it stops. It reuses surface shading, room light and fog from the real-time path.
+`Renderer::trace_paths(true)` adds one path a pixel each frame at output resolution, up to seven segments, with the real lens blur. A moved camera starts over. The sum (16 bytes a pixel: colour and squared brightness) is freed when it stops. `path_filter.slang` averages neighbours whose 3x3 surroundings differ by no more than the measured noise, so detail stays and the filter fades out as samples add up. It reuses surface shading, room light and fog from the real-time path.
 
 ## Lens and display
 - `Settings::motion_blur` and `depth_of_field` share one gather pass after upscaling, steered by the fastest motion and widest blur of 16 pixel tiles. Focus follows the image centre, or `Renderer::focus_at`. Off costs nothing.

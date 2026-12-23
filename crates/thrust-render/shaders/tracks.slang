@@ -53,20 +53,39 @@ void applyTracks(Frame* frame, inout Surface surface, float cone) {
     }
 }
 
-float2 stepRings(Frame* frame, float2 p) {
+float2 splashRings(Frame* frame, float2 p) {
     float2 slope = float2(0.0);
     if (frame->tracks == nullptr) return slope;
-    Tracks* tracks = frame->tracks;
-    for (uint i = 0; i < min(tracks->count, 5); i++) {
-        float age = frame->time - tracks->prints[i].time;
-        float2 away = p - tracks->prints[i].place;
+    for (uint i = 0; i < SPLASHES; i++) {
+        Splash splash = frame->tracks->splashes[i];
+        float age = frame->time - splash.time;
+        float size = clamp(splash.strength, 0.5, 2.0);
+        float life = 2.2 * size;
+        if (splash.strength <= 0.0 || age < 0.0 || age > life) continue;
+        float2 away = p - splash.place;
         float radius = length(away);
-        if (age < 0.0 || age > 2.2 || radius > 1.6) continue;
+        if (radius > 1.6 * size) continue;
         float front = radius - 0.08 - age * 0.5;
-        float packet = exp(-front * front * 190.0) * smoothstep(0.0, 0.08, age) * pow(1.0 - age / 2.2, 2.0);
-        slope += away / max(radius, 1e-3) * (sin(front * 52.0) * packet * 0.32);
+        float width = 190.0 / size;
+        float packet = exp(-front * front * width) * smoothstep(0.0, 0.08, age) * pow(1.0 - age / life, 2.0);
+        slope += away / max(radius, 1e-3) * (sin(front * 52.0 / sqrt(size)) * packet * 0.32 * size);
     }
     return slope;
+}
+
+float splashFoam(Frame* frame, float2 p) {
+    float foam = 0.0;
+    if (frame->tracks == nullptr) return foam;
+    for (uint i = 0; i < SPLASHES; i++) {
+        Splash splash = frame->tracks->splashes[i];
+        float age = (frame->time - splash.time) / (1.4 * max(splash.strength, 0.3));
+        if (splash.strength <= 0.5 || age < 0.0 || age > 1.0) continue;
+        float2 away = p - splash.place;
+        float reach = splash.strength * (0.12 + age * 0.35);
+        float inside = 1.0 - dot(away, away) / (reach * reach);
+        if (inside > 0.0) foam = max(foam, smoothstep(0.35 + age * 0.4, 0.9, bubbles(p * 31.0 + valueNoise(p * 14.0) * 2.0 + splash.seed * 9.0) * 0.45 + valueNoise(p * 17.0 + age * 3.0) * 0.45 + inside * 0.4) * (1.0 - age));
+    }
+    return foam;
 }
 
 #endif

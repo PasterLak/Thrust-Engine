@@ -20,6 +20,12 @@ Format: state, id, specs, work, acceptance. States: space open, `~` active, `x` 
 - [ ] M1.6 | 002, 006 | Offscreen target, triangle in Slang, PNG capture, golden comparison | Golden test passes without a window
 - [ ] M1.7 | 009 | GPU timestamps and first measurement of the budgets | Budgets confirmed or corrected in spec 009
 
+## M2 World and app
+- [x] M2.1 | 005 | `thrust-jobs`: work stealing, parallel loops, ordered reductions, job graph | Miri clean, no allocation in steady state
+- [x] M2.2 | 005 | `thrust-ecs`: world, queries, commands, families, schedule | Model test, one and many workers give one hash, faster than `bevy_ecs`
+- [ ] M2.3 | 005 | Replace `thrust_core::parallel` with `thrust-jobs` in `thrust-asset` and `thrust-gpu` | No thread is started outside the job system except for I/O
+- [ ] M2.4 | 001, 005 | `thrust-app`: plugins and fixed step over the schedule | Headless sample within the memory budget
+
 ## Later, requested by the owner
 - [x] X.1 | 008 | Texture streaming: the GPU records the mip level each texture needs, a fixed-size pool loads and evicts mips | A scene with 8 GB of textures runs in a 2 GB pool without visible gaps
 - [ ] X.2 | 011, 013 | VR view through `thrust-xr` | ThrustVillage in stereo at the headset rate

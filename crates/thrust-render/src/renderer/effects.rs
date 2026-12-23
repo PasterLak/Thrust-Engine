@@ -5,7 +5,7 @@ use thrust_core::Result;
 use thrust_core::bytemuck::bytes_of;
 use thrust_gpu::{BufferId, BufferKind, Commands, Dispatch, Gpu, ImageId, Resource};
 
-const PIXEL_BYTES: u64 = 12;
+const PIXEL_BYTES: u64 = 16;
 const SHUTTER_SECONDS: f32 = 1.0 / 60.0;
 const LONGEST_SHUTTER: f32 = 1.5;
 pub(super) const PATH_PASS: &str = "path";
@@ -92,13 +92,12 @@ impl Renderer {
     pub(super) fn record_paths(
         &self,
         commands: &mut Commands<'_>,
-        data: &FrameData,
         plain: &PushData,
         resolved: ImageId,
     ) -> Result<()> {
-        if data.samples == 0 {
+        let Some(sums) = self.paths.buffer.map(Resource::Buffer) else {
             return Ok(());
-        }
+        };
         commands.dispatch(&Dispatch {
             name: PATH_PASS,
             pipeline: self.pipelines[22],
@@ -110,6 +109,14 @@ impl Renderer {
                 Resource::Image(self.targets.fog_sum),
                 Resource::Buffer(self.exposure),
             ],
+            writes: &[sums],
+        })?;
+        commands.dispatch(&Dispatch {
+            name: PATH_PASS,
+            pipeline: self.pipelines[25],
+            push: bytes_of(plain),
+            groups: self.output.map(|side| side.div_ceil(8)),
+            reads: &[sums],
             writes: &[Resource::Image(resolved)],
         })
     }

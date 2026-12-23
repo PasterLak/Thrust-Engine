@@ -22,7 +22,8 @@ Core purpose: extreme optimization. Lowest possible CPU time, GPU time and memor
 3. Behaviour or public API not covered by a spec: update the spec first.
 4. Implement the smallest change that meets the acceptance criterion, with tests.
 5. `bash tools/check.sh` and `bash tools/test.sh` must pass.
-6. `bash tools/task.sh done <id>`.
+6. Keep `README.md` true: update it in the same commit when a feature, requirement, crate, benchmark number or roadmap item it mentions changes. List only what works, and take numbers from a fresh benchmark. After a visible rendering change, retake its pictures (`docs/media/README.md`).
+7. `bash tools/task.sh done <id>`.
 
 ## Parallel work
 - `main` always passes `check.sh` and `test.sh`. Never commit unfinished work to it.

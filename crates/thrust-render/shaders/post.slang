@@ -78,11 +78,12 @@ void main(uint3 id: SV_DispatchThreadID) {
     }
     color = STUDIO ? color + bloom * 0.12 : lerp(color, bloom / 5.0, 0.055);
     if ((frame->features & USE_FLARE) != 0) color += lensFlare(frame, uv, aspect);
-    if (frame->rain > 0.0) {
+    if (!STUDIO && (frame->rain > 0.0 || frame->tracks != nullptr)) {
         float3 direction = primaryDirection(frame, uv);
         uint2 inner = uint2(uv * float2(frame->size));
         float distance = images[frame->depth][inner].r;
-        color += rainLight(frame, inner, uv, direction, distance);
+        if (frame->rain > 0.0) color += rainLight(frame, inner, uv, direction, distance);
+        color += splashLight(frame, uv, direction, distance);
     }
     float2 centered = uv - 0.5;
     if (!STUDIO) color *= 1.0 - dot(centered, centered) * 0.45;

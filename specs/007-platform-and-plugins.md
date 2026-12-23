@@ -17,6 +17,9 @@ Contain operating system differences in one crate and make development reloads f
 
 Input arrives as raw events with timestamps and becomes a snapshot per simulation step. Actions map to devices by code. Recorded input is stored at the snapshot level.
 
+## Application icon
+Every Windows program that links `thrust-platform` gets the engine icon, for the file, the window and the taskbar. `build.rs` turns `icon.ico` into a resource with id 32000, without a resource compiler. A project replaces it by linking its own icon resource with id 1: Windows and the window code both prefer the lower id.
+
 ## Static plugins
 The default. Plugins are crates linked into the binary, with full inlining and no stable ABI concerns.
 

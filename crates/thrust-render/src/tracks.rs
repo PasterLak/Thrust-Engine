@@ -4,6 +4,7 @@ use thrust_core::math::{Vec2, Vec3};
 use thrust_gpu::{BlasGeometry, BlasId, BufferId, BufferKind, Gpu};
 
 const PRINTS: usize = 64;
+const SPLASHES: usize = 8;
 pub(crate) const SLOTS: usize = 6;
 const VERTEX_BYTES: u64 = size_of::<thrust_asset::Vertex>() as u64;
 const FARTHEST: f32 = 6.0;
@@ -20,6 +21,13 @@ pub struct Footprint {
     pub wet: f32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Splash {
+    pub place: Vec3,
+    pub drift: Vec2,
+    pub strength: f32,
+}
+
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
 struct PrintRecord {
@@ -29,6 +37,17 @@ struct PrintRecord {
     time: f32,
     wet: f32,
     side: f32,
+}
+
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+struct SplashRecord {
+    place: Vec2,
+    drift: Vec2,
+    height: f32,
+    time: f32,
+    strength: f32,
+    seed: f32,
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -48,6 +67,7 @@ struct SlotRecord {
 struct TrackData {
     slots: [SlotRecord; SLOTS],
     prints: [PrintRecord; PRINTS],
+    splashes: [SplashRecord; SPLASHES],
     center: Vec2,
     radius: f32,
     count: u32,
@@ -196,6 +216,18 @@ impl Tracks {
 
     pub fn tread(&mut self, print: Footprint, time: f32) {
         self.data.add(print, time);
+    }
+
+    pub fn splash(&mut self, splash: Splash, time: f32) {
+        self.data.splashes.copy_within(..SPLASHES - 1, 1);
+        self.data.splashes[0] = SplashRecord {
+            place: Vec2::new(splash.place.x, splash.place.z),
+            drift: splash.drift,
+            height: splash.place.y,
+            time,
+            strength: splash.strength,
+            seed: (time * 7.31 + splash.place.x).fract().abs(),
+        };
     }
 
     pub fn stand(&mut self, place: Option<Vec3>) {

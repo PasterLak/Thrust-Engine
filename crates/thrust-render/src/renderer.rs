@@ -15,7 +15,7 @@ use crate::settings::{Settings, Upscaler};
 use crate::studio::Studio;
 use crate::sun::Environment;
 use crate::targets::Targets;
-use crate::tracks::Footprint;
+use crate::tracks::{Footprint, Splash};
 use effects::{PATH_PASS, PathTracer};
 
 use reservoirs::Reservoirs;
@@ -29,7 +29,7 @@ use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, ImageId, PassTiming, PipelineId};
 use thrust_shader::Compiler;
 
-const PASSES: [&str; 25] = [
+const PASSES: [&str; 26] = [
     "sky_map",
     "gbuffer",
     "lighting",
@@ -55,6 +55,7 @@ const PASSES: [&str; 25] = [
     "path",
     "lens_tiles",
     "lens",
+    "path_filter",
 ];
 const MAX_PASS_IMAGES: usize = 12;
 const LIGHT_LIMIT: usize = 64;
@@ -208,6 +209,13 @@ impl Renderer {
         let time = self.previous.map_or(0.0, |frame| frame.time);
         if let Some(tracks) = self.scene.as_mut().and_then(|scene| scene.tracks.as_mut()) {
             tracks.tread(print, time);
+        }
+    }
+
+    pub fn splash(&mut self, splash: Splash) {
+        let time = self.previous.map_or(0.0, |frame| frame.time);
+        if let Some(tracks) = self.scene.as_mut().and_then(|scene| scene.tracks.as_mut()) {
+            tracks.splash(splash, time);
         }
     }
 

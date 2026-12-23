@@ -12,7 +12,7 @@ Format: choice, reason, cost, and what would reverse it. Versions were checked o
 | D5 | Slang shaders | Modules, generics, reflection, SPIR-V output | Native compiler dependency in development. `shader-slang` 0.1.0 is young, so calling `slangc` is the fallback | Compile time or bugs block work |
 | D6 | One backend, no backend trait | Vulkan already covers Windows and Linux | A second API would need a refactor | A second API is scheduled |
 | D7 | Render graph owns all synchronization | Correct barriers by construction | Up-front complexity | - |
-| D8 | Custom ECS with an exit test | Snapshots, determinism, agent queries | Large `unsafe` surface | Exit test in spec 005 fails |
+| D8 | Custom ECS with an exit test | Snapshots, determinism, agent queries | Large `unsafe` surface. First comparison passed, spec 005 | Exit test in spec 005 fails |
 | D9 | Static plugins, DLL reload in development only | Rust has no stable ABI | Two build modes | - |
 | D10 | Upscaler as a provider interface | DLSS without vendor lock-in | Small indirection | - |
 | D11 | Agent protocol as JSON lines, MCP as a separate process | Usable from tests and any client | One more process | - |
@@ -38,10 +38,12 @@ Format: choice, reason, cost, and what would reverse it. Versions were checked o
 | D31 | Texture streaming with a feedback buffer in `thrust-render` | Fixed video memory, short loading | Fine mips appear a few frames late | Sparse textures |
 | D32 | RCAS after upscaling | Restores detail lost in temporal upscaling for little time | Can lift noise | DLSS sharpens itself |
 | D33 | Rooms behind windows are real geometry with baked light volumes | Realistic at any angle, light bounces cost nothing per frame | 774 KB per room, needs a new bake when a room changes | Dynamic global illumination is fast enough |
-| D34 | `winit` with X11 and Wayland on Linux, DLSS only on Windows | Both desktops without a second window layer. The Linux DLSS SDK is separate | ALSA headers at build time | DLSS on Linux is wanted |
+| D34 | `crossbeam-deque` for work stealing | Tested on weak memory models, `research.md` advises against an own deque | Two small crates | A measured cost |
+| D35 | `png` used directly in `thrust-asset` | Text in saved pictures, which `image` cannot write. Already built as part of `image` | - | `image` writes text |
+| D36 | `winit` with X11 and Wayland on Linux, DLSS only on Windows | Both desktops without a second window layer. The Linux DLSS SDK is separate | ALSA headers at build time | DLSS on Linux is wanted |
 
 ## Candidates to confirm when first needed
-`gpu-allocator` for GPU memory, `winit` for windows (0.31 is still beta, so compare the stable release and direct Win32), `glam` for math, `crossbeam-deque` for stealing, `meshopt` for meshlets, `gltf` for import, `tracy-client` for profiling, `rmcp` for MCP, `rapier3d` for physics, `openxr` for VR.
+`gpu-allocator` for GPU memory, `winit` for windows (0.31 is still beta, so compare the stable release and direct Win32), `glam` for math, `meshopt` for meshlets, `gltf` for import, `tracy-client` for profiling, `rmcp` for MCP, `rapier3d` for physics, `openxr` for VR.
 
 ## Open questions
 | Id | Question | Needed by | Current lean |

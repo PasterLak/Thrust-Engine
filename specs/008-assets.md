@@ -25,6 +25,8 @@ All expensive work happens before the program runs. Loading is a copy.
 
 Assets can also be created from code, with no files. Procedural content is a first-class case, because agents produce it easily.
 
+Saved pictures can hold named notes as PNG text (`save_png_with_notes`, `read_png_notes`), such as the camera and settings needed to take them again.
+
 ## Untrusted data
 Package headers and offsets are validated on load. Parsers are fuzzed.
 

@@ -139,6 +139,25 @@ float3 offsetOrigin(float3 position, float3 normal, float distance) {
     return position + normal * (0.002 + distance * 0.0002);
 }
 
+float3 leafOrigin(float3 position, float3 normal, float3 smooth, float3 key, float distance) {
+    static const float CLEARANCE = 0.012;
+    float3 facet = dot(normal, key) < 0.0 ? -normal : normal;
+    float3 rounded = dot(smooth, key) < 0.0 ? -smooth : smooth;
+    return offsetOrigin(position, facet, distance) + (rounded + key) * CLEARANCE;
+}
+
+float3 groundNormal(Frame* frame, uint terrain, Surface surface) {
+    Hit hit = traceClosest(frame, surface.position - float3(0.0, 0.002, 0.0), float3(0.0, -1.0, 0.0), 0.5, MASK_CASTERS, 0.0);
+    if (!hit.valid) return surface.smooth;
+    GeometryRecord record = frame->geometries[hit.geometry];
+    if (record.material != terrain) return surface.smooth;
+    Triangle triangle = Triangle(record, hit.primitive);
+    float3 weights = float3(1.0 - hit.barycentrics.x - hit.barycentrics.y, hit.barycentrics);
+    float3 normal = decodeVertexNormal(triangle.a.normal) * weights.x + decodeVertexNormal(triangle.b.normal) * weights.y +
+                    decodeVertexNormal(triangle.c.normal) * weights.z;
+    return normalize(mul(float3x3(hit.toWorld), normal));
+}
+
 Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, float spread, bool detailed) {
     GeometryRecord record = frame->geometries[hit.geometry];
     Material material = frame->materials[record.material];
@@ -162,7 +181,8 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
                     decodeVertexNormal(triangle.c.normal) * weights.z;
     smooth = mul(rotation, smooth);
     smooth = dot(smooth, smooth) > 1e-12 ? normalize(smooth) : surface.normal;
-    if (dot(smooth, surface.normal) < 0.0) smooth = -smooth;
+    float3 seen = (flags & FLAG_FOLIAGE) != 0 ? -direction : surface.normal;
+    if (dot(smooth, seen) < 0.0) smooth = -smooth;
     surface.shading = smooth;
     surface.smooth = smooth;
     surface.albedo = material.color;
@@ -270,7 +290,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     if ((flags & (FLAG_WEATHERED | FLAG_PAINT)) != 0) applyWear(frame, surface, material.color, hit.toWorld[1][3]);
     if ((flags & FLAG_MOSS) != 0) applyMoss(frame, surface);
     if ((flags & FLAG_TARMAC) != 0) wearTarmac(frame, record.material, surface, cone / facing, detailed);
-    if ((flags & FLAG_BLENDED) != 0) blendVerge(frame, material, surface, rawUv.x, cone / facing, detailed, direction);
+    if ((flags & FLAG_BLENDED) != 0) blendVerge(frame, material, surface, detailed && rawUv.x > material.verge - 0.9 ? groundNormal(frame, material.base, surface) : smooth, rawUv.x, cone / facing, detailed, direction);
     if (detailed) applyTracks(frame, surface, cone);
     if (frame->wetness > 0.0 && (flags & (FLAG_LAMP | FLAG_DRIP)) == 0) applyRain(frame, surface);
     if (!STUDIO && surface.position.y < 0.45 && (flags & FLAG_LAMP) == 0) {

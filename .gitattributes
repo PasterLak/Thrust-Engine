@@ -4,3 +4,5 @@
 *.png binary
 *.ktx2 binary
 *.glb binary
+*.jpg binary
+*.ico binary

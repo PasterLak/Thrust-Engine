@@ -219,7 +219,7 @@ void wearTarmac(Frame* frame, uint index, inout Surface surface, float cone, boo
     surface.roughness = lerp(surface.roughness, 0.95, cracks);
 }
 
-void blendVerge(Frame* frame, Material material, inout Surface surface, float edge, float cone, bool detailed, float3 direction) {
+void blendVerge(Frame* frame, Material material, inout Surface surface, float3 under, float edge, float cone, bool detailed, float3 direction) {
     float2 q = surface.position.xz;
     float broad = fbm(q * 0.38 + 9.0, 3) - 0.5;
     float ragged = fbm(q * 1.9, 3) - 0.5;
@@ -258,7 +258,8 @@ void blendVerge(Frame* frame, Material material, inout Surface surface, float ed
     float hidden = saturate((covered * 1.8 - 0.9 + (0.5 - stones) * 0.8) * 2.0);
     if (hidden <= 0.0) return;
     Surface ground = surface;
-    ground.shading = surface.smooth;
+    ground.shading = under;
+    ground.smooth = under;
     shadeTerrain(frame, material.base, ground, cone, detailed, direction);
     surface.albedo = lerp(surface.albedo, ground.albedo, hidden);
     surface.roughness = lerp(surface.roughness, ground.roughness, hidden);

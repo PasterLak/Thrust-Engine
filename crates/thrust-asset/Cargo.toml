@@ -10,6 +10,7 @@ thrust-core.workspace = true
 bytemuck.workspace = true
 gltf.workspace = true
 image.workspace = true
+png.workspace = true
 meshopt.workspace = true
 texpresso.workspace = true
 zstd.workspace = true

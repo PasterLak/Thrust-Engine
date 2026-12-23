@@ -22,4 +22,4 @@ pub use scene::{
 pub use settings::{PictureFilter, Settings, Upscaler};
 pub use studio::{Beam, Haze, Studio};
 pub use sun::Environment;
-pub use tracks::Footprint;
+pub use tracks::{Footprint, Splash};
