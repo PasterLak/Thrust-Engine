@@ -104,12 +104,14 @@ pub enum Motion {
         phase: f32,
         wing: f32,
     },
+    Guided,
 }
 
 impl Motion {
     pub(crate) fn record(self) -> (u32, [f32; 4]) {
         match self {
             Self::Still => (0, [0.0; 4]),
+            Self::Guided => (5, [0.0; 4]),
             Self::Sway { strength } => (1, [strength, 0.0, 0.0, 0.0]),
             Self::Float { roll } => (2, [roll, 0.0, 0.0, 0.0]),
             Self::Detail {

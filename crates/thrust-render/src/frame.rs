@@ -86,7 +86,7 @@ pub(crate) struct FrameData {
     pub anisotropy: u32,
     pub sharpness: f32,
     pub wind_heading: [f32; 2],
-    pub padding: [u32; 2],
+    pub guides: u64,
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]

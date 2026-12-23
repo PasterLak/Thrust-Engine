@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Instant;
 use thrust_asset::{AssetStore, Vertex};
 use thrust_core::bytemuck::{self, bytes_of};
-use thrust_core::math::{Mat4, Vec2, Vec3, Vec4};
+use thrust_core::math::{Affine3A, Mat4, Vec2, Vec3, Vec4};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, ImageId, PassTiming, PipelineId};
 use thrust_shader::Compiler;
@@ -144,6 +144,12 @@ impl Renderer {
             .iter_mut()
             .find(|pose| pose.mesh == mesh && pose.part == part)?;
         Some(&mut pose.vertices)
+    }
+
+    pub fn guide(&mut self, instance: usize, transform: Option<Affine3A>) {
+        if let Some(scene) = &mut self.scene {
+            scene.guides.place(instance, transform);
+        }
     }
 
     pub fn textures_settled(&self) -> bool {
@@ -283,6 +289,7 @@ impl Renderer {
         if let Some(scene) = &mut self.scene {
             scene.textures.set_budget(gpu, self.settings.texture_budget);
             scene.textures.prepare(gpu)?;
+            scene.guides.upload(gpu)?;
         }
         let mut data = self.frame_data(gpu, view, environment)?;
         if self.restart {
@@ -418,7 +425,7 @@ impl Renderer {
             anisotropy: self.settings.sampler(),
             sharpness: self.settings.sharpness,
             wind_heading: environment.wind_heading,
-            padding: [0; 2],
+            guides: scene.guides.address(gpu)?,
         };
         if let Some(previous) = &self.previous
             && !view.reset

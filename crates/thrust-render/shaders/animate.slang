@@ -66,6 +66,16 @@ void main(uint3 id: SV_DispatchThreadID) {
     if (id.x >= frame->instanceCount) return;
     InstanceRecord record = frame->instances[id.x];
     AnimatedInstance output;
+    if (record.kind == 5) {
+        GuideRecord guide = frame->guides[uint(record.motion.x)];
+        output.rows = guide.now;
+        output.packed = (record.packed & 0xffffff) | (guide.mask << 24);
+        output.flags = 1u << 24;
+        output.blas = record.blas;
+        frame->animated[id.x] = output;
+        for (int row = 0; row < 3; row++) frame->previousTransforms[id.x * 3 + row] = guide.before[row];
+        return;
+    }
     pose(frame, record, frame->time, output.rows);
     output.packed = record.kind == 4 && !detailVisible(record, frame->eye.xz) ? record.packed & 0xffffff : record.packed;
     output.flags = 1u << 24;

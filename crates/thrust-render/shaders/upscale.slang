@@ -41,6 +41,17 @@ float4 sampleHistory(Frame* frame, float2 uv) {
     return max(sum / total, 0.0);
 }
 
+bool leftBehind(Frame* frame, float2 uv) {
+    int2 center = int2(uv * float2(frame->previousSize));
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            int2 pixel = clamp(center + int2(x, y), int2(0), int2(frame->previousSize) - 1);
+            if (isMoving(textures[frame->previousDepth][pixel].r)) return true;
+        }
+    }
+    return false;
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void main(uint3 id: SV_DispatchThreadID) {
@@ -60,6 +71,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float closest = 1e9;
     int2 closestPixel = center;
     float steady = 1.0;
+    bool moving = false;
     for (int y = -1; y <= 1; y++) {
         for (int x = -1; x <= 1; x++) {
             int2 pixel = clamp(center + int2(x, y), int2(0), int2(frame->size) - 1);
@@ -74,6 +86,7 @@ void main(uint3 id: SV_DispatchThreadID) {
             mean += color;
             squares += color * color;
             float depth = images[frame->depth][pixel].r;
+            moving |= isMoving(depth);
             if (depth < closest) {
                 closest = depth;
                 closestPixel = pixel;
@@ -94,6 +107,10 @@ void main(uint3 id: SV_DispatchThreadID) {
         float width = lerp(1.7, 1.0, saturate(speed * 0.1));
         float3 clipped = clamp(history, mean - deviation * width, mean + deviation * width);
         float rejected = saturate(length(history - clipped) * 6.0);
+        if (!moving && leftBehind(frame, previousUv)) {
+            stored.a = 0.0;
+            clipped = current;
+        }
         samples = min(stored.a * (1.0 - rejected * 0.6) + nearestWeight, 14.0 * steady);
         float blend = clamp(nearestWeight / max(samples, 1e-3), 0.02, 1.0);
         result = lerp(clipped, current, blend);

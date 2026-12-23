@@ -170,7 +170,7 @@ impl Renderer {
                 shader: 6,
                 groups: output,
                 push: plain,
-                reads: &[t.hdr, depth, t.motion, t.resolved[before]],
+                reads: &[t.hdr, depth, t.depth[before], t.motion, t.resolved[before]],
                 writes: &[t.resolved[now]],
             })?,
         }

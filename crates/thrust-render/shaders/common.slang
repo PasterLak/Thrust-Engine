@@ -74,6 +74,13 @@ struct AnimatedInstance {
     uint2 blas;
 };
 
+struct GuideRecord {
+    float4 now[3];
+    float4 before[3];
+    uint mask;
+    uint padding[3];
+};
+
 struct DeformRecord {
     Vertex* sources[2];
     Vertex* target;
@@ -164,7 +171,7 @@ struct Frame {
     uint anisotropy;
     float sharpness;
     float2 windHeading;
-    uint padding[2];
+    GuideRecord* guides;
 };
 
 struct Push {
@@ -392,6 +399,14 @@ float4 sampleScreen(uint slot, float2 uv, uint2 size) {
     textures[slot].GetDimensions(extent.x, extent.y);
     float2 texel = clamp(uv * float2(size), 0.5, float2(size) - 0.5);
     return textures[slot].SampleLevel(samplers[1], texel / extent, 0.0);
+}
+
+float markMoving(float depth, bool moving) {
+    return asfloat((asuint(depth) & ~1u) | uint(moving));
+}
+
+bool isMoving(float depth) {
+    return (asuint(depth) & 1u) != 0;
 }
 
 float2 pixelUv(Frame* frame, uint2 pixel) {

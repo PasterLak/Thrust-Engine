@@ -1,4 +1,5 @@
-use crate::scene::{Material, MaterialFlags, SceneDesc, SceneMesh, SceneStats, Visibility};
+use crate::guides::{GuideList, Guides, matrix_rows};
+use crate::scene::{Material, MaterialFlags, Motion, SceneDesc, SceneMesh, SceneStats, Visibility};
 use crate::streaming::TextureStreamer;
 use std::sync::Arc;
 use thrust_asset::{AssetStore, Mesh, Vertex};
@@ -22,6 +23,7 @@ pub(crate) struct Scene {
     pub deform_groups: Vec<u32>,
     pub flexible: Vec<BlasId>,
     pub poses: Vec<Pose>,
+    pub guides: Guides,
     pub stats: SceneStats,
 }
 
@@ -112,20 +114,20 @@ impl Scene {
         let counts: Vec<_> = desc.meshes.iter().map(triangles).collect();
         let mut instances = Vec::with_capacity(desc.instances.len());
         let mut instanced_triangles = 0;
+        let mut guides = GuideList::default();
         for instance in &desc.instances {
             instanced_triangles += counts[instance.mesh];
-            let columns = instance.transform.to_cols_array_2d();
-            let mut transform = [0.0; 12];
-            for (index, value) in transform.iter_mut().enumerate() {
-                *value = columns[index % 4][index / 4];
-            }
+            let transform = matrix_rows(&instance.transform);
             let mask: u32 = match instance.visibility {
                 Visibility::Solid => 1,
                 Visibility::Shadowless => 2,
                 Visibility::RainOnly => 4,
                 Visibility::Interior => 8,
             };
-            let (kind, motion) = instance.motion.record();
+            let (kind, mut motion) = instance.motion.record();
+            if instance.motion == Motion::Guided {
+                motion[0] = guides.add(instances.len(), transform, mask) as f32;
+            }
             instances.push(InstanceRecord {
                 transform,
                 blas: gpu.blas_address(blases[instance.mesh]),
@@ -200,6 +202,7 @@ impl Scene {
             deforms: gpu.create_buffer_with(bytemuck::cast_slice(&geometry.deforms))?,
             flexible: geometry.flexible,
             poses: geometry.poses,
+            guides: Guides::new(gpu, guides)?,
             stats: SceneStats {
                 unique_triangles: counts.iter().sum(),
                 instanced_triangles,

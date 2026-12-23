@@ -1,5 +1,6 @@
 mod canvas;
 mod frame;
+mod guides;
 mod loading;
 mod renderer;
 mod residency;

@@ -56,7 +56,8 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - `RigidBodies` wraps `rapier3d` behind engine types: a terrain grid, fixed boxes, one walking capsule and dynamic balls or convex hulls. Headless, fixed substeps of 1/120 s, poses are interpolated.
 - Bodies start asleep and cost nothing until touched. `advance` reports only bodies that moved.
 - Only small, light things are dynamic. Heavy objects stay fixed.
-- `Motion::Guided` marks an instance placed by the CPU, `Renderer::guide` moves it.
+- `Motion::Guided` marks an instance placed by the CPU, `Renderer::guide` moves it or hides it with `None`. Until the first call it stays at its scene transform.
+- The lowest bit of the depth value marks pixels of guided instances in motion. The upscaler drops history where such a pixel was in the last frame and is gone now, so nothing trails behind.
 - Water lies at height 0. `BodyDesc::buoyancy` above 1 floats.
 
 ## Footsteps

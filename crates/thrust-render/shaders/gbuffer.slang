@@ -12,6 +12,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float distance = hit.valid ? hit.distance : FAR;
     float3 position = frame->eye + direction * distance;
     float3 earlier = position;
+    bool moving = false;
     if (hit.valid) {
         float4 local = float4(hit.local, 1.0);
         GeometryRecord geometry = frame->geometries[hit.geometry];
@@ -23,9 +24,11 @@ void main(uint3 id: SV_DispatchThreadID) {
         }
         float4* rows = frame->previousTransforms + hit.instance * 3;
         earlier = float3(dot(rows[0], local), dot(rows[1], local), dot(rows[2], local));
+        float3 gap = position - earlier;
+        moving = frame->instances[hit.instance].kind == 5 && dot(gap, gap) > 1e-6;
     }
     float2 motion = projectPrevious(frame, earlier) - uv;
-    images[frame->depth][id.xy] = float4(distance);
+    images[frame->depth][id.xy] = float4(markMoving(distance, moving));
     images[frame->motion][id.xy] = float4(motion, 0.0, 0.0);
     if (!hit.valid) {
         images[frame->normals][id.xy] = float4(0.0);
