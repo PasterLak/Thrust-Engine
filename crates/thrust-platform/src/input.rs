@@ -26,9 +26,12 @@ pub enum Key {
     MenuRight,
     Accept,
     Click,
+    SecondClick,
+    Interact,
+    Crouch,
 }
 
-const KEY_COUNT: usize = Key::Click as usize + 1;
+const KEY_COUNT: usize = Key::Crouch as usize + 1;
 
 #[derive(Default)]
 pub struct Input {
@@ -36,6 +39,7 @@ pub struct Input {
     pressed: [bool; KEY_COUNT],
     pub look: [f32; 2],
     pub cursor: [f32; 2],
+    pub scroll: f32,
     pub captured: bool,
 }
 
@@ -61,6 +65,7 @@ impl Input {
     pub(crate) fn end_frame(&mut self) {
         self.pressed = [false; KEY_COUNT];
         self.look = [0.0; 2];
+        self.scroll = 0.0;
     }
 
     pub(crate) fn release_all(&mut self) {

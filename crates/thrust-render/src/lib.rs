@@ -8,6 +8,7 @@ mod resolution;
 mod scene;
 mod settings;
 mod streaming;
+mod studio;
 mod sun;
 mod targets;
 
@@ -18,4 +19,5 @@ pub use scene::{
     Visibility,
 };
 pub use settings::{PictureFilter, Settings, Upscaler};
+pub use studio::Studio;
 pub use sun::Environment;

@@ -25,6 +25,17 @@ impl MaterialFlags {
     pub const CLOTH: Self = Self(32768);
     pub const TARMAC: Self = Self(65536);
 
+    pub const GLOW: Self = Self(1 << 24);
+    pub const INK: Self = Self(1 << 25);
+    pub const PIT: Self = Self(1 << 26);
+    pub const PORTAL: Self = Self(1 << 27);
+    pub const SHELL: Self = Self(1 << 28);
+    pub const VEIL: Self = Self(1 << 29);
+
+    pub(crate) fn sieved(self) -> bool {
+        self.0 & (Self::PORTAL.0 | Self::SHELL.0 | Self::VEIL.0) != 0
+    }
+
     pub fn contains(self, other: Self) -> bool {
         self.0 & other.0 == other.0
     }
@@ -105,6 +116,12 @@ pub enum Motion {
         wing: f32,
     },
     Guided,
+    Drift {
+        phase: f32,
+        life: f32,
+        turn: f32,
+        wander: f32,
+    },
 }
 
 impl Motion {
@@ -112,6 +129,12 @@ impl Motion {
         match self {
             Self::Still => (0, [0.0; 4]),
             Self::Guided => (5, [0.0; 4]),
+            Self::Drift {
+                phase,
+                life,
+                turn,
+                wander,
+            } => (6, [phase, life, turn, wander]),
             Self::Sway { strength } => (1, [strength, 0.0, 0.0, 0.0]),
             Self::Float { roll } => (2, [roll, 0.0, 0.0, 0.0]),
             Self::Detail {

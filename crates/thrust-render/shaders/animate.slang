@@ -45,6 +45,20 @@ void pose(Frame* frame, InstanceRecord record, float time, out float4 rows[3]) {
     }
 }
 
+bool drift(InstanceRecord record, float time, out float4 rows[3]) {
+    rows = record.rows;
+    float phase = record.motion.x;
+    float age = frac(time / record.motion.y + phase);
+    float size = smoothstep(0.0, 0.7, age) * smoothstep(1.0, 0.85, age);
+    float turn = time * record.motion.z * (0.4 + frac(phase * 37.0));
+    float2 around = float2(rows[0].w, rows[2].w);
+    rows[0].w = around.x * cos(turn) - around.y * sin(turn) + sin(time * 0.21 + phase * 71.0) * record.motion.w;
+    rows[2].w = around.x * sin(turn) + around.y * cos(turn) + sin(time * 0.17 + phase * 53.0) * record.motion.w;
+    rows[1].w += sin(time * 0.19 + phase * 91.0) * record.motion.w;
+    for (int row = 0; row < 3; row++) rows[row].xyz *= max(size, 0.01);
+    return size > 0.02;
+}
+
 float gapTo(float2 eye, float2 center, float size) {
     return length(max(abs(eye - center) - size * 0.5, 0.0));
 }
@@ -74,6 +88,17 @@ void main(uint3 id: SV_DispatchThreadID) {
         output.blas = record.blas;
         frame->animated[id.x] = output;
         for (int row = 0; row < 3; row++) frame->previousTransforms[id.x * 3 + row] = guide.before[row];
+        return;
+    }
+    if (record.kind == 6) {
+        bool shown = drift(record, frame->time, output.rows);
+        output.packed = shown ? record.packed : record.packed & 0xffffff;
+        output.flags = 1u << 24;
+        output.blas = record.blas;
+        frame->animated[id.x] = output;
+        float4 earlier[3];
+        drift(record, frame->previousTime, earlier);
+        for (int row = 0; row < 3; row++) frame->previousTransforms[id.x * 3 + row] = earlier[row];
         return;
     }
     pose(frame, record, frame->time, output.rows);

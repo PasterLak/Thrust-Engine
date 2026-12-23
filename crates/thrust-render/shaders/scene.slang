@@ -1,6 +1,7 @@
 #ifndef THRUST_SCENE
 #define THRUST_SCENE
 #include "terrain.slang"
+#include "studio.slang"
 
 static const uint MASK_ALL = 7;
 static const uint MASK_ROOMS = 8;
@@ -29,12 +30,13 @@ struct Triangle {
     }
 }
 
-bool passesCutout(Frame* frame, uint geometry, uint primitive, float2 bary, float footprint) {
+bool passesCutout(Frame* frame, uint geometry, uint primitive, float2 bary, float footprint, bool front, float3 direction) {
     GeometryRecord record = frame->geometries[geometry];
     Material material = frame->materials[record.material];
     uint3 index = uint3(record.indices[primitive * 3], record.indices[primitive * 3 + 1], record.indices[primitive * 3 + 2]);
     float2 uv = record.vertices[index.x].uv * (1.0 - bary.x - bary.y) + record.vertices[index.y].uv * bary.x +
                 record.vertices[index.z].uv * bary.y;
+    if ((material.flags & FLAG_SIEVE) != 0) return passesSieve(frame, material, uv, front, direction);
     if ((material.flags & FLAG_DRIP) != 0) return dripVisible(frame, uv);
     float lod = clamp(log2(footprint * 1600.0), 0.0, 5.0);
     float alpha = sampleMap(material.albedo, uv, lod).a;
@@ -52,7 +54,7 @@ Hit traceClosest(Frame* frame, float3 origin, float3 direction, float limit, uin
     while (query.Proceed()) {
         uint geometry = query.CandidateInstanceID() + query.CandidateGeometryIndex();
         float footprint = query.CandidateTriangleRayT() * spread;
-        if (passesCutout(frame, geometry, query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics(), footprint)) {
+        if (passesCutout(frame, geometry, query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics(), footprint, query.CandidateTriangleFrontFace(), direction)) {
             query.CommitNonOpaqueTriangleHit();
         }
     }
@@ -76,7 +78,7 @@ float traceVisibility(Frame* frame, float3 origin, float3 direction, float limit
     query.TraceRayInline(scene, RAY_FLAG_NONE, mask, ray);
     while (query.Proceed()) {
         uint geometry = query.CandidateInstanceID() + query.CandidateGeometryIndex();
-        if (passesCutout(frame, geometry, query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics(), 0.002)) {
+        if (passesCutout(frame, geometry, query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics(), 0.002, query.CandidateTriangleFrontFace(), direction)) {
             query.CommitNonOpaqueTriangleHit();
         }
     }
@@ -119,6 +121,11 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     surface.occlusion = 1.0;
 
     if ((flags & FLAG_WINDOW) != 0) return surface;
+    if ((flags & FLAG_PIT) != 0) {
+        surface.albedo = float3(pitShade(frame, surface.position));
+        surface.emission = surface.albedo * frame->studioGlow;
+        return surface;
+    }
     float cone = hit.distance * spread;
     float facing = max(abs(dot(surface.normal, direction)), 0.15);
     setFootprint(frame, direction, surface.normal, cone, detailed);
@@ -214,7 +221,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     if ((flags & FLAG_TARMAC) != 0) wearTarmac(frame, record.material, surface, cone / facing, detailed);
     if ((flags & FLAG_BLENDED) != 0) blendVerge(frame, material, surface, rawUv.x, cone / facing, detailed, direction);
     if (frame->wetness > 0.0 && (flags & (FLAG_LAMP | FLAG_DRIP)) == 0) applyRain(frame, surface);
-    if (surface.position.y < 0.45 && (flags & FLAG_LAMP) == 0) {
+    if (frame->studio == 0 && surface.position.y < 0.45 && (flags & FLAG_LAMP) == 0) {
         float soaked = smoothstep(0.4, 0.1, surface.position.y + (valueNoise(surface.position.xz * 3.0 + surface.position.y) - 0.5) * 0.18) * smoothstep(-0.5, -0.1, surface.position.y);
         surface.albedo *= lerp(1.0, 0.45, soaked);
         surface.roughness = lerp(surface.roughness, 0.3, soaked);
@@ -224,6 +231,15 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
             ? sampleMap(material.height, uv, lod).r
             : 0.5;
         applyWater(frame, surface, height, rawUv);
+    }
+    if ((flags & FLAG_PORTAL) != 0) {
+        float2 slant = -float2(dot(direction, normalize(alongU)), dot(direction, normalize(alongV)));
+        surface.emission = portalColor(frame, material, uv, slant);
+        surface.albedo = float3(0.0);
+    } else if ((flags & FLAG_GLOW) != 0) {
+        bool hidden = (flags & FLAG_INK) != 0 && frame->studioGlow <= 0.0;
+        surface.emission = hidden ? float3(0.0) : surface.albedo * material.emissive;
+        surface.albedo = float3(0.0);
     }
     if ((flags & FLAG_LAMP) != 0) {
         surface.emission = float3(1.0, 0.68, 0.36) * material.emissive * frame->night;

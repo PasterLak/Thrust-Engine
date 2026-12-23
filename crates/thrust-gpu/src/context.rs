@@ -9,7 +9,7 @@ const VALIDATION: &CStr = c"VK_LAYER_KHRONOS_validation";
 static VALIDATION_MESSAGES: AtomicU32 = AtomicU32::new(0);
 
 pub(crate) struct Context {
-    #[cfg(feature = "dlss")]
+    #[cfg_attr(not(feature = "dlss"), expect(dead_code))]
     pub entry: ash::Entry,
     pub instance: ash::Instance,
     pub device: ash::Device,
@@ -91,7 +91,6 @@ impl Context {
             scratch_alignment: u64::from(
                 accel_properties.min_acceleration_structure_scratch_offset_alignment,
             ),
-            #[cfg(feature = "dlss")]
             entry,
             #[cfg(feature = "dlss")]
             dlss_ready: has_dlss(&instance, physical)?,

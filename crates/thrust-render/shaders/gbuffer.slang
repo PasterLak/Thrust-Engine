@@ -46,6 +46,11 @@ void main(uint3 id: SV_DispatchThreadID) {
     if (glow > 0.0) surface.albedo = surface.emission / glow;
     bool foliage = (surface.flags & FLAG_LEAFY) != 0;
     float kind = surface.water ? 1.0 : foliage ? 0.5 : (surface.flags & FLAG_WINDOW) != 0 ? WINDOW_KIND : 0.0;
+    bool lit = (surface.flags & (FLAG_GLOW | FLAG_PORTAL)) != 0;
+    if (lit || (surface.flags & FLAG_PIT) != 0) {
+        kind = MATTE_KIND;
+        surface.metal = lit ? 1.0 : 0.0;
+    }
     images[frame->normals][id.xy] = float4(encodeOct(surface.shading), encodeOct(surface.normal));
     images[frame->albedo][id.xy] = float4(sqrt(saturate(surface.albedo)), surface.roughness);
     images[frame->material][id.xy] = float4(surface.metal, sqrt(saturate(glow / 16.0)), kind, surface.occlusion);

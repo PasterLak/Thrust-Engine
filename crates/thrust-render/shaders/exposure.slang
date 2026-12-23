@@ -17,7 +17,8 @@ void main() {
     }
     float average = exp2(sum / weight);
     float target = clamp(0.4 * (1.0 + (0.7 + 0.8 * frame->rain) * frame->night) * pow(average, -0.72), 0.12, 20.0);
-    float current = frame->exposure[0];
+    if (frame->studio != 0) target = frame->studioExposure;
+    float current = frame->studio != 0 ? target : frame->exposure[0];
     float rate = frame->reset != 0 ? 1.0 : 1.0 - exp(-frame->delta * 2.5);
     frame->exposure[0] = lerp(current, target, rate);
 

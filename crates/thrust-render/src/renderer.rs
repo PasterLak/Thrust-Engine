@@ -1,5 +1,6 @@
 mod bake;
 mod passes;
+mod projection;
 
 use crate::canvas::Canvas;
 use crate::frame::FrameData;
@@ -7,14 +8,16 @@ use crate::loading::Scene;
 use crate::resolution::ResolutionScaler;
 use crate::scene::{SceneDesc, SceneStats};
 use crate::settings::{Settings, Upscaler};
+use crate::studio::{Studio, StudioData};
 use crate::sun::Environment;
 use crate::targets::Targets;
+use projection::{halton, projection};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 use thrust_asset::{AssetStore, Vertex};
-use thrust_core::bytemuck::{self, bytes_of};
-use thrust_core::math::{Affine3A, Mat4, Vec2, Vec3, Vec4};
+use thrust_core::bytemuck::{self, Zeroable, bytes_of};
+use thrust_core::math::{Affine3A, Vec2, Vec3};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, ImageId, PassTiming, PipelineId};
 use thrust_shader::Compiler;
@@ -89,6 +92,7 @@ pub struct Renderer {
     overlay: Option<([BufferId; FRAME_COPIES], [u32; 2])>,
     overlay_visible: bool,
     restart: bool,
+    studio: Option<Studio>,
 }
 
 impl Renderer {
@@ -122,6 +126,7 @@ impl Renderer {
             overlay: None,
             overlay_visible: false,
             restart: false,
+            studio: None,
         })
     }
 
@@ -150,6 +155,10 @@ impl Renderer {
         if let Some(scene) = &mut self.scene {
             scene.guides.place(instance, transform);
         }
+    }
+
+    pub fn set_studio(&mut self, studio: Option<Studio>) {
+        self.studio = studio;
     }
 
     pub fn textures_settled(&self) -> bool {
@@ -426,7 +435,11 @@ impl Renderer {
             sharpness: self.settings.sharpness,
             wind_heading: environment.wind_heading,
             guides: scene.guides.address(gpu)?,
+            studio: StudioData::zeroed(),
         };
+        if let Some(studio) = &self.studio {
+            studio.apply(&mut data);
+        }
         if let Some(previous) = &self.previous
             && !view.reset
         {
@@ -458,40 +471,6 @@ fn load_shaders(store: &AssetStore) -> Result<Vec<Vec<u32>>> {
     Ok(shaders)
 }
 
-fn projection(eye: Vec3, right: Vec3, up: Vec3, forward: Vec3) -> Mat4 {
-    let row = |axis: Vec3| axis.extend(-axis.dot(eye));
-    Mat4::from_cols(row(right), row(up), Vec4::W, row(forward)).transpose()
-}
-
-fn halton(mut index: u32, base: u32) -> f32 {
-    let mut result = 0.0;
-    let mut fraction = 1.0;
-    while index > 0 {
-        fraction /= base as f32;
-        result += fraction * (index % base) as f32;
-        index /= base;
-    }
-    result
-}
-
 fn targets_neural(targets: &Targets) -> [u32; 3] {
     targets.neural.map_or([0; 3], |images| images.map(ImageId::slot))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn projection_centers_points_ahead_and_scales_by_distance() {
-        let matrix = projection(Vec3::new(1.0, 2.0, 3.0), Vec3::X, Vec3::Y, Vec3::NEG_Z);
-        let clip = matrix * Vec4::new(2.0, 2.0, -7.0, 1.0);
-        assert_eq!((clip.x / clip.w, clip.y / clip.w, clip.w), (0.1, 0.0, 10.0));
-    }
-
-    #[test]
-    fn halton_matches_known_values() {
-        assert_eq!([halton(1, 2), halton(2, 2), halton(3, 2)], [0.5, 0.25, 0.75]);
-        assert!((halton(2, 3) - 2.0 / 3.0).abs() < 1e-6);
-    }
 }

@@ -16,6 +16,7 @@
 | 011 | 011-project-profiles.md | voxel, shooter, strategy, VR, application needs |
 | 012 | 012-spatial.md | octree, BVH, spatial hash, k-d tree, broad phase |
 | 013 | 013-living-scene.md | terrain detail, cloth, water, settings, DLSS and neural rendering |
+| 014 | 014-studio.md | plain backgrounds, unlit and special materials, drifting dots, extra keys |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

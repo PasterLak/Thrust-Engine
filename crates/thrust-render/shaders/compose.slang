@@ -22,6 +22,7 @@ float3 keySpecular(float3 normal, float3 view, float3 light, float3 f0, float ro
 }
 
 float3 applyFog(Frame* frame, float3 color, float3 direction, float distance) {
+    if (frame->studio != 0) return color;
     float density = 0.00012 + frame->mist * 0.00035 + frame->rain * 0.0022;
     float amount = 1.0 - exp(-distance * density);
     float3 bent = normalize(float3(direction.x, max(direction.y, 0.03) + 0.05, direction.z));
@@ -60,6 +61,23 @@ void main(uint3 id: SV_DispatchThreadID) {
     bool foliage = material.z > 0.25 && !water;
     float3 position = frame->eye + direction * distance;
     float3 view = -direction;
+    if (frame->studio != 0) {
+        float dim = 1.0 - saturate(luminance(light.rgb) / max(luminance(frame->studioAmbient), 1e-4));
+        light.rgb += frame->studioAmbient * (dim * 0.8);
+    }
+    if (abs(material.z - MATTE_KIND) < 0.03) {
+        float3 plain = albedo * glow;
+        if (metal < 0.5) {
+            float shade = pitShade(frame, position);
+            float reach = smoothstep(7.0, 10.0, length(position.xz - frame->pitCenter.xz));
+            float3 key = frame->lightColor * saturate(dot(shading, frame->lightDirection));
+            bool inverted = frame->studioGlow > 0.0;
+            plain = shade * (inverted ? float3(frame->studioGlow) : key * light.a + light.rgb);
+            if (inverted) plain += key * (smoothstep(0.3, 1.0, 1.0 - light.a) * reach * frame->shadowGlow);
+        }
+        images[frame->hdr][id.xy] = float4(plain, 1.0);
+        return;
+    }
     if (glow > 0.0) {
         float3 emission = albedo * glow;
         albedo = float3(0.02);

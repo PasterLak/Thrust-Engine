@@ -1,3 +1,4 @@
+use crate::studio::StudioData;
 use thrust_core::bytemuck::{Pod, Zeroable};
 use thrust_core::math::{Mat4, Vec2, Vec3};
 
@@ -87,6 +88,7 @@ pub(crate) struct FrameData {
     pub sharpness: f32,
     pub wind_heading: [f32; 2],
     pub guides: u64,
+    pub studio: StudioData,
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]

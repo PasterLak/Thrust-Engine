@@ -41,6 +41,10 @@ float3 lampGlow(Frame* frame, float3 position, float3 direction, inout Random ra
 [numthreads(8, 8, 1)]
 void main(uint3 id: SV_DispatchThreadID) {
     Frame* frame = push.frame;
+    if (frame->studio != 0) {
+        images[frame->fog][id.xy] = float4(0.0);
+        return;
+    }
     uint2 tile = id.xy / FOG_TILE;
     uint2 cell = id.xy % FOG_TILE;
     uint slice = tile.x + tile.y * FOG_GRID.x;

@@ -172,6 +172,15 @@ struct Frame {
     float sharpness;
     float2 windHeading;
     GuideRecord* guides;
+    float3 studioSky;
+    float studioGlow;
+    float3 studioAmbient;
+    float studioPadding;
+    float3 pitCenter;
+    float studioExposure;
+    float shadowGlow;
+    uint studio;
+    uint padding[2];
 };
 
 struct Push {
@@ -207,6 +216,13 @@ static const uint FLAG_MOSS = 8192;
 static const uint FLAG_BLENDED = 16384;
 static const uint FLAG_CLOTH = 32768;
 static const uint FLAG_TARMAC = 65536;
+static const uint FLAG_GLOW = 1u << 24;
+static const uint FLAG_INK = 1u << 25;
+static const uint FLAG_PIT = 1u << 26;
+static const uint FLAG_PORTAL = 1u << 27;
+static const uint FLAG_SHELL = 1u << 28;
+static const uint FLAG_VEIL = 1u << 29;
+static const float MATTE_KIND = 0.1;
 static const uint FLAG_LEAFY = FLAG_FOLIAGE | FLAG_GRASS | FLAG_NEEDLES;
 static const float SHELTER_EXTENT = 256.0;
 static const uint2 FOG_TILE = uint2(128, 72);

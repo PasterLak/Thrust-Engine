@@ -3,7 +3,7 @@ use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowH
 use thrust_core::{Error, Result};
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
-use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, WindowEvent};
+use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{CursorGrabMode, Fullscreen, WindowId};
@@ -186,6 +186,17 @@ impl<H: Host> ApplicationHandler for Runner<'_, H> {
                 button: MouseButton::Left,
                 ..
             } => self.input.set(Key::Click, false),
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Right,
+                ..
+            } => self.input.set(Key::SecondClick, state == ElementState::Pressed),
+            WindowEvent::MouseWheel { delta, .. } => {
+                self.input.scroll += match delta {
+                    MouseScrollDelta::LineDelta(_, lines) => lines,
+                    MouseScrollDelta::PixelDelta(offset) => offset.y as f32 / 40.0,
+                };
+            }
             WindowEvent::CursorMoved { position, .. } => {
                 if let Some(window) = &self.window {
                     let size = window.size();
@@ -228,6 +239,8 @@ fn map_key(code: KeyCode) -> Option<Key> {
         KeyCode::KeyR => Key::Weather,
         KeyCode::KeyM => Key::Sound,
         KeyCode::KeyF => Key::Fly,
+        KeyCode::KeyE => Key::Interact,
+        KeyCode::ControlLeft => Key::Crouch,
         KeyCode::Digit1 => Key::Preset1,
         KeyCode::Digit2 => Key::Preset2,
         KeyCode::Digit3 => Key::Preset3,

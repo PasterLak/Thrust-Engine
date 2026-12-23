@@ -271,7 +271,9 @@ impl Geometry {
                 indices: buffer,
                 index_offset: indices,
                 index_count: part.indices.len() as u32,
-                opaque: !source.cutout && !source.flags.contains(MaterialFlags::DRIP),
+                opaque: !source.cutout
+                    && !source.flags.sieved()
+                    && !source.flags.contains(MaterialFlags::DRIP),
             });
             vertices = next + sizes[2].len() as u64;
         }
