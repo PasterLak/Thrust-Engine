@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/media/logo.svg" alt="Thrust Engine logo" width="160">
+
 # Thrust Engine
 
 **A code-only, ray-traced engine framework in Rust and Vulkan.**
