@@ -1,0 +1,23 @@
+# Specs
+
+| Id | File | Read it when working on |
+|---|---|---|
+| 000 | 000-vision.md | goals, scope, non-goals |
+| 001 | 001-architecture.md | crates, layers, patterns, extension, frame flow |
+| 002 | 002-gpu.md | Vulkan device, memory, bindless, pipelines, shaders |
+| 003 | 003-render-graph.md | passes, barriers, transient resources, async compute |
+| 004 | 004-rendering.md | GPU-driven raster, ray tracing, DLSS, upscaling |
+| 005 | 005-ecs-and-jobs.md | world, queries, scheduling, threading, determinism |
+| 006 | 006-agent-tooling.md | headless runs, observation, control, MCP, scenarios |
+| 007 | 007-platform-and-plugins.md | OS layer, plugins, DLL hot reload |
+| 008 | 008-assets.md | import, cooking, streaming |
+| 009 | 009-quality.md | budgets, memory rules, tests, benchmarks, code style |
+| 010 | 010-headless-and-networking.md | dedicated server, headless runs, multiplayer |
+| 011 | 011-project-profiles.md | voxel, shooter, strategy, VR, application needs |
+| 012 | 012-spatial.md | octree, BVH, spatial hash, k-d tree, broad phase |
+| 013 | 013-living-scene.md | terrain detail, cloth, water, settings, DLSS and neural rendering |
+| - | decisions.md | choices made, open questions |
+| - | research.md | papers and talks by topic, with priority |
+| - | safety.md | invariants behind `unsafe` |
+
+Specs state intent and contracts, not code that can be read from the source. New spec: next free id, sections Goal, Design, Acceptance, and a row here.

@@ -1,0 +1,247 @@
+use crate::{Input, Key};
+use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
+use thrust_core::{Error, Result};
+use winit::application::ApplicationHandler;
+use winit::dpi::PhysicalSize;
+use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::keyboard::{KeyCode, PhysicalKey};
+use winit::window::{CursorGrabMode, Fullscreen, WindowId};
+
+pub struct WindowConfig {
+    pub title: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+pub struct Window(winit::window::Window);
+
+#[derive(PartialEq, Eq)]
+pub enum Flow {
+    Continue,
+    Exit,
+}
+
+pub trait Host {
+    fn start(&mut self, window: &Window) -> Result<()>;
+    fn frame(&mut self, window: &Window, input: &Input) -> Result<Flow>;
+    fn menu_open(&self) -> Option<bool> {
+        None
+    }
+}
+
+impl Window {
+    pub fn size(&self) -> [u32; 2] {
+        self.0.inner_size().into()
+    }
+
+    pub fn set_title(&self, title: &str) {
+        self.0.set_title(title);
+    }
+
+    fn capture_cursor(&self, capture: bool) -> bool {
+        let captured = capture
+            && (self.0.set_cursor_grab(CursorGrabMode::Locked).is_ok()
+                || self.0.set_cursor_grab(CursorGrabMode::Confined).is_ok());
+        if !captured {
+            let _ = self.0.set_cursor_grab(CursorGrabMode::None);
+        }
+        self.0.set_cursor_visible(!captured);
+        captured
+    }
+
+    fn toggle_fullscreen(&self) {
+        let next = self
+            .0
+            .fullscreen()
+            .is_none()
+            .then_some(Fullscreen::Borderless(None));
+        self.0.set_fullscreen(next);
+    }
+}
+
+impl HasWindowHandle for Window {
+    fn window_handle(&self) -> std::result::Result<WindowHandle<'_>, HandleError> {
+        self.0.window_handle()
+    }
+}
+
+impl HasDisplayHandle for Window {
+    fn display_handle(&self) -> std::result::Result<DisplayHandle<'_>, HandleError> {
+        self.0.display_handle()
+    }
+}
+
+struct Runner<'a, H: Host> {
+    config: WindowConfig,
+    host: &'a mut H,
+    window: Option<Window>,
+    input: Input,
+    menu_was_open: bool,
+    outcome: Result<()>,
+}
+
+pub fn run<H: Host>(config: WindowConfig, host: &mut H) -> Result<()> {
+    let events = EventLoop::new().map_err(Error::wrap("platform.events", "event loop"))?;
+    events.set_control_flow(ControlFlow::Poll);
+    let mut runner = Runner {
+        config,
+        host,
+        window: None,
+        input: Input::default(),
+        menu_was_open: false,
+        outcome: Ok(()),
+    };
+    events
+        .run_app(&mut runner)
+        .map_err(Error::wrap("platform.events", "event loop"))?;
+    runner.outcome
+}
+
+impl<H: Host> Runner<'_, H> {
+    fn finish(&mut self, target: &ActiveEventLoop, outcome: Result<()>) {
+        self.outcome = outcome;
+        target.exit();
+    }
+
+    fn create(&mut self, target: &ActiveEventLoop) -> Result<()> {
+        let attributes = winit::window::Window::default_attributes()
+            .with_title(&self.config.title)
+            .with_inner_size(PhysicalSize::new(self.config.width, self.config.height));
+        let window = Window(
+            target
+                .create_window(attributes)
+                .map_err(Error::wrap("platform.window", "create window"))?,
+        );
+        self.host.start(&window)?;
+        window.0.request_redraw();
+        self.window = Some(window);
+        Ok(())
+    }
+
+    fn redraw(&mut self, target: &ActiveEventLoop) {
+        let Some(window) = &self.window else { return };
+        if self.input.pressed(Key::Fullscreen) {
+            window.toggle_fullscreen();
+        }
+        let menu = self.host.menu_open();
+        if let Some(open) = menu {
+            if open && self.input.captured {
+                self.input.captured = window.capture_cursor(false);
+            } else if !open && self.menu_was_open {
+                self.input.captured = window.capture_cursor(true);
+            }
+            self.menu_was_open = open;
+        } else if self.input.pressed(Key::Escape) {
+            if !self.input.captured {
+                target.exit();
+                return;
+            }
+            self.input.captured = window.capture_cursor(false);
+        }
+        let result = self.host.frame(window, &self.input);
+        self.input.end_frame();
+        window.0.request_redraw();
+        match result {
+            Ok(Flow::Continue) => {}
+            Ok(Flow::Exit) => target.exit(),
+            Err(error) => self.finish(target, Err(error)),
+        }
+    }
+}
+
+impl<H: Host> ApplicationHandler for Runner<'_, H> {
+    fn resumed(&mut self, target: &ActiveEventLoop) {
+        if self.window.is_none()
+            && let Err(error) = self.create(target)
+        {
+            self.finish(target, Err(error));
+        }
+    }
+
+    fn window_event(&mut self, target: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        match event {
+            WindowEvent::CloseRequested => target.exit(),
+            WindowEvent::RedrawRequested => self.redraw(target),
+            WindowEvent::Focused(false) => {
+                self.input.release_all();
+                if let Some(window) = &self.window {
+                    self.input.captured = window.capture_cursor(false);
+                }
+            }
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Left,
+                ..
+            } => {
+                self.input.set(Key::Click, true);
+                if let Some(window) = &self.window
+                    && !self.menu_was_open
+                {
+                    self.input.captured = window.capture_cursor(true);
+                }
+            }
+            WindowEvent::MouseInput {
+                state: ElementState::Released,
+                button: MouseButton::Left,
+                ..
+            } => self.input.set(Key::Click, false),
+            WindowEvent::CursorMoved { position, .. } => {
+                if let Some(window) = &self.window {
+                    let size = window.size();
+                    self.input.cursor = [
+                        position.x as f32 / size[0].max(1) as f32,
+                        position.y as f32 / size[1].max(1) as f32,
+                    ];
+                }
+            }
+            WindowEvent::KeyboardInput { event, .. } => {
+                if let PhysicalKey::Code(code) = event.physical_key
+                    && let Some(key) = map_key(code)
+                {
+                    self.input.set(key, event.state == ElementState::Pressed);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn device_event(&mut self, _: &ActiveEventLoop, _: DeviceId, event: DeviceEvent) {
+        if let DeviceEvent::MouseMotion { delta } = event
+            && self.input.captured
+        {
+            self.input.look[0] += delta.0 as f32;
+            self.input.look[1] += delta.1 as f32;
+        }
+    }
+}
+
+fn map_key(code: KeyCode) -> Option<Key> {
+    Some(match code {
+        KeyCode::KeyW => Key::Forward,
+        KeyCode::KeyS => Key::Back,
+        KeyCode::KeyA => Key::Left,
+        KeyCode::KeyD => Key::Right,
+        KeyCode::Space => Key::Up,
+        KeyCode::KeyC => Key::Down,
+        KeyCode::ShiftLeft => Key::Sprint,
+        KeyCode::KeyR => Key::Weather,
+        KeyCode::KeyM => Key::Sound,
+        KeyCode::KeyF => Key::Fly,
+        KeyCode::Digit1 => Key::Preset1,
+        KeyCode::Digit2 => Key::Preset2,
+        KeyCode::Digit3 => Key::Preset3,
+        KeyCode::Digit4 => Key::Preset4,
+        KeyCode::Digit5 => Key::Preset5,
+        KeyCode::Digit6 => Key::Preset6,
+        KeyCode::F1 => Key::Debug,
+        KeyCode::F11 => Key::Fullscreen,
+        KeyCode::Escape => Key::Escape,
+        KeyCode::ArrowUp => Key::MenuUp,
+        KeyCode::ArrowDown => Key::MenuDown,
+        KeyCode::ArrowLeft => Key::MenuLeft,
+        KeyCode::ArrowRight => Key::MenuRight,
+        KeyCode::Enter => Key::Accept,
+        _ => return None,
+    })
+}

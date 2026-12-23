@@ -1,0 +1,48 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+publish = false
+
+[workspace.dependencies]
+thrust-core = { path = "crates/thrust-core" }
+thrust-gpu = { path = "crates/thrust-gpu" }
+thrust-shader = { path = "crates/thrust-shader" }
+thrust-asset = { path = "crates/thrust-asset" }
+ash = { version = "0.38", default-features = false, features = ["loaded", "std", "debug"] }
+ash-window = "0.13"
+bytemuck = { version = "1.25", features = ["derive"] }
+cpal = { version = "0.18", default-features = false }
+fontdue = "0.9"
+glam = { version = "0.34", features = ["bytemuck"] }
+gltf = { version = "1.4", default-features = false, features = ["utils", "names", "KHR_texture_transform"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+libloading = "0.8"
+meshopt = "0.7"
+raw-window-handle = "0.6"
+texpresso = { version = "2.0", default-features = false }
+zstd = { version = "0.13", default-features = false }
+winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+panic = "abort"

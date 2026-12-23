@@ -1,0 +1,55 @@
+# 009 Quality
+
+## Budgets
+Reference machine: RTX 3060 Ti, Windows 11, release build. These are targets, not results. M0 records the CPU model and M1 confirms or corrects each number.
+
+| Metric | Target |
+|---|---|
+| Empty frame, CPU | under 0.2 ms |
+| Steady-state heap allocations per frame | 0 |
+| Integrate 1 million entities, one thread | under 1 ms |
+| Schedule overhead, 100 empty systems | under 50 us |
+| Cached 50-pass graph, CPU | under 0.3 ms |
+| 100 000 visible instances, CPU render work | under 1 ms |
+| Same scene at 1440p, GPU, raster | under 6 ms |
+| Incremental build after a leaf crate edit | under 3 s |
+| Headless process with an empty world, private memory | under 10 MB |
+| Each additional empty world | under 256 KB |
+| ECS storage for 1 million entities, above raw component size | under 10% |
+| Windowed empty app, RAM allocated by the engine, without the driver | under 32 MB |
+| Memory growth over a one-hour steady run | 0 |
+
+## Memory
+- Every subsystem reports current and peak RAM and VRAM under its own tag. Untagged allocation is a defect.
+- Every pool, cache and queue has a configured limit and a defined behaviour when full.
+- Nothing is reserved for a feature that is not used. Buffers start small and grow at safe points, never during a frame.
+- CPU copies of meshes and textures are released after upload unless the project asks to keep them.
+- Prefer indices of 32 bits or fewer to pointers, quantized data to full floats, and memory-mapped data to copies.
+- Component size is visible in the project catalogue, and padding is reported.
+- When speed and memory conflict, the faster option must show a measured gain and stay within the memory budget. Otherwise the smaller one wins.
+- Memory regressions block a change in the same way as time regressions.
+
+## Tests
+| Kind | Purpose |
+|---|---|
+| Unit and property | Logic, data structures |
+| Miri | Crates with `unsafe` and no FFI |
+| GPU offscreen | Validation clean, golden images with tolerance |
+| Scenario | Whole project behaviour, spec 006 |
+| Replay | Determinism by state hash |
+| Fuzz | Parsers and protocol |
+
+## Benchmarks
+CPU benchmarks are stored with machine details. A regression over 5% beyond noise blocks a change unless a decision accepts it. GPU numbers come from timestamps, with fixed resolution and camera.
+
+## Code style
+- No comments. If code needs explaining, rename, split, or introduce a type. Reasons go into specs.
+- Units and spaces are visible in types or names: `Seconds`, `world_position`.
+- Functions do one thing. Files stay under 500 lines.
+- `unwrap`, `expect` and panics are for tests. Engine code returns errors.
+- `unsafe` is allowed in `thrust-core`, `thrust-jobs`, `thrust-ecs`, `thrust-platform`, `thrust-gpu`, `thrust-upscale` and the loader, and denied elsewhere.
+- Public items are minimal. A type is public only if a user needs it.
+- Generic code is kept thin over non-generic functions to protect compile time.
+
+## Dependencies
+Few, maintained and permissively licensed. Each has a reason in `decisions.md`. `cargo deny` checks licences and advisories.

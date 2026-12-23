@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(bash tools/help.sh)",
+      "Bash(bash tools/ctx.sh)",
+      "Bash(bash tools/doctor.sh)",
+      "Bash(bash tools/spec.sh:*)",
+      "Bash(bash tools/task.sh:*)",
+      "Bash(bash tools/outline.sh:*)",
+      "Bash(bash tools/comments.sh:*)",
+      "Bash(bash tools/check.sh:*)",
+      "Bash(bash tools/test.sh:*)",
+      "Bash(bash tools/selftest.sh)"
+    ],
+    "deny": [
+      "Read(./target/**)"
+    ]
+  }
+}

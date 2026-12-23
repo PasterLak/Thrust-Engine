@@ -1,0 +1,273 @@
+use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io::{Read, Seek, SeekFrom};
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use thrust_core::{Error, Fnv, Result};
+
+const VERSION: &[u8] = b"cook-4";
+const MAGIC: &[u8; 8] = b"THRPAK01";
+const ENTRY_BYTES: usize = 32;
+const LEVEL: i32 = 19;
+
+enum Saved {
+    File(PathBuf),
+    Bytes(Vec<u8>),
+}
+
+enum Source {
+    Folder {
+        root: PathBuf,
+        cache: PathBuf,
+        used: Mutex<HashMap<u64, Saved>>,
+    },
+    Pack {
+        path: PathBuf,
+        entries: HashMap<u64, (Range<u64>, usize)>,
+    },
+}
+
+pub struct AssetStore(Source);
+
+impl AssetStore {
+    pub fn folder(root: &Path, cache: &Path) -> Self {
+        Self(Source::Folder {
+            root: root.to_owned(),
+            cache: cache.to_owned(),
+            used: Mutex::default(),
+        })
+    }
+
+    pub fn pack(path: &Path) -> Result<Self> {
+        let wrap = || Error::wrap("asset.pack", path.display());
+        let mut file = File::open(path).map_err(wrap())?;
+        let size = file.metadata().map_err(wrap())?.len();
+        let entries = read_table(&mut file, size).ok_or_else(|| {
+            Error::new(
+                "asset.pack",
+                format!("{} is damaged or has another version", path.display()),
+            )
+        })?;
+        Ok(Self(Source::Pack {
+            path: path.to_owned(),
+            entries,
+        }))
+    }
+
+    pub fn is_pack(&self) -> bool {
+        matches!(self.0, Source::Pack { .. })
+    }
+
+    pub fn cooked(
+        &self,
+        source: &str,
+        settings: &str,
+        cook: impl FnOnce(&Path) -> Result<Vec<u8>>,
+    ) -> Result<Vec<u8>> {
+        self.cooked_part(source, settings, 0, |_| Some(0), cook)
+    }
+
+    pub fn cooked_part(
+        &self,
+        source: &str,
+        settings: &str,
+        header: usize,
+        skip: impl Fn(&[u8]) -> Option<usize>,
+        cook: impl FnOnce(&Path) -> Result<Vec<u8>>,
+    ) -> Result<Vec<u8>> {
+        let damaged = || Error::new("asset.cache", format!("{source} is damaged"));
+        let trim = |mut bytes: Vec<u8>| {
+            let skipped = bytes.get(..header).and_then(&skip).ok_or_else(damaged)?;
+            if skipped > bytes.len() - header {
+                return Err(damaged());
+            }
+            bytes.drain(header..header + skipped);
+            Ok(bytes)
+        };
+        let key = key(source, settings);
+        let Source::Folder { root, cache, used } = &self.0 else {
+            return trim(self.packed(key, source)?);
+        };
+        let file = root.join(source);
+        let target = cache.join(format!("{:016x}.bin", stamp(key, &file)?));
+        let bytes = match read_part(&target, header, &skip) {
+            Ok(bytes) => bytes,
+            Err(_) => {
+                let bytes = cook(&file)?;
+                write_atomically(&target, &bytes)?;
+                trim(bytes)?
+            }
+        };
+        used.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(key, Saved::File(target));
+        Ok(bytes)
+    }
+
+    pub fn embedded(&self, name: &str) -> Result<Vec<u8>> {
+        self.packed(key(name, ""), name)
+    }
+
+    pub fn embed(&self, name: &str, bytes: Vec<u8>) {
+        if let Source::Folder { used, .. } = &self.0 {
+            let mut used = used.lock().unwrap_or_else(PoisonError::into_inner);
+            used.insert(key(name, ""), Saved::Bytes(bytes));
+        }
+    }
+
+    pub fn export(&self, path: &Path) -> Result<()> {
+        let Source::Folder { used, .. } = &self.0 else {
+            return Err(Error::new("asset.pack", "a pack cannot be exported again"));
+        };
+        let used = used.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut keys: Vec<_> = used.keys().copied().collect();
+        keys.sort_unstable();
+        let mut table = Vec::with_capacity(keys.len() * ENTRY_BYTES);
+        let mut body = Vec::new();
+        for (key, blob) in keys.iter().zip(compress_all(&keys, &used)?) {
+            for value in [*key, body.len() as u64, blob.1.len() as u64, blob.0 as u64] {
+                table.extend_from_slice(&value.to_le_bytes());
+            }
+            body.extend_from_slice(&blob.1);
+        }
+        let mut output = MAGIC.to_vec();
+        output.extend_from_slice(&(keys.len() as u64).to_le_bytes());
+        output.extend_from_slice(&table);
+        output.extend_from_slice(&body);
+        write_atomically(path, &output)
+    }
+
+    fn packed(&self, key: u64, name: &str) -> Result<Vec<u8>> {
+        let missing = || Error::new("asset.missing", format!("{name} is not in the pack"));
+        let Source::Pack { path, entries } = &self.0 else {
+            return Err(missing());
+        };
+        let (range, size) = entries.get(&key).ok_or_else(missing)?;
+        let wrap = || Error::wrap("asset.pack", name);
+        let mut file = File::open(path).map_err(wrap())?;
+        file.seek(SeekFrom::Start(range.start)).map_err(wrap())?;
+        let mut packed = vec![0; (range.end - range.start) as usize];
+        file.read_exact(&mut packed).map_err(wrap())?;
+        let bytes = zstd::bulk::decompress(&packed, *size).map_err(wrap())?;
+        if bytes.len() == *size {
+            Ok(bytes)
+        } else {
+            Err(Error::new("asset.pack", format!("{name} is damaged")))
+        }
+    }
+}
+
+fn compress_all(keys: &[u64], used: &HashMap<u64, Saved>) -> Result<Vec<(usize, Vec<u8>)>> {
+    thrust_core::parallel::map(keys, |key| {
+        let bytes = match &used[key] {
+            Saved::File(path) => fs::read(path).map_err(Error::wrap("asset.cache", path.display()))?,
+            Saved::Bytes(bytes) => bytes.clone(),
+        };
+        let blob = zstd::bulk::compress(&bytes, LEVEL).map_err(Error::wrap("asset.pack", "compress"))?;
+        Ok((bytes.len(), blob))
+    })
+}
+
+fn read_part(path: &Path, header: usize, skip: impl Fn(&[u8]) -> Option<usize>) -> std::io::Result<Vec<u8>> {
+    let mut file = File::open(path)?;
+    let size = file.metadata()?.len() as usize;
+    let mut bytes = vec![0; header];
+    file.read_exact(&mut bytes)?;
+    let skipped = skip(&bytes).ok_or(std::io::ErrorKind::InvalidData)?;
+    bytes.reserve_exact(size.saturating_sub(header + skipped));
+    file.seek(SeekFrom::Current(skipped as i64))?;
+    file.read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+fn read_table(source: &mut impl Read, size: u64) -> Option<HashMap<u64, (Range<u64>, usize)>> {
+    let mut start = [0; 16];
+    source.read_exact(&mut start).ok()?;
+    let word = |data: &[u8], offset: usize| Some(u64::from_le_bytes(*data.get(offset..)?.first_chunk()?));
+    if start[..8] != *MAGIC {
+        return None;
+    }
+    let length = word(&start, 8)?.checked_mul(ENTRY_BYTES as u64)?;
+    let body = length.checked_add(16)?;
+    let limit = size.checked_sub(body)?;
+    let mut table = vec![0; usize::try_from(length).ok()?];
+    source.read_exact(&mut table).ok()?;
+    let mut entries = HashMap::with_capacity(table.len() / ENTRY_BYTES);
+    for entry in table.as_chunks::<ENTRY_BYTES>().0 {
+        let first = word(entry, 8)?;
+        let end = first.checked_add(word(entry, 16)?).filter(|end| *end <= limit)?;
+        let unpacked = usize::try_from(word(entry, 24)?).ok()?;
+        entries.insert(word(entry, 0)?, (body + first..body + end, unpacked));
+    }
+    Some(entries)
+}
+
+fn key(source: &str, settings: &str) -> u64 {
+    Fnv::default()
+        .write(VERSION)
+        .write(source.as_bytes())
+        .write(&[0])
+        .write(settings.as_bytes())
+        .finish()
+}
+
+fn stamp(key: u64, file: &Path) -> Result<u64> {
+    let metadata = fs::metadata(file).map_err(Error::wrap("asset.missing", file.display()))?;
+    let modified = metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok());
+    let modified = modified.map_or(0, |time| time.as_nanos());
+    let hash = Fnv::default()
+        .write(&key.to_le_bytes())
+        .write(&metadata.len().to_le_bytes());
+    Ok(hash.write(&modified.to_le_bytes()).finish())
+}
+
+fn write_atomically(target: &Path, bytes: &[u8]) -> Result<()> {
+    if let Some(folder) = target.parent() {
+        fs::create_dir_all(folder).map_err(Error::wrap("asset.write", folder.display()))?;
+    }
+    let partial = target.with_extension("partial");
+    fs::write(&partial, bytes).map_err(Error::wrap("asset.write", partial.display()))?;
+    fs::rename(&partial, target).map_err(Error::wrap("asset.write", target.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exported_pack_returns_cooked_data_without_sources() {
+        let root = std::env::temp_dir().join(format!("thrust-pack-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("a.txt"), "source").unwrap();
+        let store = AssetStore::folder(&root, &root.join("cache"));
+        let cooked = store.cooked("a.txt", "x", |_| Ok(vec![7; 5000])).unwrap();
+        store.embed("shader", vec![1, 2, 3]);
+        let file = root.join("out.pak");
+        store.export(&file).unwrap();
+        let pack = AssetStore::pack(&file).unwrap();
+        assert_eq!(pack.cooked("a.txt", "x", |_| Ok(Vec::new())).unwrap(), cooked);
+        assert_eq!(pack.embedded("shader").unwrap(), [1, 2, 3]);
+        for source in [&store, &pack] {
+            let part = source.cooked_part(
+                "a.txt",
+                "x",
+                10,
+                |header| Some(header.len() * 100),
+                |_| Ok(Vec::new()),
+            );
+            assert_eq!(part.unwrap().len(), 4000);
+        }
+        assert!(pack.cooked("a.txt", "y", |_| Ok(Vec::new())).is_err());
+        fs::remove_file(root.join("a.txt")).unwrap();
+        assert_eq!(pack.cooked("a.txt", "x", |_| Ok(Vec::new())).unwrap(), cooked);
+        let bytes = fs::read(&file).unwrap();
+        for length in [0, 7, 15, 40, bytes.len() - 1] {
+            assert!(read_table(&mut &bytes[..length], length as u64).is_none());
+        }
+        fs::remove_dir_all(&root).unwrap();
+    }
+}

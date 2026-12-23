@@ -1,0 +1,277 @@
+use crate::commands::Commands;
+use crate::context::Context;
+use crate::device::Gpu;
+use crate::failed;
+use crate::memory::Memory;
+use crate::resources::{Buffer, BufferId, BufferKind};
+use ash::vk;
+use thrust_core::Result;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct BlasId(pub(crate) u32);
+
+pub struct BlasGeometry {
+    pub vertices: BufferId,
+    pub vertex_offset: u64,
+    pub vertex_stride: u64,
+    pub vertex_count: u32,
+    pub indices: BufferId,
+    pub index_offset: u64,
+    pub index_count: u32,
+    pub opaque: bool,
+}
+
+pub(crate) struct Accel {
+    pub raw: vk::AccelerationStructureKHR,
+    buffer: Buffer,
+    address: u64,
+}
+
+impl Accel {
+    pub fn new(
+        context: &Context,
+        memory: &mut Memory,
+        kind: vk::AccelerationStructureTypeKHR,
+        size: u64,
+    ) -> Result<Self> {
+        let buffer = Buffer::new(context, memory, size, BufferKind::AccelStorage)?;
+        let raw = create_structure(context, buffer.raw, 0, size, kind)?;
+        let info = vk::AccelerationStructureDeviceAddressInfoKHR::default().acceleration_structure(raw);
+        let address = unsafe { context.accel.get_acceleration_structure_device_address(&info) };
+        Ok(Self { raw, buffer, address })
+    }
+
+    pub fn destroy(&self, context: &Context, memory: &mut Memory) {
+        unsafe { context.accel.destroy_acceleration_structure(self.raw, None) };
+        self.buffer.destroy(context, memory);
+    }
+}
+
+pub(crate) fn create_structure(
+    context: &Context,
+    buffer: vk::Buffer,
+    offset: u64,
+    size: u64,
+    kind: vk::AccelerationStructureTypeKHR,
+) -> Result<vk::AccelerationStructureKHR> {
+    let info = vk::AccelerationStructureCreateInfoKHR::default()
+        .buffer(buffer)
+        .offset(offset)
+        .size(size)
+        .ty(kind);
+    unsafe { context.accel.create_acceleration_structure(&info, None) }
+        .map_err(failed("create acceleration structure"))
+}
+
+pub(crate) struct Refit {
+    geometries: Vec<vk::AccelerationStructureGeometryKHR<'static>>,
+    ranges: Vec<vk::AccelerationStructureBuildRangeInfoKHR>,
+    scratch: Buffer,
+}
+
+impl Refit {
+    pub fn destroy(&self, context: &Context, memory: &mut Memory) {
+        self.scratch.destroy(context, memory);
+    }
+}
+
+pub(crate) const TRACED: vk::BuildAccelerationStructureFlagsKHR =
+    vk::BuildAccelerationStructureFlagsKHR::PREFER_FAST_TRACE;
+pub(crate) const BLAS: vk::AccelerationStructureTypeKHR = vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL;
+const TLAS: vk::AccelerationStructureTypeKHR = vk::AccelerationStructureTypeKHR::TOP_LEVEL;
+
+fn refit_flags() -> vk::BuildAccelerationStructureFlagsKHR {
+    TRACED | vk::BuildAccelerationStructureFlagsKHR::ALLOW_UPDATE
+}
+
+pub(crate) fn build_info<'a>(
+    kind: vk::AccelerationStructureTypeKHR,
+    flags: vk::BuildAccelerationStructureFlagsKHR,
+    geometries: &'a [vk::AccelerationStructureGeometryKHR<'a>],
+) -> vk::AccelerationStructureBuildGeometryInfoKHR<'a> {
+    vk::AccelerationStructureBuildGeometryInfoKHR::default()
+        .ty(kind)
+        .flags(flags)
+        .mode(vk::BuildAccelerationStructureModeKHR::BUILD)
+        .geometries(geometries)
+}
+
+pub(crate) fn ranges(counts: &[u32]) -> Vec<vk::AccelerationStructureBuildRangeInfoKHR> {
+    counts
+        .iter()
+        .map(|count| vk::AccelerationStructureBuildRangeInfoKHR::default().primitive_count(*count))
+        .collect()
+}
+
+impl Gpu {
+    pub fn create_dynamic_blas(&mut self, parts: &[BlasGeometry]) -> Result<BlasId> {
+        let (geometries, counts) = self.triangles(parts)?;
+        let (built, scratch) = self.build(BLAS, refit_flags(), &geometries, &counts)?;
+        let refit = Refit {
+            geometries,
+            ranges: ranges(&counts),
+            scratch,
+        };
+        self.accels.push((built, Some(refit)));
+        Ok(BlasId(self.accels.len() as u32 - 1))
+    }
+
+    pub fn blas_address(&self, id: BlasId) -> u64 {
+        self.accels[id.0 as usize].0.address
+    }
+
+    pub fn create_tlas(&mut self, instances: BufferId, count: u32) -> Result<()> {
+        self.wait_idle()?;
+        let data = vk::AccelerationStructureGeometryInstancesDataKHR::default().data(
+            vk::DeviceOrHostAddressConstKHR {
+                device_address: self.address(instances)?,
+            },
+        );
+        let geometries = vec![
+            vk::AccelerationStructureGeometryKHR::default()
+                .geometry_type(vk::GeometryTypeKHR::INSTANCES)
+                .geometry(vk::AccelerationStructureGeometryDataKHR { instances: data }),
+        ];
+        let (built, scratch) = self.build(TLAS, TRACED, &geometries, &[count])?;
+        let raws = [built.raw];
+        let mut accel_write =
+            vk::WriteDescriptorSetAccelerationStructureKHR::default().acceleration_structures(&raws);
+        let write = vk::WriteDescriptorSet::default()
+            .dst_set(self.set)
+            .dst_binding(3)
+            .descriptor_count(1)
+            .descriptor_type(vk::DescriptorType::ACCELERATION_STRUCTURE_KHR)
+            .push_next(&mut accel_write);
+        unsafe { self.context.device.update_descriptor_sets(&[write], &[]) };
+        let refit = Refit {
+            geometries,
+            ranges: ranges(&[count]),
+            scratch,
+        };
+        if let Some((old, rebuild)) = self.tlas.replace((built, refit)) {
+            old.destroy(&self.context, &mut self.memory);
+            rebuild.destroy(&self.context, &mut self.memory);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn triangles(
+        &self,
+        parts: &[BlasGeometry],
+    ) -> Result<(Vec<vk::AccelerationStructureGeometryKHR<'static>>, Vec<u32>)> {
+        let mut geometries = Vec::with_capacity(parts.len());
+        let mut counts = Vec::with_capacity(parts.len());
+        for part in parts {
+            let vertices = self.buffer(part.vertices)?.address + part.vertex_offset;
+            let indices = self.buffer(part.indices)?.address + part.index_offset;
+            let triangles = vk::AccelerationStructureGeometryTrianglesDataKHR::default()
+                .vertex_format(vk::Format::R32G32B32_SFLOAT)
+                .vertex_data(vk::DeviceOrHostAddressConstKHR {
+                    device_address: vertices,
+                })
+                .vertex_stride(part.vertex_stride)
+                .max_vertex(part.vertex_count - 1)
+                .index_type(vk::IndexType::UINT32)
+                .index_data(vk::DeviceOrHostAddressConstKHR {
+                    device_address: indices,
+                });
+            let flags = if part.opaque {
+                vk::GeometryFlagsKHR::OPAQUE
+            } else {
+                vk::GeometryFlagsKHR::NO_DUPLICATE_ANY_HIT_INVOCATION
+            };
+            geometries.push(
+                vk::AccelerationStructureGeometryKHR::default()
+                    .geometry_type(vk::GeometryTypeKHR::TRIANGLES)
+                    .geometry(vk::AccelerationStructureGeometryDataKHR { triangles })
+                    .flags(flags),
+            );
+            counts.push(part.index_count / 3);
+        }
+        Ok((geometries, counts))
+    }
+
+    fn build(
+        &mut self,
+        kind: vk::AccelerationStructureTypeKHR,
+        flags: vk::BuildAccelerationStructureFlagsKHR,
+        geometries: &[vk::AccelerationStructureGeometryKHR<'_>],
+        counts: &[u32],
+    ) -> Result<(Accel, Buffer)> {
+        let info = build_info(kind, flags, geometries);
+        let mut sizes = vk::AccelerationStructureBuildSizesInfoKHR::default();
+        unsafe {
+            self.context.accel.get_acceleration_structure_build_sizes(
+                vk::AccelerationStructureBuildTypeKHR::DEVICE,
+                &info,
+                counts,
+                &mut sizes,
+            );
+        }
+        let accel = Accel::new(
+            &self.context,
+            &mut self.memory,
+            kind,
+            sizes.acceleration_structure_size,
+        )?;
+        let scratch_size = sizes.build_scratch_size.max(sizes.update_scratch_size);
+        let scratch = Buffer::new(&self.context, &mut self.memory, scratch_size, BufferKind::Device)?;
+        let info = info
+            .dst_acceleration_structure(accel.raw)
+            .scratch_data(vk::DeviceOrHostAddressKHR {
+                device_address: scratch.address,
+            });
+        let ranges = ranges(counts);
+        self.submit_once(|_, commands| unsafe {
+            self.context
+                .accel
+                .cmd_build_acceleration_structures(commands, &[info], &[&ranges]);
+        })?;
+        Ok((accel, scratch))
+    }
+}
+
+impl Commands<'_> {
+    pub fn refit_blas(&mut self, name: &'static str, ids: &[BlasId]) {
+        if ids.is_empty() {
+            return;
+        }
+        self.accel_barrier();
+        let gpu = &*self.gpu;
+        gpu.frames[gpu.frame].time(&gpu.context.device, self.raw, name, |raw| {
+            for (accel, refit) in ids.iter().map(|id| &gpu.accels[id.0 as usize]) {
+                let Some(refit) = refit else { continue };
+                let info = build_info(BLAS, refit_flags(), &refit.geometries)
+                    .mode(vk::BuildAccelerationStructureModeKHR::UPDATE)
+                    .src_acceleration_structure(accel.raw)
+                    .dst_acceleration_structure(accel.raw)
+                    .scratch_data(vk::DeviceOrHostAddressKHR {
+                        device_address: refit.scratch.address,
+                    });
+                unsafe {
+                    gpu.context
+                        .accel
+                        .cmd_build_acceleration_structures(raw, &[info], &[&refit.ranges]);
+                }
+            }
+        });
+        self.accel_barrier();
+    }
+
+    pub fn build_tlas(&mut self, name: &'static str) {
+        self.accel_barrier();
+        let gpu = &*self.gpu;
+        let Some((accel, rebuild)) = &gpu.tlas else { return };
+        let info = build_info(TLAS, TRACED, &rebuild.geometries)
+            .dst_acceleration_structure(accel.raw)
+            .scratch_data(vk::DeviceOrHostAddressKHR {
+                device_address: rebuild.scratch.address,
+            });
+        gpu.frames[gpu.frame].time(&gpu.context.device, self.raw, name, |raw| unsafe {
+            gpu.context
+                .accel
+                .cmd_build_acceleration_structures(raw, &[info], &[&rebuild.ranges]);
+        });
+        self.accel_barrier();
+    }
+}

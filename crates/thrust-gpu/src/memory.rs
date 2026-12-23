@@ -1,0 +1,157 @@
+use crate::context::Context;
+use crate::failed;
+use ash::vk;
+use thrust_core::{Error, Result};
+
+const BLOCK_SIZE: u64 = 64 << 20;
+const DEDICATED_LIMIT: u64 = BLOCK_SIZE / 4;
+
+#[derive(Clone, Copy)]
+pub(crate) struct Slice {
+    pub memory: vk::DeviceMemory,
+    pub offset: u64,
+    pub mapped: *mut u8,
+}
+
+struct Block {
+    memory: vk::DeviceMemory,
+    memory_type: u32,
+    linear: bool,
+    size: u64,
+    used: u64,
+    dedicated: bool,
+    mapped: *mut u8,
+}
+
+pub(crate) struct Memory {
+    properties: vk::PhysicalDeviceMemoryProperties,
+    blocks: Vec<Block>,
+}
+
+impl Memory {
+    pub fn new(context: &Context) -> Self {
+        let properties = unsafe {
+            context
+                .instance
+                .get_physical_device_memory_properties(context.physical)
+        };
+        Self {
+            properties,
+            blocks: Vec::new(),
+        }
+    }
+
+    pub fn allocate(
+        &mut self,
+        context: &Context,
+        needs: vk::MemoryRequirements,
+        flags: vk::MemoryPropertyFlags,
+        linear: bool,
+        transient: bool,
+    ) -> Result<Slice> {
+        let memory_type = self.find_type(needs.memory_type_bits, flags)?;
+        let dedicated = transient || needs.size > DEDICATED_LIMIT;
+        if !dedicated {
+            for block in &mut self.blocks {
+                let start = block.used.next_multiple_of(needs.alignment);
+                if !block.dedicated
+                    && block.memory_type == memory_type
+                    && block.linear == linear
+                    && start + needs.size <= block.size
+                {
+                    block.used = start + needs.size;
+                    return Ok(block.slice(start));
+                }
+            }
+        }
+        let size = if dedicated { needs.size } else { BLOCK_SIZE };
+        let mut block = self.create_block(context, memory_type, linear, size, flags)?;
+        block.used = needs.size;
+        block.dedicated = dedicated;
+        let slice = block.slice(0);
+        self.blocks.push(block);
+        Ok(slice)
+    }
+
+    pub fn release_dedicated(&mut self, context: &Context, slice: Slice) {
+        if let Some(index) = self.blocks.iter().position(|block| block.memory == slice.memory)
+            && self.blocks[index].dedicated
+        {
+            let block = self.blocks.swap_remove(index);
+            unsafe { context.device.free_memory(block.memory, None) };
+        }
+    }
+
+    pub fn reserved_bytes(&self) -> u64 {
+        self.blocks.iter().map(|block| block.size).sum()
+    }
+
+    pub fn destroy(&mut self, context: &Context) {
+        for block in self.blocks.drain(..) {
+            unsafe { context.device.free_memory(block.memory, None) };
+        }
+    }
+
+    fn find_type(&self, bits: u32, flags: vk::MemoryPropertyFlags) -> Result<u32> {
+        (0u32..)
+            .zip(self.properties.memory_types_as_slice())
+            .find(|(index, kind)| bits & (1 << index) != 0 && kind.property_flags.contains(flags))
+            .map(|(index, _)| index)
+            .ok_or_else(|| Error::new("gpu.memory_type", format!("no memory type with {flags:?}")))
+    }
+
+    fn create_block(
+        &self,
+        context: &Context,
+        memory_type: u32,
+        linear: bool,
+        size: u64,
+        flags: vk::MemoryPropertyFlags,
+    ) -> Result<Block> {
+        let mut address =
+            vk::MemoryAllocateFlagsInfo::default().flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);
+        let mut info = vk::MemoryAllocateInfo::default()
+            .allocation_size(size)
+            .memory_type_index(memory_type);
+        if linear {
+            info = info.push_next(&mut address);
+        }
+        let memory =
+            unsafe { context.device.allocate_memory(&info, None) }.map_err(failed("allocate memory"))?;
+        let mapped = if flags.contains(vk::MemoryPropertyFlags::HOST_VISIBLE) {
+            unsafe {
+                context
+                    .device
+                    .map_memory(memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty())
+            }
+            .map_err(failed("map memory"))?
+            .cast()
+        } else {
+            std::ptr::null_mut()
+        };
+        Ok(Block {
+            memory,
+            memory_type,
+            linear,
+            size,
+            used: 0,
+            dedicated: false,
+            mapped,
+        })
+    }
+}
+
+impl Block {
+    fn slice(&self, offset: u64) -> Slice {
+        let mapped = if self.mapped.is_null() {
+            self.mapped
+        } else {
+            unsafe { self.mapped.add(offset as usize) }
+        };
+        Slice {
+            memory: self.memory,
+            offset,
+            mapped,
+        }
+    }
+}

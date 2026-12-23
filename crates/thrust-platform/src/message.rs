@@ -1,0 +1,22 @@
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub fn show_error(title: &str, text: &str) {
+    use std::ffi::c_void;
+    use std::ptr;
+
+    const ICON_ERROR: u32 = 0x10;
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn MessageBoxW(owner: *mut c_void, text: *const u16, title: *const u16, kind: u32) -> i32;
+    }
+
+    let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (title, text) = (wide(title), wide(text));
+    unsafe { MessageBoxW(ptr::null_mut(), text.as_ptr(), title.as_ptr(), ICON_ERROR) };
+}
+
+#[cfg(not(windows))]
+pub fn show_error(title: &str, text: &str) {
+    eprintln!("{title}: {text}");
+}

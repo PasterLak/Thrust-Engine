@@ -1,0 +1,104 @@
+#include "glare.slang"
+#include "grade.slang"
+#include "rain.slang"
+#include "sharpen.slang"
+
+float3 agx(float3 color) {
+    color = float3(dot(color, float3(0.842479, 0.0784336, 0.0792237)), dot(color, float3(0.0423283, 0.878468, 0.0791661)),
+                   dot(color, float3(0.0423757, 0.0784336, 0.879142)));
+    color = saturate((log2(max(color, 1e-10)) + 12.47393) / 16.5);
+    float3 x2 = color * color;
+    float3 x4 = x2 * x2;
+    color = 15.5 * x4 * x2 - 40.14 * x4 * color + 31.96 * x4 - 6.868 * x2 * color + 0.4298 * x2 + 0.1191 * color - 0.00232;
+    float grey = luminance(color);
+    color = pow(max(color, 0.0), 1.42) * 1.13;
+    color = grey + 1.36 * (color - grey);
+    color = float3(dot(color, float3(1.19688, -0.0980209, -0.0990297)), dot(color, float3(-0.0528969, 1.1519, -0.0989612)),
+                   dot(color, float3(-0.0529716, -0.0980434, 1.15107)));
+    return saturate(color);
+}
+
+float3 loadColor(Frame* frame, int2 pixel) {
+    pixel = clamp(pixel, int2(0), int2(frame->outputSize) - 1);
+    return images[frame->resolved][pixel].rgb;
+}
+
+float edgeLuma(Frame* frame, int2 pixel) {
+    float value = luminance(loadColor(frame, pixel)) * frame->exposure[0];
+    return sqrt(value / (1.0 + value));
+}
+
+float3 smoothEdges(Frame* frame, int2 pixel, float2 uv, float3 color) {
+    float nw = edgeLuma(frame, pixel + int2(-1, -1));
+    float ne = edgeLuma(frame, pixel + int2(1, -1));
+    float sw = edgeLuma(frame, pixel + int2(-1, 1));
+    float se = edgeLuma(frame, pixel + int2(1, 1));
+    float middle = edgeLuma(frame, pixel);
+    float low = min(middle, min(min(nw, ne), min(sw, se)));
+    float high = max(middle, max(max(nw, ne), max(sw, se)));
+    if (high - low < max(0.04, high * 0.12)) return color;
+    float2 along = float2(sw + se - nw - ne, nw + sw - ne - se);
+    along = clamp(along / (min(abs(along.x), abs(along.y)) + 0.01), -6.0, 6.0) / float2(frame->outputSize);
+    float3 near = textures[frame->resolved].SampleLevel(samplers[1], uv - along / 6.0, 0.0).rgb;
+    near = (near + textures[frame->resolved].SampleLevel(samplers[1], uv + along / 6.0, 0.0).rgb) * 0.5;
+    float3 far = textures[frame->resolved].SampleLevel(samplers[1], uv - along * 0.5, 0.0).rgb;
+    far = near * 0.5 + (far + textures[frame->resolved].SampleLevel(samplers[1], uv + along * 0.5, 0.0).rgb) * 0.25;
+    float check = luminance(far) * frame->exposure[0];
+    check = sqrt(check / (1.0 + check));
+    return check < low || check > high ? near : far;
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void main(uint3 id: SV_DispatchThreadID) {
+    Frame* frame = push.frame;
+    if (any(id.xy >= frame->outputSize)) return;
+    float2 uv = (float2(id.xy) + 0.5) / float2(frame->outputSize);
+    int2 pixel = int2(id.xy);
+    float3 color = loadColor(frame, pixel);
+    if ((frame->features & USE_EDGES) != 0) color = smoothEdges(frame, pixel, uv, color);
+    if (frame->sharpness > 0.0) {
+        float3 ring[4] = { loadColor(frame, pixel + int2(1, 0)), loadColor(frame, pixel - int2(1, 0)),
+                           loadColor(frame, pixel + int2(0, 1)), loadColor(frame, pixel - int2(0, 1)) };
+        color = sharpenContrast(frame, color, ring);
+    }
+
+    float3 bloom = float3(0.0);
+    float aspect = float(frame->outputSize.x) / float(frame->outputSize.y);
+    for (int level = 2; level <= 6; level++) {
+        float radius = 0.7 * exp2(float(level)) / float(frame->outputSize.x);
+        float3 tap = float3(0.0);
+        for (int i = 0; i < 4; i++) {
+            float2 offset = float2((i & 1) * 2 - 1, (i >> 1) * 2 - 1) * radius;
+            offset.y *= aspect;
+            tap += textures[frame->resolved].SampleLevel(samplers[1], uv + offset, float(level)).rgb;
+        }
+        bloom += tap * 0.25;
+    }
+    color = lerp(color, bloom / 5.0, 0.055);
+    if ((frame->features & USE_FLARE) != 0) color += lensFlare(frame, uv, aspect);
+    if (frame->rain > 0.0) {
+        float3 direction = primaryDirection(frame, uv);
+        uint2 inner = uint2(uv * float2(frame->size));
+        float distance = images[frame->depth][inner].r;
+        color += rainLight(frame, inner, uv, direction, distance);
+    }
+    float2 centered = uv - 0.5;
+    color *= 1.0 - dot(centered, centered) * 0.45;
+    float level = frame->exposure[0] * frame->brightness;
+    color = agx(color * level);
+    if (frame->pictureFilter != 0) color = applyFilter(frame, color, agx(bloom / 5.0 * level), uv, id.xy);
+    float noise = hash21(float2(id.xy) + float(frame->index % 64) * 5.3) - 0.5;
+    if (frame->debug == 1) {
+        uint2 inner = uint2(uv * float2(frame->size));
+        color = decodeOct(images[frame->normals][inner].xy) * 0.5 + 0.5;
+    } else if (frame->debug == 2) {
+        uint2 inner = uint2(uv * float2(frame->size));
+        color = saturate(images[push.source][inner].rgb * frame->exposure[0]);
+    } else if (frame->debug == 3) {
+        uint2 inner = uint2(uv * float2(frame->size));
+        color = images[push.source][inner].aaa;
+    }
+    if (frame->neuralSize.x == 0) color = applyOverlay(frame, id.xy, color);
+    images[frame->screen][id.xy] = float4(color + noise / 255.0, 1.0);
+}

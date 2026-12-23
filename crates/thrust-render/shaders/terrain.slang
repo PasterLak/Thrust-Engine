@@ -1,0 +1,271 @@
+#ifndef THRUST_TERRAIN
+#define THRUST_TERRAIN
+#include "surface.slang"
+
+static const float LAYER_SIZES[6] = { 3.5, 5.0, 1.8, 2.1, 1.5, 2.0 };
+static const uint LAYER_ROCK = 1;
+static const uint LAYER_LEAVES = 2;
+static const uint LAYER_PEBBLES = 3;
+static const uint LAYER_TWIGS = 4;
+static const uint LAYER_GRAVEL = 5;
+
+struct RockSample {
+    float3 color;
+    float3 tilt;
+}
+
+float4 scatteredTexture(uint slot, float2 p, float meters, float lod, int axis) {
+    float pick = valueNoise(p / meters * 0.37 + 5.0) * 7.0;
+    float base = floor(pick);
+    float share = smoothstep(0.25, 0.75, pick - base);
+    float2 a = float2(hash21(float2(base, 3.1)), hash21(float2(base, 8.7)));
+    float2 b = float2(hash21(float2(base + 1.0, 3.1)), hash21(float2(base + 1.0, 8.7)));
+    if (share <= 0.0) return samplePlanar(slot, p / meters + a, meters, lod, axis);
+    if (share >= 1.0) return samplePlanar(slot, p / meters + b, meters, lod, axis);
+    return lerp(samplePlanar(slot, p / meters + a, meters, lod, axis), samplePlanar(slot, p / meters + b, meters, lod, axis), share);
+}
+
+RockSample rockFace(Material material, float3 p, float3 n, float meters, float cone) {
+    RockSample rock = {};
+    float lod = clamp(log2(max(cone, 1e-6) * 1024.0 / meters), 0.0, 9.0);
+    float3 weights = pow(abs(n), 5.0);
+    weights /= weights.x + weights.y + weights.z;
+    float2 planes[3] = { p.zy, p.xz, p.xy };
+    for (int axis = 0; axis < 3; axis++) {
+        if (weights[axis] < 0.06) continue;
+        rock.color += scatteredTexture(material.albedo, planes[axis], meters, lod, axis).rgb * weights[axis];
+        float2 xy = scatteredTexture(material.normal, planes[axis], meters, lod, axis).rg * 2.0 - 1.0;
+        float3 tilt = axis == 0 ? float3(0.0, xy.y, xy.x) : axis == 1 ? float3(xy.x, 0.0, xy.y) : float3(xy.x, xy.y, 0.0);
+        rock.tilt += tilt * weights[axis];
+    }
+    return rock;
+}
+
+float3 cliffColor(Material material, float3 p, float3 n, float cone, out float3 tilt) {
+    RockSample near = rockFace(material, p, n, 6.0, cone);
+    RockSample middle = rockFace(material, p + 31.0, n, 27.0, cone);
+    RockSample far = rockFace(material, p + 77.0, n, 118.0, cone);
+    float close = saturate(1.6 - cone * 9.0);
+    tilt = near.tilt * close * 0.8 + middle.tilt * 0.75 + far.tilt * 0.4;
+    float value = luminance(near.color) * 0.4 + luminance(middle.color) * 0.45 + luminance(far.color) * 0.22;
+    float warp = fbm(p.xz * 0.013 + p.y * 0.009, 4);
+    float bed = dot(p, float3(0.19, 0.93, 0.31)) * 0.045 + warp * 5.0;
+    float strata = lerp(valueNoise(float2(bed, 3.0)), valueNoise(float2(bed * 4.3, 9.0)), 0.4);
+    float3 pale = lerp(float3(0.86, 0.88, 0.92), float3(1.02, 0.93, 0.82), smoothstep(0.3, 0.7, valueNoise(p.xz * 0.011 + p.y * 0.017)));
+    float3 stone = value * pale * lerp(0.72, 1.18, strata);
+    float2 facing = n.xz * n.xz + 1e-4;
+    float sided = smoothstep(0.35, 0.65, facing.x / (facing.x + facing.y));
+    float run = lerp(fbm(float2(p.x * 0.13 + warp * 2.0, p.y * 0.012), 4), fbm(float2(p.z * 0.13 + warp * 2.0 + 40.0, p.y * 0.012), 4), sided);
+    float streak = smoothstep(0.55, 0.8, run);
+    stone *= lerp(1.0, 0.5, streak * smoothstep(0.8, 0.5, n.y));
+    float lichen = smoothstep(0.55, 0.75, fbm(p.xz * 0.21 + p.y * 0.17, 4));
+    return lerp(stone, stone * float3(0.95, 1.0, 0.62) + float3(0.006, 0.008, 0.0), lichen * 0.6);
+}
+
+float3 heathColor(float3 p, float3 tint, float cone, out float2 bump) {
+    float2 q = p.xz;
+    float2 lean = float2(p.y, -p.y) * 0.5;
+    float kept = saturate(1.6 - cone * 0.9);
+    float clumps = fbm((q + lean) * 0.42 + 13.0, 3);
+    float shrubs = smoothstep(0.5, 0.62, clumps + (fbm(q * 0.045 + 60.0, 3) - 0.5) * 0.9);
+    float leaf = lerp(0.5, valueNoise((q + lean) * 2.7), kept);
+    float step = 0.35;
+    bump = float2(valueNoise((q + lean) * 0.9 + float2(step, 0.0)), valueNoise((q + lean) * 0.9 + float2(0.0, step))) - valueNoise((q + lean) * 0.9);
+    bump *= kept * lerp(0.35, 1.5, shrubs);
+    float3 grass = tint * lerp(0.62, 1.12, leaf);
+    float3 bush = lerp(float3(0.014, 0.026, 0.008), float3(0.05, 0.072, 0.018), leaf);
+    float3 autumn = float3(0.11, 0.055, 0.02);
+    bush = lerp(bush, autumn, smoothstep(0.64, 0.78, valueNoise(q * 0.09 + 11.0)) * 0.5);
+    return lerp(grass, bush, shrubs * 0.88);
+}
+
+void washShore(Frame* frame, inout Surface surface, float cone, bool detailed) {
+    float height = surface.position.y;
+    float2 p = surface.position.xz;
+    float ragged = (valueNoise(p * 0.9) - 0.5) * 0.22;
+    float damp = smoothstep(0.62, 0.08, height + ragged);
+    surface.albedo *= lerp(1.0, 0.5, damp);
+    surface.roughness = lerp(surface.roughness, 0.42, damp);
+    if (!detailed || height > 0.3) return;
+    float above = swashLevel(frame, p) - height;
+    float film = smoothstep(-0.004, 0.03, above) * smoothstep(-0.3, -0.1, height);
+    float2 ripple = float2(valueNoise(p * 7.0 + frame->time * 1.1), valueNoise(p * 7.0 + 30.0 - frame->time)) - 0.5;
+    surface.shading = normalize(lerp(surface.shading, normalize(float3(ripple.x * 0.12, 1.0, ripple.y * 0.12)), film * 0.8));
+    surface.roughness = lerp(surface.roughness, 0.1, film);
+    surface.albedo *= lerp(1.0, 0.85, film);
+    float rim = smoothstep(-0.006, 0.006, above) * smoothstep(0.05, 0.012, above);
+    if (rim > 0.0 && cone < 0.06) {
+        float lace = bubbles(p * 9.0 + ripple) * 0.6 + bubbles(p * 23.0) * 0.5;
+        surface.albedo = lerp(surface.albedo, float3(0.62, 0.65, 0.66), smoothstep(0.35, 0.9, lace) * rim * 0.75 * smoothstep(0.06, 0.02, cone));
+    }
+}
+
+void shadeTerrain(Frame* frame, uint index, inout Surface surface, float cone, bool detailed, float3 direction) {
+    float3 p = surface.position;
+    float3 n = surface.shading;
+    float2 q = p.xz;
+    float range = length(p - frame->eye);
+    float fine = valueNoise(q * 0.7) * 0.5 + valueNoise(q * 2.9) * 0.3;
+    float detail = fbm(q * 0.11 + p.y * 0.05, 4) - 0.5;
+    float outcrop = smoothstep(0.52, 0.74, fbm(float2(q.x + q.y * 0.4, p.y * 1.6 + q.y * 0.3) * 0.045, 5)) * smoothstep(0.985, 0.9, n.y);
+    float exposure = n.y + detail * 0.4 - outcrop * 0.16 - smoothstep(90.0, 300.0, p.y) * 0.12;
+    float steep = smoothstep(0.8, 0.7, exposure);
+    float scree = smoothstep(0.9, 0.82, exposure) * (1.0 - steep) * smoothstep(12.0, 45.0, p.y);
+    float beach = smoothstep(1.5, 0.5, p.y + (fine - 0.4) * 1.4);
+    float twigs = smoothstep(0.5, 0.6, fbm(q * 0.13 + 31.0, 3) + (fine - 0.4) * 0.25);
+    float leaves = smoothstep(0.55, 0.64, fbm(q * 0.17 + 77.0, 3) + (fine - 0.4) * 0.25);
+    float bare = barePatch(q);
+    uint layer = steep > 0.5 ? LAYER_ROCK : beach > 0.5 ? LAYER_PEBBLES : bare > 0.5 ? LAYER_GRAVEL : leaves > 0.5 ? LAYER_LEAVES : twigs > 0.5 ? LAYER_TWIGS : 0;
+    if (detailed && (frame->features & USE_RELIEF) != 0 && range < 14.0 && layer != LAYER_ROCK) {
+        float meters = LAYER_SIZES[layer];
+        float lod = clamp(log2(max(cone, 1e-6) * 1024.0 / meters), 0.0, 9.0);
+        float2 shift = reliefOffset(frame, frame->materials[index + layer], q / meters, direction, float3(meters, 0.0, 0.0), float3(0.0, 0.0, meters), surface.normal, lod);
+        q += shift * meters * smoothstep(14.0, 8.0, range);
+    }
+    float3 tint = meadowTint(q);
+    float close = smoothstep(110.0, 25.0, range);
+    float ground = saturate(luminance(worldTexture(frame->materials[index].albedo, q, 3.5, cone)) * 5.0);
+    float2 bump = float2(0.0);
+    float3 color = tint * lerp(0.45, 1.25, ground);
+    if (close < 1.0) color = lerp(heathColor(p, tint, cone, bump) * lerp(0.7, 1.15, ground), color, close);
+    if (close > 0.0) {
+        float3 turf = worldTexture(frame->materials[index].albedo, q, 1.7, cone);
+        turf = lerp(turf, float3(luminance(turf)), 0.6);
+        color = lerp(color, worldTexture(frame->materials[index + LAYER_TWIGS].albedo, q, 1.5, cone) * 0.75, twigs * close * 0.85);
+        color = lerp(color, worldTexture(frame->materials[index + LAYER_LEAVES].albedo, q, 1.8, cone) * 0.7, leaves * close * 0.85);
+        color *= lerp(1.0, 0.42, close);
+        color = lerp(color, tint * turf * 3.4 + turf * 0.06, close * 0.7 * smoothstep(0.7, 1.4, p.y));
+        if (bare > 0.0) {
+            float height = worldTexture(frame->materials[index + LAYER_GRAVEL].height, q, 2.0, cone).r;
+            color = lerp(color, worldTexture(frame->materials[index + LAYER_GRAVEL].albedo, q, 2.0, cone) * float3(0.36, 0.37, 0.33), heightBlend(bare, height) * close);
+        }
+    }
+    if (scree > 0.0) {
+        float3 rubble = worldTexture(frame->materials[index + LAYER_GRAVEL].albedo, q, 5.3, cone);
+        color = lerp(color, luminance(rubble) * float3(0.62, 0.63, 0.65), scree * 0.75);
+    }
+    float forest = smoothstep(0.45, 0.62, fbm(q * 0.013 + 21.0, 4)) * smoothstep(210.0, 130.0, p.y) * smoothstep(9.0, 30.0, p.y);
+    float crowns = valueNoise(q * 0.31) * valueNoise(q * 0.13 + 5.0);
+    color = lerp(color, lerp(float3(0.012, 0.022, 0.009), float3(0.032, 0.05, 0.014), crowns * 1.6), forest * 0.8 * smoothstep(250.0, 700.0, range));
+    if (beach > 0.0) {
+        float3 shore = worldTexture(frame->materials[index + LAYER_PEBBLES].albedo, q, 2.1, cone);
+        float pebbles = range < 40.0 ? heightBlend(beach, worldTexture(frame->materials[index + LAYER_PEBBLES].height, q, 2.1, cone).r) : beach;
+        color = lerp(color, lerp(shore, float3(luminance(shore)), 0.35) * 0.75, pebbles);
+    }
+    float3 rough = normalize(n - float3(bump.x, 0.0, bump.y) * (1.0 - close));
+    if (steep > 0.0) {
+        float3 tilt;
+        float3 stone = cliffColor(frame->materials[index + LAYER_ROCK], p, n, cone, tilt);
+        float ledge = smoothstep(0.5, 0.72, fine * 0.7 + (n.y + tilt.y * 0.4 - 0.45)) * smoothstep(260.0, 90.0, p.y);
+        stone = lerp(stone, tint * 0.75, ledge * 0.7);
+        color = lerp(color, stone, steep);
+        rough = normalize(lerp(rough, normalize(n + tilt * 0.75), steep));
+    }
+    if (p.y > 110.0) {
+        float broad = fbm(q * 0.021 + 3.0, 4);
+        float gullies = fbm(float2(q.x * 0.05 + detail, q.y * 0.05 - p.y * 0.01), 4);
+        float snow = smoothstep(170.0, 310.0, p.y + (broad - 0.5) * 200.0 + (gullies - 0.5) * 150.0) * smoothstep(0.5, 0.74, n.y + detail * 0.5 + (gullies - 0.5) * 0.35);
+        color = lerp(color, float3(0.78, 0.82, 0.88), snow);
+        rough = normalize(lerp(rough, n, snow * 0.7));
+    }
+    surface.albedo = color;
+    surface.roughness = 0.95;
+    surface.metal = 0.0;
+    surface.soil = 1.0;
+    if (detailed) {
+        float3 bent = rough;
+        if (cone < 0.15 && layer != LAYER_ROCK) {
+            float2 xy = worldTexture(frame->materials[index + layer].normal, q, LAYER_SIZES[layer], cone).rg * 2.0 - 1.0;
+            float3 t, b;
+            basis(n, t, b);
+            bent = normalize(bent + (t * xy.x + b * xy.y) * smoothstep(0.15, 0.03, cone));
+        }
+        if (dot(bent, surface.normal) > 0.05) surface.shading = bent;
+    }
+    if (p.y < 0.9) washShore(frame, surface, cone, detailed);
+}
+
+float scannedCracks(Material scan, float2 p, float cone) {
+    static const float CELL = 4.6;
+    float2 cell = floor(p / CELL);
+    float seed = hash21(cell + 13.0);
+    if (seed > 0.42) return 0.0;
+    float reach = lerp(1.0, 1.9, frac(seed * 91.0));
+    float2 middle = (cell + 0.5) * CELL + (float2(hash21(cell + 3.0), hash21(cell + 29.0)) - 0.5) * (CELL - reach * 2.0 - 0.3);
+    float2 away = p - middle;
+    float ragged = (fbm(p * 1.4 + 11.0, 3) - 0.5) * 1.3;
+    float inside = smoothstep(reach, reach * 0.45, length(away) + ragged);
+    if (inside <= 0.0) return 0.0;
+    float turn = seed * 97.0;
+    float2 place = float2(away.x * cos(turn) - away.y * sin(turn), away.x * sin(turn) + away.y * cos(turn)) + frac(seed * 531.0) * 2.4;
+    float3 photo = worldTexture(scan.albedo, place, 2.4, max(cone, 0.0035));
+    return smoothstep(0.075, 0.03, luminance(photo)) * inside;
+}
+
+void wearTarmac(Frame* frame, uint index, inout Surface surface, float cone, bool detailed) {
+    Material material = frame->materials[index];
+    float2 q = surface.position.xz;
+    float meters = 1.0 / material.uvScale;
+    float2 turned = float2(q.x * 0.81 - q.y * 0.59, q.x * 0.59 + q.y * 0.81) * 0.83 + 7.3;
+    float mixed = smoothstep(0.35, 0.65, valueNoise(q * 0.9 + 21.0) * 0.6 + valueNoise(q * 2.7) * 0.4);
+    float3 other = worldTexture(material.albedo, turned, meters, cone) * material.color;
+    surface.albedo = lerp(surface.albedo, other, mixed);
+    float broad = fbm(q * 0.16 + 31.0, 3);
+    surface.albedo *= lerp(0.72, 1.3, broad);
+    if (cone > 0.05 || !detailed) return;
+    float cracks = scannedCracks(frame->materials[index + 1], q, cone);
+    surface.albedo *= lerp(1.0, 0.3, cracks);
+    surface.occlusion *= lerp(1.0, 0.6, cracks);
+    surface.roughness = lerp(surface.roughness, 0.95, cracks);
+}
+
+void blendVerge(Frame* frame, Material material, inout Surface surface, float edge, float cone, bool detailed, float3 direction) {
+    float2 q = surface.position.xz;
+    float broad = fbm(q * 0.38 + 9.0, 3) - 0.5;
+    float ragged = fbm(q * 1.9, 3) - 0.5;
+    float outer = edge - material.verge + broad * 1.1 + ragged * 0.4;
+    float limit = edge - material.verge;
+    float covered = smoothstep(-0.35, 0.45, outer);
+    covered = max(covered * smoothstep(-0.9, -0.3, limit), smoothstep(0.3, 0.62, limit));
+    float gravel = material.verge > 0.0 ? smoothstep(-0.55, 0.3, edge + broad * 0.7 + ragged * 0.5) : 0.0;
+    float dust = material.verge > 0.0 ? smoothstep(-1.5, 0.0, edge + broad * 1.6) : 0.0;
+    surface.albedo = lerp(surface.albedo, surface.albedo * float3(0.82, 0.74, 0.62) + float3(0.012, 0.009, 0.005), dust * 0.7);
+    float stones = 0.5;
+    if (gravel > 0.0) {
+        Material layer = frame->materials[material.base + LAYER_GRAVEL];
+        float meters = LAYER_SIZES[LAYER_GRAVEL];
+        float lod = clamp(log2(max(cone, 1e-6) * 1024.0 / meters), 0.0, 9.0);
+        float2 place = q;
+        if (detailed && (frame->features & USE_RELIEF) != 0 && cone < 0.03) {
+            place += reliefOffset(frame, layer, q / meters, direction, float3(meters, 0.0, 0.0), float3(0.0, 0.0, meters), surface.normal, lod) * meters;
+        }
+        stones = worldTexture(layer.height, place, meters, cone).r;
+        float over = saturate((gravel * 1.75 - 1.0 + stones) * 4.0);
+        float3 rubble = worldTexture(layer.albedo, place, meters, cone);
+        rubble = lerp(rubble, float3(luminance(rubble)), 0.35) * float3(0.44, 0.45, 0.45);
+        surface.albedo = lerp(surface.albedo, rubble, over);
+        surface.roughness = lerp(surface.roughness, 0.92, over);
+        surface.metal *= 1.0 - over;
+        surface.occlusion = lerp(surface.occlusion, lerp(0.55, 1.0, stones), over);
+        if (detailed) {
+            float2 xy = worldTexture(layer.normal, place, meters, cone).rg * 2.0 - 1.0;
+            float3 bent = normalize(surface.normal + float3(xy.x, 0.0, xy.y));
+            surface.shading = normalize(lerp(surface.shading, bent, over));
+        }
+        surface.soil = over * 0.6;
+    }
+    if (covered <= 0.0) return;
+    float hidden = saturate((covered * 1.8 - 0.9 + (0.5 - stones) * 0.8) * 2.0);
+    if (hidden <= 0.0) return;
+    Surface ground = surface;
+    ground.shading = surface.normal;
+    shadeTerrain(frame, material.base, ground, cone, detailed, direction);
+    surface.albedo = lerp(surface.albedo, ground.albedo, hidden);
+    surface.roughness = lerp(surface.roughness, ground.roughness, hidden);
+    surface.metal *= 1.0 - hidden;
+    surface.occlusion = lerp(surface.occlusion, 1.0, hidden);
+    surface.shading = normalize(lerp(surface.shading, ground.shading, hidden));
+    surface.soil = lerp(surface.soil, 1.0, hidden);
+}
+
+#endif

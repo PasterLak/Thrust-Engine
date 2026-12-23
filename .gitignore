@@ -1,0 +1,13 @@
+/target/
+/.cache/
+/third_party/sdk/
+__pycache__/
+*.pdb
+*.spv
+.claude/settings.local.json
+*.partial
+*.log
+*.keep
+*.bak
+.env
+/.claude/worktrees/

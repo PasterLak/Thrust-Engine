@@ -1,0 +1,127 @@
+#ifndef THRUST_RAIN
+#define THRUST_RAIN
+#include "common.slang"
+
+struct CellWalk {
+    float2 cell;
+    float2 next;
+    float2 stride;
+    float2 heading;
+
+    __init(float2 start, float2 direction) {
+        cell = floor(start);
+        heading = select(direction >= 0.0, float2(1.0), float2(-1.0));
+        stride = 1.0 / max(abs(direction), 1e-5);
+        next = select(heading > 0.0, cell + 1.0 - start, start - cell) * stride;
+    }
+
+    [mutating] float advance() {
+        float travelled = min(next.x, next.y);
+        if (next.x < next.y) {
+            next.x += stride.x;
+            cell.x += heading.x;
+        } else {
+            next.y += stride.y;
+            cell.y += heading.y;
+        }
+        return travelled;
+    }
+}
+
+float fallingDrops(Frame* frame, float3 direction, float distance, float size, float2 span, int steps, float pixel) {
+    static const float PERIOD = 2.1;
+    static const float RADIUS = 0.0011;
+    float2 slant = frame->windHeading * frame->wind * 0.13;
+    float2 origin = frame->eye.xz + slant * frame->eye.y;
+    float2 heading = direction.xz + slant * direction.y;
+    heading += float2(1e-4, 1.3e-4);
+    float squared = dot(heading, heading);
+    float reach = min(span.y, distance);
+    CellWalk walk = CellWalk((origin + heading * span.x) / size, heading / size);
+    float sum = 0.0;
+    float travelled = 0.0;
+    for (int i = 0; i < steps && span.x + travelled < reach; i++) {
+        float2 cell = walk.cell;
+        travelled = walk.advance();
+        float seed = hash21(cell + size * 71.0);
+        float2 center = (cell + 0.1 + 0.8 * float2(seed, hash21(cell + 57.3))) * size;
+        float along = dot(center - origin, heading) / squared;
+        if (along <= span.x || along >= reach) continue;
+        float radius = max(RADIUS, pixel * along * 0.75);
+        float cover = 1.0 - length(origin + heading * along - center) / radius;
+        if (cover <= 0.0) continue;
+        float height = frame->eye.y + direction.y * along;
+        float fall = (height + frame->time * lerp(7.4, 9.2, frac(seed * 17.0))) / PERIOD + seed * 91.0;
+        float drop = hash21(float2(floor(fall), seed * 311.0));
+        if (drop > 0.35 + 0.65 * frame->rain) continue;
+        float part = frac(fall) * PERIOD;
+        float streak = lerp(0.1, 0.24, drop);
+        float shape = smoothstep(0.0, 0.03, part) * smoothstep(streak, streak * 0.35, part);
+        if (shape <= 0.0) continue;
+        float2 there = frame->eye.xz + direction.xz * along;
+        shape *= smoothstep(span.x, span.x * 1.5, along) * smoothstep(span.y, span.y * 0.65, along);
+        sum += shape * cover * sqrt(RADIUS / radius) * openToSky(frame, float3(there.x, height, there.y));
+    }
+    return sum;
+}
+
+float splashDrops(Frame* frame, float3 direction, float distance, float3 normal, float pixel) {
+    if (distance > 15.0 || normal.y < 0.7) return 0.0;
+    static const float SIZE = 0.17;
+    static const float LIFE = 0.24;
+    float3 ground = frame->eye + direction * distance;
+    float open = openToSky(frame, ground + float3(0.0, 0.12, 0.0));
+    if (open < 0.05) return 0.0;
+    float back = min(0.09 / max(-dot(direction, normal), 0.1), min(0.8, distance * 0.5));
+    float start = distance - back;
+    float3 from = frame->eye + direction * start;
+    CellWalk walk = CellWalk(from.xz / SIZE, direction.xz / SIZE + 1e-4);
+    float sum = 0.0;
+    float travelled = 0.0;
+    for (int i = 0; i < 7 && travelled < back + 0.05; i++) {
+        float2 cell = walk.cell;
+        travelled = walk.advance();
+        float clock = frame->time * 2.3 + hash21(cell + 3.1) * 9.0;
+        float2 seed = cell + floor(clock) * 1.9;
+        float age = frac(clock) / (2.3 * LIFE);
+        if (age >= 1.0 || hash21(seed + 8.8) > 0.62 * frame->rain) continue;
+        float chance = hash21(seed + 21.0);
+        float2 center = (cell + 0.2 + 0.6 * float2(chance, hash21(seed + 5.3))) * SIZE;
+        float2 offset = center - ground.xz;
+        float level = ground.y - dot(offset, normal.xz) / normal.y;
+        float time = age * LIFE;
+        for (int drop = 0; drop < 6; drop++) {
+            float pick = frac(chance * 37.0 + float(drop) * 0.618);
+            float turn = (float(drop) + pick) * 1.0472;
+            float rise = lerp(0.55, 1.15, pick) * lerp(0.7, 1.15, chance);
+            float height = rise * time - 4.9 * time * time;
+            if (height < 0.0) continue;
+            float2 spread = float2(cos(turn), sin(turn)) * (0.006 + time * lerp(0.16, 0.42, frac(pick * 7.0)));
+            float3 away = float3(center.x + spread.x, level + height, center.y + spread.y) - frame->eye;
+            float along = dot(away, direction);
+            float radius = max(0.0017, pixel * along * 0.8);
+            float cover = saturate(1.0 - length(away - direction * along) / radius);
+            sum += cover * (0.0017 / radius) * (1.0 - age * age);
+        }
+        float3 burst = float3(center.x, level + 0.004, center.y) - frame->eye;
+        float along = dot(burst, direction);
+        float radius = 0.006 + time * 0.09;
+        float puff = saturate(1.0 - length(burst - direction * along) / radius);
+        sum += puff * puff * (1.0 - age) * (1.0 - age) * 0.16;
+    }
+    return sum * open * smoothstep(15.0, 9.0, distance);
+}
+
+float3 rainLight(Frame* frame, uint2 inner, float2 uv, float3 direction, float distance) {
+    float pixel = 2.0 * frame->tanY / float(frame->outputSize.y);
+    float drops = fallingDrops(frame, direction, distance, 0.24, float2(0.45, 4.5), 20, pixel) * 0.6;
+    drops += fallingDrops(frame, direction, distance, 0.62, float2(3.2, 17.0), 24, pixel) * 1.1;
+    float splashes = 0.0;
+    if (distance < 15.0) splashes = splashDrops(frame, direction, distance, decodeOct(images[frame->normals][inner].zw), pixel);
+    if (drops + splashes <= 0.0) return float3(0.0);
+    float3 sky = textures[frame->sky].SampleLevel(samplers[1], float2(0.5), 7.0).rgb;
+    float3 near = textures[frame->resolved].SampleLevel(samplers[1], uv, 5.0).rgb;
+    return ((sky * 0.55 + near * 0.6) * drops * 0.55 + (sky * 0.5 + near * 0.8) * splashes * 1.25) * frame->rain;
+}
+
+#endif

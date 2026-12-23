@@ -1,0 +1,415 @@
+#ifndef THRUST_COMMON
+#define THRUST_COMMON
+
+static const float PI = 3.14159265;
+static const uint USE_VOLUME = 1;
+static const uint USE_REFLECTIONS = 2;
+static const uint USE_BOUNCE = 4;
+static const uint USE_RELIEF = 8;
+static const uint USE_FLARE = 16;
+static const uint USE_OCCLUSION = 32;
+static const uint USE_EDGES = 64;
+static const uint USE_MORE_RAYS = 128;
+static const float FAR = 20000.0;
+
+struct Vertex {
+    float3 position;
+    uint normal;
+    float2 uv;
+};
+
+struct GeometryRecord {
+    Vertex* vertices;
+    uint* indices;
+    uint material;
+    uint earlier;
+};
+
+struct Material {
+    uint albedo;
+    uint normal;
+    uint arm;
+    uint height;
+    float3 color;
+    float emissive;
+    float roughness;
+    float metal;
+    float uvScale;
+    uint flags;
+    float verge;
+    uint base;
+};
+
+struct Light {
+    float3 position;
+    float radius;
+    float3 color;
+    float padding;
+};
+
+struct RoomRecord {
+    float3 origin;
+    float sill;
+    float3 lamp;
+    float glow;
+    float3 size;
+    float spacing;
+    float2 window;
+    uint light;
+    uint padding;
+};
+
+struct InstanceRecord {
+    float4 rows[3];
+    uint2 blas;
+    uint packed;
+    uint kind;
+    float4 motion;
+};
+
+struct AnimatedInstance {
+    float4 rows[3];
+    uint packed;
+    uint flags;
+    uint2 blas;
+};
+
+struct DeformRecord {
+    Vertex* sources[2];
+    Vertex* target;
+    uint count;
+    uint earlier;
+};
+
+struct Frame {
+    float4 viewProjection[4];
+    float4 previousViewProjection[4];
+    float3 eye;
+    float time;
+    float3 right;
+    float tanX;
+    float3 up;
+    float tanY;
+    float3 forward;
+    uint index;
+    float3 previousEye;
+    float delta;
+    float2 jitter;
+    uint2 size;
+    uint2 previousSize;
+    uint2 outputSize;
+    float3 lightDirection;
+    float lightAngle;
+    float3 lightColor;
+    float night;
+    float3 sunDirection;
+    float cloudCover;
+    float3 moonDirection;
+    uint lightCount;
+    GeometryRecord* geometries;
+    Material* materials;
+    Light* lights;
+    float* exposure;
+    InstanceRecord* instances;
+    AnimatedInstance* animated;
+    float4* previousTransforms;
+    DeformRecord* deforms;
+    uint* overlay;
+    uint* feedback;
+    RoomRecord* rooms;
+    uint* roomLight;
+    float4* bake;
+    uint depth;
+    uint previousDepth;
+    uint normals;
+    uint previousNormals;
+    uint albedo;
+    uint material;
+    uint motion;
+    uint light;
+    uint lightHistory;
+    uint nextLightHistory;
+    uint moments;
+    uint previousMoments;
+    uint filterA;
+    uint filterB;
+    uint hdr;
+    uint resolved;
+    uint previousResolved;
+    uint sky;
+    uint screen;
+    uint reset;
+    uint debug;
+    uint resolvedMips;
+    float rain;
+    float wetness;
+    uint instanceCount;
+    uint shelter;
+    uint fog;
+    uint previousFog;
+    uint fogSum;
+    float wind;
+    float previousTime;
+    float mist;
+    uint features;
+    float brightness;
+    uint2 overlaySize;
+    uint2 neuralSize;
+    uint neuralColor;
+    uint neuralMotion;
+    uint neuralOutput;
+    uint pictureFilter;
+    float filterStrength;
+    uint cloudNoise;
+    uint anisotropy;
+    float sharpness;
+    float2 windHeading;
+    uint padding[2];
+};
+
+struct Push {
+    Frame* frame;
+    uint source;
+    uint target;
+    uint stepSize;
+    uint filterShadow;
+};
+
+[[vk::binding(0)]] Texture2D<float4> textures[];
+[[vk::binding(1)]] RWTexture2D<float4> images[];
+[[vk::binding(2)]] SamplerState samplers[6];
+[[vk::binding(3)]] RaytracingAccelerationStructure scene;
+[[vk::push_constant]] ConstantBuffer<Push> push;
+
+static const uint NO_TEXTURE = 0xffffffff;
+static const float WINDOW_KIND = 0.2;
+static const uint FLAG_FOLIAGE = 1;
+static const uint FLAG_WET = 2;
+static const uint FLAG_WINDOW = 4;
+static const uint FLAG_LAMP = 8;
+static const uint FLAG_GRASS = 16;
+static const uint FLAG_TINTED = 32;
+static const uint FLAG_RELIEF = 64;
+static const uint FLAG_WEATHERED = 128;
+static const uint FLAG_TERRAIN = 256;
+static const uint FLAG_SEA = 512;
+static const uint FLAG_DRIP = 1024;
+static const uint FLAG_NEEDLES = 2048;
+static const uint FLAG_PAINT = 4096;
+static const uint FLAG_MOSS = 8192;
+static const uint FLAG_BLENDED = 16384;
+static const uint FLAG_CLOTH = 32768;
+static const uint FLAG_TARMAC = 65536;
+static const uint FLAG_LEAFY = FLAG_FOLIAGE | FLAG_GRASS | FLAG_NEEDLES;
+static const float SHELTER_EXTENT = 256.0;
+static const uint2 FOG_TILE = uint2(128, 72);
+static const uint2 FOG_GRID = uint2(8, 6);
+static const uint FOG_SLICES = 48;
+static const float FOG_NEAR = 0.6;
+static const float FOG_FAR = 170.0;
+
+struct Random {
+    uint state;
+
+    __init(uint2 pixel, uint frame, uint salt) {
+        state = pixel.x + pixel.y * 8192u + frame * 67108859u + salt * 2654435761u;
+        next();
+    }
+
+    [mutating] float next() {
+        state = state * 747796405u + 2891336453u;
+        uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+        return float(((word >> 22u) ^ word) >> 8u) / 16777216.0;
+    }
+
+    [mutating] float2 next2() {
+        float a = next();
+        return float2(a, next());
+    }
+}
+
+float3 decodeOct(float2 packed) {
+    float3 n = float3(packed, 1.0 - abs(packed.x) - abs(packed.y));
+    float fold = max(-n.z, 0.0);
+    n.x += n.x >= 0.0 ? -fold : fold;
+    n.y += n.y >= 0.0 ? -fold : fold;
+    return normalize(n);
+}
+
+float2 encodeOct(float3 n) {
+    n /= abs(n.x) + abs(n.y) + abs(n.z);
+    if (n.z >= 0.0) return n.xy;
+    return (1.0 - abs(n.yx)) * float2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+}
+
+float3 decodeVertexNormal(uint packed) {
+    int2 bits = int2(int(packed << 16) >> 16, int(packed) >> 16);
+    return decodeOct(max(float2(bits) / 32767.0, -1.0));
+}
+
+float4 transform(float4 columns[4], float3 p) {
+    return columns[0] * p.x + columns[1] * p.y + columns[2] * p.z + columns[3];
+}
+
+float luminance(float3 c) {
+    return dot(c, float3(0.2126, 0.7152, 0.0722));
+}
+
+void basis(float3 n, out float3 t, out float3 b) {
+    float s = n.z >= 0.0 ? 1.0 : -1.0;
+    float a = -1.0 / (s + n.z);
+    float c = n.x * n.y * a;
+    t = float3(1.0 + s * n.x * n.x * a, s * c, -s * n.x);
+    b = float3(c, s + n.y * n.y * a, -n.y);
+}
+
+float3 cosineDirection(float3 n, float2 u) {
+    float3 t, b;
+    basis(n, t, b);
+    float r = sqrt(u.x);
+    float phi = 2.0 * PI * u.y;
+    return normalize(t * (r * cos(phi)) + b * (r * sin(phi)) + n * sqrt(max(1.0 - u.x, 0.0)));
+}
+
+float3 coneDirection(float3 axis, float angle, float2 u) {
+    float3 t, b;
+    basis(axis, t, b);
+    float r = sqrt(u.x) * angle;
+    float phi = 2.0 * PI * u.y;
+    return normalize(axis + t * (r * cos(phi)) + b * (r * sin(phi)));
+}
+
+float hash21(float2 p) {
+    float3 q = fract(float3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+
+float fract(float x) { return x - floor(x); }
+float3 fract(float3 x) { return x - floor(x); }
+
+float valueNoise(float2 p) {
+    float2 cell = floor(p);
+    float2 f = p - cell;
+    f = f * f * (3.0 - 2.0 * f);
+    float a = lerp(hash21(cell), hash21(cell + float2(1, 0)), f.x);
+    float b = lerp(hash21(cell + float2(0, 1)), hash21(cell + float2(1, 1)), f.x);
+    return lerp(a, b, f.y);
+}
+
+float fbm(float2 p, int octaves) {
+    float sum = 0.0;
+    float weight = 0.5;
+    for (int i = 0; i < octaves; i++) {
+        sum += valueNoise(p) * weight;
+        p = float2(p.x * 1.6 + p.y * 1.2, p.y * 1.6 - p.x * 1.2) + 17.3;
+        weight *= 0.5;
+    }
+    return sum / (1.0 - pow(0.5, octaves));
+}
+
+float hash31(float3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+}
+
+float valueNoise3(float3 p) {
+    float3 cell = floor(p);
+    float3 f = p - cell;
+    f = f * f * (3.0 - 2.0 * f);
+    float low = lerp(lerp(hash31(cell), hash31(cell + float3(1, 0, 0)), f.x),
+                     lerp(hash31(cell + float3(0, 1, 0)), hash31(cell + float3(1, 1, 0)), f.x), f.y);
+    float high = lerp(lerp(hash31(cell + float3(0, 0, 1)), hash31(cell + float3(1, 0, 1)), f.x),
+                      lerp(hash31(cell + float3(0, 1, 1)), hash31(cell + float3(1, 1, 1)), f.x), f.y);
+    return lerp(low, high, f.z);
+}
+
+static const uint NOISE_SIDE = 64;
+static const uint NOISE_TILE = NOISE_SIDE + 2;
+static const uint NOISE_ROW = 8;
+
+float4 volumeNoise(Frame* frame, float3 p) {
+    float3 q = (p - floor(p)) * float(NOISE_SIDE);
+    float z = q.z + float(NOISE_SIDE) - 0.5;
+    uint near = uint(z) % NOISE_SIDE;
+    uint far = (near + 1) % NOISE_SIDE;
+    float extent = float(NOISE_TILE * NOISE_ROW);
+    float2 a = (float2(uint2(near % NOISE_ROW, near / NOISE_ROW) * NOISE_TILE) + 1.0 + q.xy) / extent;
+    float2 b = (float2(uint2(far % NOISE_ROW, far / NOISE_ROW) * NOISE_TILE) + 1.0 + q.xy) / extent;
+    Texture2D<float4> noise = textures[frame->cloudNoise];
+    return lerp(noise.SampleLevel(samplers[1], a, 0.0), noise.SampleLevel(samplers[1], b, 0.0), z - floor(z));
+}
+
+float fogDistance(float slice) {
+    return FOG_NEAR * pow(FOG_FAR / FOG_NEAR, slice / float(FOG_SLICES));
+}
+
+float fogSlice(float distance) {
+    return clamp(log(max(distance, FOG_NEAR) / FOG_NEAR) / log(FOG_FAR / FOG_NEAR), 0.0, 1.0) * float(FOG_SLICES);
+}
+
+float4 sampleFog(uint slot, float2 uv, float slice) {
+    float level = clamp(slice, 0.0, float(FOG_SLICES) - 1.001);
+    float2 texel = clamp(uv * float2(FOG_TILE), 0.5, float2(FOG_TILE) - 0.5);
+    float2 extent = float2(FOG_TILE * FOG_GRID);
+    uint near = uint(level);
+    uint far = near + 1;
+    float2 a = (texel + float2(uint2(near % FOG_GRID.x, near / FOG_GRID.x) * FOG_TILE)) / extent;
+    float2 b = (texel + float2(uint2(far % FOG_GRID.x, far / FOG_GRID.x) * FOG_TILE)) / extent;
+    return lerp(textures[slot].SampleLevel(samplers[1], a, 0.0), textures[slot].SampleLevel(samplers[1], b, 0.0), level - float(near));
+}
+
+float openToSky(Frame* frame, float3 position) {
+    float2 uv = position.xz / SHELTER_EXTENT + 0.5;
+    if (any(uv <= 0.0) || any(uv >= 1.0)) return 1.0;
+    float roof = textures[frame->shelter].SampleLevel(samplers[1], uv, 0.0).r;
+    return 1.0 - smoothstep(0.35, 0.7, roof - position.y);
+}
+
+float gust(Frame* frame, float2 p, float time) {
+    float2 heading = frame->windHeading;
+    float travel = dot(p, heading);
+    float aside = heading.x * p.y - heading.y * p.x;
+    float wide = sin(travel * 0.06 - time * 0.9) + sin(travel * 0.023 + aside * 0.027 - time * 0.37);
+    float quick = sin(travel * 0.45 - time * 2.7 + sin(aside * 0.21)) * 0.35;
+    return frame->wind * (0.55 + 0.3 * wide + quick);
+}
+
+float3 primaryDirection(Frame* frame, float2 uv) {
+    float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+    return normalize(frame->forward + frame->right * (ndc.x * frame->tanX) + frame->up * (ndc.y * frame->tanY));
+}
+
+float2 projectPrevious(Frame* frame, float3 position) {
+    float4 clip = transform(frame->previousViewProjection, position);
+    if (clip.w <= 0.0) return float2(-1.0);
+    return float2(clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5);
+}
+
+float4 sampleScreen(uint slot, float2 uv, uint2 size) {
+    float2 extent;
+    textures[slot].GetDimensions(extent.x, extent.y);
+    float2 texel = clamp(uv * float2(size), 0.5, float2(size) - 0.5);
+    return textures[slot].SampleLevel(samplers[1], texel / extent, 0.0);
+}
+
+float2 pixelUv(Frame* frame, uint2 pixel) {
+    return (float2(pixel) + 0.5 + frame->jitter) / float2(frame->size);
+}
+
+float3 worldPosition(Frame* frame, uint2 pixel, float distance) {
+    return frame->eye + primaryDirection(frame, pixelUv(frame, pixel)) * distance;
+}
+
+float3 applyOverlay(Frame* frame, uint2 pixel, float3 color) {
+    if (frame->overlaySize.x == 0) return color;
+    uint2 corner = (frame->outputSize - frame->overlaySize) / 2;
+    uint2 place = pixel - corner;
+    if (any(pixel < corner) || any(place >= frame->overlaySize)) return color * 0.6;
+    uint packed = frame->overlay[place.y * frame->overlaySize.x + place.x];
+    float4 panel = float4(packed & 255, (packed >> 8) & 255, (packed >> 16) & 255, packed >> 24) / 255.0;
+    return lerp(color, panel.rgb, panel.a);
+}
+
+#endif

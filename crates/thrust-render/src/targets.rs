@@ -1,0 +1,116 @@
+use thrust_core::Result;
+use thrust_gpu::{Format, Gpu, ImageDesc, ImageId};
+
+pub(crate) struct Targets {
+    pub depth: [ImageId; 2],
+    pub normals: [ImageId; 2],
+    pub moments: [ImageId; 2],
+    pub light_history: [ImageId; 2],
+    pub resolved: [ImageId; 2],
+    pub albedo: ImageId,
+    pub material: ImageId,
+    pub motion: ImageId,
+    pub light: ImageId,
+    pub filter_a: ImageId,
+    pub filter_b: ImageId,
+    pub hdr: ImageId,
+    pub sky: ImageId,
+    pub cloud_noise: ImageId,
+    pub shelter: ImageId,
+    pub fog: [ImageId; 2],
+    pub fog_sum: ImageId,
+    pub screen: ImageId,
+    pub resolved_mips: u32,
+    pub upscaler_depth: Option<ImageId>,
+    pub neural: Option<[ImageId; 3]>,
+}
+
+const SKY_SIZE: u32 = 1536;
+const NOISE_SIZE: u32 = 528;
+const SHELTER_SIZE: u32 = 1024;
+pub(crate) const FOG_SIZE: [u32; 2] = [1024, 432];
+
+impl Targets {
+    pub fn new(gpu: &mut Gpu, [width, height]: [u32; 2]) -> Result<Self> {
+        let resolved_mips = 8;
+        let mut image = |format, mips| {
+            gpu.create_image(ImageDesc {
+                width,
+                height,
+                mips,
+                format,
+            })
+        };
+        let mut single = |format| image(format, 1);
+        let hdr = Format::Rgba16Float;
+        Ok(Self {
+            depth: [single(Format::R32Float)?, single(Format::R32Float)?],
+            normals: [single(Format::Rgba16Snorm)?, single(Format::Rgba16Snorm)?],
+            moments: [single(hdr)?, single(hdr)?],
+            light_history: [single(hdr)?, single(hdr)?],
+            albedo: single(Format::Rgba8Unorm)?,
+            material: single(Format::Rgba8Unorm)?,
+            motion: single(Format::Rg16Float)?,
+            light: single(hdr)?,
+            filter_a: single(hdr)?,
+            filter_b: single(hdr)?,
+            hdr: single(hdr)?,
+            screen: single(Format::Rgba8Unorm)?,
+            resolved: [image(hdr, resolved_mips)?, image(hdr, resolved_mips)?],
+            sky: gpu.create_image(ImageDesc {
+                width: SKY_SIZE,
+                height: SKY_SIZE,
+                mips: 10,
+                format: hdr,
+            })?,
+            cloud_noise: fixed(gpu, [NOISE_SIZE; 2], Format::Rgba8Unorm)?,
+            shelter: fixed(gpu, [SHELTER_SIZE; 2], Format::R32Float)?,
+            fog: [fixed(gpu, FOG_SIZE, hdr)?, fixed(gpu, FOG_SIZE, hdr)?],
+            fog_sum: fixed(gpu, FOG_SIZE, hdr)?,
+            resolved_mips,
+            upscaler_depth: None,
+            neural: None,
+        })
+    }
+
+    #[cfg(feature = "dlss")]
+    pub fn ensure_upscaler_depth(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
+        if self.upscaler_depth.is_none() {
+            self.upscaler_depth = Some(fixed(gpu, size, Format::R32Float)?);
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "dlss")]
+    pub fn ensure_neural(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
+        if self.neural.is_none() {
+            self.neural = Some([
+                fixed(gpu, size, Format::Rgba8Unorm)?,
+                fixed(gpu, size, Format::Rg16Float)?,
+                fixed(gpu, size, Format::Rgba8Unorm)?,
+            ]);
+        }
+        Ok(())
+    }
+
+    pub fn noise_groups(&self) -> [u32; 2] {
+        [NOISE_SIZE / 8; 2]
+    }
+
+    pub fn sky_groups(&self, complete: bool) -> [u32; 2] {
+        [SKY_SIZE / if complete { 8 } else { 32 }; 2]
+    }
+
+    pub fn shelter_groups(&self, complete: bool) -> [u32; 2] {
+        [SHELTER_SIZE / if complete { 8 } else { 64 }; 2]
+    }
+}
+
+fn fixed(gpu: &mut Gpu, [width, height]: [u32; 2], format: Format) -> Result<ImageId> {
+    gpu.create_image(ImageDesc {
+        width,
+        height,
+        mips: 1,
+        format,
+    })
+}

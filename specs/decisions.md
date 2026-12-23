@@ -1,0 +1,48 @@
+# Decisions
+
+Format: choice, reason, cost, and what would reverse it. Versions were checked on 2026-12-23.
+
+## Accepted
+| Id | Choice | Reason | Cost | Reverse when |
+|---|---|---|---|---|
+| D1 | Vulkan directly, no `wgpu` | Full control of ray tracing, queues and DLSS | More code | Never planned |
+| D2 | `ash` for bindings | Thin and widely used | Released 0.38.0 is generated from Vulkan 1.3.281 headers. Newer extensions need a pinned upstream commit or a fork | M1 shows `vulkanalia` fits better |
+| D3 | Vulkan 1.3 plus required features | Covers RTX and comparable GPUs | Drops old hardware | - |
+| D4 | Descriptor indexing first, descriptor heap optional | Heap needs NVIDIA driver 610 or later, the reference machine has 591.86 | Two paths later | Heap support is common on Windows |
+| D5 | Slang shaders | Modules, generics, reflection, SPIR-V output | Native compiler dependency in development. `shader-slang` 0.1.0 is young, so calling `slangc` is the fallback | Compile time or bugs block work |
+| D6 | One backend, no backend trait | Vulkan already covers Windows and Linux | A second API would need a refactor | A second API is scheduled |
+| D7 | Render graph owns all synchronization | Correct barriers by construction | Up-front complexity | - |
+| D8 | Custom ECS with an exit test | Snapshots, determinism, agent queries | Large `unsafe` surface | Exit test in spec 005 fails |
+| D9 | Static plugins, DLL reload in development only | Rust has no stable ABI | Two build modes | - |
+| D10 | Upscaler as a provider interface | DLSS without vendor lock-in | Small indirection | - |
+| D11 | Agent protocol as JSON lines, MCP as a separate process | Usable from tests and any client | One more process | - |
+| D12 | Tooling in Bash and Python | Already present, cheap for agents to write | Needs Git Bash on Windows | Scripts outgrow it, then `cargo xtask` |
+| D13 | No comments, no doc comments | Project owner's rule | API documentation lives in specs and samples | Owner decides |
+| D14 | Headless by composition, simulation separated from presentation | Small servers, tests without a GPU | Gameplay plugins have two parts | - |
+| D15 | Memory budgets equal in rank to time budgets | Project owner's core requirement | Tagging and limits everywhere | Owner decides |
+| D16 | Four network models over one foundation, replication first | One engine for shooters, sandboxes and strategy | More tests | - |
+| D17 | Optional cross-platform determinism | Needed for lockstep and rollback | Own math functions, no fused multiply-add in simulation | Measured cost is too high, then fixed-point for lockstep projects |
+| D18 | Profiles are plugin sets | Different genres without forks | Interfaces must be general | - |
+| D19 | Vendor features detected by trial, with an experimental state | Unlisted GPUs may still work | Extra start-up test | Vendor licence forbids it |
+| D20 | Vertical slice first: the ThrustVillage demo, in its own folder, before M0 to M7 are complete | Owner's request, proves ray tracing and the frame budget early | `thrust-render` has a fixed pass order until the render graph exists | M4 replaces it |
+| D21 | Primary visibility by ray query in compute, no raster pass yet | One path for all rays, simple code | Needs a ray tracing GPU | M4 adds GPU-driven raster |
+| D22 | Dependencies in use: `ash`, `ash-window`, `raw-window-handle`, `winit`, `glam`, `bytemuck` | Vulkan, window and math without own bindings | Version updates | Measured cost |
+| D23 | Asset dependencies: `gltf`, `image`, `texpresso`, `meshopt`, `zstd` | Import, block compression, simplification, packs | `meshopt` and `zstd` build C or C++ code | A cook-only crate separates them |
+| D24 | Release packs: one zstd file with cooked assets and SPIR-V | Players need no SDK, sources or compiler | The whole pack is held in memory while loading | Streaming (spec 008) |
+| D25 | Own spatial structures in `thrust-spatial` | Index-based, no allocation in queries, no dependency | More code to test | - |
+| D26 | `cpal` for audio output | Small, WASAPI without own bindings | - | Other platforms need more |
+| D27 | `fontdue` for text in overlays | Rasterizes one font without system libraries | No shaping | Complex scripts |
+| D28 | NGX SDK directly behind the feature `dlss`, `libloading` for the neural library | Vulkan support without Streamline | Own bindings | Frame generation is wanted |
+| D29 | Own cloth solver in `thrust-physics` | Deterministic, headless, no dependency | No self-collision | Rigid bodies arrive with `rapier3d` |
+
+## Candidates to confirm when first needed
+`gpu-allocator` for GPU memory, `winit` for windows (0.31 is still beta, so compare the stable release and direct Win32), `glam` for math, `crossbeam-deque` for stealing, `meshopt` for meshlets, `gltf` for import, `tracy-client` for profiling, `rmcp` for MCP, `rapier3d` for physics, `openxr` for VR.
+
+## Open questions
+| Id | Question | Needed by | Current lean |
+|---|---|---|---|
+| Q2 | DLSS licence terms for redistribution in a public release | First publication | Include the licence and attribution, never a modified library |
+| Q3 | Licence of ThrustEngine itself | First publication | Owner decides |
+| Q4 | Minimum GPU for shipped projects | M4 | Any Vulkan 1.3 GPU for raster, RTX class for ray tracing |
+| Q5 | Large worlds: 64-bit positions or origin shifting | M4 | Origin shifting per view |
+| Q7 | Official DLSS 5 path on RTX 50 hardware | Access to such a GPU | The signed library is prepared but untested |

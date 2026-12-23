@@ -1,0 +1,13 @@
+help.sh	List tools
+ctx.sh	Session start: branch, changes, crates, next task
+task.sh next|list|show|start|done	Read and update plan/TASKS.md by task id
+spec.sh [id] [heading]	Spec index, headings of one spec, or one section
+outline.sh [--pub] <path>	Rust item signatures with line numbers
+check.sh [crate]	Comment ban, rustfmt, clippy with warnings denied
+test.sh [crate] [args]	Tests, only failures and totals shown
+comments.sh [files]	Find forbidden comments
+doctor.sh	Report missing toolchain parts
+setup-sdk.sh	Install the pinned Vulkan SDK into third_party
+new-tool.sh <name> <purpose>	Scaffold and register a tool
+selftest.sh	Test the tools themselves
+worktree.sh add|remove <name> | list	Separate branch and folder for a parallel agent: add|remove <name>, list

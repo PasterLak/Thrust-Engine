@@ -1,0 +1,47 @@
+#include "common.slang"
+
+[shader("compute")]
+[numthreads(1, 1, 1)]
+void main() {
+    Frame* frame = push.frame;
+    float sum = 0.0;
+    float weight = 0.0;
+    for (int y = 0; y < 24; y++) {
+        for (int x = 0; x < 40; x++) {
+            float2 uv = (float2(x, y) + 0.5) / float2(40.0, 24.0);
+            float3 color = textures[frame->resolved].SampleLevel(samplers[1], uv, 4.0).rgb;
+            float w = 1.0 - 0.6 * length(uv - float2(0.5, 0.6));
+            sum += log2(max(luminance(color), 1e-5)) * w;
+            weight += w;
+        }
+    }
+    float average = exp2(sum / weight);
+    float target = clamp(0.4 * (1.0 + (0.7 + 0.8 * frame->rain) * frame->night) * pow(average, -0.72), 0.12, 20.0);
+    float current = frame->exposure[0];
+    float rate = frame->reset != 0 ? 1.0 : 1.0 - exp(-frame->delta * 2.5);
+    frame->exposure[0] = lerp(current, target, rate);
+
+    float limit = frame->reset != 0 ? 1.0 : 1.0 - exp(-frame->delta * 14.0);
+    for (uint i = 0; i <= min(frame->lightCount, 64u); i++) {
+        float3 toward = i == 0 ? frame->lightDirection * 10000.0 : frame->lights[i - 1].position - frame->eye;
+        float range = length(toward);
+        float ahead = dot(toward, frame->forward);
+        float2 uv = float2(-1.0);
+        float seen = 0.0;
+        if (ahead > 0.0) {
+            uv = float2(dot(toward, frame->right) / (ahead * frame->tanX) * 0.5 + 0.5, 0.5 - dot(toward, frame->up) / (ahead * frame->tanY) * 0.5);
+            for (int tap = 0; tap < 16; tap++) {
+                float turn = float(tap) * 2.4;
+                float2 spot = uv + float2(cos(turn), sin(turn) * 1.78) * 0.0018 * sqrt(float(tap));
+                if (any(spot <= 0.0) || any(spot >= 1.0)) continue;
+                seen += images[frame->depth][uint2(spot * float2(frame->size))].r > min(range - 0.5, 9000.0) ? 1.0 / 16.0 : 0.0;
+            }
+        }
+        if (i > 0) seen *= frame->night * saturate(3.0 / max(range, 1.0));
+        float* slot = frame->exposure + 4 + i * 4;
+        slot[0] = uv.x;
+        slot[1] = uv.y;
+        slot[2] = lerp(slot[2], seen, limit);
+        slot[3] = range;
+    }
+}

@@ -1,0 +1,46 @@
+# 010 Headless and networking
+
+## Goal
+The same project code runs as a client or as a dedicated server. Multiplayer can be added later without changing the simulation.
+
+## Headless
+- Headless is a composition, not a flag checked at run time: `HeadlessPlugins` instead of `DefaultPlugins`.
+- A headless binary links no window, GPU, shader, audio or upscaling crate. It needs no display, GPU or Vulkan loader.
+- Gameplay plugins separate simulation from presentation. The simulation part never refers to presentation types.
+- The clock has two modes: fixed rate for servers, which sleeps between ticks, and as fast as possible for tests and training.
+- One process can host many independent worlds that share workers and read-only assets. This is why global mutable state is forbidden.
+- Servers load cooked packages without textures and other presentation data.
+- Shutdown is orderly on a signal. Tick time, memory and world counts are available as metrics.
+
+The agent protocol is optional here too. Headless mode does not depend on the `agent` feature.
+
+## Multiplayer foundations, required from M2
+- Input enters the simulation only as per-tick commands, whether local, recorded or remote.
+- Every tick has a number. State can be snapshotted, restored and hashed.
+- Entities that cross the network use a network id, never the local index.
+- Components opt in to replication through reflection.
+
+## Networking, M11
+`thrust-net` in L3 offers several models over one foundation of numbered ticks, commands, snapshots and hashes. A project picks one with a plugin. Gameplay systems do not change.
+
+| Model | Sent over the network | Fits | Needs |
+|---|---|---|---|
+| Replication | State, from an authoritative server | Sandbox, cooperative, many players | Relevance filtering |
+| Prediction | Commands up, state down, client replays on error | Shooters, VR | Snapshot of predicted entities |
+| Lockstep | Commands only | Strategy with thousands of units | Full determinism |
+| Rollback | Commands only, replays past ticks | Fast games with few players | Full determinism, cheap snapshots |
+
+Replication is the default and is built first, then prediction, lockstep and rollback. Unused models are not linked.
+
+- State is delta-compressed against the last acknowledged state, quantized, and filtered by relevance to each client.
+- Lockstep peers exchange state hashes. A mismatch saves both snapshots and reports the first differing component.
+- Lockstep hides nothing from a modified client. Projects that need secrecy use an authoritative model.
+- Transport is behind a small interface, with unreliable and reliable channels, encryption and a loopback version for tests.
+- All received data is untrusted: sizes, rates and values are validated, and the decoder is fuzzed.
+- Tests simulate latency, jitter and loss with a fixed seed.
+
+## Acceptance
+- The dependency check rejects presentation crates in the headless sample.
+- The headless sample runs on a machine without a GPU.
+- The same input recording gives the same state hash in headless and windowed runs.
+- 100 small worlds in one process meet the budgets in spec 009.

@@ -1,0 +1,26 @@
+# Tasks
+
+Format: state, id, specs, work, acceptance. States: space open, `~` active, `x` done. Edit states with `tools/task.sh`.
+
+## M0 Foundation
+- [ ] M0.1 | 001, 009 | Create the Cargo workspace with shared lints, profiles and rustfmt settings, and `thrust-core` as the only crate | `check.sh` and `test.sh` pass
+- [ ] M0.2 | 001 | Add a tool that verifies crate layers from `cargo metadata` and call it in `check.sh` | An upward dependency in a fixture fails
+- [ ] M0.3 | 001, 009 | Generational handles and typed pool | Property tests against a model, Miri clean
+- [ ] M0.4 | 001, 009 | Frame arena with reset per frame | Miri clean, benchmark against the global allocator
+- [ ] M0.5 | 001, 006 | Error type with stable codes and structured log events | Repeated events are folded in a test
+- [ ] M0.6 | 009 | Benchmark harness and `bench.sh` with stored baselines, allocation counting and tagged memory with peaks | A planted slowdown and a planted memory increase are both reported
+- [ ] M0.7 | 009 | `cargo deny` configuration and CI on Windows | CI passes on a clean clone
+
+## M1 GPU bring-up
+- [ ] M1.1 | 002, decisions | Compare `ash` and `vulkanalia` for ray tracing and current extension coverage, confirm D2 | Decision recorded
+- [ ] M1.2 | 007 | Window, event loop and input snapshot in `thrust-platform` | Resize, minimize and close work
+- [ ] M1.3 | 002 | Instance, device selection, `GpuCaps`, validation routed to structured errors | Capabilities print as JSON
+- [ ] M1.4 | 002 | Memory, buffers, images, deferred destruction by timeline | No leaks reported at shutdown
+- [ ] M1.5 | 002 | Swapchain, replaceable frame pacer, two frames in flight | 1000 frames with resize, zero validation messages
+- [ ] M1.6 | 002, 006 | Offscreen target, triangle in Slang, PNG capture, golden comparison | Golden test passes without a window
+- [ ] M1.7 | 009 | GPU timestamps and first measurement of the budgets | Budgets confirmed or corrected in spec 009
+
+## Later, requested by the owner
+- [ ] X.1 | 008 | Texture streaming: the GPU records the mip level each texture needs, a fixed-size pool loads and evicts mips | A scene with 8 GB of textures runs in a 2 GB pool without visible gaps
+- [ ] X.2 | 011, 013 | VR view through `thrust-xr` | ThrustVillage in stereo at the headset rate
+- [ ] X.3 | 013 | Cloth self-collision | A folded flag does not pass through itself

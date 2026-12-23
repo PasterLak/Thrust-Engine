@@ -1,0 +1,20 @@
+[package]
+name = "thrust-render"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+thrust-core.workspace = true
+thrust-gpu.workspace = true
+thrust-shader.workspace = true
+thrust-asset.workspace = true
+bytemuck.workspace = true
+fontdue.workspace = true
+
+[features]
+dlss = ["thrust-gpu/dlss"]
+
+[lints]
+workspace = true

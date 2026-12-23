@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+source "$(dirname "$0")/lib/common.sh"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+failures=0
+
+expect() {
+  local label="$1" wanted="$2"
+  shift 2
+  local actual=0
+  "$@" >"$work/output" 2>&1 || actual=$?
+  if [[ "$actual" != "$wanted" ]]; then
+    echo "FAIL $label: exit $actual, wanted $wanted"
+    head -n 5 "$work/output"
+    failures=$((failures + 1))
+  fi
+}
+
+cat >"$work/clean.rs" <<'SOURCE'
+pub fn link<'a>(x: &'a str) -> char {
+    let _ = ("https://example.com", r#"a "// b" c"#, '"', '\'', x);
+    '/'
+}
+SOURCE
+printf 'fn a() {}\nlet x = 1; // no\n' >"$work/line.rs"
+printf '/// no\nfn a() {}\n' >"$work/doc.rs"
+printf 'float a; /* no */\n' >"$work/block.slang"
+printf 'name = "a"\n# no\n' >"$work/bad.toml"
+
+expect "clean rust" 0 python tools/lib/comments.py "$work/clean.rs"
+for bad in line.rs doc.rs block.slang bad.toml; do
+  expect "comment in $bad" 1 python tools/lib/comments.py "$work/$bad"
+done
+expect "outline" 0 bash tools/outline.sh "$work/clean.rs"
+expect "outline finds item" 0 grep -qx "$work/clean.rs:1:pub fn link.*" <(bash tools/outline.sh "$work/clean.rs")
+expect "spec section" 0 bash tools/spec.sh 001 "Layers"
+expect "unknown spec" 1 bash tools/spec.sh zzz
+expect "unknown task" 1 bash tools/task.sh show M99.99
+expect "next task" 0 bash tools/task.sh next
+
+for script in tools/*.sh; do
+  expect "syntax of $script" 0 bash -n "$script"
+  expect "$script is registered" 0 grep -q "^$(basename "$script")" tools/index.tsv
+done
+
+if ((failures > 0)); then
+  exit 1
+fi
+echo "ok selftest"

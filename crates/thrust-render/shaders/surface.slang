@@ -1,0 +1,297 @@
+#ifndef THRUST_SURFACE
+#define THRUST_SURFACE
+#include "sky.slang"
+#include "sampling.slang"
+
+struct Surface {
+    float depth;
+    float foam;
+    float3 position;
+    float3 normal;
+    float3 shading;
+    float3 albedo;
+    float roughness;
+    float metal;
+    float3 emission;
+    float occlusion;
+    uint flags;
+    float soil;
+    bool water;
+};
+
+float2 rainRings(Frame* frame, float2 p) {
+    float near = saturate(1.6 - length(p - frame->eye.xz) * 0.07);
+    float2 slope = float2(0.0);
+    if (near <= 0.0) return slope;
+    for (int layer = 0; layer < 4; layer++) {
+        float size = 0.46 - float(layer) * 0.07;
+        float2 grid = p / size + float(layer) * 17.7;
+        float2 cell = floor(grid);
+        float clock = frame->time * 1.35 + hash21(cell + 11.0) * 7.0;
+        float2 seed = cell + floor(clock) * 3.7;
+        if (hash21(seed + 2.9) > 0.35 + 0.5 * frame->rain) continue;
+        float2 center = 0.36 + 0.28 * float2(hash21(seed), hash21(seed + 5.3));
+        float2 offset = (grid - cell - center) * size;
+        float radius = length(offset);
+        float age = clock - floor(clock);
+        float front = radius - age * 0.17;
+        float packet = exp(-front * front * 1500.0) * smoothstep(0.0, 0.06, age) * (1.0 - age) * (1.0 - age);
+        slope += offset / max(radius, 1e-3) * (sin(front * 170.0) * packet);
+    }
+    return slope * (0.6 * near * frame->rain);
+}
+
+bool dripVisible(Frame* frame, float2 uv) {
+    float column = floor(uv.x * 13.0);
+    float seed = hash21(float2(column, 3.0));
+    float across = abs(frac(uv.x * 13.0) - 0.5);
+    float speed = 3.6 + seed;
+    float fall = uv.y - frame->time * speed + seed * 23.0;
+    float cell = floor(fall * 0.9);
+    float alive = hash21(float2(column, cell));
+    float along = frac(fall * 0.9);
+    float amount = frame->rain * lerp(0.15, 1.0, step(0.72, seed));
+    return alive < amount * 0.75 && along < 0.35 && across < 0.035 + 0.05 * along;
+}
+
+void applyRain(Frame* frame, inout Surface surface) {
+    float open = openToSky(frame, surface.position + surface.normal * 0.15);
+    float level = saturate(surface.normal.y * 1.5);
+    float exposed = frame->wetness * open * lerp(0.4, 1.0, level);
+    bool leafy = (surface.flags & FLAG_LEAFY) != 0;
+    float soft = leafy ? 1.0 : surface.soil;
+    surface.albedo *= lerp(1.0, lerp(0.62, 0.8, soft), exposed);
+    surface.roughness = lerp(surface.roughness, surface.roughness * 0.45, exposed * lerp(1.0, 0.3, soft));
+}
+
+void applyWater(Frame* frame, inout Surface surface, float height, float2 uv) {
+    float2 p = surface.position.xz;
+    float open = openToSky(frame, surface.position + float3(0.0, 0.1, 0.0));
+    float level = (fbm(p * 0.21 + 3.7, 3) - 0.53) * 4.0;
+    float flat = smoothstep(0.9925, 0.9995, surface.normal.y);
+    float depth = level + 0.2 + frame->wetness * 0.4 * open - height * 0.75;
+    float damp = saturate(depth * 0.9 + 0.75);
+    float inside = smoothstep(0.7, 0.1, uv.x) * (1.0 - surface.soil);
+    float cover = smoothstep(0.0, 0.09, depth) * flat * inside;
+    float edge = smoothstep(-1.3, -0.45, uv.x + (valueNoise(p * 1.7) - 0.5) * 0.7);
+    float stream = edge * frame->wetness * open * smoothstep(0.75, 0.35, height) * (1.0 - flat * 0.5) * inside;
+    float damped = max(damp, frame->wetness * open) * inside;
+    surface.albedo *= lerp(1.0, 0.55, damped);
+    surface.roughness = lerp(surface.roughness, surface.roughness * 0.5, damped);
+    float2 slope = float2(cos(dot(p, float2(3.1, 1.7)) + frame->time * 1.3), cos(dot(p, float2(-2.3, 4.1)) + frame->time * 1.7)) * 0.003;
+    if (frame->rain > 0.0) slope += rainRings(frame, p) * open * cover;
+    float flow = valueNoise(float2(uv.x * 14.0, uv.y * 3.0 - frame->time * 2.6)) - 0.5;
+    float ripple = valueNoise(float2(uv.x * 9.0 + 7.0, uv.y * 7.0 - frame->time * 3.4)) - 0.5;
+    float3 still = normalize(float3(-slope.x, 1.0, -slope.y));
+    float3 running = normalize(surface.normal + float3(flow, 0.0, ripple) * 0.22);
+    float3 target = normalize(lerp(running, still, cover));
+    float wet = max(cover, stream * 0.85);
+    surface.shading = normalize(lerp(surface.shading, target, wet));
+    surface.roughness = lerp(surface.roughness, cover > stream ? 0.02 : 0.07, wet);
+    surface.albedo *= lerp(1.0, 0.7, wet);
+    surface.occlusion = lerp(surface.occlusion, 1.0, wet);
+    surface.water = wet > 0.5;
+}
+
+void applyWear(Frame* frame, inout Surface surface, float3 paint, float base) {
+    float3 p = surface.position;
+    float3 side = normalize(cross(float3(0.0, 1.0, 0.0), surface.normal) + float3(1e-4, 0.0, 0.0));
+    float along = dot(p, side);
+    float height = p.y - base;
+    float wall = 1.0 - saturate(abs(surface.normal.y) * 2.0);
+    float broad = fbm(float2(along * 0.55, p.y * 0.4) + base * 7.0, 3);
+    if ((surface.flags & FLAG_PAINT) != 0) {
+        float grain = valueNoise(float2(along * 26.0, p.y * 1.3)) * 0.6 + valueNoise(float2(along * 7.0, p.y * 5.0)) * 0.4;
+        float worn = smoothstep(0.55, 0.78, grain * 0.62 + broad * 0.42 + 0.2 * saturate(0.8 - height));
+        float3 bare = surface.albedo / max(paint, 0.05) * 0.85;
+        surface.albedo = lerp(surface.albedo * lerp(0.72, 1.18, broad), bare, worn * 0.75);
+        surface.roughness = lerp(surface.roughness, 0.95, worn);
+    }
+    float streak = smoothstep(0.5, 0.85, fbm(float2(along * 5.0, p.y * 0.22 + base), 3)) * wall;
+    float soil = smoothstep(1.5, 0.0, height + (broad - 0.5) * 1.6);
+    surface.albedo *= lerp(1.0, 0.55, streak * 0.7);
+    surface.albedo = lerp(surface.albedo, float3(0.045, 0.036, 0.024), soil * 0.6);
+    float damp = saturate(surface.normal.y * 0.5 - surface.normal.z * 0.5 + 0.3) * (0.35 + soil + saturate(surface.normal.y) * 0.3);
+    float moss = smoothstep(0.62, 0.8, fbm(float2(along, p.y + p.x * 0.3) * 1.9 + 4.0, 4) * 0.8 + damp * 0.28) * lerp(1.0, 0.3, smoothstep(0.86, 0.97, surface.normal.y));
+    surface.albedo = lerp(surface.albedo, float3(0.05, 0.075, 0.018), moss * 0.8);
+    surface.roughness = lerp(surface.roughness, 0.97, max(moss, soil * 0.6));
+}
+
+void applyMoss(Frame* frame, inout Surface surface) {
+    float3 p = surface.position;
+    float3 n = surface.normal;
+    float lumps = fbm(p.xz * 2.3 + p.y * 1.7, 4);
+    float fuzz = valueNoise3(p * 95.0) * 0.6 + valueNoise3(p * 41.0) * 0.4;
+    float cover = smoothstep(0.42, 0.62, saturate(n.y * 0.75 + 0.12) * 0.62 + lumps * 0.62 - 0.12);
+    cover *= smoothstep(0.35, 0.9, p.y);
+    float3 moss = lerp(float3(0.028, 0.048, 0.006), float3(0.13, 0.16, 0.022), saturate(fuzz * 0.75 + lumps * 0.5 - 0.15));
+    float edge = smoothstep(0.0, 0.5, cover) * (1.0 - smoothstep(0.5, 1.0, cover));
+    surface.albedo = lerp(surface.albedo * lerp(1.0, 0.6, edge), moss, cover);
+    surface.metal = 0.0;
+    surface.roughness = lerp(surface.roughness, 1.0, cover);
+    float3 lumpy = normalize(lerp(surface.shading, n, 0.6) + (float3(valueNoise3(p * 60.0), 0.5, valueNoise3(p.zxy * 60.0)) - 0.5) * 0.9);
+    surface.shading = normalize(lerp(surface.shading, lumpy, cover));
+    surface.occlusion *= lerp(1.0, 0.55 + 0.45 * fuzz, cover);
+}
+
+float3 meadowTint(float2 p) {
+    float wide = fbm(p * 0.035 + 9.0, 3);
+    float fine = valueNoise(p * 0.45);
+    float3 green = lerp(float3(0.042, 0.066, 0.013), float3(0.085, 0.1, 0.021), fine);
+    float3 straw = float3(0.16, 0.12, 0.045);
+    float3 heather = float3(0.13, 0.045, 0.03);
+    float3 color = lerp(green, straw, smoothstep(0.52, 0.72, wide + fine * 0.12) * 0.75);
+    return lerp(color, heather, smoothstep(0.6, 0.75, fbm(p * 0.06 + 40.0, 3)) * 0.6);
+}
+
+float2 reliefOffset(Frame* frame, Material material, float2 uv, float3 view, float3 alongU, float3 alongV, float3 normal, float lod) {
+    float3 local = float3(dot(view, alongU) / max(dot(alongU, alongU), 1e-9), dot(view, alongV) / max(dot(alongV, alongV), 1e-9),
+                          max(-dot(view, normal), 0.18));
+    const float DEPTH = 0.085;
+    const int STEPS = 22;
+    float2 stride = local.xy / local.z * DEPTH / STEPS;
+    float level = 1.0;
+    float2 current = uv;
+    float height = 1.0;
+    float before = 1.0;
+    for (int i = 0; i < STEPS; i++) {
+        height = sampleMap(material.height, current, lod).r;
+        if (height >= level) break;
+        before = height;
+        current += stride;
+        level -= 1.0 / STEPS;
+    }
+    float after = height - level;
+    float prior = level + 1.0 / STEPS - before;
+    return current - uv - stride * saturate(after / max(after + prior, 1e-4));
+}
+
+float3 worldTexture(uint slot, float2 p, float meters, float cone, int axis = 1) {
+    float lod = clamp(log2(max(cone, 1e-6) * 1024.0 / meters), 0.0, 9.0);
+    return samplePlanar(slot, p / meters, meters, lod, axis).rgb;
+}
+
+float3 wallTexture(uint slot, float3 p, float3 normal, float meters, float cone) {
+    float3 w = pow(abs(normal), 4.0);
+    w /= w.x + w.y + w.z;
+    float3 color = float3(0.0);
+    if (w.x > 0.02) color += worldTexture(slot, p.zy, meters, cone, 0) * w.x;
+    if (w.y > 0.02) color += worldTexture(slot, p.xz, meters, cone) * w.y;
+    if (w.z > 0.02) color += worldTexture(slot, p.xy, meters, cone, 2) * w.z;
+    return color;
+}
+
+float barePatch(float2 p) {
+    return smoothstep(0.66, 0.78, valueNoise(p * 0.13 + 140.0) * 0.75 + valueNoise(p * 0.47 + 60.0) * 0.25);
+}
+
+float heightBlend(float weight, float height) {
+    return saturate((weight * 1.6 - 0.8 + height - 0.5) * 3.5 + 0.5);
+}
+
+float2 waveSlope(Frame* frame, float2 p, float cone, out float lost) {
+    float2 slope = float2(0.0);
+    lost = 0.0;
+    float time = frame->time;
+    float wind = frame->wind;
+    float downwind = atan2(frame->windHeading.y, frame->windHeading.x);
+    float2 blown = p - frame->windHeading * (time * 1.7);
+    float gusts = smoothstep(0.3, 0.75, fbm(blown * float2(0.013, 0.021), 3));
+    float2 warp = float2(valueNoise(p * 0.11 + time * 0.05), valueNoise(p * 0.11 + 40.0 - time * 0.04)) * 5.0;
+    float scale = 0.45;
+    float angle = downwind;
+    for (int i = 0; i < 14; i++) {
+        float ripple = saturate(float(i - 3) / 5.0);
+        float amplitude = lerp(0.011, 0.034 * (0.12 + gusts), ripple) * (0.45 + wind);
+        float kept = saturate(1.5 - cone * scale * 1.6);
+        float2 heading = float2(cos(angle), sin(angle));
+        float phase = dot(p + warp * (0.4 + 1.0 / scale), heading) * scale - time * sqrt(9.8 * scale + 0.00007 * scale * scale * scale) + float(i) * 2.1;
+        float wave = cos(phase + 0.5 * sin(phase));
+        slope += heading * (wave * amplitude * kept);
+        lost += amplitude * amplitude * 0.5 * (1.0 - kept * kept);
+        angle = downwind + lerp(0.6, 1.05, ripple) * sin(float(i + 1) * 2.4);
+        scale *= 1.42;
+    }
+    return slope;
+}
+
+float3 seaBody(float depth, float clear) {
+    return lerp(float3(0.006, 0.026, 0.028), float3(0.014, 0.045, 0.036), exp(-depth * 0.45)) * (1.0 - clear);
+}
+
+float3 throughWater(Frame* frame, float3 bed, float2 bottom, float depth, float path) {
+    float2 q = bottom * 1.7;
+    float2 bends = float2(valueNoise(q + frame->time * 0.5), valueNoise(q + 17.0 - frame->time * 0.4));
+    float net = 1.0 - abs(valueNoise(q * 1.6 + bends * 1.5) * 2.0 - 1.0);
+    bed *= 0.75 + 1.1 * pow(net, 7.0) * exp(-depth * 0.5);
+    float3 kept = exp(-float3(0.5, 0.15, 0.18) * (path + depth));
+    return bed * kept + seaBody(depth, exp(-path * 0.3));
+}
+
+float bubbles(float2 p) {
+    float2 cell = floor(p);
+    float nearest = 1.0;
+    float second = 1.0;
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            float2 corner = cell + float2(x, y);
+            float2 center = corner + 0.5 + (float2(hash21(corner), hash21(corner + 31.0)) - 0.5) * 0.85;
+            float away = length(center - p);
+            second = min(second, max(away, nearest));
+            nearest = min(nearest, away);
+        }
+    }
+    return 1.0 - smoothstep(0.0, 0.42, second - nearest);
+}
+
+float swashLevel(Frame* frame, float2 p) {
+    float broad = valueNoise(p * 0.21) * 7.0;
+    float surge = 0.5 + 0.5 * sin(frame->time * 0.75 + broad);
+    float ragged = (fbm(p * 1.3 + 4.0, 3) - 0.5) * 0.07;
+    return 0.02 + (0.03 + 0.04 * frame->wind) * surge * surge + ragged;
+}
+
+float seaFoam(Frame* frame, float2 p, float depth, float cone) {
+    if (depth > 1.3) return 0.0;
+    float time = frame->time;
+    float broad = valueNoise(p * 0.21) * 7.0;
+    float reach = 0.09 + 0.07 * sin(time * 0.75 + broad);
+    float edge = smoothstep(reach + 0.1, reach * 0.3, depth) * smoothstep(0.35, 0.65, valueNoise(p * 0.8 + time * 0.07));
+    float roll = 0.5 + 0.5 * sin(depth * 8.0 + time * 0.75 + broad);
+    float crest = pow(roll, 9.0) * smoothstep(1.2, 0.15, depth) * smoothstep(0.3, 0.6, fbm(p * 0.45 + time * 0.05, 3));
+    float2 drift = p + float2(sin(time * 0.4 + p.y), cos(time * 0.33 + p.x)) * 0.05;
+    float fine = saturate(1.5 - cone * 9.0);
+    float2 warped = drift + (float2(fbm(drift * 2.3, 3), fbm(drift * 2.3 + 50.0, 3)) - 0.5) * 0.7;
+    float cells = bubbles(warped * 7.0) * 0.45 + bubbles(warped * 19.0 + 9.0) * 0.35 + bubbles(drift * 47.0) * 0.3;
+    float lace = lerp(0.45, cells, fine) * (0.3 + 1.5 * fbm(drift * 1.3, 4));
+    float cover = saturate(edge * 0.95 + crest * 0.75);
+    return smoothstep(1.0 - cover, 1.75 - cover, lace + cover * 0.2) * smoothstep(0.0, 0.3, cover) * 0.85;
+}
+
+float3 seaBed(Frame* frame, uint index, float2 p, float depth, float3 direction, float2 slope, float cone) {
+    float3 bent = refract(direction, normalize(float3(-slope.x, 1.0, -slope.y)), 0.75);
+    float path = depth / max(-bent.y, 0.3);
+    float2 bottom = p + bent.xz * path;
+    float3 bed = worldTexture(frame->materials[index - 4].albedo, bottom, 2.1, cone) * 0.5;
+    return throughWater(frame, bed, bottom, depth, path);
+}
+
+void shadeSea(Frame* frame, uint index, inout Surface surface, float depth, float cone, float3 direction) {
+    float2 p = surface.position.xz;
+    float shelter = 0.35 + 0.65 * smoothstep(-1.0, 6.0, depth);
+    float lost;
+    float2 slope = waveSlope(frame, p, cone, lost) * shelter;
+    if (frame->rain > 0.0 && cone < 0.05) slope += rainRings(frame, p);
+    surface.normal = float3(0.0, 1.0, 0.0);
+    surface.shading = normalize(float3(-slope.x, 1.0, -slope.y));
+    if (dot(surface.shading, direction) > -0.02) surface.shading = normalize(surface.shading - direction * (dot(surface.shading, direction) + 0.02));
+    surface.roughness = 0.03 + sqrt(lost) * 1.1 * shelter + frame->rain * 0.05;
+    surface.depth = max(depth, 0.0);
+    surface.albedo = depth < 7.0 ? seaBed(frame, index, p, surface.depth, direction, slope, cone) : seaBody(depth, 0.0);
+    surface.foam = seaFoam(frame, p, surface.depth, cone);
+    surface.roughness = lerp(surface.roughness, 0.7, surface.foam * 0.8);
+    surface.occlusion = 1.0;
+    surface.water = true;
+}
+
+#endif

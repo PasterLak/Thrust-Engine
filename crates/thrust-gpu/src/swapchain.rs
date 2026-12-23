@@ -1,0 +1,112 @@
+use crate::context::Context;
+use crate::failed;
+use ash::{khr, vk};
+use thrust_core::{Error, Result};
+
+pub(crate) struct Swapchain {
+    loader: khr::swapchain::Device,
+    raw: vk::SwapchainKHR,
+    pub images: Vec<vk::Image>,
+    pub rendered: Vec<vk::Semaphore>,
+    pub extent: vk::Extent2D,
+}
+
+impl Swapchain {
+    pub fn new(context: &Context, size: [u32; 2], old: Option<&Swapchain>) -> Result<Self> {
+        let (surface, instance) = (context.surface, &context.surface_loader);
+        let caps = unsafe { instance.get_physical_device_surface_capabilities(context.physical, surface) }
+            .map_err(failed("surface capabilities"))?;
+        let formats = unsafe { instance.get_physical_device_surface_formats(context.physical, surface) }
+            .map_err(failed("surface formats"))?;
+        let modes = unsafe { instance.get_physical_device_surface_present_modes(context.physical, surface) }
+            .map_err(failed("present modes"))?;
+        let format = formats
+            .iter()
+            .find(|format| {
+                matches!(
+                    format.format,
+                    vk::Format::B8G8R8A8_UNORM | vk::Format::R8G8B8A8_UNORM
+                )
+            })
+            .ok_or_else(|| Error::new("gpu.surface_format", "no 8-bit surface format"))?;
+        let mode = if modes.contains(&vk::PresentModeKHR::MAILBOX) {
+            vk::PresentModeKHR::MAILBOX
+        } else {
+            vk::PresentModeKHR::FIFO
+        };
+        let extent = vk::Extent2D {
+            width: size[0].clamp(caps.min_image_extent.width, caps.max_image_extent.width),
+            height: size[1].clamp(caps.min_image_extent.height, caps.max_image_extent.height),
+        };
+        let maximum = if caps.max_image_count == 0 {
+            u32::MAX
+        } else {
+            caps.max_image_count
+        };
+        let info = vk::SwapchainCreateInfoKHR::default()
+            .surface(surface)
+            .min_image_count((caps.min_image_count + 1).min(maximum))
+            .image_format(format.format)
+            .image_color_space(format.color_space)
+            .image_extent(extent)
+            .image_array_layers(1)
+            .image_usage(vk::ImageUsageFlags::TRANSFER_DST)
+            .pre_transform(caps.current_transform)
+            .composite_alpha(vk::CompositeAlphaFlagsKHR::OPAQUE)
+            .present_mode(mode)
+            .clipped(true)
+            .old_swapchain(old.map_or(vk::SwapchainKHR::null(), |old| old.raw));
+        let loader = khr::swapchain::Device::new(&context.instance, &context.device);
+        let raw = unsafe { loader.create_swapchain(&info, None) }.map_err(failed("create swapchain"))?;
+        let images = unsafe { loader.get_swapchain_images(raw) }.map_err(failed("swapchain images"))?;
+        let rendered = images
+            .iter()
+            .map(|_| unsafe {
+                context
+                    .device
+                    .create_semaphore(&vk::SemaphoreCreateInfo::default(), None)
+            })
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(failed("create semaphore"))?;
+        Ok(Self {
+            loader,
+            raw,
+            images,
+            rendered,
+            extent,
+        })
+    }
+
+    pub fn acquire(&self, signal: vk::Semaphore) -> Result<Option<u32>> {
+        match unsafe {
+            self.loader
+                .acquire_next_image(self.raw, u64::MAX, signal, vk::Fence::null())
+        } {
+            Ok((index, _)) => Ok(Some(index)),
+            Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => Ok(None),
+            Err(error) => Err(failed("acquire image")(error)),
+        }
+    }
+
+    pub fn present(&self, queue: vk::Queue, index: u32) -> Result<bool> {
+        let (waits, chains, indices) = ([self.rendered[index as usize]], [self.raw], [index]);
+        let info = vk::PresentInfoKHR::default()
+            .wait_semaphores(&waits)
+            .swapchains(&chains)
+            .image_indices(&indices);
+        match unsafe { self.loader.queue_present(queue, &info) } {
+            Ok(suboptimal) => Ok(!suboptimal),
+            Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => Ok(false),
+            Err(error) => Err(failed("present")(error)),
+        }
+    }
+
+    pub fn destroy(&self, context: &Context) {
+        unsafe {
+            for semaphore in &self.rendered {
+                context.device.destroy_semaphore(*semaphore, None);
+            }
+            self.loader.destroy_swapchain(self.raw, None);
+        }
+    }
+}

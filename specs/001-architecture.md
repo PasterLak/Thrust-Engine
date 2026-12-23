@@ -1,0 +1,61 @@
+# 001 Architecture
+
+## Goal
+Small crates, strict direction of dependencies, and extension without modification.
+
+## Layers
+A crate may use only crates from lower layers.
+
+| Layer | Crates |
+|---|---|
+| L0 | `thrust-core` handles, arenas, math, errors, tracing. `thrust-jobs` scheduler |
+| L1 | `thrust-platform` window, input, files, time. `thrust-gpu` Vulkan. `thrust-ecs` world. `thrust-reflect` type data. `thrust-spatial` spatial queries |
+| L2 | `thrust-app` app, plugins, schedule. `thrust-graph` render graph. `thrust-shader` Slang. `thrust-asset` loading |
+| L3 | `thrust-render`, `thrust-rt`, `thrust-upscale`, `thrust-audio`, `thrust-physics`, `thrust-net`, `thrust-xr`, `thrust-voxel`, `thrust-agent` |
+| L4 | `thrust` facade with features and prelude |
+| Binaries | `thrust-cook` asset cooker, `thrust-mcp` agent bridge |
+
+Crates in the same layer do not depend on each other, with one exception: `thrust-rt` and `thrust-upscale` add passes through types defined in `thrust-graph`, never through `thrust-render`. Crates are created when their milestone starts, not before.
+
+## Patterns
+| Problem | Pattern |
+|---|---|
+| Game and engine state | Data-oriented ECS, structure of arrays |
+| Extension | `Plugin` that registers systems, components, passes and assets |
+| Resource lifetime | Typed generational handles into pools, no reference counting in hot paths |
+| Rendering | Declarative render graph compiled to a command plan |
+| Simulation to renderer | Extract phase that copies compact render data into a frame snapshot |
+| Frame memory | Bump arena per worker and per frame in flight |
+| Alternative vendors | Small trait chosen at start-up, called once per frame (upscaler, physics) |
+| Platform differences | `cfg` modules with identical signatures, no trait objects |
+| Configuration | Plain structs with defaults |
+| Errors | One error enum per crate with stable codes |
+
+Avoid: inheritance-like trait trees, global mutable state, service locators, `Rc<RefCell>`, string-keyed lookups in frame code, macros where a function works.
+
+## Dispatch
+Dynamic dispatch is allowed per system, per pass and per frame. It is not allowed per entity, per draw or per vertex.
+
+## Extension
+```rust
+fn main() {
+    App::new()
+        .add(DefaultPlugins)
+        .add(TerrainPlugin { size: 4096 })
+        .run();
+}
+```
+A plugin has an identity, a list of required plugins, and one build function that receives the app. Engine features use the same mechanism as user features. That is the test of whether the interface is sufficient.
+
+## Frame flow
+1. Platform events become an input snapshot.
+2. Fixed-step simulation runs zero or more times.
+3. Variable-step systems run once.
+4. Extract writes the frame snapshot.
+5. Simulation of the next frame starts while render work builds and submits the graph.
+
+Two frames are in flight by default. Pipelined mode adds one frame of latency and can be switched off for latency-sensitive applications.
+
+## Acceptance
+- A check rejects upward or sideways dependencies.
+- A headless simulation builds without `thrust-gpu` in its dependency tree.
