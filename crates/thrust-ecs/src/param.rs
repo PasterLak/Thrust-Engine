@@ -7,7 +7,7 @@ use std::any::type_name;
 use std::marker::PhantomData;
 use std::ops::{Deref, DerefMut};
 use std::sync::atomic::Ordering;
-use thrust_core::{Error, Random, Result};
+use thrust_core::{Error, Fnv, Random, Result};
 use thrust_jobs::Jobs;
 
 #[derive(Clone, Copy)]
@@ -213,15 +213,20 @@ impl DerefMut for RandomStream<'_> {
 }
 
 unsafe impl SystemParam for RandomStream<'_> {
-    type State = Random;
+    type State = (u64, Random);
     type Item<'w> = RandomStream<'w>;
 
-    fn init(_: &mut World, _: &mut SystemAccess, seed: u64) -> Result<Random> {
-        Ok(Random::new(seed))
+    fn init(_: &mut World, _: &mut SystemAccess, seed: u64) -> Result<(u64, Random)> {
+        Ok((seed, Random::new(seed)))
     }
 
-    unsafe fn fetch<'w>(state: &'w mut Random, _: RunContext<'w>) -> Result<RandomStream<'w>> {
-        Ok(RandomStream(state))
+    unsafe fn fetch<'w>(
+        (seed, random): &'w mut (u64, Random),
+        context: RunContext<'w>,
+    ) -> Result<RandomStream<'w>> {
+        let hash = Fnv::default().write(&seed.to_le_bytes());
+        *random = Random::new(hash.write(&context.world.runs.to_le_bytes()).finish());
+        Ok(RandomStream(random))
     }
 }
 

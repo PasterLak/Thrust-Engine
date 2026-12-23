@@ -1,5 +1,6 @@
 use crate::component::Component;
 use crate::entity::Entity;
+use crate::wire::{put_u64, take_u64};
 use crate::world::World;
 use thrust_core::{Error, Result};
 
@@ -13,6 +14,25 @@ pub struct Family {
 }
 
 impl Component for Family {}
+
+impl Family {
+    pub(crate) fn encode(&self, out: &mut Vec<u8>) {
+        for link in [self.parent, self.first, self.last, self.previous, self.next] {
+            put_u64(out, link.map_or(0, Entity::to_bits));
+        }
+    }
+
+    pub(crate) fn decode(input: &mut &[u8]) -> Result<Self> {
+        let mut link = || take_u64(input).map(Entity::from_bits);
+        Ok(Self {
+            parent: link()?,
+            first: link()?,
+            last: link()?,
+            previous: link()?,
+            next: link()?,
+        })
+    }
+}
 
 impl Family {
     pub fn parent(&self) -> Option<Entity> {

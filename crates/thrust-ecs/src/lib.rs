@@ -11,9 +11,11 @@ mod param;
 mod query;
 mod resource;
 mod schedule;
+mod snapshot;
 mod sparse;
 mod structure;
 mod system;
+mod wire;
 mod world;
 
 pub use bundle::{Bundle, BundleSink};
@@ -28,5 +30,6 @@ pub use query::{
 };
 pub use resource::{Res, ResMut, Resource};
 pub use schedule::{Schedule, ScheduleBuilder, SystemId};
+pub use snapshot::Codecs;
 pub use system::{IntoSystem, System, SystemOutput};
 pub use world::{World, WorldLimits, WorldMemory};

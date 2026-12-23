@@ -88,6 +88,7 @@ NVIDIA libraries are not part of this repository. Without them the engine uses i
 | **Spatial queries** | BVH, dynamic tree and k-d tree for ray, range and frustum queries |
 | **Assets** | glTF models, texture compression, mesh simplification and a disk cache |
 | **Audio** | Low-latency output, WAV clips and procedural sound |
+| **Agent tooling** | An AI agent or a test reads, changes, steps, saves, replays and compares a running project through seven MCP tools |
 
 ## Performance
 
@@ -120,24 +121,38 @@ bash tools/test.sh
 
 `setup-sdk.sh` puts the Vulkan SDK with the Slang compiler into `third_party/`. `doctor.sh` lists anything that is still missing. The demo scene is a separate project and is not published yet.
 
+## Agent tooling
+
+A project that adds `thrust-agent` can be observed and controlled while it runs, with or without a window. Answers are short text by default, and pictures come only on request.
+
+```bash
+cargo build --release -p thrust-mcp
+claude mcp add thrust -- "$PWD/target/release/thrust-mcp"
+```
+
+Then ask the agent to start `cargo run -p thrust-mcp --example arena` in this folder. That headless sample needs no GPU. The commands and the setup of an own project are in [`specs/006-agent-tooling.md`](specs/006-agent-tooling.md).
+
 ## Architecture
 
 Small crates in layers. A crate depends only on the layers below it.
 
 | Crate | Role |
 |---|---|
+| `thrust-mcp` | Program that offers a running project as MCP tools |
+| `thrust-agent` | Observe, control, save and replay a project |
 | `thrust-render` | Ray-traced renderer, shaders, settings |
 | `thrust-physics` | Rigid bodies and cloth, headless |
 | `thrust-asset` | Models, textures, simplification, cache |
 | `thrust-gpu` | The only crate that touches Vulkan |
 | `thrust-ngx-relay` | Small helper library for NVIDIA NGX |
+| `thrust-reflect` | Type data for reading, changing and saving components |
 | `thrust-shader` | Slang compilation and shader cache |
 | `thrust-platform` | Window, input, default icon and other OS calls |
 | `thrust-audio` | Sound output, clips and synthesis |
 | `thrust-ecs` | World, queries, commands and system schedule, headless |
 | `thrust-spatial` | Spatial data structures |
 | `thrust-jobs` | Work-stealing job system |
-| `thrust-core` | Errors, hashing, random numbers, parallel helpers |
+| `thrust-core` | Errors, events, hashing, random numbers, parallel helpers |
 
 The full design is in [`specs/`](specs/INDEX.md), and the reasons behind it are in [`decisions.md`](specs/decisions.md).
 
@@ -148,7 +163,7 @@ The full design is in [`specs/`](specs/INDEX.md), and the reasons behind it are 
 - [x] Physics, cloth, audio and spatial queries
 - [x] ECS and job system
 - [ ] Render graph and GPU-driven raster path
-- [ ] Agent tooling: observe and control a running project
+- [x] Agent tooling: observe and control a running project
 - [ ] Hot reload of project code
 - [ ] Linux
 - [ ] Multiplayer and VR

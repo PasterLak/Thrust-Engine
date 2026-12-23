@@ -26,6 +26,15 @@ Format: state, id, specs, work, acceptance. States: space open, `~` active, `x` 
 - [ ] M2.3 | 005 | Replace `thrust_core::parallel` with `thrust-jobs` in `thrust-asset` and `thrust-gpu` | No thread is started outside the job system except for I/O
 - [ ] M2.4 | 001, 005 | `thrust-app`: plugins and fixed step over the schedule | Headless sample within the memory budget
 
+## M5 Agent tooling
+- [x] M5.1 | 005, 006 | `thrust-reflect`, exact world snapshots and state hashes | A restored world and a replay in a new process give the same hash
+- [x] M5.2 | 006 | `thrust-agent`: info, query, change, time, see, state over a loopback socket | Default answers under 2 KB, strangers without the token get no answer
+- [x] M5.3 | 006 | `thrust-mcp`: seven tools, start, attach and stop a project | A test plays the headless sample through the bridge
+- [ ] M5.4 | 006 | Scenarios as ordinary tests with saved evidence | A failing scenario prints one report with working paths
+- [ ] M5.5 | 006 | Exploration with random and guided input | Planted invalid numbers, stuck states and lost entities are found and replay
+- [ ] M5.6 | 006 | Use the interface in ThrustVillage, with pictures from the GPU | An agent walks through the village and compares pictures
+- [ ] M5.7 | 006 | Reference task with planted bugs of graded difficulty | An agent finds and fixes them through the interface only
+
 ## Later, requested by the owner
 - [x] X.1 | 008 | Texture streaming: the GPU records the mip level each texture needs, a fixed-size pool loads and evicts mips | A scene with 8 GB of textures runs in a 2 GB pool without visible gaps
 - [ ] X.2 | 011, 013 | VR view through `thrust-xr` | ThrustVillage in stereo at the headset rate

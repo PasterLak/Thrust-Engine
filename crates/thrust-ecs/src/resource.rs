@@ -3,8 +3,11 @@ use std::alloc::{Layout, dealloc};
 use std::ops::{Deref, DerefMut};
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicU64, Ordering};
+use thrust_core::EventLog;
 
 pub trait Resource: Send + Sync + 'static {}
+
+impl Resource for EventLog {}
 
 pub(crate) struct ResourceCell {
     pub value: NonNull<u8>,

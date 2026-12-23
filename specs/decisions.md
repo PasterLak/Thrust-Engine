@@ -40,9 +40,13 @@ Format: choice, reason, cost, and what would reverse it. Versions were checked o
 | D33 | Rooms behind windows are real geometry with baked light volumes | Realistic at any angle, light bounces cost nothing per frame | 774 KB per room, needs a new bake when a room changes | Dynamic global illumination is fast enough |
 | D34 | `crossbeam-deque` for work stealing | Tested on weak memory models, `research.md` advises against an own deque | Two small crates | A measured cost |
 | D35 | `png` used directly in `thrust-asset` | Text in saved pictures, which `image` cannot write. Already built as part of `image` | - | `image` writes text |
+| D36 | `reflect!` macro instead of a derive | No procedural macro and no `syn` build for projects | Fields are named twice | Field attributes are needed |
+| D37 | `serde_json` for the agent protocol | Already built as part of `gltf`, well tested parser | - | - |
+| D38 | MCP bridge written by hand, no `rmcp` | Three methods over standard input, no async runtime | Protocol changes are followed by hand | Resources or streaming are needed |
+| D39 | Agent protocol only over a loopback socket | Projects print to standard output, and a running project can be attached | A token file | - |
 
 ## Candidates to confirm when first needed
-`gpu-allocator` for GPU memory, `winit` for windows (0.31 is still beta, so compare the stable release and direct Win32), `glam` for math, `meshopt` for meshlets, `gltf` for import, `tracy-client` for profiling, `rmcp` for MCP, `rapier3d` for physics, `openxr` for VR.
+`gpu-allocator` for GPU memory, `winit` for windows (0.31 is still beta, so compare the stable release and direct Win32), `glam` for math, `meshopt` for meshlets, `gltf` for import, `tracy-client` for profiling, `rapier3d` for physics, `openxr` for VR.
 
 ## Open questions
 | Id | Question | Needed by | Current lean |

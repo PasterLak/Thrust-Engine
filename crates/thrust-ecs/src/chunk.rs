@@ -40,6 +40,10 @@ impl Chunks {
         }
     }
 
+    pub fn limit(&self) -> u32 {
+        self.limit
+    }
+
     pub fn bytes(&self) -> usize {
         self.allocated * CHUNK_BYTES
     }
