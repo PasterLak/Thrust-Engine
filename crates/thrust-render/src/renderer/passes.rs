@@ -2,7 +2,7 @@
 use super::projection::view_matrices;
 use super::{MAX_PASS_IMAGES, Renderer};
 use crate::frame::{FrameData, PushData};
-use crate::targets::FOG_SIZE;
+use crate::targets::{FOG_SIZE, Sea};
 use thrust_core::Result;
 use thrust_core::bytemuck::{self, Zeroable, bytes_of};
 use thrust_gpu::{Commands, Dispatch, ImageId, Resource};
@@ -34,7 +34,14 @@ impl Renderer {
             t.light_history[before],
         ];
         self.animate(commands, &plain, data.instance_count)?;
+        if let Some(sea) = &t.sea {
+            self.sea(commands, &plain, sea)?;
+        }
         let complete = data.reset != 0;
+        let mut waves = [t.shelter; 4];
+        if let Some(sea) = &t.sea {
+            waves[1..].copy_from_slice(&sea.waves);
+        }
         let mut run = |pass: Pass<'_>| self.dispatch(commands, &pass);
         run(Pass {
             name: "shelter",
@@ -67,7 +74,7 @@ impl Renderer {
             shader: 1,
             groups: internal,
             push: plain,
-            reads: &[t.shelter],
+            reads: &waves,
             writes: &[depth, normals, t.albedo, t.material, t.motion],
         })?;
         run(Pass {
@@ -301,6 +308,37 @@ impl Renderer {
 
     #[cfg(not(feature = "dlss"))]
     fn run_dlss(&self, _: &mut Commands<'_>, _: &FrameData, _: ImageId, _: usize) -> Result<()> {
+        Ok(())
+    }
+
+    fn sea(&self, commands: &mut Commands<'_>, plain: &PushData, sea: &Sea) -> Result<()> {
+        for step_size in [0, 1] {
+            self.dispatch(
+                commands,
+                &Pass {
+                    name: "sea",
+                    shader: 19,
+                    groups: [256, 3],
+                    push: PushData { step_size, ..*plain },
+                    reads: &[],
+                    writes: &sea.work,
+                },
+            )?;
+        }
+        self.dispatch(
+            commands,
+            &Pass {
+                name: "sea",
+                shader: 20,
+                groups: [32, 96],
+                push: *plain,
+                reads: &sea.work,
+                writes: &sea.waves,
+            },
+        )?;
+        for image in sea.waves {
+            commands.generate_mips("sea_mips", image);
+        }
         Ok(())
     }
 

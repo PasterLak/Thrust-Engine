@@ -2,12 +2,13 @@ mod bake;
 mod passes;
 mod projection;
 mod reservoirs;
+mod vendor;
 
 use crate::canvas::Canvas;
 use crate::frame::FrameData;
 use crate::loading::Scene;
 use crate::resolution::ResolutionScaler;
-use crate::scene::{SceneDesc, SceneStats};
+use crate::scene::{MaterialFlags, SceneDesc, SceneStats};
 use crate::settings::{Settings, Upscaler};
 use crate::studio::{Studio, StudioData};
 use crate::sun::Environment;
@@ -24,7 +25,7 @@ use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, ImageId, PassTiming, PipelineId};
 use thrust_shader::Compiler;
 
-const PASSES: [&str; 19] = [
+const PASSES: [&str; 21] = [
     "sky_map",
     "gbuffer",
     "lighting",
@@ -44,6 +45,8 @@ const PASSES: [&str; 19] = [
     "neural_resolve",
     "cloud_noise",
     "windows",
+    "sea_transform",
+    "sea_waves",
 ];
 const MAX_PASS_IMAGES: usize = 12;
 const LIGHT_LIMIT: usize = 64;
@@ -160,6 +163,13 @@ impl Renderer {
     ) -> Result<SceneStats> {
         let scene = Scene::new(gpu, desc, store)?;
         let stats = scene.stats;
+        if desc
+            .materials
+            .iter()
+            .any(|material| material.flags.contains(MaterialFlags::SEA))
+        {
+            self.targets.ensure_sea(gpu)?;
+        }
         self.scene = Some(scene);
         self.previous = None;
         Ok(stats)
@@ -238,66 +248,6 @@ impl Renderer {
             self.settings.upscaler = Upscaler::BuiltIn;
         }
         outcome
-    }
-
-    #[cfg(feature = "dlss")]
-    fn start_neural(&mut self, gpu: &mut Gpu, scale: f32) -> Result<()> {
-        let sdk = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../third_party/sdk/dlss");
-        let beside = std::env::current_exe()
-            .ok()
-            .and_then(|path| Some(path.parent()?.join("neural")))
-            .filter(|folder| folder.is_dir());
-        gpu.start_dlss(&sdk.join("bin"))?;
-        let size = self
-            .output
-            .map(|extent| (extent as f32 * scale / 8.0).round() as u32 * 8);
-        let size = [size[0].min(self.output[0]), size[1].min(self.output[1])];
-        self.targets.ensure_neural(gpu, self.output)?;
-        gpu.configure_neural(&beside.unwrap_or_else(|| sdk.join("neural")), size)?;
-        self.neural_size = Some(size);
-        Ok(())
-    }
-
-    #[cfg(not(feature = "dlss"))]
-    fn start_neural(&mut self, _: &mut Gpu, _: f32) -> Result<()> {
-        Err(Error::new("render.neural", "built without DLSS"))
-    }
-
-    #[cfg(feature = "dlss")]
-    fn start_upscaler(&mut self, gpu: &mut Gpu) -> Result<()> {
-        use thrust_gpu::DlssMode;
-        let mode = match self.settings.upscaler {
-            Upscaler::BuiltIn => return Ok(()),
-            Upscaler::DlssNative => DlssMode::Native,
-            Upscaler::DlssQuality => DlssMode::Quality,
-            Upscaler::DlssBalanced => DlssMode::Balanced,
-            Upscaler::DlssPerformance => DlssMode::Performance,
-        };
-        gpu.start_dlss(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../third_party/sdk/dlss/bin"))?;
-        self.targets.ensure_upscaler_depth(gpu, self.output)?;
-        let mut outcome = Ok(());
-        if self.settings.ray_reconstruction {
-            self.targets.ensure_guides(gpu, self.output)?;
-            match gpu.configure_dlss(mode, self.output, true) {
-                Ok(size) => self.dlss_size = Some(size),
-                Err(error) => {
-                    self.settings.ray_reconstruction = false;
-                    outcome = Err(error);
-                }
-            }
-        }
-        if self.dlss_size.is_none() {
-            self.dlss_size = Some(gpu.configure_dlss(mode, self.output, false)?);
-        }
-        outcome
-    }
-
-    #[cfg(not(feature = "dlss"))]
-    fn start_upscaler(&mut self, _: &mut Gpu) -> Result<()> {
-        match self.settings.upscaler {
-            Upscaler::BuiltIn => Ok(()),
-            _ => Err(Error::new("render.dlss", "built without DLSS")),
-        }
     }
 
     fn internal_size(&self) -> [u32; 2] {
@@ -501,6 +451,9 @@ impl Renderer {
             guide_distance: guides[3],
             reservoirs: reservoirs[0],
             previous_reservoirs: reservoirs[1],
+            sea: targets.sea.map_or([0; 3], |sea| sea.waves.map(ImageId::slot)),
+            sea_work: targets.sea.map_or([0; 2], |sea| sea.work.map(ImageId::slot)),
+            sea_padding: [0; 3],
             guides: scene.guides.address(gpu)?,
             studio: StudioData::zeroed(),
         };

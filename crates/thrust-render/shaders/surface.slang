@@ -2,6 +2,7 @@
 #define THRUST_SURFACE
 #include "sky.slang"
 #include "sampling.slang"
+#include "sea_common.slang"
 
 struct Surface {
     float depth;
@@ -200,32 +201,6 @@ float heightBlend(float weight, float height) {
     return saturate((weight * 1.6 - 0.8 + height - 0.5) * 3.5 + 0.5);
 }
 
-float2 waveSlope(Frame* frame, float2 p, float cone, out float lost) {
-    float2 slope = float2(0.0);
-    lost = 0.0;
-    float time = frame->time;
-    float wind = frame->wind;
-    float downwind = atan2(frame->windHeading.y, frame->windHeading.x);
-    float2 blown = p - frame->windHeading * (time * 1.7);
-    float gusts = smoothstep(0.3, 0.75, fbm(blown * float2(0.013, 0.021), 3));
-    float2 warp = float2(valueNoise(p * 0.11 + time * 0.05), valueNoise(p * 0.11 + 40.0 - time * 0.04)) * 5.0;
-    float scale = 0.45;
-    float angle = downwind;
-    for (int i = 0; i < 14; i++) {
-        float ripple = saturate(float(i - 3) / 5.0);
-        float amplitude = lerp(0.011, 0.034 * (0.12 + gusts), ripple) * (0.45 + wind);
-        float kept = saturate(1.5 - cone * scale * 1.6);
-        float2 heading = float2(cos(angle), sin(angle));
-        float phase = dot(p + warp * (0.4 + 1.0 / scale), heading) * scale - time * sqrt(9.8 * scale + 0.00007 * scale * scale * scale) + float(i) * 2.1;
-        float wave = cos(phase + 0.5 * sin(phase));
-        slope += heading * (wave * amplitude * kept);
-        lost += amplitude * amplitude * 0.5 * (1.0 - kept * kept);
-        angle = downwind + lerp(0.6, 1.05, ripple) * sin(float(i + 1) * 2.4);
-        scale *= 1.42;
-    }
-    return slope;
-}
-
 float3 seaBody(float depth, float clear) {
     return lerp(float3(0.006, 0.026, 0.028), float3(0.014, 0.045, 0.036), exp(-depth * 0.45)) * (1.0 - clear);
 }
@@ -279,6 +254,13 @@ float seaFoam(Frame* frame, float2 p, float depth, float cone) {
     return smoothstep(1.0 - cover, 1.75 - cover, lace + cover * 0.2) * smoothstep(0.0, 0.3, cover) * 0.85;
 }
 
+float crestFoam(Frame* frame, float2 p, float crest, float cone) {
+    if (crest <= 0.02) return 0.0;
+    float cells = bubbles(p * 9.0) * 0.5 + bubbles(p * 23.0 + 5.0) * 0.5;
+    float lace = lerp(0.4, cells, saturate(1.5 - cone * 9.0)) * (0.4 + 1.2 * fbm(p * 1.7, 3));
+    return smoothstep(0.95 - crest, 1.6 - crest, lace + crest * 0.3) * 0.7;
+}
+
 float3 seaBed(Frame* frame, uint index, float2 p, float depth, float3 direction, float2 slope, float cone) {
     float3 bent = refract(direction, normalize(float3(-slope.x, 1.0, -slope.y)), 0.75);
     float path = depth / max(-bent.y, 0.3);
@@ -291,15 +273,16 @@ void shadeSea(Frame* frame, uint index, inout Surface surface, float depth, floa
     float2 p = surface.position.xz;
     float shelter = 0.35 + 0.65 * smoothstep(-1.0, 6.0, depth);
     float lost;
-    float2 slope = waveSlope(frame, p, cone, lost) * shelter;
+    float crest;
+    float2 slope = waveSlope(frame, p, direction, cone, shelter, lost, crest);
     if (frame->rain > 0.0 && cone < 0.05) slope += rainRings(frame, p);
     surface.normal = float3(0.0, 1.0, 0.0);
     surface.shading = normalize(float3(-slope.x, 1.0, -slope.y));
     if (dot(surface.shading, direction) > -0.02) surface.shading = normalize(surface.shading - direction * (dot(surface.shading, direction) + 0.02));
-    surface.roughness = 0.03 + sqrt(lost) * 1.1 * shelter + frame->rain * 0.05;
+    surface.roughness = 0.03 + sqrt(lost) * 1.25 + frame->rain * 0.05;
     surface.depth = max(depth, 0.0);
     surface.albedo = depth < 7.0 ? seaBed(frame, index, p, surface.depth, direction, slope, cone) : seaBody(depth, 0.0);
-    surface.foam = seaFoam(frame, p, surface.depth, cone);
+    surface.foam = max(seaFoam(frame, p, surface.depth, cone), crestFoam(frame, p, crest, cone));
     surface.roughness = lerp(surface.roughness, 0.7, surface.foam * 0.8);
     surface.occlusion = 1.0;
     surface.water = true;

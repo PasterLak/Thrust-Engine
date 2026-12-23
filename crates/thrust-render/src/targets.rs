@@ -24,8 +24,16 @@ pub(crate) struct Targets {
     pub upscaler_depth: Option<ImageId>,
     pub neural: Option<[ImageId; 3]>,
     pub guides: Option<[ImageId; 4]>,
+    pub sea: Option<Sea>,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct Sea {
+    pub waves: [ImageId; 3],
+    pub work: [ImageId; 2],
+}
+
+const SEA_SIZE: u32 = 256;
 const SKY_SIZE: u32 = 1536;
 const NOISE_SIZE: u32 = 528;
 const SHELTER_SIZE: u32 = 1024;
@@ -72,6 +80,7 @@ impl Targets {
             upscaler_depth: None,
             neural: None,
             guides: None,
+            sea: None,
         })
     }
 
@@ -91,6 +100,26 @@ impl Targets {
                 fixed(gpu, size, Format::Rg16Float)?,
                 fixed(gpu, size, Format::Rgba8Unorm)?,
             ]);
+        }
+        Ok(())
+    }
+
+    pub fn ensure_sea(&mut self, gpu: &mut Gpu) -> Result<()> {
+        if self.sea.is_none() {
+            let mut waves = || {
+                gpu.create_image(ImageDesc {
+                    width: SEA_SIZE,
+                    height: SEA_SIZE,
+                    mips: 9,
+                    format: Format::Rgba16Float,
+                })
+            };
+            let waves = [waves()?, waves()?, waves()?];
+            let mut work = || fixed(gpu, [SEA_SIZE, SEA_SIZE * 3], Format::Rgba16Float);
+            self.sea = Some(Sea {
+                waves,
+                work: [work()?, work()?],
+            });
         }
         Ok(())
     }

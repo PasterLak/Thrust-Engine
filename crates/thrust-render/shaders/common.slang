@@ -188,6 +188,9 @@ struct Frame {
     uint guideDistance;
     Reservoir* reservoirs;
     Reservoir* previousReservoirs;
+    uint sea[3];
+    uint seaWork[2];
+    uint seaPadding[3];
     GuideRecord* guides;
     float3 studioSky;
     float studioGlow;

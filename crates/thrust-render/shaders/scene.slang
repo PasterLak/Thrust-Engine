@@ -271,7 +271,7 @@ void lookBelow(Frame* frame, inout Surface surface, float3 direction, float spre
                 bed = lerp(bed * 1.9, float3(0.035, 0.05, 0.012), algae * 0.75);
             }
             surface.albedo = throughWater(frame, bed, below.position.xz, depth, path);
-            surface.foam = seaFoam(frame, surface.position.xz, depth, spread * length(surface.position - frame->eye));
+            surface.foam = max(surface.foam, seaFoam(frame, surface.position.xz, depth, spread * length(surface.position - frame->eye)));
             surface.albedo = lerp(surface.albedo, float3(0.7, 0.73, 0.74), surface.foam);
             float merge = 1.0 - smoothstep(0.015, 0.3, path + (valueNoise(surface.position.xz * 5.0) - 0.5) * 0.08);
             if (merge > 0.0) {
