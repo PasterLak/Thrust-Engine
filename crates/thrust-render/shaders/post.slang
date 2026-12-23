@@ -96,6 +96,9 @@ void main(uint3 id: SV_DispatchThreadID) {
     } else if (frame->debug == 2) {
         uint2 inner = uint2(uv * float2(frame->size));
         color = saturate(images[push.source][inner].rgb * frame->exposure[0]);
+    } else if (frame->debug == 4) {
+        color = images[frame->light][uint2(uv * float2(frame->size))].rgb * frame->exposure[0];
+        color = color / (1.0 + color);
     } else if (frame->debug == 3) {
         uint2 inner = uint2(uv * float2(frame->size));
         color = images[push.source][inner].aaa;

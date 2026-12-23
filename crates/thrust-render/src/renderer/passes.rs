@@ -85,7 +85,9 @@ impl Renderer {
             shader: 2,
             groups: internal,
             push: plain,
-            reads: &[depth, normals, t.material, t.sky, t.shelter, old[0], old[3]],
+            reads: &[
+                depth, normals, t.material, t.motion, t.sky, t.shelter, old[0], old[1], old[3],
+            ],
             writes: &[t.light],
         })?;
         run(Pass {

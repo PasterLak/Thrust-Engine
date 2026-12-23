@@ -11,6 +11,7 @@ static const uint USE_OCCLUSION = 32;
 static const uint USE_EDGES = 64;
 static const uint USE_MORE_RAYS = 128;
 static const uint USE_RECONSTRUCTION = 256;
+static const uint USE_RESAMPLING = 512;
 static const float FAR = 20000.0;
 
 struct Vertex {
@@ -87,6 +88,15 @@ struct DeformRecord {
     Vertex* target;
     uint count;
     uint earlier;
+};
+
+struct Reservoir {
+    uint direction;
+    uint reach;
+    uint radiance;
+    uint state;
+    uint lamp;
+    float lampWeight;
 };
 
 struct Frame {
@@ -176,6 +186,8 @@ struct Frame {
     uint guideSpecular;
     uint guideNormals;
     uint guideDistance;
+    Reservoir* reservoirs;
+    Reservoir* previousReservoirs;
     GuideRecord* guides;
     float3 studioSky;
     float studioGlow;

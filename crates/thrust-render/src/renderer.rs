@@ -1,6 +1,7 @@
 mod bake;
 mod passes;
 mod projection;
+mod reservoirs;
 
 use crate::canvas::Canvas;
 use crate::frame::FrameData;
@@ -12,6 +13,7 @@ use crate::studio::{Studio, StudioData};
 use crate::sun::Environment;
 use crate::targets::Targets;
 use projection::{halton, projection};
+use reservoirs::Reservoirs;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -92,6 +94,7 @@ pub struct Renderer {
     overlay: Option<([BufferId; FRAME_COPIES], [u32; 2])>,
     overlay_visible: bool,
     restart: bool,
+    reservoirs: Option<Reservoirs>,
     studio: Option<Studio>,
 }
 
@@ -144,6 +147,7 @@ impl Renderer {
             overlay: None,
             overlay_visible: false,
             restart: false,
+            reservoirs: None,
             studio,
         })
     }
@@ -296,6 +300,10 @@ impl Renderer {
         }
     }
 
+    fn internal_size(&self) -> [u32; 2] {
+        self.dlss_size.unwrap_or_else(|| self.scaler.size(self.output))
+    }
+
     fn reconstructing(&self) -> bool {
         self.settings.ray_reconstruction && self.dlss_size.is_some()
     }
@@ -338,6 +346,7 @@ impl Renderer {
             scene.textures.prepare(gpu)?;
             scene.guides.upload(gpu)?;
         }
+        self.prepare_reservoirs(gpu)?;
         let mut data = self.frame_data(gpu, view, environment)?;
         if self.restart {
             data.reset = 1;
@@ -362,6 +371,9 @@ impl Renderer {
             scene.textures.collect(&mut commands)?;
         }
         self.internal = data.size;
+        if let Some(reservoirs) = &mut self.reservoirs {
+            reservoirs.fresh = false;
+        }
         self.previous = Some(data);
         self.index = self.index.wrapping_add(1);
         Ok(commands)
@@ -373,7 +385,12 @@ impl Renderer {
             .as_ref()
             .ok_or_else(|| Error::new("render.no_scene", "load a scene first"))?;
         let sky = environment.sky();
-        let size = self.dlss_size.unwrap_or_else(|| self.scaler.size(self.output));
+        let (now, before) = ((self.index & 1) as usize, (self.index & 1 ^ 1) as usize);
+        let size = self.internal_size();
+        let reservoirs = match &self.reservoirs {
+            Some(reservoirs) => reservoirs.addresses(gpu, now)?,
+            None => [0; 2],
+        };
         let neural = targets_neural(&self.targets);
         let guides = self
             .targets
@@ -385,7 +402,6 @@ impl Renderer {
         let right = view.forward.cross(Vec3::Y).normalize();
         let up = right.cross(view.forward);
         let view_projection = projection(view.eye, right / (tan_y * aspect), up / tan_y, view.forward);
-        let (now, before) = ((self.index & 1) as usize, (self.index & 1 ^ 1) as usize);
         let ratio = self.output[0] as f32 / size[0] as f32;
         let reconstructing = self.reconstructing();
         let phases = ((8.0 * ratio * ratio).ceil() as u32).max(if reconstructing { 64 } else { 1 });
@@ -464,7 +480,9 @@ impl Renderer {
             wind: environment.wind,
             previous_time: view.time,
             mist: environment.mist * self.settings.fog + (self.settings.fog - 1.0).max(0.0) * 0.5,
-            features: self.settings.features() | u32::from(reconstructing) << 8,
+            features: self.settings.features()
+                | u32::from(reconstructing) << 8
+                | u32::from(reservoirs[0] != 0) << 9,
             brightness: self.settings.brightness,
             overlay_size: overlay.map_or([0; 2], |(_, size)| size),
             neural_size: self.neural_size.unwrap_or([0; 2]),
@@ -481,6 +499,8 @@ impl Renderer {
             guide_specular: guides[1],
             guide_normals: guides[2],
             guide_distance: guides[3],
+            reservoirs: reservoirs[0],
+            previous_reservoirs: reservoirs[1],
             guides: scene.guides.address(gpu)?,
             studio: StudioData::zeroed(),
         };
