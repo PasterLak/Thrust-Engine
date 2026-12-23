@@ -186,6 +186,29 @@ impl Gpu {
         self.add_image(image, None)
     }
 
+    pub fn create_target(&mut self, desc: ImageDesc) -> Result<ImageId> {
+        let image = Image::target(&self.context, &mut self.memory, desc)?;
+        self.initialize_layout(image.raw, desc.mips)?;
+        self.add_image(image, None)
+    }
+
+    pub fn resize_target(&mut self, id: ImageId, [width, height]: [u32; 2]) -> Result<()> {
+        self.wait_idle()?;
+        let desc = ImageDesc {
+            width,
+            height,
+            ..self.images[id.0 as usize].desc
+        };
+        let old = std::mem::replace(&mut self.images[id.0 as usize], Image::vacant(desc));
+        old.destroy(&self.context);
+        if let Some(slice) = old.dedicated {
+            self.memory.release_dedicated(&self.context, slice);
+        }
+        let image = Image::target(&self.context, &mut self.memory, desc)?;
+        self.initialize_layout(image.raw, desc.mips)?;
+        self.add_image(image, Some(id)).map(|_| ())
+    }
+
     pub(crate) fn add_image(&mut self, image: Image, slot: Option<ImageId>) -> Result<ImageId> {
         let id = slot.unwrap_or(ImageId(self.images.len() as u32));
         if id.0 >= MAX_IMAGES {

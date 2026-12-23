@@ -5,6 +5,7 @@
 
 static const uint MASK_ALL = 7;
 static const uint MASK_ROOMS = 8;
+static const uint MASK_VEILS = 16;
 static const uint MASK_CASTERS = 1;
 
 struct Hit {
@@ -30,7 +31,7 @@ struct Triangle {
     }
 }
 
-bool passesCutout(Frame* frame, uint geometry, uint primitive, float2 bary, float footprint, bool front, float3 direction) {
+bool passesCutout(Frame* frame, uint geometry, uint primitive, float2 bary, float footprint, bool front, float3 direction, bool shadow) {
     GeometryRecord record = frame->geometries[geometry];
     Material material = frame->materials[record.material];
     uint3 index = uint3(record.indices[primitive * 3], record.indices[primitive * 3 + 1], record.indices[primitive * 3 + 2]);
@@ -38,6 +39,16 @@ bool passesCutout(Frame* frame, uint geometry, uint primitive, float2 bary, floa
                 record.vertices[index.z].uv * bary.y;
     if (STUDIO && (material.flags & FLAG_SIEVE) != 0) return passesSieve(frame, material, uv, front, direction);
     if ((material.flags & FLAG_DRIP) != 0) return dripVisible(frame, uv);
+    if (STUDIO && !shadow) {
+        Vertex a = record.vertices[index.x];
+        Vertex b = record.vertices[index.y];
+        Vertex c = record.vertices[index.z];
+        float2 uv1 = b.uv - a.uv;
+        float2 uv2 = c.uv - a.uv;
+        float dense = abs(uv1.x * uv2.y - uv1.y * uv2.x) / max(length(cross(b.position - a.position, c.position - a.position)), 1e-12);
+        float level = 9.5 + 0.5 * log2(max(dense, 1e-12)) + log2(max(footprint, 1e-7));
+        return sampleMap(material.albedo, uv, clamp(level, 0.0, 5.0)).a > 0.5 - clamp(level, 0.0, 5.0) * 0.04;
+    }
     float lod = clamp(log2(footprint * 1600.0), 0.0, 5.0);
     float alpha = sampleMap(material.albedo, uv, lod).a;
     return alpha > 0.4 - lod * 0.04;
@@ -54,7 +65,7 @@ Hit traceClosest(Frame* frame, float3 origin, float3 direction, float limit, uin
     while (query.Proceed()) {
         uint geometry = query.CandidateInstanceID() + query.CandidateGeometryIndex();
         float footprint = query.CandidateTriangleRayT() * spread;
-        if (passesCutout(frame, geometry, query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics(), footprint, query.CandidateTriangleFrontFace(), direction)) {
+        if (passesCutout(frame, geometry, query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics(), footprint, query.CandidateTriangleFrontFace(), direction, false)) {
             query.CommitNonOpaqueTriangleHit();
         }
     }
@@ -72,13 +83,38 @@ Hit traceClosest(Frame* frame, float3 origin, float3 direction, float limit, uin
     return hit;
 }
 
+float3 addVeils(Frame* frame, float3 color, float3 direction, float distance) {
+    RayDesc ray = { frame->eye, 0.0, direction, min(distance, 500.0) };
+    RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES> query;
+    query.TraceRayInline(scene, RAY_FLAG_NONE, MASK_VEILS, ray);
+    float3 shown = pow(max(color, 0.0), 1.0 / 2.2);
+    while (query.Proceed()) {
+        uint geometry = query.CandidateInstanceID() + query.CandidateGeometryIndex();
+        Material material = frame->materials[frame->geometries[geometry].material];
+        float3 from = query.CandidateObjectRayOrigin();
+        float3 along = query.CandidateObjectRayDirection();
+        float3 nearest = from - along * (dot(from, along) / dot(along, along));
+        float cover = 1.0 - min(length(nearest) * 1.7321, 1.0);
+        cover *= cover;
+        bool hidden = (material.flags & FLAG_INK) != 0 && frame->studioGlow <= 0.0;
+        float3 paint = hidden ? float3(0.0) : material.color;
+        if ((material.flags & FLAG_GLOW) == 0) shown *= 1.0 - cover * material.emissive;
+        shown += paint * (cover * material.emissive);
+    }
+    return pow(shown, 2.2);
+}
+
+float3 finishStudio(Frame* frame, float3 color, float3 direction, float distance) {
+    return addBeam(frame, addVeils(frame, color, direction, distance), direction, distance);
+}
+
 float traceVisibility(Frame* frame, float3 origin, float3 direction, float limit, uint mask = MASK_CASTERS) {
     RayDesc ray = { origin, 0.0, direction, limit };
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> query;
     query.TraceRayInline(scene, RAY_FLAG_NONE, mask, ray);
     while (query.Proceed()) {
         uint geometry = query.CandidateInstanceID() + query.CandidateGeometryIndex();
-        if (passesCutout(frame, geometry, query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics(), 0.002, query.CandidateTriangleFrontFace(), direction)) {
+        if (passesCutout(frame, geometry, query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics(), 0.002, query.CandidateTriangleFrontFace(), direction, true)) {
             query.CommitNonOpaqueTriangleHit();
         }
     }

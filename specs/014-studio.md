@@ -10,7 +10,13 @@ Stylized scenes on a plain background, such as Hole Divers, without the outdoor 
 - It replaces the sky by a flat colour. Rays that leave the scene see `ambient`, the camera sees `sky`.
 - One directional light with its own direction, colour and angle. `lamps` scales the light sources like the night does outdoors.
 - Exposure is fixed and the output curve is plain gamma 2.2, so a colour in equals the same colour on screen. No clouds, fog, wet ground or vignette. Bloom takes only light above 1.1.
+- Indirect light is `ambient` itself, darkened by contact occlusion. No bounce rays are traced.
 - Surfaces without indirect light still receive 80 % of `ambient`, so shadows stay flat.
+
+### Haze and beam
+- `Studio::haze` blends lit surfaces towards a colour by their height: `1 - exp(-(y - height) * density)`. The background stays clean.
+- `Studio::beam` adds a vertical column of light that is bright where it faces the camera and fades to its sides. It is computed per pixel, so it has no noise. Radius 0 turns it off. Colours of haze and beam are display values. The haze is mixed in linear light, the beam is added in display space.
+- Cutouts choose their texture level from the real texel density of the triangle, so large foliage cards keep single leaves.
 
 ### Materials
 They need a studio renderer. A normal renderer ignores these flags.
@@ -22,9 +28,11 @@ They need a studio renderer. A normal renderer ignores these flags.
 | `PIT` | radial gradient around `pit_center`, dark or glowing with `pit_glow`. In the glowing state shadows appear as light with `shadow_glow` |
 | `PORTAL` | animated swirl on a quad, `albedo` is the pattern |
 | `SHELL` | only back faces are visible, for outlines from an inflated mesh |
-| `VEIL` | lets 60 % of the rays through |
+| `VEIL` | soft see-through dot, see below |
 
-`PORTAL`, `SHELL` and `VEIL` are tested per ray like cutouts, with noise that changes every frame. Use them on `Shadowless` instances.
+`PORTAL` and `SHELL` are tested per ray like cutouts, with noise that changes every frame. Use them on `Shadowless` instances.
+
+A `VEIL` material goes on an octahedron of radius 1 with `Visibility::Veil`. It is drawn as a ball of radius 0.577 whose cover falls from `emissive` in the middle to 0 at the edge, squared. `color` is a display value. With `GLOW` it adds light instead of covering. Veils are gathered by one extra camera ray in `compose`, so they have no noise, no shadow and no reflection.
 
 ### Drift
 `Motion::Drift` moves small instances on the GPU: they rise and fade in and out over `life`, circle the origin with `turn` and wander by `wander`. 10000 dots cost no CPU time.

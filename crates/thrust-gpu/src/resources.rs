@@ -106,6 +106,7 @@ pub(crate) struct Image {
     pub storage_view: vk::ImageView,
     pub desc: ImageDesc,
     pub streamed: Option<StreamSlice>,
+    pub dedicated: Option<Slice>,
 }
 
 impl Buffer {
@@ -181,6 +182,15 @@ impl Image {
         Self::bind(context, raw, desc, slice, None)
     }
 
+    pub fn target(context: &Context, memory: &mut Memory, desc: ImageDesc) -> Result<Self> {
+        let raw = create_raw(context, desc)?;
+        let needs = unsafe { context.device.get_image_memory_requirements(raw) };
+        let slice = memory.allocate(context, needs, vk::MemoryPropertyFlags::DEVICE_LOCAL, false, true)?;
+        let mut image = Self::bind(context, raw, desc, slice, None)?;
+        image.dedicated = Some(slice);
+        Ok(image)
+    }
+
     pub fn streamed(
         context: &Context,
         memory: &mut Memory,
@@ -203,6 +213,7 @@ impl Image {
             storage_view: vk::ImageView::null(),
             desc,
             streamed: None,
+            dedicated: None,
         }
     }
 
@@ -227,6 +238,7 @@ impl Image {
             storage_view,
             desc,
             streamed,
+            dedicated: None,
         })
     }
 

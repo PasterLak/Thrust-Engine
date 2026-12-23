@@ -164,6 +164,7 @@ pub enum Visibility {
     Shadowless,
     RainOnly,
     Interior,
+    Veil,
 }
 
 #[derive(Clone, Copy)]

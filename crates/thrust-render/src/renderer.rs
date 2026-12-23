@@ -4,9 +4,9 @@ mod framing;
 mod passes;
 mod projection;
 mod reservoirs;
+mod surface;
 mod vendor;
 
-use crate::canvas::Canvas;
 use crate::frame::FrameData;
 use crate::loading::Scene;
 use crate::resolution::ResolutionScaler;
@@ -220,6 +220,10 @@ impl Renderer {
         }
     }
 
+    pub fn output(&self) -> [u32; 2] {
+        self.output
+    }
+
     pub fn textures_settled(&self) -> bool {
         self.scene.as_ref().is_some_and(|scene| scene.textures.settled())
     }
@@ -297,28 +301,6 @@ impl Renderer {
 
     fn reconstructing(&self) -> bool {
         self.settings.ray_reconstruction && self.dlss_size.is_some()
-    }
-
-    pub fn show_overlay(&mut self, gpu: &mut Gpu, canvas: Option<&Canvas>) -> Result<()> {
-        self.overlay_visible = canvas.is_some();
-        let Some(canvas) = canvas else { return Ok(()) };
-        let bytes = bytemuck::cast_slice(&canvas.pixels);
-        let (buffers, _) = match self.overlay {
-            Some(overlay) if overlay.1 == canvas.size => overlay,
-            _ => {
-                let size = bytes.len() as u64;
-                let buffers = [
-                    gpu.create_buffer(size, BufferKind::Upload)?,
-                    gpu.create_buffer(size, BufferKind::Upload)?,
-                ];
-                (buffers, canvas.size)
-            }
-        };
-        for buffer in buffers {
-            gpu.write(buffer, 0, bytes)?;
-        }
-        self.overlay = Some((buffers, canvas.size));
-        Ok(())
     }
 
     pub fn render<'a>(

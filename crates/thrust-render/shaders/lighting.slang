@@ -160,7 +160,10 @@ void main(uint3 id: SV_DispatchThreadID) {
     uint rays = (frame->features & USE_MORE_RAYS) != 0 ? 2 : 1;
     float3 indirect = float3(0.0);
     float3 lamps = float3(0.0);
-    if ((frame->features & USE_RESAMPLING) != 0) {
+    if (STUDIO) {
+        indirect = skyRadiance(frame, shading, 3.0);
+        lamps = sampleLamps(frame, position, shading, foliage, origin, random);
+    } else if ((frame->features & USE_RESAMPLING) != 0) {
         resampledLight(frame, id.xy, distance, position, origin, normal, shading, foliage, rays, random, indirect, lamps);
     } else {
         for (uint ray = 0; ray < rays; ray++) indirect += gather(frame, origin, normal, shading, random) / float(rays);

@@ -39,6 +39,14 @@ impl Renderer {
         Ok(granted == wanted)
     }
 
+    pub(super) fn forget_paths(&mut self, gpu: &mut Gpu) -> Result<()> {
+        self.paths.samples = 0;
+        match self.paths.buffer.take() {
+            Some(buffer) => gpu.release_buffer(buffer),
+            None => Ok(()),
+        }
+    }
+
     pub(super) fn prepare_effects(&mut self, gpu: &mut Gpu) -> Result<()> {
         let paths = &mut self.paths;
         if !paths.wanted {

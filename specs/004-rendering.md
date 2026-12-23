@@ -17,7 +17,7 @@ Instances, materials, meshes and lights live in persistent GPU buffers. The CPU 
 Start with a depth prepass and G-buffer in M4. Move to the visibility buffer when a benchmark shows a gain.
 
 ## Contract for temporal techniques
-Every view provides jitter, unjittered matrices for the current and previous frames, motion vectors for all moving geometry, linear depth, exposure and a reset flag. Render and output resolution are always separate values. This contract exists from M4, because adding it later means touching every material.
+Every view provides jitter, unjittered matrices for the current and previous frames, motion vectors for all moving geometry, linear depth, exposure and a reset flag. Render and output resolution are always separate values. `Renderer::resize` changes the output size at run time, with the GPU idle. This contract exists from M4, because adding it later means touching every material.
 
 ## Texture filtering and sharpening
 - Compute shaders choose mips from ray cones and take up to 16 samples along the stretched axis (`Settings::anisotropy`).

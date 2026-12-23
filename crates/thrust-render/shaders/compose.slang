@@ -69,7 +69,9 @@ void main(uint3 id: SV_DispatchThreadID) {
     float3 direction = primaryDirection(frame, uv);
     if (distance >= FAR) {
         writeGuides(frame, id.xy, float3(0.5), float3(0.0), float3(0.0), 0.0, UNREACHED);
-        images[frame->hdr][id.xy] = float4(applyVolume(frame, celestial(frame, direction, true), uv, FOG_FAR), 1.0);
+        float3 sky = applyVolume(frame, celestial(frame, direction, true), uv, FOG_FAR);
+        if (STUDIO) sky = finishStudio(frame, sky, direction, 1e9);
+        images[frame->hdr][id.xy] = float4(sky, 1.0);
         return;
     }
     float4 normals = images[frame->normals][id.xy];
@@ -101,7 +103,7 @@ void main(uint3 id: SV_DispatchThreadID) {
             if (inverted) plain += key * (smoothstep(0.3, 1.0, 1.0 - light.a) * reach * frame->shadowGlow);
         }
         writeGuides(frame, id.xy, albedo, float3(0.0), shading, 1.0, UNREACHED);
-        images[frame->hdr][id.xy] = float4(plain, 1.0);
+        images[frame->hdr][id.xy] = float4(finishStudio(frame, plain, direction, distance), 1.0);
         return;
     }
     float3 seen = albedo * (1.0 - metal);
@@ -159,6 +161,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     }
     color += reflected * scale;
     writeGuides(frame, id.xy, seen, scale, shading, roughness, reach);
+    if (STUDIO) color = finishStudio(frame, addHaze(frame, color, position.y), direction, distance);
     float steady = water && frame->rain > 0.0 ? lerp(1.0, 0.3, frame->rain * saturate(1.5 - distance * 0.07)) : 1.0;
     images[frame->hdr][id.xy] = float4(applyVolume(frame, applyFog(frame, color, direction, distance), uv, distance), steady);
 }

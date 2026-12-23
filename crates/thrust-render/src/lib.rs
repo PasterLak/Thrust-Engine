@@ -20,6 +20,6 @@ pub use scene::{
     Visibility,
 };
 pub use settings::{PictureFilter, Settings, Upscaler};
-pub use studio::Studio;
+pub use studio::{Beam, Haze, Studio};
 pub use sun::Environment;
 pub use tracks::Footprint;

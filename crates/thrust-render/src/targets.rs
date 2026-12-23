@@ -46,7 +46,7 @@ impl Targets {
     pub fn new(gpu: &mut Gpu, [width, height]: [u32; 2]) -> Result<Self> {
         let resolved_mips = 8;
         let mut image = |format, mips| {
-            gpu.create_image(ImageDesc {
+            gpu.create_target(ImageDesc {
                 width,
                 height,
                 mips,
@@ -92,7 +92,7 @@ impl Targets {
     #[cfg(feature = "dlss")]
     pub fn ensure_upscaler_depth(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
         if self.upscaler_depth.is_none() {
-            self.upscaler_depth = Some(fixed(gpu, size, Format::R32Float)?);
+            self.upscaler_depth = Some(target(gpu, size, Format::R32Float)?);
         }
         Ok(())
     }
@@ -101,9 +101,9 @@ impl Targets {
     pub fn ensure_neural(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
         if self.neural.is_none() {
             self.neural = Some([
-                fixed(gpu, size, Format::Rgba8Unorm)?,
-                fixed(gpu, size, Format::Rg16Float)?,
-                fixed(gpu, size, Format::Rgba8Unorm)?,
+                target(gpu, size, Format::Rgba8Unorm)?,
+                target(gpu, size, Format::Rg16Float)?,
+                target(gpu, size, Format::Rgba8Unorm)?,
             ]);
         }
         Ok(())
@@ -111,7 +111,7 @@ impl Targets {
 
     pub fn ensure_wide_screen(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
         if self.wide_screen.is_none() {
-            self.wide_screen = Some(fixed(gpu, size, Format::Rgba16Float)?);
+            self.wide_screen = Some(target(gpu, size, Format::Rgba16Float)?);
         }
         Ok(())
     }
@@ -120,8 +120,8 @@ impl Targets {
         if self.lens.is_none() {
             let tiles = size.map(|side| side.div_ceil(LENS_TILE));
             self.lens = Some([
-                fixed(gpu, size, Format::Rgba16Float)?,
-                fixed(gpu, tiles, Format::Rgba16Float)?,
+                target(gpu, size, Format::Rgba16Float)?,
+                target(gpu, tiles, Format::Rgba16Float)?,
             ]);
         }
         Ok(())
@@ -151,11 +151,45 @@ impl Targets {
     pub fn ensure_guides(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
         if self.guides.is_none() {
             self.guides = Some([
-                fixed(gpu, size, Format::Rgba8Unorm)?,
-                fixed(gpu, size, Format::Rgba8Unorm)?,
-                fixed(gpu, size, Format::Rgba16Float)?,
-                fixed(gpu, size, Format::R32Float)?,
+                target(gpu, size, Format::Rgba8Unorm)?,
+                target(gpu, size, Format::Rgba8Unorm)?,
+                target(gpu, size, Format::Rgba16Float)?,
+                target(gpu, size, Format::R32Float)?,
             ]);
+        }
+        Ok(())
+    }
+
+    pub fn resize(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
+        let pairs = [
+            self.depth,
+            self.normals,
+            self.moments,
+            self.light_history,
+            self.resolved,
+        ];
+        let singles = [
+            self.albedo,
+            self.material,
+            self.motion,
+            self.light,
+            self.filter_a,
+            self.filter_b,
+            self.hdr,
+            self.screen,
+        ];
+        let optional = self
+            .upscaler_depth
+            .into_iter()
+            .chain(self.neural.into_iter().flatten())
+            .chain(self.guides.into_iter().flatten())
+            .chain(self.wide_screen);
+        if let Some([blurred, tiles]) = self.lens {
+            gpu.resize_target(blurred, size)?;
+            gpu.resize_target(tiles, size.map(|side| side.div_ceil(LENS_TILE)))?;
+        }
+        for id in pairs.into_iter().flatten().chain(singles).chain(optional) {
+            gpu.resize_target(id, size)?;
         }
         Ok(())
     }
@@ -171,6 +205,15 @@ impl Targets {
     pub fn shelter_groups(&self, complete: bool) -> [u32; 2] {
         [SHELTER_SIZE / if complete { 8 } else { 64 }; 2]
     }
+}
+
+fn target(gpu: &mut Gpu, [width, height]: [u32; 2], format: Format) -> Result<ImageId> {
+    gpu.create_target(ImageDesc {
+        width,
+        height,
+        mips: 1,
+        format,
+    })
 }
 
 fn fixed(gpu: &mut Gpu, [width, height]: [u32; 2], format: Format) -> Result<ImageId> {

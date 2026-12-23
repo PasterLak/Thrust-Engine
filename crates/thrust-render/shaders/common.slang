@@ -235,9 +235,15 @@ struct Frame {
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;
-    float studioPadding;
+    float hazeDensity;
     float3 pitCenter;
     float studioExposure;
+    float3 hazeColor;
+    float hazeHeight;
+    float3 beamBase;
+    float beamRadius;
+    float3 beamColor;
+    float beamHeight;
     float shadowGlow;
     uint padding[3];
 };

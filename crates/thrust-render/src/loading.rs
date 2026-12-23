@@ -128,6 +128,7 @@ impl Scene {
                 Visibility::Shadowless => 2,
                 Visibility::RainOnly => 4,
                 Visibility::Interior => 8,
+                Visibility::Veil => 16,
             };
             let (kind, mut motion) = instance.motion.record();
             if instance.motion == Motion::Guided {
