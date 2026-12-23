@@ -67,7 +67,7 @@ void shadeWindow(Frame* frame, inout Surface surface, Pane pane, float3 directio
     for (int bounce = 0; bounce < 2; bounce++) {
         Hit hit = traceClosest(frame, start, ray, 14.0, MASK_ROOMS, spread * (1.0 + travelled));
         if (!hit.valid) {
-            if (bounce > 0) total += kept * sky * (ray.z < 0.0 && all(windowInset(room, (start - room.origin - ray * ((start.z - room.origin.z) / ray.z)).xy) > 0.0) ? 1.0 : 0.1);
+            if (bounce > 0) total += kept * sky * 0.6 * (ray.z < 0.0 && all(windowInset(room, (start - room.origin - ray * ((start.z - room.origin.z) / ray.z)).xy) > 0.0) ? 1.0 : 0.1);
             break;
         }
         float reach = max(hit.distance, 0.01);
