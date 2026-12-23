@@ -100,6 +100,9 @@ pub enum Motion {
     Sway {
         strength: f32,
     },
+    Grass {
+        strength: f32,
+    },
     Float {
         roll: f32,
     },
@@ -136,6 +139,7 @@ impl Motion {
                 wander,
             } => (6, [phase, life, turn, wander]),
             Self::Sway { strength } => (1, [strength, 0.0, 0.0, 0.0]),
+            Self::Grass { strength } => (1, [strength, 1.0, 0.0, 0.0]),
             Self::Float { roll } => (2, [roll, 0.0, 0.0, 0.0]),
             Self::Detail {
                 size,

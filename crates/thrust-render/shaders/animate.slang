@@ -105,6 +105,14 @@ void main(uint3 id: SV_DispatchThreadID) {
     output.packed = record.kind == 4 && !detailVisible(record, frame->eye.xz) ? record.packed & 0xffffff : record.packed;
     output.flags = 1u << 24;
     output.blas = record.blas;
+    if (record.kind == 1 && record.motion.y > 0.0 && frame->tracks != nullptr) {
+        for (uint i = 0; i < TRAMPLE_SLOTS; i++) {
+            TrampleSlot slot = frame->tracks->slots[i];
+            if (slot.instance != id.x) continue;
+            output.packed = (output.packed & 0xff000000) | slot.geometry;
+            output.blas = slot.blas;
+        }
+    }
     frame->animated[id.x] = output;
     float4 before[3];
     pose(frame, record, frame->previousTime, before);

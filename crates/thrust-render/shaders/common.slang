@@ -90,6 +90,38 @@ struct DeformRecord {
     uint earlier;
 };
 
+struct Footprint {
+    float2 place;
+    float2 heading;
+    float height;
+    float time;
+    float wet;
+    float side;
+};
+
+struct TrampleSlot {
+    uint2 blas;
+    uint instance;
+    uint geometry;
+    uint source;
+    uint vertices;
+    uint triangles;
+    uint capacity;
+};
+
+static const uint TRAMPLE_SLOTS = 6;
+
+struct Tracks {
+    TrampleSlot slots[TRAMPLE_SLOTS];
+    Footprint prints[64];
+    float2 center;
+    float radius;
+    uint count;
+    float2 walker;
+    float reach;
+    float standing;
+};
+
 struct Reservoir {
     uint direction;
     uint reach;
@@ -190,7 +222,8 @@ struct Frame {
     Reservoir* previousReservoirs;
     uint sea[3];
     uint seaWork[2];
-    uint seaPadding[3];
+    uint seaPadding;
+    Tracks* tracks;
     GuideRecord* guides;
     float3 studioSky;
     float studioGlow;

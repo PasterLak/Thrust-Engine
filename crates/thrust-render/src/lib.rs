@@ -11,6 +11,7 @@ mod streaming;
 mod studio;
 mod sun;
 mod targets;
+mod tracks;
 
 pub use canvas::Canvas;
 pub use renderer::{FrameStats, Renderer, RendererConfig, View};
@@ -21,3 +22,4 @@ pub use scene::{
 pub use settings::{PictureFilter, Settings, Upscaler};
 pub use studio::Studio;
 pub use sun::Environment;
+pub use tracks::Footprint;

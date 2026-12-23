@@ -131,6 +131,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     setFootprint(frame, direction, surface.normal, cone, detailed);
     if ((flags & FLAG_TERRAIN) != 0) {
         shadeTerrain(frame, record.material, surface, cone / facing, detailed, direction);
+        if (detailed) applyTracks(frame, surface, cone);
         if (frame->wetness > 0.0) applyRain(frame, surface);
         return surface;
     }
@@ -220,6 +221,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     if ((flags & FLAG_MOSS) != 0) applyMoss(frame, surface);
     if ((flags & FLAG_TARMAC) != 0) wearTarmac(frame, record.material, surface, cone / facing, detailed);
     if ((flags & FLAG_BLENDED) != 0) blendVerge(frame, material, surface, rawUv.x, cone / facing, detailed, direction);
+    if (detailed) applyTracks(frame, surface, cone);
     if (frame->wetness > 0.0 && (flags & (FLAG_LAMP | FLAG_DRIP)) == 0) applyRain(frame, surface);
     if (!STUDIO && surface.position.y < 0.45 && (flags & FLAG_LAMP) == 0) {
         float soaked = smoothstep(0.4, 0.1, surface.position.y + (valueNoise(surface.position.xz * 3.0 + surface.position.y) - 0.5) * 0.18) * smoothstep(-0.5, -0.1, surface.position.y);

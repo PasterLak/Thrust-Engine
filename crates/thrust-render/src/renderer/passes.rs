@@ -3,6 +3,7 @@ use super::projection::view_matrices;
 use super::{MAX_PASS_IMAGES, Renderer};
 use crate::frame::{FrameData, PushData};
 use crate::targets::{FOG_SIZE, Sea};
+use crate::tracks::Tracks;
 use thrust_core::Result;
 use thrust_core::bytemuck::{self, Zeroable, bytes_of};
 use thrust_gpu::{Commands, Dispatch, ImageId, Resource};
@@ -360,6 +361,11 @@ impl Renderer {
                 writes,
             })
         };
+        if let Some((source, blas, groups)) = scene.tracks.as_ref().and_then(Tracks::pending) {
+            let push = PushData { source, ..*plain };
+            run(commands, "trample", 21, &push, groups, &[])?;
+            commands.rebuild_blas("trample", blas);
+        }
         run(
             commands,
             "animate",

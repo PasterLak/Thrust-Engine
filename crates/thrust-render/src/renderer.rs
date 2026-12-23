@@ -13,6 +13,7 @@ use crate::settings::{Settings, Upscaler};
 use crate::studio::{Studio, StudioData};
 use crate::sun::Environment;
 use crate::targets::Targets;
+use crate::tracks::Footprint;
 use projection::{halton, projection};
 use reservoirs::Reservoirs;
 use std::path::PathBuf;
@@ -25,7 +26,7 @@ use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, ImageId, PassTiming, PipelineId};
 use thrust_shader::Compiler;
 
-const PASSES: [&str; 21] = [
+const PASSES: [&str; 22] = [
     "sky_map",
     "gbuffer",
     "lighting",
@@ -47,6 +48,7 @@ const PASSES: [&str; 21] = [
     "windows",
     "sea_transform",
     "sea_waves",
+    "trample",
 ];
 const MAX_PASS_IMAGES: usize = 12;
 const LIGHT_LIMIT: usize = 64;
@@ -189,6 +191,19 @@ impl Renderer {
         }
     }
 
+    pub fn tread(&mut self, print: Footprint) {
+        let time = self.previous.map_or(0.0, |frame| frame.time);
+        if let Some(tracks) = self.scene.as_mut().and_then(|scene| scene.tracks.as_mut()) {
+            tracks.tread(print, time);
+        }
+    }
+
+    pub fn stand(&mut self, place: Option<Vec3>) {
+        if let Some(tracks) = self.scene.as_mut().and_then(|scene| scene.tracks.as_mut()) {
+            tracks.stand(place);
+        }
+    }
+
     pub fn set_studio(&mut self, studio: Studio) {
         if let Some(current) = &mut self.studio {
             *current = studio;
@@ -295,6 +310,10 @@ impl Renderer {
             scene.textures.set_budget(gpu, self.settings.texture_budget);
             scene.textures.prepare(gpu)?;
             scene.guides.upload(gpu)?;
+            if let Some(tracks) = &mut scene.tracks {
+                tracks.update(view.time);
+                tracks.upload(gpu)?;
+            }
         }
         self.prepare_reservoirs(gpu)?;
         let mut data = self.frame_data(gpu, view, environment)?;
@@ -453,7 +472,11 @@ impl Renderer {
             previous_reservoirs: reservoirs[1],
             sea: targets.sea.map_or([0; 3], |sea| sea.waves.map(ImageId::slot)),
             sea_work: targets.sea.map_or([0; 2], |sea| sea.work.map(ImageId::slot)),
-            sea_padding: [0; 3],
+            sea_padding: 0,
+            tracks: match &scene.tracks {
+                Some(tracks) => tracks.address(gpu)?,
+                None => 0,
+            },
             guides: scene.guides.address(gpu)?,
             studio: StudioData::zeroed(),
         };

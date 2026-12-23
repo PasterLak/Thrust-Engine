@@ -258,6 +258,24 @@ impl Commands<'_> {
         self.accel_barrier();
     }
 
+    pub fn rebuild_blas(&mut self, name: &'static str, id: BlasId) {
+        self.accel_barrier();
+        let gpu = &*self.gpu;
+        if let (accel, Some(refit)) = &gpu.accels[id.0 as usize] {
+            let info = build_info(BLAS, refit_flags(), &refit.geometries)
+                .dst_acceleration_structure(accel.raw)
+                .scratch_data(vk::DeviceOrHostAddressKHR {
+                    device_address: refit.scratch.address,
+                });
+            gpu.frames[gpu.frame].time(&gpu.context.device, self.raw, name, |raw| unsafe {
+                gpu.context
+                    .accel
+                    .cmd_build_acceleration_structures(raw, &[info], &[&refit.ranges]);
+            });
+        }
+        self.accel_barrier();
+    }
+
     pub fn build_tlas(&mut self, name: &'static str) {
         self.accel_barrier();
         let gpu = &*self.gpu;

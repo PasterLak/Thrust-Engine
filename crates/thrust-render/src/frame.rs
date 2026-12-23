@@ -95,7 +95,8 @@ pub(crate) struct FrameData {
     pub previous_reservoirs: u64,
     pub sea: [u32; 3],
     pub sea_work: [u32; 2],
-    pub sea_padding: [u32; 3],
+    pub sea_padding: u32,
+    pub tracks: u64,
     pub guides: u64,
     pub studio: StudioData,
 }

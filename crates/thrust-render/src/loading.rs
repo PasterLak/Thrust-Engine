@@ -1,9 +1,11 @@
 use crate::guides::{GuideList, Guides, matrix_rows};
 use crate::scene::{Material, MaterialFlags, Motion, SceneDesc, SceneMesh, SceneStats, Visibility};
 use crate::streaming::TextureStreamer;
+use crate::tracks::{Lawn, Tracks, pool};
 use std::sync::Arc;
 use thrust_asset::{AssetStore, Mesh, Vertex};
 use thrust_core::bytemuck::{self, Pod, Zeroable};
+use thrust_core::math::Vec2;
 use thrust_core::{Error, Result};
 use thrust_gpu::{BlasGeometry, BlasId, BufferId, BufferKind, Gpu, Uploader};
 
@@ -24,6 +26,7 @@ pub(crate) struct Scene {
     pub flexible: Vec<BlasId>,
     pub poses: Vec<Pose>,
     pub guides: Guides,
+    pub tracks: Option<Tracks>,
     pub stats: SceneStats,
 }
 
@@ -115,6 +118,8 @@ impl Scene {
         let mut instances = Vec::with_capacity(desc.instances.len());
         let mut instanced_triangles = 0;
         let mut guides = GuideList::default();
+        let mut lawns = Vec::new();
+        let mut extents = vec![None; desc.meshes.len()];
         for instance in &desc.instances {
             instanced_triangles += counts[instance.mesh];
             let transform = matrix_rows(&instance.transform);
@@ -127,6 +132,20 @@ impl Scene {
             let (kind, mut motion) = instance.motion.record();
             if instance.motion == Motion::Guided {
                 motion[0] = guides.add(instances.len(), transform, mask) as f32;
+            }
+            if matches!(instance.motion, Motion::Grass { .. })
+                && let [(_, part)] = &desc.meshes[instance.mesh].parts[..]
+            {
+                let extent = *extents[instance.mesh].get_or_insert_with(|| spread(part));
+                let transform = &instance.transform;
+                lawns.push(Lawn {
+                    instance: instances.len() as u32,
+                    source: first_records[instance.mesh],
+                    vertices: part.vertices.len() as u32,
+                    triangles: part.triangle_count() as u32,
+                    center: Vec2::new(transform.translation.x, transform.translation.z),
+                    extent: extent * transform.matrix3.x_axis.length(),
+                });
             }
             instances.push(InstanceRecord {
                 transform,
@@ -183,7 +202,24 @@ impl Scene {
             unlit = vec![0u32; room_words];
             &unlit
         };
+        let grass = pool(gpu, &lawns)?;
+        let first = geometry.records.len() as u32;
+        if let Some(lawn) = lawns.first() {
+            let material = geometry.records[lawn.source as usize].material;
+            geometry.records.extend(grass.iter().map(|place| GeometryRecord {
+                vertices: place.vertices,
+                indices: place.indices,
+                material,
+                earlier: 0,
+            }));
+        }
+        let tracks = if lawns.is_empty() {
+            None
+        } else {
+            Some(Tracks::new(gpu, lawns, &grass, first)?)
+        };
         Ok(Self {
+            tracks,
             room_light: gpu.create_buffer_with(bytemuck::cast_slice(room_light))?,
             room_count: desc.rooms.len() as u32,
             rooms: gpu.create_buffer_with(bytemuck::cast_slice(&rooms))?,
@@ -212,6 +248,13 @@ impl Scene {
             textures,
         })
     }
+}
+
+fn spread(part: &Mesh) -> f32 {
+    part.vertices
+        .iter()
+        .map(|vertex| vertex.position[0].abs().max(vertex.position[2].abs()))
+        .fold(0.0, f32::max)
 }
 
 fn triangles(mesh: &SceneMesh) -> usize {
