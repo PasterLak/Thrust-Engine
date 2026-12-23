@@ -1,0 +1,8 @@
+name	preset	x	height	z	target_x	target_z	pitch	mode	time	yaw_degrees	pitch_degrees
+hero	4	19	1.5	-46	40	-20	0.15	neural	sunset	51.1	8.6
+hero_dawn	0	29	1.9	-4.6	60	34	-0.05	plain	dawn	51.2	-2.9
+harbor	3	-9	1.7	58	-20	0	0.03	plain	evening	259.3	1.7
+islet	0	-12	1.7	62	-44	82	-0.02	plain	dawn	148.0	-1.1
+night	5	-60	1.7	7.5	-20	5	-0.02	plain	night	356.4	-1.1
+window	5	-60	1.7	8	-66	-6	0	plain	night	246.8	0.0
+sunset	4	70	1.7	13	20	2	0.02	plain	sunset	192.4	1.1
