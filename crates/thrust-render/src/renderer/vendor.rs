@@ -1,5 +1,6 @@
 use super::Renderer;
 use crate::settings::Upscaler;
+#[cfg(feature = "dlss")]
 use std::path::PathBuf;
 #[cfg(not(feature = "dlss"))]
 use thrust_core::Error;

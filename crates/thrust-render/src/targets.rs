@@ -25,6 +25,8 @@ pub(crate) struct Targets {
     pub neural: Option<[ImageId; 3]>,
     pub guides: Option<[ImageId; 4]>,
     pub sea: Option<Sea>,
+    pub lens: Option<[ImageId; 2]>,
+    pub wide_screen: Option<ImageId>,
 }
 
 #[derive(Clone, Copy)]
@@ -33,6 +35,7 @@ pub(crate) struct Sea {
     pub work: [ImageId; 2],
 }
 
+const LENS_TILE: u32 = 16;
 const SEA_SIZE: u32 = 256;
 const SKY_SIZE: u32 = 1536;
 const NOISE_SIZE: u32 = 528;
@@ -81,6 +84,8 @@ impl Targets {
             neural: None,
             guides: None,
             sea: None,
+            lens: None,
+            wide_screen: None,
         })
     }
 
@@ -99,6 +104,24 @@ impl Targets {
                 fixed(gpu, size, Format::Rgba8Unorm)?,
                 fixed(gpu, size, Format::Rg16Float)?,
                 fixed(gpu, size, Format::Rgba8Unorm)?,
+            ]);
+        }
+        Ok(())
+    }
+
+    pub fn ensure_wide_screen(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
+        if self.wide_screen.is_none() {
+            self.wide_screen = Some(fixed(gpu, size, Format::Rgba16Float)?);
+        }
+        Ok(())
+    }
+
+    pub fn ensure_lens(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
+        if self.lens.is_none() {
+            let tiles = size.map(|side| side.div_ceil(LENS_TILE));
+            self.lens = Some([
+                fixed(gpu, size, Format::Rgba16Float)?,
+                fixed(gpu, tiles, Format::Rgba16Float)?,
             ]);
         }
         Ok(())

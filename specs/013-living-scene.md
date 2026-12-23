@@ -21,7 +21,7 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 ## Water
 - The primary ray that meets water in less than 7 m of depth continues as one refracted ray and shades the real bed.
 - Colour is absorbed over the path. Caustics, algae and foam are procedural.
-
+- Waves come from an inverse FFT of a wind spectrum: three tiles of 256x256 with 93, 17.3 and 3.1 m sides, turned against each other so nothing repeats. Sideways motion sharpens crests, foam grows where the surface folds and fades after. Slopes lost to filtering become roughness.
 - Where the refracted path is shorter than 0.3 m the water surface fades into the wet bed. A thin film of water with foam runs up the beach, so the shoreline has no hard edge.
 
 ## Ground transitions
@@ -53,6 +53,14 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - Shadows of the lamp, highlights, sunlight through the pane, contact shadows and mirrors are computed per frame, so rooms follow the time of day.
 - `MaterialFlags::CLOTH` lets light through curtains.
 - Rain on a pane bends the view ray: three sizes of still drops and thin running trails. Nothing is darkened.
+
+## Tracks
+- `Renderer::tread` adds a footprint, the last 64 are kept. Soft ground is pressed in, paving gets wet prints when `Footprint::wet` is above 0, water gets rings.
+- `Motion::Grass` marks lawns that bend. `Renderer::stand` gives the walker. Six pooled copies of the nearest patches are deformed on the GPU, at most one rebuilt a frame and only while something moves.
+
+## Light through thin things
+- Leaves let 32 % of sun rays through, so shade under trees is soft.
+- `MaterialFlags::WAX` glows from the inside below `Material::verge`, the height of the flame.
 
 ## Rigid bodies
 - `RigidBodies` wraps `rapier3d` behind engine types: a terrain grid, fixed boxes, one walking capsule and dynamic balls or convex hulls. Headless, fixed substeps of 1/120 s, poses are interpolated.

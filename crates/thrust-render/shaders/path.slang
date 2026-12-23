@@ -1,0 +1,157 @@
+#include "lens_common.slang"
+#include "panes.slang"
+#include "lamps.slang"
+
+static const int LONGEST_PATH = 7;
+
+float3 lobeScale(float3 f0, float roughness, float facing) {
+    float4 r = roughness * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
+    float a = min(r.x * r.x, exp2(-9.28 * facing)) * r.x + r.y;
+    float2 ab = float2(-1.04, 1.04) * a + r.zw;
+    return f0 * ab.x + ab.y;
+}
+
+float3 roughNormal(float3 normal, float roughness, float2 u) {
+    float a = roughness * roughness;
+    float cosine = sqrt((1.0 - u.x) / (1.0 + (a * a - 1.0) * u.x));
+    float sine = sqrt(max(1.0 - cosine * cosine, 0.0));
+    float3 t, b;
+    basis(normal, t, b);
+    return normalize(t * (sine * cos(2.0 * PI * u.y)) + b * (sine * sin(2.0 * PI * u.y)) + normal * cosine);
+}
+
+float3 sunLight(Frame* frame, Surface surface, float3 direction, bool foliage, float3 f0, inout Random random) {
+    float3 key = frame->lightDirection;
+    bool below = dot(surface.normal, key) <= 0.0;
+    if (below && !foliage) return float3(0.0);
+    float3 origin = offsetOrigin(surface.position, below ? -surface.normal : surface.normal, 1.0);
+    float visible = sunVisibility(frame, origin, coneDirection(key, frame->lightAngle, random.next2()), 900.0, random);
+    if (visible <= 0.0) return float3(0.0);
+    visible *= cloudShadow(frame, surface.position);
+    float facing = dot(surface.shading, key);
+    float3 base = surface.albedo * (1.0 - surface.metal);
+    if (foliage) {
+        float toward = pow(saturate(dot(direction, key)), 5.0);
+        float3 tint = saturate(surface.albedo * float3(1.55, 1.7, 0.7) + surface.albedo.g * float3(0.12, 0.1, 0.0));
+        float3 through = tint * (saturate(0.35 - facing * 0.65) * (0.35 + 1.5 * toward));
+        return frame->lightColor * visible * (base * saturate(facing * 0.8 + 0.2) + through);
+    }
+    float3 view = -direction;
+    float3 h = normalize(view + key);
+    float a = max(surface.roughness * surface.roughness, 0.003);
+    float nh = saturate(dot(surface.shading, h));
+    float d = nh * nh * (a * a - 1.0) + 1.0;
+    float nl = saturate(facing);
+    float nv = max(dot(surface.shading, view), 1e-3);
+    float shape = min(a * a / max(d * d, 1e-9) * 0.25 / max(lerp(2.0 * nl * nv, nl + nv, a) * 0.5, 1e-3) * nl, 60.0);
+    float3 fresnel = f0 + (1.0 - f0) * pow(1.0 - saturate(dot(view, h)), 5.0);
+    return frame->lightColor * visible * (base * nl + shape * fresnel);
+}
+
+float3 follow(Frame* frame, float3 origin, float3 direction, float2 uv, float spread, inout Random random) {
+    float3 sum = float3(0.0);
+    float3 kept = float3(1.0);
+    float limit = 14.0 / max(frame->exposure[0], 1e-3);
+    bool mirrored = true;
+    float distance = FOG_FAR;
+    float3 first = direction;
+    for (int bounce = 0; bounce < LONGEST_PATH; bounce++) {
+        Hit hit = traceClosest(frame, origin, direction, FAR, bounce == 0 ? visibleMask(frame) : MASK_ALL & ~4u, spread);
+        float3 found = float3(0.0);
+        Surface surface = {};
+        if (!hit.valid) {
+            found = mirrored ? celestial(frame, direction, bounce == 0) : skyRadiance(frame, direction, 1.0);
+        } else {
+            surface = resolveMaterial(frame, hit, origin, direction, spread, bounce < 2);
+            if ((surface.flags & FLAG_WINDOW) != 0) {
+                Pane pane = paneAt(frame, hit);
+                if (pane.count > 0 && bounce < 3) {
+                    shadeWindow(frame, surface, pane, direction, hit.distance, spread);
+                } else {
+                    glimpseRoom(frame, surface, pane);
+                }
+                surface.albedo = float3(0.02);
+                surface.roughness = 0.04;
+            }
+            if (surface.water && (surface.flags & FLAG_SEA) != 0) lookBelow(frame, surface, direction, spread);
+            if (mirrored || (surface.flags & FLAG_LAMP) == 0) found = surface.emission;
+        }
+        if (bounce == 0) distance = hit.valid ? hit.distance : FAR;
+        bool foliage = (surface.flags & FLAG_LEAFY) != 0;
+        float3 f0 = lerp(float3(surface.water ? 0.022 : 0.04), surface.albedo, surface.metal);
+        if (hit.valid) {
+            found += sunLight(frame, surface, direction, foliage, f0, random);
+            float3 start = offsetOrigin(surface.position, surface.normal, 1.0);
+            found += surface.albedo * (1.0 - surface.metal) * sampleLamps(frame, surface.position, surface.shading, foliage, start, random);
+        }
+        found *= kept;
+        if (bounce > 0) found *= min(1.0, limit / max(luminance(found), 1e-6));
+        sum += found;
+        if (!hit.valid) break;
+
+        float3 scale = lobeScale(f0, surface.roughness, saturate(-dot(surface.shading, direction)));
+        float3 base = surface.albedo * (1.0 - surface.metal);
+        float chance = foliage ? 0.0 : clamp(luminance(scale) / max(luminance(scale) + luminance(base), 1e-4), 0.08, 0.95);
+        float side = 1.0;
+        mirrored = random.next() < chance;
+        if (mirrored) {
+            float3 facet = surface.roughness > 0.03 ? roughNormal(surface.shading, surface.roughness, random.next2()) : surface.shading;
+            direction = reflect(direction, facet);
+            kept *= scale / chance;
+            if (dot(direction, surface.normal) < 0.01) direction = normalize(direction + surface.normal * (0.01 - dot(direction, surface.normal)));
+            mirrored = surface.roughness < 0.35;
+        } else {
+            if (foliage && random.next() < 0.35) side = -1.0;
+            direction = cosineDirection(surface.shading * side, random.next2());
+            if (dot(direction, surface.normal) * side <= 0.0) direction = reflect(direction, surface.normal);
+            kept *= base / (1.0 - chance);
+            spread = 0.02;
+        }
+        origin = offsetOrigin(surface.position, surface.normal * side, max(hit.distance, 1.0));
+        if (bounce > 2) {
+            float alive = clamp(max(kept.r, max(kept.g, kept.b)), 0.05, 0.95);
+            if (random.next() > alive) break;
+            kept /= alive;
+        }
+    }
+    sum = applyHaze(frame, sum, first, distance);
+    if ((frame->features & USE_VOLUME) != 0) {
+        float4 fog = sampleFog(frame->fogSum, uv, fogSlice(min(distance, FOG_FAR)) - 1.0);
+        sum = sum * fog.a + fog.rgb;
+    }
+    return sum;
+}
+
+float3 applyHaze(Frame* frame, float3 color, float3 direction, float distance) {
+    if (distance >= FAR) return color;
+    float density = 0.00012 + frame->mist * 0.00035 + frame->rain * 0.0022;
+    float3 bent = normalize(float3(direction.x, max(direction.y, 0.03) + 0.05, direction.z));
+    return lerp(color, skyRadiance(frame, bent, 4.0), 1.0 - exp(-distance * density));
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void main(uint3 id: SV_DispatchThreadID) {
+    Frame* frame = push.frame;
+    if (any(id.xy >= frame->outputSize)) return;
+    Random random = Random(id.xy, frame->samples, 23);
+    float2 offset = random.next2() + random.next2() - 0.5;
+    float2 uv = (float2(id.xy) + offset) / float2(frame->outputSize);
+    float3 direction = primaryDirection(frame, uv);
+    float3 eye = frame->eye;
+    if (frame->aperture > 0.0) {
+        float focused = frame->focus > 0.0 ? 1.0 / frame->focus : frame->exposure[1];
+        float3 target = eye + direction / (max(focused, 1e-4) * dot(direction, frame->forward));
+        float2 u = random.next2();
+        float radius = sqrt(u.x) * frame->aperture * WIDEST_BLUR * LENS_POWER * 2.0 * frame->tanY;
+        eye += (frame->right * cos(2.0 * PI * u.y) + frame->up * sin(2.0 * PI * u.y)) * radius;
+        direction = normalize(target - eye);
+    }
+    float spread = 2.0 * frame->tanY / float(frame->outputSize.y);
+    float3 color = follow(frame, eye, direction, uv, spread, random);
+    if (any(isnan(color)) || any(isinf(color))) color = float3(0.0);
+    uint index = id.y * frame->outputSize.x + id.x;
+    float3 sum = frame->samples > 1 ? frame->accumulated[index] + color : color;
+    frame->accumulated[index] = sum;
+    images[frame->resolved][id.xy] = float4(sum / float(max(frame->samples, 1u)), 1.0);
+}

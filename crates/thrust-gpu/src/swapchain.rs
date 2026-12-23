@@ -11,23 +11,42 @@ pub(crate) struct Swapchain {
     pub extent: vk::Extent2D,
 }
 
+fn surface_formats(context: &Context) -> Result<Vec<vk::SurfaceFormatKHR>> {
+    unsafe {
+        context
+            .surface_loader
+            .get_physical_device_surface_formats(context.physical, context.surface)
+    }
+    .map_err(failed("surface formats"))
+}
+
+pub(crate) fn wide_range_format(context: &Context) -> Result<Option<vk::SurfaceFormatKHR>> {
+    if context.surface == vk::SurfaceKHR::null() {
+        return Ok(None);
+    }
+    Ok(surface_formats(context)?.into_iter().find(|format| {
+        format.format == vk::Format::R16G16B16A16_SFLOAT
+            && format.color_space == vk::ColorSpaceKHR::EXTENDED_SRGB_LINEAR_EXT
+    }))
+}
+
 impl Swapchain {
-    pub fn new(context: &Context, size: [u32; 2], old: Option<&Swapchain>) -> Result<Self> {
+    pub fn new(context: &Context, size: [u32; 2], old: Option<&Swapchain>, wide: bool) -> Result<Self> {
         let (surface, instance) = (context.surface, &context.surface_loader);
         let caps = unsafe { instance.get_physical_device_surface_capabilities(context.physical, surface) }
             .map_err(failed("surface capabilities"))?;
-        let formats = unsafe { instance.get_physical_device_surface_formats(context.physical, surface) }
-            .map_err(failed("surface formats"))?;
+        let wide = if wide { wide_range_format(context)? } else { None };
+        let formats = surface_formats(context)?;
         let modes = unsafe { instance.get_physical_device_surface_present_modes(context.physical, surface) }
             .map_err(failed("present modes"))?;
-        let format = formats
-            .iter()
-            .find(|format| {
-                matches!(
-                    format.format,
-                    vk::Format::B8G8R8A8_UNORM | vk::Format::R8G8B8A8_UNORM
-                )
-            })
+        let plain = formats.iter().copied().find(|format| {
+            matches!(
+                format.format,
+                vk::Format::B8G8R8A8_UNORM | vk::Format::R8G8B8A8_UNORM
+            )
+        });
+        let format = wide
+            .or(plain)
             .ok_or_else(|| Error::new("gpu.surface_format", "no 8-bit surface format"))?;
         let mode = if modes.contains(&vk::PresentModeKHR::MAILBOX) {
             vk::PresentModeKHR::MAILBOX

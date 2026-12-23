@@ -46,6 +46,9 @@ pub struct Settings {
     pub anisotropy: u32,
     pub sharpness: f32,
     pub texture_budget: u32,
+    pub motion_blur: f32,
+    pub depth_of_field: f32,
+    pub paper_white: Option<f32>,
 }
 
 impl Default for Settings {
@@ -72,6 +75,9 @@ impl Default for Settings {
             anisotropy: 16,
             sharpness: 0.6,
             texture_budget: 256,
+            motion_blur: 0.0,
+            depth_of_field: 0.0,
+            paper_white: None,
         }
     }
 }

@@ -1,7 +1,7 @@
 use crate::device::{FrameSlot, Gpu, MAX_PASSES, PUSH_BYTES, PipelineId};
 use crate::failed;
 use crate::resources::{BufferId, ImageId, color_layer, color_range};
-use crate::swapchain::Swapchain;
+use crate::swapchain::{Swapchain, wide_range_format};
 use ash::vk;
 use thrust_core::{Error, Result};
 
@@ -374,6 +374,17 @@ impl Gpu {
             .map_or(Ok(None), |swapchain| swapchain.acquire(signal))
     }
 
+    pub fn set_wide_range(&mut self, wanted: bool) -> Result<bool> {
+        let granted = wanted && wide_range_format(&self.context)?.is_some();
+        if granted != self.wide_range {
+            self.wide_range = granted;
+            if let Some(chain) = &self.swapchain {
+                self.recreate_swapchain([chain.extent.width, chain.extent.height])?;
+            }
+        }
+        Ok(granted)
+    }
+
     fn ensure_swapchain(&mut self, size: [u32; 2]) -> Result<()> {
         let fits = self
             .swapchain
@@ -389,7 +400,7 @@ impl Gpu {
     fn recreate_swapchain(&mut self, size: [u32; 2]) -> Result<()> {
         self.wait_idle()?;
         let old = self.swapchain.take();
-        let new = Swapchain::new(&self.context, size, old.as_ref())?;
+        let new = Swapchain::new(&self.context, size, old.as_ref(), self.wide_range)?;
         if let Some(old) = old {
             old.destroy(&self.context);
         }

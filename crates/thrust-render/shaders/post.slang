@@ -20,7 +20,7 @@ float3 agx(float3 color) {
 
 float3 loadColor(Frame* frame, int2 pixel) {
     pixel = clamp(pixel, int2(0), int2(frame->outputSize) - 1);
-    return images[frame->resolved][pixel].rgb;
+    return images[frame->picture][pixel].rgb;
 }
 
 float edgeLuma(Frame* frame, int2 pixel) {
@@ -39,10 +39,10 @@ float3 smoothEdges(Frame* frame, int2 pixel, float2 uv, float3 color) {
     if (high - low < max(0.04, high * 0.12)) return color;
     float2 along = float2(sw + se - nw - ne, nw + sw - ne - se);
     along = clamp(along / (min(abs(along.x), abs(along.y)) + 0.01), -6.0, 6.0) / float2(frame->outputSize);
-    float3 near = textures[frame->resolved].SampleLevel(samplers[1], uv - along / 6.0, 0.0).rgb;
-    near = (near + textures[frame->resolved].SampleLevel(samplers[1], uv + along / 6.0, 0.0).rgb) * 0.5;
-    float3 far = textures[frame->resolved].SampleLevel(samplers[1], uv - along * 0.5, 0.0).rgb;
-    far = near * 0.5 + (far + textures[frame->resolved].SampleLevel(samplers[1], uv + along * 0.5, 0.0).rgb) * 0.25;
+    float3 near = textures[frame->picture].SampleLevel(samplers[1], uv - along / 6.0, 0.0).rgb;
+    near = (near + textures[frame->picture].SampleLevel(samplers[1], uv + along / 6.0, 0.0).rgb) * 0.5;
+    float3 far = textures[frame->picture].SampleLevel(samplers[1], uv - along * 0.5, 0.0).rgb;
+    far = near * 0.5 + (far + textures[frame->picture].SampleLevel(samplers[1], uv + along * 0.5, 0.0).rgb) * 0.25;
     float check = luminance(far) * frame->exposure[0];
     check = sqrt(check / (1.0 + check));
     return check < low || check > high ? near : far;
@@ -87,6 +87,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float2 centered = uv - 0.5;
     if (!STUDIO) color *= 1.0 - dot(centered, centered) * 0.45;
     float level = frame->exposure[0] * frame->brightness;
+    float scene = luminance(color) * level;
     color = STUDIO ? pow(saturate(color * level), 1.0 / 2.2) : agx(color * level);
     if (frame->pictureFilter != 0) color = applyFilter(frame, color, agx(bloom / 5.0 * level), uv, id.xy);
     float noise = hash21(float2(id.xy) + float(frame->index % 64) * 5.3) - 0.5;
@@ -103,6 +104,9 @@ void main(uint3 id: SV_DispatchThreadID) {
         uint2 inner = uint2(uv * float2(frame->size));
         color = images[push.source][inner].aaa;
     }
+    float room = 1.0;
+    if (frame->paperWhite > 0.0) room = highlightRoom(frame, color, scene);
     if (frame->neuralSize.x == 0) color = applyOverlay(frame, id.xy, color);
-    images[frame->screen][id.xy] = float4(color + noise / 255.0, 1.0);
+    bool wide = frame->paperWhite > 0.0 && frame->neuralSize.x == 0;
+    images[frame->screen][id.xy] = float4(wide ? encodeWide(frame, color, covered(frame, id.xy) ? 1.0 : room) : color + noise / 255.0, room);
 }

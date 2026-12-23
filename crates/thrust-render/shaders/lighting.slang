@@ -1,31 +1,5 @@
 #include "resample.slang"
-
-float3 sampleLamps(Frame* frame, float3 position, float3 normal, bool foliage, float3 origin, inout Random random) {
-    if (frame->night <= 0.0 || frame->lightCount == 0) return float3(0.0);
-    float total = 0.0;
-    float chosenWeight = 0.0;
-    float3 chosen = float3(0.0);
-    float3 chosenDirection = float3(0.0);
-    float chosenDistance = 0.0;
-    for (uint i = 0; i < frame->lightCount; i++) {
-        float3 direction;
-        float distance;
-        float3 value = lampIrradiance(frame, i, position, normal, foliage, direction, distance);
-        float weight = luminance(value);
-        if (weight <= 0.0) continue;
-        total += weight;
-        if (random.next() * total < weight) {
-            chosen = value;
-            chosenWeight = weight;
-            chosenDirection = direction;
-            chosenDistance = distance;
-        }
-    }
-    if (chosenWeight <= 1e-6) return float3(0.0);
-    float3 aim = coneDirection(chosenDirection, 0.08 / chosenDistance, random.next2());
-    float visible = traceVisibility(frame, origin, aim, max(chosenDistance - 0.35, 0.0));
-    return chosen * (visible * total / chosenWeight);
-}
+#include "lamps.slang"
 
 float3 bounceLight(Frame* frame, Surface surface, inout Random random) {
     bool known;
@@ -180,7 +154,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float3 key = frame->lightDirection;
     if (dot(normal, key) > 0.0 || foliage) {
         float3 start = foliage && dot(normal, key) < 0.0 ? offsetOrigin(position, -normal, distance) : origin;
-        visible = traceVisibility(frame, start, coneDirection(key, frame->lightAngle, random.next2()), 900.0) * cloudShadow(frame, position);
+        visible = sunVisibility(frame, start, coneDirection(key, frame->lightAngle, random.next2()), 900.0, random) * cloudShadow(frame, position);
     }
 
     uint rays = (frame->features & USE_MORE_RAYS) != 0 ? 2 : 1;

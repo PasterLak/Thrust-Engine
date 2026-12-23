@@ -31,6 +31,16 @@ Every view provides jitter, unjittered matrices for the current and previous fra
 - The path tracer is the ground truth used to judge every approximation.
 - Each effect has a ray budget and a raster fallback.
 
+## Reservoir resampling
+`Settings::resampling` reuses the bounce and lamp samples of the last frame and of three neighbours (24 bytes a pixel, two buffers, freed when off). Reservoirs are stored before the final visibility ray, storing them after it darkens the image.
+
+## Reference path tracer
+`Renderer::trace_paths(true)` adds one path a pixel each frame at output resolution, up to seven segments, with the real lens blur. A moved camera starts over. The 12 byte a pixel sum is freed when it stops. It reuses surface shading, room light and fog from the real-time path.
+
+## Lens and display
+- `Settings::motion_blur` and `depth_of_field` share one gather pass after upscaling, steered by the fastest motion and widest blur of 16 pixel tiles. Focus follows the image centre, or `Renderer::focus_at`. Off costs nothing.
+- `Settings::paper_white` selects scRGB output at that many nits. `apply` returns an error and stays in SDR when the surface has no such format.
+
 ## Upscaling
 `thrust-upscale` defines one small interface: capabilities, optimal render size for a quality mode, and a graph pass from the contract inputs to an output image.
 
@@ -56,7 +66,7 @@ The development machine is an RTX 3060 Ti. NVIDIA lists Super Resolution, DLAA a
 - Newer upscaler models cost more on the RTX 30 series. The model is a setting, and the default is chosen from measured time.
 
 ## Denoising
-Ray-traced signals pass through one denoiser interface. The built-in one is a spatiotemporal filter. Ray Reconstruction bypasses it.
+Ray-traced signals pass through one denoiser interface. The built-in one is a spatiotemporal filter. Ray Reconstruction (`Settings::ray_reconstruction`) bypasses it and reads albedo, specular, normal, roughness and hit distance guides. It needs a DLSS mode, whose render size is fixed.
 
 ## Acceptance
 - 100 000 visible instances within the budgets in spec 009.

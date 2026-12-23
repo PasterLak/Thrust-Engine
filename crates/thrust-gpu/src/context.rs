@@ -156,6 +156,14 @@ fn create_instance(
         extensions.extend(
             ash_window::enumerate_required_extensions(display).map_err(failed("surface extensions"))?,
         );
+        let known = unsafe { entry.enumerate_instance_extension_properties(None) }
+            .map_err(failed("list instance extensions"))?;
+        if known
+            .iter()
+            .any(|extension| extension.extension_name_as_c_str() == Ok(ext::swapchain_colorspace::NAME))
+        {
+            extensions.push(ext::swapchain_colorspace::NAME.as_ptr());
+        }
     }
     if validation {
         extensions.push(ext::debug_utils::NAME.as_ptr());

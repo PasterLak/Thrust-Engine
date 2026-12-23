@@ -8,13 +8,13 @@ use thrust_core::Result;
 use thrust_core::bytemuck::{self, Zeroable, bytes_of};
 use thrust_gpu::{Commands, Dispatch, ImageId, Resource};
 
-struct Pass<'a> {
-    name: &'static str,
-    shader: usize,
-    groups: [u32; 2],
-    push: PushData,
-    reads: &'a [ImageId],
-    writes: &'a [ImageId],
+pub(super) struct Pass<'a> {
+    pub name: &'static str,
+    pub shader: usize,
+    pub groups: [u32; 2],
+    pub push: PushData,
+    pub reads: &'a [ImageId],
+    pub writes: &'a [ImageId],
 }
 
 impl Renderer {
@@ -193,6 +193,7 @@ impl Renderer {
                 writes: &[t.resolved[now]],
             })?,
         }
+        self.record_paths(commands, data, &plain, t.resolved[now])?;
         commands.generate_mips("bloom_mips", t.resolved[now]);
         let exposure = Resource::Buffer(self.exposure);
         commands.dispatch(&Dispatch {
@@ -203,6 +204,7 @@ impl Renderer {
             reads: &[Resource::Image(t.resolved[now]), Resource::Image(t.depth[now])],
             writes: &[exposure],
         })?;
+        let picture = self.record_lens(commands, data, &plain, [t.depth[now], t.resolved[now]])?;
         commands.dispatch(&Dispatch {
             name: "post",
             pipeline: self.pipelines[8],
@@ -210,13 +212,14 @@ impl Renderer {
             groups: output,
             reads: &[
                 Resource::Image(t.resolved[now]),
+                Resource::Image(picture),
                 Resource::Image(t.depth[now]),
                 Resource::Image(t.normals[now]),
                 Resource::Image(t.shelter),
                 Resource::Image(t.sky),
                 exposure,
             ],
-            writes: &[Resource::Image(t.screen)],
+            writes: &[Resource::Image(self.screen())],
         })?;
         match (self.neural_size, t.neural) {
             (Some(size), Some(images)) => self.run_neural(commands, data, size, images, plain),
@@ -233,7 +236,7 @@ impl Renderer {
         [color, motion, output]: [ImageId; 3],
         push: PushData,
     ) -> Result<()> {
-        let screen = Resource::Image(self.targets.screen);
+        let screen = Resource::Image(self.screen());
         let [color_image, motion_image, output_image] = [color, motion, output].map(Resource::Image);
         commands.dispatch(&Dispatch {
             name: "neural_inputs",
@@ -392,14 +395,14 @@ impl Renderer {
         Ok(())
     }
 
-    fn dispatch(&self, commands: &mut Commands<'_>, pass: &Pass<'_>) -> Result<()> {
+    pub(super) fn dispatch(&self, commands: &mut Commands<'_>, pass: &Pass<'_>) -> Result<()> {
         let fill = |ids: &[ImageId], slots: &mut [Resource; MAX_PASS_IMAGES]| {
             for (slot, id) in slots.iter_mut().zip(ids) {
                 *slot = Resource::Image(*id);
             }
             ids.len()
         };
-        let mut reads = [Resource::Image(self.targets.screen); MAX_PASS_IMAGES];
+        let mut reads = [Resource::Image(self.screen()); MAX_PASS_IMAGES];
         let mut writes = reads;
         let (read_count, write_count) = (fill(pass.reads, &mut reads), fill(pass.writes, &mut writes));
         commands.dispatch(&Dispatch {

@@ -240,6 +240,7 @@ fn map_key(code: KeyCode) -> Option<Key> {
         KeyCode::KeyM => Key::Sound,
         KeyCode::KeyF => Key::Fly,
         KeyCode::KeyE => Key::Interact,
+        KeyCode::KeyP => Key::Photo,
         KeyCode::ControlLeft => Key::Crouch,
         KeyCode::Digit1 => Key::Preset1,
         KeyCode::Digit2 => Key::Preset2,

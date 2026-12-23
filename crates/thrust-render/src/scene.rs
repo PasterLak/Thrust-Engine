@@ -24,6 +24,7 @@ impl MaterialFlags {
     pub const BLENDED: Self = Self(16384);
     pub const CLOTH: Self = Self(32768);
     pub const TARMAC: Self = Self(65536);
+    pub const WAX: Self = Self(131_072);
 
     pub const GLOW: Self = Self(1 << 24);
     pub const INK: Self = Self(1 << 25);

@@ -222,7 +222,14 @@ struct Frame {
     Reservoir* previousReservoirs;
     uint sea[3];
     uint seaWork[2];
-    uint seaPadding;
+    uint picture;
+    uint lensTiles;
+    float shutter;
+    float aperture;
+    float paperWhite;
+    uint samples;
+    float focus;
+    float3* accumulated;
     Tracks* tracks;
     GuideRecord* guides;
     float3 studioSky;
@@ -268,6 +275,7 @@ static const uint FLAG_MOSS = 8192;
 static const uint FLAG_BLENDED = 16384;
 static const uint FLAG_CLOTH = 32768;
 static const uint FLAG_TARMAC = 65536;
+static const uint FLAG_WAX = 131072;
 static const uint FLAG_GLOW = 1u << 24;
 static const uint FLAG_INK = 1u << 25;
 static const uint FLAG_PIT = 1u << 26;
@@ -484,6 +492,23 @@ float2 pixelUv(Frame* frame, uint2 pixel) {
 
 float3 worldPosition(Frame* frame, uint2 pixel, float distance) {
     return frame->eye + primaryDirection(frame, pixelUv(frame, pixel)) * distance;
+}
+
+float highlightRoom(Frame* frame, float3 color, float scene) {
+    static const float PEAK_NITS = 1000.0;
+    float brightest = max(color.r, max(color.g, color.b));
+    float above = max(smoothstep(0.0, 1.0, log2(max(scene, 1.0)) / 4.0), pow(smoothstep(0.75, 1.0, brightest), 3.0) * 0.35);
+    return lerp(1.0, max(PEAK_NITS / frame->paperWhite, 1.0), above);
+}
+
+float3 encodeWide(Frame* frame, float3 color, float room) {
+    return pow(max(color, 0.0), 2.2) * (room * frame->paperWhite / 80.0);
+}
+
+bool covered(Frame* frame, uint2 pixel) {
+    if (frame->overlaySize.x == 0) return false;
+    uint2 corner = (frame->outputSize - frame->overlaySize) / 2;
+    return all(pixel >= corner) && all(pixel - corner < frame->overlaySize);
 }
 
 float3 applyOverlay(Frame* frame, uint2 pixel, float3 color) {

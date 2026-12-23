@@ -85,6 +85,20 @@ float traceVisibility(Frame* frame, float3 origin, float3 direction, float limit
     return query.CommittedStatus() == COMMITTED_NOTHING ? 1.0 : 0.0;
 }
 
+float sunVisibility(Frame* frame, float3 origin, float3 direction, float limit, inout Random random) {
+    static const float LEAF_LETS_THROUGH = 0.32;
+    RayDesc ray = { origin, 0.0, direction, limit };
+    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> query;
+    query.TraceRayInline(scene, RAY_FLAG_NONE, MASK_CASTERS, ray);
+    while (query.Proceed()) {
+        uint geometry = query.CandidateInstanceID() + query.CandidateGeometryIndex();
+        if (!passesCutout(frame, geometry, query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics(), 0.002, query.CandidateTriangleFrontFace(), direction)) continue;
+        bool leaf = (frame->materials[frame->geometries[geometry].material].flags & FLAG_FOLIAGE) != 0;
+        if (!leaf || random.next() > LEAF_LETS_THROUGH) query.CommitNonOpaqueTriangleHit();
+    }
+    return query.CommittedStatus() == COMMITTED_NOTHING ? 1.0 : 0.0;
+}
+
 float3 offsetOrigin(float3 position, float3 normal, float distance) {
     return position + normal * (0.002 + distance * 0.0002);
 }
@@ -242,6 +256,11 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
         bool hidden = (flags & FLAG_INK) != 0 && frame->studioGlow <= 0.0;
         surface.emission = hidden ? float3(0.0) : surface.albedo * material.emissive;
         surface.albedo = float3(0.0);
+    }
+    if ((flags & FLAG_WAX) != 0) {
+        float below = max(material.verge - hit.local.y, 0.0);
+        float rim = 1.0 - 0.45 * abs(dot(surface.shading, direction));
+        surface.emission = lerp(float3(1.0, 0.24, 0.05), float3(1.0, 0.55, 0.22), exp(-below * 45.0)) * (material.emissive * exp(-below * 22.0) * rim * frame->night);
     }
     if ((flags & FLAG_LAMP) != 0) {
         surface.emission = float3(1.0, 0.68, 0.36) * material.emissive * frame->night;

@@ -29,9 +29,10 @@ pub enum Key {
     SecondClick,
     Interact,
     Crouch,
+    Photo,
 }
 
-const KEY_COUNT: usize = Key::Crouch as usize + 1;
+const KEY_COUNT: usize = Key::Photo as usize + 1;
 
 #[derive(Default)]
 pub struct Input {
