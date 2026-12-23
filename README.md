@@ -35,7 +35,7 @@
 
 ## Gallery
 
-All pictures are 1080p captures of ThrustVillage, the engine's demo scene. The ones below use the built-in renderer. The one at the top adds DLSS and the experimental neural pass.
+All pictures are 1080p captures of ThrustVillage, the engine's demo scene. The one at the top uses DLSS and the experimental neural pass, and the first four below use the built-in renderer. The last two are screenshots taken by hand in the running demo.
 
 | | |
 |:---:|:---:|
@@ -43,8 +43,8 @@ All pictures are 1080p captures of ThrustVillage, the engine's demo scene. The o
 | Refracted water, caustics and cloth flags | FFT waves and traced reflections |
 | <img src="docs/media/night.jpg" alt="Village street at night"> | <img src="docs/media/window.jpg" alt="Lit windows at night"> |
 | Lamp light and puddles at night | Real rooms behind the windows |
-| <img src="docs/media/hero_dawn.jpg" alt="Wet road at dawn"> | <img src="docs/media/sunset.jpg" alt="Sunset over the village"> |
-| Low sun, fog and a wet road at dawn | Sunset over the village |
+| <img src="docs/media/village.jpg" alt="Village from above in low sun and fog"> | <img src="docs/media/pier.jpg" alt="Wooden pier with boats below a mountain"> |
+| Low sun, volumetric fog and long shadows | Pier, clear water and mountains in warm light |
 
 ## Graphics
 

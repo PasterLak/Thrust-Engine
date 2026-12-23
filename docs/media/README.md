@@ -1,6 +1,6 @@
 # README pictures
 
-`shots.tsv` holds the camera of every picture in the main README, so each can be taken again from the same place.
+`shots.tsv` holds the cameras of the pictures in the main README, so they can be taken again from the same place. `village.jpg` and `pier.jpg` are screenshots taken by hand and have no row.
 
 | Column | Meaning |
 |---|---|
