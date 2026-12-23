@@ -35,7 +35,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float own = blurRadius(frame, depth);
     float moved = length(images[frame->motion][uint2(inner)].xy * frame->shutter / aspect);
     bool focusing = widest >= pixel * 0.7;
-    int taps = focusing ? 56 : 14;
+    int taps = focusing ? 36 : 12;
     float3 sum = center;
     float total = 1.0;
     for (int i = 0; i < taps; i++) {

@@ -364,10 +364,17 @@ impl Renderer {
                 writes,
             })
         };
-        if let Some((source, blas, groups)) = scene.tracks.as_ref().and_then(Tracks::pending) {
-            let push = PushData { source, ..*plain };
-            run(commands, "trample", 21, &push, groups, &[])?;
-            commands.rebuild_blas("trample", blas);
+        if let Some(pending) = scene.tracks.as_ref().and_then(Tracks::pending) {
+            let push = PushData {
+                source: pending.slot,
+                ..*plain
+            };
+            run(commands, "trample", 21, &push, pending.groups, &[])?;
+            if pending.fresh {
+                commands.rebuild_blas("trample_build", pending.blas);
+            } else {
+                commands.refit_blas("trample_refit", &[pending.blas]);
+            }
         }
         run(
             commands,

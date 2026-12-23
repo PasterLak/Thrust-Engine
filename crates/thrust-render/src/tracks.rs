@@ -9,7 +9,8 @@ const VERTEX_BYTES: u64 = size_of::<thrust_asset::Vertex>() as u64;
 const FARTHEST: f32 = 6.0;
 const STALE_AFTER: f32 = 0.5;
 const RECOVERY: f32 = 60.0;
-const SHIFT: f32 = 0.04;
+const SHIFT: f32 = 0.08;
+const LONGEST_STRIDE: f32 = 0.3;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Footprint {
@@ -74,14 +75,23 @@ struct Slot {
     ready: bool,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct Pending {
+    pub slot: u32,
+    pub blas: BlasId,
+    pub fresh: bool,
+    pub groups: u32,
+}
+
 pub(crate) struct Tracks {
     data: TrackData,
     buffers: [BufferId; 2],
     lawns: Vec<Lawn>,
     slots: Vec<Slot>,
     searched: Vec2,
+    before: Vec2,
     groups: u32,
-    pending: Option<(u32, BlasId)>,
+    pending: Option<Pending>,
 }
 
 pub(crate) struct Pool {
@@ -113,6 +123,28 @@ fn largest(lawns: &[Lawn]) -> Option<(u32, u32)> {
     let vertices = lawns.iter().map(|lawn| lawn.vertices).max()?;
     let triangles = lawns.iter().map(|lawn| lawn.triangles).max()?;
     Some((vertices, triangles))
+}
+
+impl TrackData {
+    fn add(&mut self, print: Footprint, time: f32) {
+        self.prints.copy_within(..PRINTS - 1, 1);
+        self.prints[0] = PrintRecord {
+            place: Vec2::new(print.place.x, print.place.z),
+            heading: print.heading.normalize_or(Vec2::X),
+            height: print.place.y,
+            time,
+            wet: print.wet,
+            side: if print.left { 1.0 } else { -1.0 },
+        };
+        self.count = (self.count + 1).min(PRINTS as u32);
+        let prints = &self.prints[..self.count as usize];
+        let (low, high) = prints.iter().fold(
+            (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)),
+            |(low, high), print| (low.min(print.place), high.max(print.place)),
+        );
+        self.center = (low + high) * 0.5;
+        self.radius = low.distance(high) * 0.5 + 0.2;
+    }
 }
 
 impl Tracks {
@@ -156,29 +188,14 @@ impl Tracks {
             lawns,
             slots,
             searched: Vec2::splat(f32::MAX),
+            before: Vec2::ZERO,
             groups: vertices.max(triangles).div_ceil(64),
             pending: None,
         })
     }
 
     pub fn tread(&mut self, print: Footprint, time: f32) {
-        self.data.prints.copy_within(..PRINTS - 1, 1);
-        self.data.prints[0] = PrintRecord {
-            place: Vec2::new(print.place.x, print.place.z),
-            heading: print.heading.normalize_or(Vec2::X),
-            height: print.place.y,
-            time,
-            wet: print.wet,
-            side: if print.left { 1.0 } else { -1.0 },
-        };
-        self.data.count = (self.data.count + 1).min(PRINTS as u32);
-        let prints = &self.data.prints[..self.data.count as usize];
-        let (low, high) = prints.iter().fold(
-            (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)),
-            |(low, high), print| (low.min(print.place), high.max(print.place)),
-        );
-        self.data.center = (low + high) * 0.5;
-        self.data.radius = low.distance(high) * 0.5 + 0.2;
+        self.data.add(print, time);
     }
 
     pub fn stand(&mut self, place: Option<Vec3>) {
@@ -194,6 +211,11 @@ impl Tracks {
             return;
         }
         let walker = self.data.walker;
+        let stride = walker.distance(self.before);
+        self.before = walker;
+        if stride > LONGEST_STRIDE {
+            return;
+        }
         if walker.distance(self.searched) > SHIFT {
             self.searched = walker;
             self.choose(walker);
@@ -215,8 +237,13 @@ impl Tracks {
             .filter(|index| urgency(&self.slots[*index]) > 0.0);
         if let Some(index) = next {
             let slot = &mut self.slots[index];
+            self.pending = Some(Pending {
+                slot: index as u32,
+                blas: slot.blas,
+                fresh: !slot.ready,
+                groups: self.groups,
+            });
             (slot.walker, slot.time, slot.ready) = (walker, time, true);
-            self.pending = Some((index as u32, slot.blas));
         }
         for (slot, record) in self.slots.iter().zip(&mut self.data.slots) {
             let lawn = slot
@@ -264,11 +291,42 @@ impl Tracks {
         gpu.write(self.buffers[gpu.frame_slot()], 0, bytemuck::bytes_of(&self.data))
     }
 
-    pub fn pending(&self) -> Option<(u32, BlasId, u32)> {
-        self.pending.map(|(slot, blas)| (slot, blas, self.groups))
+    pub fn pending(&self) -> Option<Pending> {
+        self.pending
     }
 
     pub fn address(&self, gpu: &Gpu) -> Result<u64> {
         gpu.address(self.buffers[gpu.frame_slot()])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn print_at(x: f32) -> Footprint {
+        Footprint {
+            place: Vec3::new(x, 1.0, 0.0),
+            heading: Vec2::X,
+            left: false,
+            wet: 0.0,
+        }
+    }
+
+    #[test]
+    fn the_newest_prints_are_kept_inside_the_bounds() {
+        let mut trail = TrackData::zeroed();
+        for step in 0..PRINTS + 8 {
+            trail.add(print_at(step as f32), step as f32);
+        }
+        assert_eq!(trail.count as usize, PRINTS);
+        assert_eq!(trail.prints[0].place.x, (PRINTS + 7) as f32);
+        assert_eq!(trail.prints[PRINTS - 1].place.x, 8.0);
+        assert!(
+            trail
+                .prints
+                .iter()
+                .all(|print| print.place.distance(trail.center) < trail.radius)
+        );
     }
 }
