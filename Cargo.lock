@@ -2084,6 +2084,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "thrust-agent"
+version = "0.1.0"
+dependencies = [
+ "png",
+ "serde_json",
+ "thrust-core",
+ "thrust-ecs",
+ "thrust-jobs",
+ "thrust-reflect",
+]
+
+[[package]]
 name = "thrust-asset"
 version = "0.1.0"
 dependencies = [
@@ -2141,6 +2153,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "thrust-mcp"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "thrust-agent",
+ "thrust-core",
+ "thrust-ecs",
+ "thrust-jobs",
+ "thrust-reflect",
+]
+
+[[package]]
 name = "thrust-ngx-relay"
 version = "0.1.0"
 
@@ -2159,6 +2183,15 @@ dependencies = [
  "raw-window-handle",
  "thrust-core",
  "winit",
+]
+
+[[package]]
+name = "thrust-reflect"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "thrust-core",
+ "thrust-ecs",
 ]
 
 [[package]]

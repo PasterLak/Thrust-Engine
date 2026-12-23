@@ -95,7 +95,7 @@ impl SparseSet {
         self.capacity = capacity;
     }
 
-    unsafe fn value(&self, slot: usize) -> *mut u8 {
+    pub unsafe fn value(&self, slot: usize) -> *mut u8 {
         unsafe { self.values().add(slot * self.size) }
     }
 
@@ -123,6 +123,18 @@ impl SparseSet {
             ticks.push(AtomicU64::new(tick));
         }
         unsafe { self.value(slot).cast::<T>().write(value) };
+    }
+
+    pub fn clear(&mut self) {
+        if let Some(drop) = self.drop {
+            (0..self.entities.len()).for_each(|slot| unsafe { drop(self.value(slot)) });
+        }
+        for entity in std::mem::take(&mut self.entities) {
+            *self.slot_mut(entity) = NONE;
+        }
+        if let Some(ticks) = &mut self.ticks {
+            ticks.clear();
+        }
     }
 
     pub fn remove(&mut self, entity: u32) -> bool {

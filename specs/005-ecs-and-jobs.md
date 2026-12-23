@@ -37,14 +37,19 @@ Commands are applied at a sync point placed before the first system ordered afte
 - Blocking file access uses separate I/O threads.
 
 ## Determinism
-- Fixed-step simulation with seeded random streams per system, from `WorldLimits::seed` and the system name.
+- Fixed-step simulation with seeded random streams per system. Each run starts a stream from `WorldLimits::seed`, the system name and the number of schedule runs of the world, so a restored world repeats the same numbers.
 - Iteration order does not depend on thread timing.
 - Parallel reductions combine in a fixed order.
 - Two levels. `local`: same binary, same machine type, always on. `portable`: same result on every supported platform, required for lockstep and rollback.
 - In `portable`, simulation uses engine math functions, no fused multiply-add and no fast-math. Its cost is measured, and rendering code is not affected.
 
 ## Reflection
-Components derive type data used for snapshots, agent queries and hot reload checks. It has no cost when unused.
+Components get type data for snapshots, agent queries and hot reload checks with the macro `reflect!` in `thrust-reflect`. It has no cost when unused.
+
+## Snapshots
+`World::save` and `World::load` take `Codecs`, one encoder and decoder per type. They keep entity ids, the free list and row order, so a restored world continues exactly like the original. `World::state_hash` does not depend on storage order. A damaged snapshot is an error and leaves the world empty. After loading, everything counts as changed.
+
+Archetypes made after the snapshot stay known. A system whose result depends on the order of archetypes can then differ from a run in a new process.
 
 ## Build or adopt
 Decided: a custom ECS, because snapshots, determinism and agent queries depend on storage details. If the custom version is more than 10% slower than `bevy_ecs` on the core benchmarks, adopt `bevy_ecs` behind our own API.

@@ -248,7 +248,7 @@ impl World {
         Ok(self.transitions.len() as u32 - 1)
     }
 
-    fn archetype(&mut self, mut ids: Vec<ComponentId>) -> Result<u32> {
+    pub(crate) fn archetype(&mut self, mut ids: Vec<ComponentId>) -> Result<u32> {
         ids.sort_unstable();
         ids.dedup();
         if let Some(&id) = self.archetype_ids.get(ids.as_slice()) {
@@ -264,7 +264,7 @@ impl World {
         Ok(id)
     }
 
-    fn allocate_row(&mut self, archetype_id: u32, entity: u32) -> Result<Place> {
+    pub(crate) fn allocate_row(&mut self, archetype_id: u32, entity: u32) -> Result<Place> {
         let archetype = &mut self.archetypes[archetype_id as usize];
         let open = archetype.chunks.last().copied();
         let id = match open.filter(|&id| self.chunks.get(id).len < archetype.capacity) {
@@ -322,7 +322,7 @@ impl World {
         Ok(to)
     }
 
-    fn free_row(&mut self, hole: Place) {
+    pub(crate) fn free_row(&mut self, hole: Place) {
         let archetype = &mut self.archetypes[self.chunks.get(hole.chunk).archetype as usize];
         let Some(&last_id) = archetype.chunks.last() else {
             return;

@@ -1,0 +1,130 @@
+use crate::arguments::{Arguments, bad};
+use crate::listing::Listing;
+use crate::project::Project;
+use crate::session::Session;
+use serde_json::{Map, Value, json};
+use thrust_core::{Error, EventLog, Result};
+use thrust_reflect::{Reflect, short_name};
+
+const DEFAULT_EVENTS: u64 = 20;
+
+impl<P: Project> Session<P> {
+    pub(crate) fn info(&mut self, project: &mut P, arguments: &Arguments<'_>) -> Result<Value> {
+        match arguments.text("what")?.unwrap_or("catalogue") {
+            "catalogue" => self.catalogue(project, arguments),
+            "stats" => Ok(self.stats(project)),
+            "events" => events(project, arguments),
+            other => Err(bad(format_args!(
+                "unknown topic {other}, only catalogue, stats and events"
+            ))),
+        }
+    }
+
+    fn catalogue(&mut self, project: &mut P, arguments: &Arguments<'_>) -> Result<Value> {
+        let part = arguments.text("find")?.unwrap_or("").to_lowercase();
+        let wanted = |name: &str| name.to_lowercase().contains(&part);
+        let bytes = arguments.count("bytes")?;
+        let systems = project.systems();
+        let scene = self.scene(project);
+        let mut components = Listing::new(usize::MAX, bytes);
+        for component in scene.setup.registry.components() {
+            if !wanted(component.name) {
+                continue;
+            }
+            let count = scene
+                .world
+                .entities()
+                .filter(|&entity| (component.has)(scene.world, entity))
+                .count();
+            let text = format!(
+                "{} {}, {} B, {count} entities",
+                component.name,
+                (component.kind)(),
+                component.size
+            );
+            components.push(text.into());
+        }
+        let mut answer = Map::new();
+        answer.insert("project".into(), scene.setup.name.as_str().into());
+        answer.insert("input".into(), P::Input::kind().into());
+        components.finish("components", &mut answer);
+        let resources: Vec<Value> = scene
+            .setup
+            .registry
+            .resources()
+            .iter()
+            .filter(|resource| wanted(resource.name))
+            .map(|resource| format!("{} {}", resource.name, (resource.kind)()).into())
+            .collect();
+        answer.insert("resources".into(), resources.into());
+        let hidden: Vec<_> = scene
+            .world
+            .unsaved_resources(scene.setup.registry.codecs())
+            .into_iter()
+            .map(short_name)
+            .filter(|name| wanted(name))
+            .collect();
+        if !hidden.is_empty() {
+            answer.insert("not_registered".into(), hidden.into());
+        }
+        let systems: Vec<_> = systems
+            .into_iter()
+            .map(short_name)
+            .filter(|name| wanted(name))
+            .collect();
+        answer.insert("systems".into(), systems.into());
+        Ok(answer.into())
+    }
+
+    fn stats(&mut self, project: &mut P) -> Value {
+        let measures: Map<_, _> = project
+            .measures()
+            .into_iter()
+            .map(|(name, value)| (name.into(), value.show()))
+            .collect();
+        let world = project.world();
+        let memory = world.memory();
+        json!({
+            "step": self.step,
+            "running": self.running,
+            "entities": world.len(),
+            "step_milliseconds": self.timings.show(),
+            "world_bytes": memory.chunk_bytes + memory.entity_bytes + memory.sparse_bytes,
+            "world_chunk_peak_bytes": memory.chunk_peak_bytes,
+            "saved_state_bytes": self.saved.iter().map(|saved| saved.bytes.len()).sum::<usize>(),
+            "measures": measures,
+        })
+    }
+}
+
+fn events<P: Project>(project: &mut P, arguments: &Arguments<'_>) -> Result<Value> {
+    let since = arguments.count("since")?.unwrap_or(0);
+    let limit = arguments.count("limit")?.unwrap_or(DEFAULT_EVENTS) as usize;
+    let world = project.world();
+    let log = world.resource::<EventLog>().ok_or_else(|| {
+        Error::new(
+            "agent.no_events",
+            "this project keeps no events, insert thrust_core::EventLog as a resource",
+        )
+    })?;
+    let mut rows = Listing::new(limit, arguments.count("bytes")?);
+    let mut cursor = since;
+    for event in log.since(since) {
+        if rows.is_full() {
+            rows.skip();
+            continue;
+        }
+        let mut row = json!({ "step": event.last_step, "code": event.code, "text": event.text });
+        if let (Some(fields), true) = (row.as_object_mut(), event.count > 1) {
+            fields.insert("count".into(), event.count.into());
+            fields.insert("first_step".into(), event.first_step.into());
+        }
+        if rows.push(row) {
+            cursor = event.cursor;
+        }
+    }
+    let mut answer = Map::new();
+    rows.finish("events", &mut answer);
+    answer.insert("cursor".into(), cursor.into());
+    Ok(answer.into())
+}

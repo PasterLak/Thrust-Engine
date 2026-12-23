@@ -207,6 +207,10 @@ impl ScheduleBuilder {
 }
 
 impl Schedule {
+    pub fn system_names(&mut self) -> impl Iterator<Item = &'static str> + '_ {
+        self.nodes.iter_mut().map(|node| node.0.get_mut().system.name())
+    }
+
     pub fn run(&mut self, world: &mut World, jobs: &Jobs) -> Result<()> {
         if world.id != self.world {
             return Err(Error::new(
@@ -218,6 +222,7 @@ impl Schedule {
             nodes, syncs, graph, ..
         } = self;
         let first_tick = world.tick;
+        world.runs += 1;
         let pointer = WorldPointer(world);
         jobs.run_graph(graph, |index| {
             if let Some(node) = nodes.get(index) {

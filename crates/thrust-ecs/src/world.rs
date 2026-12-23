@@ -41,6 +41,7 @@ pub struct World {
     pub(crate) id: u64,
     pub(crate) seed: u64,
     pub(crate) tick: u64,
+    pub(crate) runs: u64,
     pub(crate) entities: Entities,
     pub(crate) chunks: Chunks,
     pub(crate) components: Vec<ComponentInfo>,
@@ -74,6 +75,7 @@ impl World {
             id: NEXT_WORLD.fetch_add(1, Ordering::Relaxed),
             seed: limits.seed,
             tick: 1,
+            runs: 0,
             entities: Entities::new(limits.entities),
             chunks: Chunks::new(limits.chunks),
             components: Vec::new(),
@@ -90,6 +92,14 @@ impl World {
             resource_names: Vec::new(),
             resource_ids: TypeMap::default(),
             doomed: Vec::new(),
+        }
+    }
+
+    pub fn limits(&self) -> WorldLimits {
+        WorldLimits {
+            entities: self.entities.limit(),
+            chunks: self.chunks.limit(),
+            seed: self.seed,
         }
     }
 
@@ -201,8 +211,20 @@ impl World {
     }
 }
 
-impl Drop for World {
-    fn drop(&mut self) {
+impl World {
+    pub(crate) fn clear(&mut self) {
+        self.drop_values();
+        for archetype in &mut self.archetypes {
+            archetype.len = 0;
+            for id in archetype.chunks.drain(..) {
+                self.chunks.release(id);
+            }
+        }
+        self.sparse.iter_mut().flatten().for_each(SparseSet::clear);
+        self.entities.clear();
+    }
+
+    fn drop_values(&mut self) {
         for archetype in &self.archetypes {
             for column in &archetype.columns {
                 let Some(drop) = column.drop else {
@@ -216,5 +238,11 @@ impl Drop for World {
                 }
             }
         }
+    }
+}
+
+impl Drop for World {
+    fn drop(&mut self) {
+        self.drop_values();
     }
 }

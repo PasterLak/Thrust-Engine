@@ -7,54 +7,79 @@ An agent can run a project, see what happens, change it, and prove a result, che
 - Text first, images on request.
 - Small answers by default: counts, summaries and limits. Detail is requested explicitly.
 - Same run, same answer. Every session can be replayed.
-- Compiled in only with the `agent` feature. A release build has no port, no strings and no cost.
+- Pay for what you use. A project adds `thrust-agent` as an optional dependency behind its own `agent` feature, so a release build has no port, no strings and no cost.
+
+## Parts
+| Crate | Role |
+|---|---|
+| `thrust-reflect` | `reflect!` describes a type once. `Registry` reads, changes and saves registered components and resources |
+| `thrust-agent` | `Project`, `Setup`, `Agent` and the commands below |
+| `thrust-mcp` | Program that offers the commands as MCP tools and starts and stops the project |
+
+A project implements `Project`: its world, one fixed step with an input value, and optionally a camera, a picture, system names and measures. State that is not in the world, such as a physics scene, is rebuilt in `Project::restored`.
 
 ## Run modes
-| Mode | Window | GPU | Clock |
+| Mode | Window | GPU | Call |
 |---|---|---|---|
-| Interactive | yes | yes | real |
-| Offscreen | no | yes | stepped or real |
-| Headless | no | no | stepped, as fast as possible, or fixed rate (spec 010) |
+| Interactive | yes | yes | `Agent::frame` once per frame with the live input. It runs the fixed steps |
+| Headless | no | no | `Agent::serve`, which steps only when asked or resumed (spec 010) |
+
+Both start paused unless `Setup::running` is set. When a client leaves, speed, held input and pause return to the setup.
 
 ## Protocol
-JSON lines over standard input and output, or a loopback socket protected by a per-session token. Commands:
+JSON lines over a loopback socket. Standard output stays free for the project. The project picks a free port, creates a random token and writes both to an endpoint file: the path in `THRUST_AGENT`, or a file in the `thrust-agent` folder of the temporary directory. The first line of a client is the token. One client is served at a time, a line holds at most 1 MB, and the file is removed at an orderly exit.
 
-| Group | Commands |
+A request is `{"do": command, "id": any, ...}`, an answer `{"ok": ...}` or `{"error": {"code", "message"}}`.
+
+| Command | Does |
 |---|---|
-| Time | pause, step N, run until condition, set speed |
-| Observe | query entities by component and filter, get resource, scene summary, events since a cursor |
-| Act | send input, spawn, set component, load scene |
-| See | screenshot, capture any graph resource, region crop, compare to golden, describe view |
-| State | snapshot, restore, diff two snapshots, state hash |
-| Measure | frame stats, pass timings, allocations, budget report |
+| `info` | Catalogue of components, resources, systems and the input type. Step times, memory and measures. Events since a cursor |
+| `query` | One entity, one resource, or a search with components, conditions, distance and paging |
+| `change` | Spawn, set, remove, parent, despawn, change resources |
+| `time` | Step a number of times or until conditions hold, pause, resume at a speed, hold an input |
+| `see` | `view` in text, or a picture as PNG with region, smaller width and comparison |
+| `state` | Hash, save, load, diff, record, stop, replay |
+| `quit` | Orderly exit |
 
-`describe view` lists visible entities with screen rectangle, distance and coverage. It answers most questions about a picture for far fewer tokens than the picture.
+- An entity is written `12v0`, or as a component that only one entity has, such as `Player`.
+- Conditions: `Health.points < 20`, `Player.Position.x > 3`, `Score.points >= 5`, `count(Enemy) = 0`, `distance(Player, Door) < 1.5`. A list means all of them.
+- Lists stop at 1700 bytes or at the row limit, and `more` counts the rest. `bytes` and `limit` change that.
+- A step request ends after 20 seconds of real time by default and 50 at most.
+- `set` changes only the given fields. If one value is refused, none is applied.
+
+`view` lists entities with screen rectangle, distance and coverage, from the bounding spheres given in `Setup::bounds`. It answers most questions about a picture for far fewer tokens. It ignores occlusion.
+
+## State
+- A snapshot holds every entity with its id and row order, all registered components and resources, and the run counter that seeds `RandomStream`. An unregistered component is an error, an unregistered resource is kept as it is and named in the answer.
+- `Local` values of systems are not saved. State that matters belongs in the world. After loading, everything counts as changed.
+- Up to 8 states and 512 MB stay in memory. With `file` a state is also written to the folder in `Setup::folder`, `.cache/agent` by default, and a later process can load it.
+- A recording holds a snapshot, every input, every change made by the agent and a state hash each 64 steps. Replay reports whether the hashes match and between which steps they first differ. It ends at 64 MB.
 
 ## MCP bridge
-`thrust-mcp` exposes the protocol as a small set of MCP tools and starts and stops the project process. It holds no engine logic. Few tools with clear parameters are better than many, since every tool definition costs context.
+`thrust-mcp` offers `project` and the commands above as seven tools. It holds no engine logic. Few tools with clear parameters are better than many, since every tool definition costs context. `project` starts a command, attaches to a project that already runs, reads its console output and stops it. Only a project it started is stopped or killed. A picture is returned as an image only with `inline`.
 
-## Scenarios
-```rust
-#[scenario]
-fn player_reaches_door(run: &mut Scenario) {
-    run.load("level_one").seed(7);
-    run.hold(Key::W, 120);
-    run.expect_near("player", "door", 1.5);
-    run.expect_image("door_view", 0.01);
-}
-```
-Scenarios are ordinary tests. A failure saves the seed, the input recording, the last snapshot and a screenshot, and prints one short report with their paths.
+`cargo build --release -p thrust-mcp`, then for Claude Code: `claude mcp add thrust -- <path to thrust-mcp>`. `cargo run -p thrust-mcp --example arena` is a headless sample.
 
-## Exploration
-A random or guided input driver runs a game faster than real time and searches for crashes, invalid numbers, entities out of bounds and stuck states. Each finding becomes a replayable recording.
+## Events
+`EventLog` in `thrust-core` is a bounded log that a project keeps as a resource. Each event has a stable code, one sentence and its step. Repeated events are folded with a count.
 
-## Errors
-Every engine error has a stable code, one sentence, the relevant identifiers and a suggested fix. Repeated errors are folded with a count.
+## Costs
+i7-12700K, release build, 100 000 entities with two components, `cargo run --release -p thrust-agent --example measure`, median of 15 runs, 2026-12-24.
 
-## Project knowledge
-A command prints a compact catalogue of components, systems, plugins and events registered in a project, so agents do not rediscover them from source.
+| Operation | Time |
+|---|---:|
+| `Agent::frame` without a request | 9 ns |
+| Save, 2.8 MB | 2.5 ms |
+| Load | 6.4 ms |
+| State hash | 6.2 ms |
+| Search with one condition | 8.2 ms |
+
+## Planned
+- **Scenarios.** Ordinary tests that hold inputs and expect distances, values and pictures. A failure saves the recording, the last state and a picture, and prints one short report with their paths.
+- **Exploration.** A random or guided input driver runs a game faster than real time and searches for crashes, invalid numbers, entities out of bounds and stuck states. Each finding becomes a recording.
+- **Graph resources.** Capture of any render graph resource and pass timings, once the graph exists (spec 003).
 
 ## Acceptance
 - An agent completes a reference task (find and fix a planted gameplay bug) using only this interface.
 - Default answers stay under 2 KB.
-- A recording replays to the same state hash.
+- A recording replays to the same state hash in a new process.

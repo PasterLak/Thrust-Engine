@@ -1,5 +1,8 @@
+use crate::component::IdSet;
+use crate::wire::{corrupt, put_u32, take_u32};
 use std::fmt;
 use std::num::NonZeroU32;
+use std::str::FromStr;
 use thrust_core::{Error, Result};
 
 const NONE: u32 = u32::MAX;
@@ -32,6 +35,27 @@ impl Entity {
 impl fmt::Debug for Entity {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}v{}", self.index, self.generation.get() / 2)
+    }
+}
+
+impl FromStr for Entity {
+    type Err = Error;
+
+    fn from_str(text: &str) -> Result<Self> {
+        let parse = || {
+            let (index, reuse) = text.split_once('v')?;
+            let generation = reuse.parse::<u32>().ok()?.checked_mul(2)?.checked_add(1)?;
+            Some(Self {
+                index: index.parse().ok()?,
+                generation: NonZeroU32::new(generation)?,
+            })
+        };
+        parse().ok_or_else(|| {
+            Error::new(
+                "ecs.bad_entity",
+                format_args!("{text} is not an entity, which looks like 12v0"),
+            )
+        })
     }
 }
 
@@ -80,6 +104,80 @@ impl Entities {
 
     pub fn len(&self) -> usize {
         self.alive as usize
+    }
+
+    pub fn limit(&self) -> u32 {
+        self.limit
+    }
+
+    pub fn clear(&mut self) {
+        self.records.clear();
+        self.free = NONE;
+        self.alive = 0;
+    }
+
+    pub fn is_alive(&self, index: u32) -> bool {
+        let record = self.records.get(index as usize);
+        record.is_some_and(|record| record.generation % 2 == 1)
+    }
+
+    pub fn alive(&self) -> impl Iterator<Item = Entity> + '_ {
+        (0..self.records.len() as u32)
+            .filter(|&index| self.is_alive(index))
+            .map(|index| self.handle(index))
+    }
+
+    pub fn save(&self, out: &mut Vec<u8>) {
+        put_u32(out, self.records.len() as u32);
+        self.records
+            .iter()
+            .for_each(|record| put_u32(out, record.generation));
+        let free = || {
+            let first = (self.free != NONE).then_some(self.free);
+            std::iter::successors(first, |&index| {
+                let next = self.records[index as usize].place;
+                (next != NONE).then_some(next)
+            })
+        };
+        put_u32(out, free().count() as u32);
+        free().for_each(|index| put_u32(out, index));
+    }
+
+    pub fn load(&mut self, input: &mut &[u8]) -> Result<()> {
+        self.clear();
+        let count = take_u32(input)?;
+        if count > self.limit {
+            return Err(Error::new(
+                "ecs.entity_limit",
+                format_args!(
+                    "the snapshot needs {count} entities, the world holds {}",
+                    self.limit
+                ),
+            ));
+        }
+        for _ in 0..count {
+            let generation = take_u32(input)?;
+            self.alive += generation % 2;
+            self.records.push(Record { generation, place: 0 });
+        }
+        let mut seen = IdSet::default();
+        let mut previous = NONE;
+        for _ in 0..take_u32(input)? {
+            let index = take_u32(input)?;
+            let known = index < count && !self.is_alive(index) && !seen.contains(index);
+            if !known {
+                return Err(corrupt("its list of free entities is wrong"));
+            }
+            seen.insert(index);
+            if previous == NONE {
+                self.free = index;
+            } else {
+                self.records[previous as usize].place = index;
+            }
+            self.records[index as usize].place = NONE;
+            previous = index;
+        }
+        Ok(())
     }
 
     pub fn bytes(&self) -> usize {
