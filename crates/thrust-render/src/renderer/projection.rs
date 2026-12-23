@@ -1,4 +1,9 @@
+#[cfg(feature = "dlss")]
+use crate::frame::FrameData;
 use thrust_core::math::{Mat4, Vec3, Vec4};
+
+#[cfg(feature = "dlss")]
+const NEAR_PLANE: f32 = 0.05;
 
 pub fn projection(eye: Vec3, right: Vec3, up: Vec3, forward: Vec3) -> Mat4 {
     let row = |axis: Vec3| axis.extend(-axis.dot(eye));
@@ -14,6 +19,26 @@ pub fn halton(mut index: u32, base: u32) -> f32 {
         index /= base;
     }
     result
+}
+
+#[cfg(feature = "dlss")]
+pub(super) fn view_matrices(data: &FrameData) -> [Mat4; 2] {
+    let axes = [data.right, data.up, data.forward];
+    let shift = axes.map(|axis| -axis.dot(data.eye));
+    let turn = Mat4::from_cols(
+        axes[0].extend(shift[0]),
+        axes[1].extend(shift[1]),
+        axes[2].extend(shift[2]),
+        Vec4::W,
+    )
+    .transpose();
+    let clip = Mat4::from_cols(
+        Vec4::X / data.tan_x,
+        Vec4::Y / data.tan_y,
+        Vec4::W,
+        Vec4::Z * NEAR_PLANE,
+    );
+    [turn, clip]
 }
 
 #[cfg(test)]

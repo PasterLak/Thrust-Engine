@@ -26,6 +26,7 @@ pub enum PictureFilter {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Settings {
     pub upscaler: Upscaler,
+    pub ray_reconstruction: bool,
     pub scale: Option<f32>,
     pub volumetric_light: bool,
     pub traced_reflections: bool,
@@ -50,6 +51,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             upscaler: Upscaler::BuiltIn,
+            ray_reconstruction: false,
             scale: None,
             volumetric_light: true,
             traced_reflections: true,

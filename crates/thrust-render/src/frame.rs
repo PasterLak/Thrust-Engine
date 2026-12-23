@@ -87,6 +87,10 @@ pub(crate) struct FrameData {
     pub anisotropy: u32,
     pub sharpness: f32,
     pub wind_heading: [f32; 2],
+    pub guide_diffuse: u32,
+    pub guide_specular: u32,
+    pub guide_normals: u32,
+    pub guide_distance: u32,
     pub guides: u64,
     pub studio: StudioData,
 }

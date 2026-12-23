@@ -6,6 +6,7 @@ use ash::vk;
 use std::ffi::{CStr, c_char, c_void};
 use std::path::Path;
 use std::ptr::{null, null_mut};
+use thrust_core::math::Mat4;
 use thrust_core::{Error, Result};
 
 pub(crate) type Status = u32;
@@ -13,6 +14,8 @@ pub(crate) type Status = u32;
 pub(crate) const VERSION: u32 = 0x15;
 const PROJECT: &CStr = c"6f1f5c52-7f0a-4b7e-9d0e-2b1f4c8a7d11";
 const SUPER_SAMPLING: u32 = 1;
+const RAY_RECONSTRUCTION: u32 = 13;
+const MAX_SOURCES: usize = 7;
 pub(crate) const SUCCESS: Status = 1;
 const HDR: i32 = 1;
 const LOW_RESOLUTION_MOTION: i32 = 1 << 1;
@@ -111,6 +114,15 @@ pub enum DlssMode {
     Native = 5,
 }
 
+pub struct DlssGuides {
+    pub diffuse: ImageId,
+    pub specular: ImageId,
+    pub normals: ImageId,
+    pub hit_distance: ImageId,
+    pub world_to_view: Mat4,
+    pub view_to_clip: Mat4,
+}
+
 pub struct DlssInputs {
     pub color: ImageId,
     pub depth: ImageId,
@@ -120,6 +132,7 @@ pub struct DlssInputs {
     pub jitter: [f32; 2],
     pub milliseconds: f32,
     pub reset: bool,
+    pub guides: Option<DlssGuides>,
 }
 
 pub(crate) struct Dlss {
@@ -251,14 +264,18 @@ impl Dlss {
         set_float(self.parameters, name, value);
     }
 
-    fn render_size(&self, mode: DlssMode, output: [u32; 2]) -> Result<[u32; 2]> {
+    fn render_size(&self, mode: DlssMode, output: [u32; 2], reconstruct: bool) -> Result<[u32; 2]> {
         self.unsigned(c"Width", output[0]);
         self.unsigned(c"Height", output[1]);
         self.signed(c"PerfQualityValue", mode as i32);
         self.signed(c"RTXValue", 0);
         let mut callback = null_mut();
-        let name = c"DLSSOptimalSettingsCallback".as_ptr();
-        unsafe { NVSDK_NGX_Parameter_GetVoidPointer(self.parameters, name, &mut callback) };
+        let name = if reconstruct {
+            c"DLSSDOptimalSettingsCallback"
+        } else {
+            c"DLSSOptimalSettingsCallback"
+        };
+        unsafe { NVSDK_NGX_Parameter_GetVoidPointer(self.parameters, name.as_ptr(), &mut callback) };
         if callback.is_null() {
             return Err(Error::new("gpu.dlss", "the library is out of date"));
         }
@@ -304,20 +321,31 @@ impl Gpu {
         Ok(())
     }
 
-    pub fn configure_dlss(&mut self, mode: DlssMode, output: [u32; 2]) -> Result<[u32; 2]> {
+    pub fn configure_dlss(
+        &mut self,
+        mode: DlssMode,
+        output: [u32; 2],
+        reconstruct: bool,
+    ) -> Result<[u32; 2]> {
         self.wait_idle()?;
         let mut dlss = self
             .dlss
             .take()
             .ok_or_else(|| Error::new("gpu.dlss", "not started"))?;
-        let size = self.create_feature(&mut dlss, mode, output);
+        let size = self.create_feature(&mut dlss, mode, output, reconstruct);
         self.dlss = Some(dlss);
         size
     }
 
-    fn create_feature(&self, dlss: &mut Dlss, mode: DlssMode, output: [u32; 2]) -> Result<[u32; 2]> {
+    fn create_feature(
+        &self,
+        dlss: &mut Dlss,
+        mode: DlssMode,
+        output: [u32; 2],
+        reconstruct: bool,
+    ) -> Result<[u32; 2]> {
         dlss.release_feature();
-        let size = dlss.render_size(mode, output)?;
+        let size = dlss.render_size(mode, output, reconstruct)?;
         for (name, value) in [
             (c"CreationNodeMask", 1),
             (c"VisibilityNodeMask", 1),
@@ -329,7 +357,16 @@ impl Gpu {
             dlss.unsigned(name, value);
         }
         dlss.signed(c"PerfQualityValue", mode as i32);
-        let flags = HDR | LOW_RESOLUTION_MOTION | INVERTED_DEPTH | AUTOMATIC_EXPOSURE;
+        let flags = HDR
+            | LOW_RESOLUTION_MOTION
+            | if reconstruct {
+                0
+            } else {
+                INVERTED_DEPTH | AUTOMATIC_EXPOSURE
+            };
+        dlss.signed(c"DLSS.Denoise.Mode", i32::from(reconstruct));
+        dlss.unsigned(c"DLSS.Roughness.Mode", u32::from(reconstruct));
+        dlss.unsigned(c"DLSS.Use.HW.Depth", 0);
         dlss.signed(c"DLSS.Feature.Create.Flags", flags);
         dlss.signed(c"DLSS.Enable.Output.Subrects", 0);
         let mut status = SUCCESS;
@@ -338,7 +375,11 @@ impl Gpu {
                 NVSDK_NGX_VULKAN_CreateFeature1(
                     device.handle(),
                     commands,
-                    SUPER_SAMPLING,
+                    if reconstruct {
+                        RAY_RECONSTRUCTION
+                    } else {
+                        SUPER_SAMPLING
+                    },
                     dlss.parameters,
                     &mut dlss.feature,
                 )
@@ -351,21 +392,57 @@ impl Gpu {
 
 impl Commands<'_> {
     pub fn dlss(&mut self, inputs: &DlssInputs) -> Result<()> {
-        let sources = [inputs.color, inputs.depth, inputs.motion];
-        self.synchronize(&sources.map(Resource::Image), &[Resource::Image(inputs.output)]);
+        const NAMES: [&CStr; MAX_SOURCES] = [
+            c"Color",
+            c"Depth",
+            c"MotionVectors",
+            c"DLSS.Input.DiffuseAlbedo",
+            c"DLSS.Input.SpecularAlbedo",
+            c"GBuffer.Normals",
+            c"DLSSD.SpecularHitDistance",
+        ];
+        let mut sources = [inputs.color; MAX_SOURCES];
+        sources[1..3].copy_from_slice(&[inputs.depth, inputs.motion]);
+        let mut matrices = None;
+        let mut count = 3;
+        if let Some(guides) = &inputs.guides {
+            let extra = [
+                guides.diffuse,
+                guides.specular,
+                guides.normals,
+                guides.hit_distance,
+            ];
+            sources[count..].copy_from_slice(&extra);
+            matrices = Some([guides.world_to_view, guides.view_to_clip]);
+            count = MAX_SOURCES;
+        }
+        let used = &sources[..count];
+        self.synchronize(
+            &sources.map(Resource::Image)[..count],
+            &[Resource::Image(inputs.output)],
+        );
         let gpu = &*self.gpu;
         let Some(dlss) = &gpu.dlss else {
             return Err(Error::new("gpu.dlss", "not started"));
         };
-        let [mut color, mut depth, mut motion] = sources.map(|id| ImageResource::new(gpu, id, false));
+        let mut images = sources.map(|id| ImageResource::new(gpu, id, false));
         let mut output = ImageResource::new(gpu, inputs.output, true);
-        for (name, image) in [
-            (c"Color", &mut color),
-            (c"Depth", &mut depth),
-            (c"MotionVectors", &mut motion),
-            (c"Output", &mut output),
-        ] {
-            let pointer = std::ptr::from_mut(image).cast();
+        for (index, (name, image)) in NAMES.into_iter().zip(&mut images).enumerate() {
+            let pointer = if index < count {
+                std::ptr::from_mut(image).cast()
+            } else {
+                null_mut()
+            };
+            set_pointer(dlss.parameters, name, pointer);
+        }
+        set_pointer(dlss.parameters, c"Output", std::ptr::from_mut(&mut output).cast());
+        for (index, name) in [c"WorldToViewMatrix", c"ViewToClipMatrix"]
+            .into_iter()
+            .enumerate()
+        {
+            let pointer = matrices
+                .as_mut()
+                .map_or(null_mut(), |pair| std::ptr::from_mut(&mut pair[index]).cast());
             set_pointer(dlss.parameters, name, pointer);
         }
         for (name, value) in [
@@ -383,7 +460,7 @@ impl Commands<'_> {
         dlss.unsigned(c"DLSS.Render.Subrect.Dimensions.Width", inputs.size[0]);
         dlss.unsigned(c"DLSS.Render.Subrect.Dimensions.Height", inputs.size[1]);
         self.convert(
-            &sources,
+            used,
             vk::ImageLayout::GENERAL,
             vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
         );
@@ -393,7 +470,7 @@ impl Commands<'_> {
                 unsafe { NVSDK_NGX_VULKAN_EvaluateFeature_C(raw, dlss.feature, dlss.parameters, null()) };
         });
         self.convert(
-            &sources,
+            used,
             vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
             vk::ImageLayout::GENERAL,
         );
@@ -402,7 +479,7 @@ impl Commands<'_> {
     }
 
     pub(crate) fn convert(&self, images: &[ImageId], from: vk::ImageLayout, to: vk::ImageLayout) {
-        let barriers: [_; 3] = std::array::from_fn(|index| {
+        let barriers: [_; MAX_SOURCES] = std::array::from_fn(|index| {
             let image = images[index % images.len()];
             vk::ImageMemoryBarrier2::default()
                 .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)

@@ -10,6 +10,7 @@ static const uint USE_FLARE = 16;
 static const uint USE_OCCLUSION = 32;
 static const uint USE_EDGES = 64;
 static const uint USE_MORE_RAYS = 128;
+static const uint USE_RECONSTRUCTION = 256;
 static const float FAR = 20000.0;
 
 struct Vertex {
@@ -171,6 +172,10 @@ struct Frame {
     uint anisotropy;
     float sharpness;
     float2 windHeading;
+    uint guideDiffuse;
+    uint guideSpecular;
+    uint guideNormals;
+    uint guideDistance;
     GuideRecord* guides;
     float3 studioSky;
     float studioGlow;

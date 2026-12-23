@@ -35,6 +35,30 @@ float3 applyVolume(Frame* frame, float3 color, float2 uv, float distance) {
     return color * fog.a + fog.rgb;
 }
 
+bool reconstructs(Frame* frame) {
+    return (frame->features & USE_RECONSTRUCTION) != 0;
+}
+
+void writeGuides(Frame* frame, uint2 pixel, float3 diffuse, float3 specular, float3 normal, float roughness, float reach) {
+    if (!reconstructs(frame)) return;
+    images[frame->guideDiffuse][pixel] = float4(diffuse, 1.0);
+    images[frame->guideSpecular][pixel] = float4(specular, 1.0);
+    images[frame->guideNormals][pixel] = float4(normal, roughness);
+    images[frame->guideDistance][pixel] = float4(reach);
+}
+
+float3 glossyNormal(float3 normal, float roughness, float2 u) {
+    float a = roughness * roughness;
+    float cosine = sqrt((1.0 - u.x) / (1.0 + (a * a - 1.0) * u.x));
+    float sine = sqrt(max(1.0 - cosine * cosine, 0.0));
+    float turn = 2.0 * PI * u.y;
+    float3 t, b;
+    basis(normal, t, b);
+    return normalize(t * (sine * cos(turn)) + b * (sine * sin(turn)) + normal * cosine);
+}
+
+static const float UNREACHED = 65504.0;
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void main(uint3 id: SV_DispatchThreadID) {
@@ -44,6 +68,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float2 uv = pixelUv(frame, id.xy);
     float3 direction = primaryDirection(frame, uv);
     if (distance >= FAR) {
+        writeGuides(frame, id.xy, float3(0.5), float3(0.0), float3(0.0), 0.0, UNREACHED);
         images[frame->hdr][id.xy] = float4(applyVolume(frame, celestial(frame, direction, true), uv, FOG_FAR), 1.0);
         return;
     }
@@ -75,9 +100,12 @@ void main(uint3 id: SV_DispatchThreadID) {
             plain = shade * (inverted ? float3(frame->studioGlow) : key * light.a + light.rgb);
             if (inverted) plain += key * (smoothstep(0.3, 1.0, 1.0 - light.a) * reach * frame->shadowGlow);
         }
+        writeGuides(frame, id.xy, albedo, float3(0.0), shading, 1.0, UNREACHED);
         images[frame->hdr][id.xy] = float4(plain, 1.0);
         return;
     }
+    float3 seen = albedo * (1.0 - metal);
+    float reach = UNREACHED;
     if (glow > 0.0) {
         float3 emission = albedo * glow;
         albedo = float3(0.02);
@@ -101,16 +129,23 @@ void main(uint3 id: SV_DispatchThreadID) {
     float nv = saturate(dot(shading, view));
     if (!foliage) color += keySpecular(shading, view, key, f0, roughness) * frame->lightColor * light.a;
     float3 scale = environmentScale(f0, roughness, nv);
-    float3 mirror = reflect(direction, shading);
+    bool gathered = reconstructs(frame);
+    float3 facet = shading;
+    if (gathered && !water && roughness > 0.08) {
+        Random random = Random(id.xy, frame->index, 5);
+        facet = glossyNormal(shading, roughness, random.next2());
+    }
+    float3 mirror = reflect(direction, facet);
     if (dot(mirror, normal) < 0.01) mirror = normalize(mirror + normal * (0.01 - dot(mirror, normal)));
     float openness = saturate(luminance(light.rgb) / max(luminance(skyAmbient(frame, shading)), 1e-5));
     float3 reflected = skyRadiance(frame, mirror, 2.0 + roughness * 5.0) * min(openness, 1.0) * material.w;
-    float sharp = 1.0 - smoothstep(0.16, 0.34, roughness);
+    float sharp = gathered ? 1.0 - smoothstep(0.34, 0.52, roughness) : 1.0 - smoothstep(0.16, 0.34, roughness);
     if (sharp > 0.0 && !foliage && ((frame->features & USE_REFLECTIONS) != 0 || water)) {
         float3 origin = offsetOrigin(position, normal, distance);
         Hit hit = traceClosest(frame, origin, mirror, 500.0, visibleMask(frame), 0.0015 + roughness * 0.05);
         float3 traced;
         if (hit.valid) {
+            reach = hit.distance;
             noting = ((id.x + frame->index * 5u) & 3) == 0 && ((id.y + (frame->index >> 2) * 3u) & 3) == 0;
             Surface surface = resolveSurface(frame, hit, origin, mirror, 0.0015 + roughness * 0.05, true);
             bool known;
@@ -123,6 +158,7 @@ void main(uint3 id: SV_DispatchThreadID) {
         reflected = lerp(reflected, traced, sharp);
     }
     color += reflected * scale;
+    writeGuides(frame, id.xy, seen, scale, shading, roughness, reach);
     float steady = water && frame->rain > 0.0 ? lerp(1.0, 0.3, frame->rain * saturate(1.5 - distance * 0.07)) : 1.0;
     images[frame->hdr][id.xy] = float4(applyVolume(frame, applyFog(frame, color, direction, distance), uv, distance), steady);
 }

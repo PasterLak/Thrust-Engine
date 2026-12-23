@@ -1,3 +1,5 @@
+#[cfg(feature = "dlss")]
+use super::projection::view_matrices;
 use super::{MAX_PASS_IMAGES, Renderer};
 use crate::frame::{FrameData, PushData};
 use crate::targets::FOG_SIZE;
@@ -117,7 +119,9 @@ impl Renderer {
             (t.filter_a, t.filter_b, 8, 0),
             (t.filter_b, t.filter_a, 16, 0),
         ];
-        for (source, target, step_size, filter_shadow) in chain {
+        let guides = t.guides.filter(|_| self.reconstructing());
+        let steps = if guides.is_some() { 1 } else { chain.len() };
+        for (source, target, step_size, filter_shadow) in chain.into_iter().take(steps) {
             let push = PushData {
                 frame,
                 source: source.slot(),
@@ -135,19 +139,24 @@ impl Renderer {
                 writes: &[target],
             })?;
         }
+        let light = if guides.is_some() { t.light } else { t.filter_a };
         let lit = PushData {
-            source: t.filter_a.slot(),
+            source: light.slot(),
             ..plain
         };
+        let mut composed = [t.hdr; 5];
+        if let Some(guides) = guides {
+            composed[1..].copy_from_slice(&guides);
+        }
         run(Pass {
             name: "compose",
             shader: 5,
             groups: internal,
             push: lit,
             reads: &[
-                depth, normals, t.albedo, t.material, t.filter_a, t.sky, t.shelter, t.fog_sum, old[0], old[3],
+                depth, normals, t.albedo, t.material, light, t.sky, t.shelter, t.fog_sum, old[0], old[3],
             ],
-            writes: &[t.hdr],
+            writes: &composed[..if guides.is_some() { 5 } else { 1 }],
         })?;
         match (self.dlss_size, t.upscaler_depth) {
             (Some(_), Some(target)) => {
@@ -272,6 +281,19 @@ impl Renderer {
             jitter: [-data.jitter.x, -data.jitter.y],
             milliseconds: data.delta * 1000.0,
             reset: data.reset != 0,
+            guides: self.targets.guides.filter(|_| self.reconstructing()).map(
+                |[diffuse, specular, normals, hit_distance]| {
+                    let [world_to_view, view_to_clip] = view_matrices(data);
+                    thrust_gpu::DlssGuides {
+                        diffuse,
+                        specular,
+                        normals,
+                        hit_distance,
+                        world_to_view,
+                        view_to_clip,
+                    }
+                },
+            ),
         })
     }
 

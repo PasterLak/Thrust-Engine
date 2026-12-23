@@ -207,7 +207,8 @@ impl Renderer {
     }
 
     pub fn apply(&mut self, gpu: &mut Gpu, settings: Settings) -> Result<()> {
-        let switched = settings.upscaler != self.settings.upscaler;
+        let switched = settings.upscaler != self.settings.upscaler
+            || settings.ray_reconstruction != self.settings.ray_reconstruction;
         if settings.scale != self.settings.scale {
             self.scaler.set_fixed(settings.scale);
         }
@@ -229,7 +230,7 @@ impl Renderer {
         self.restart = true;
         self.dlss_size = None;
         let outcome = self.start_upscaler(gpu);
-        if outcome.is_err() {
+        if outcome.is_err() && self.dlss_size.is_none() {
             self.settings.upscaler = Upscaler::BuiltIn;
         }
         outcome
@@ -270,8 +271,21 @@ impl Renderer {
         };
         gpu.start_dlss(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../third_party/sdk/dlss/bin"))?;
         self.targets.ensure_upscaler_depth(gpu, self.output)?;
-        self.dlss_size = Some(gpu.configure_dlss(mode, self.output)?);
-        Ok(())
+        let mut outcome = Ok(());
+        if self.settings.ray_reconstruction {
+            self.targets.ensure_guides(gpu, self.output)?;
+            match gpu.configure_dlss(mode, self.output, true) {
+                Ok(size) => self.dlss_size = Some(size),
+                Err(error) => {
+                    self.settings.ray_reconstruction = false;
+                    outcome = Err(error);
+                }
+            }
+        }
+        if self.dlss_size.is_none() {
+            self.dlss_size = Some(gpu.configure_dlss(mode, self.output, false)?);
+        }
+        outcome
     }
 
     #[cfg(not(feature = "dlss"))]
@@ -280,6 +294,10 @@ impl Renderer {
             Upscaler::BuiltIn => Ok(()),
             _ => Err(Error::new("render.dlss", "built without DLSS")),
         }
+    }
+
+    fn reconstructing(&self) -> bool {
+        self.settings.ray_reconstruction && self.dlss_size.is_some()
     }
 
     pub fn show_overlay(&mut self, gpu: &mut Gpu, canvas: Option<&Canvas>) -> Result<()> {
@@ -357,6 +375,10 @@ impl Renderer {
         let sky = environment.sky();
         let size = self.dlss_size.unwrap_or_else(|| self.scaler.size(self.output));
         let neural = targets_neural(&self.targets);
+        let guides = self
+            .targets
+            .guides
+            .map_or([0; 4], |images| images.map(ImageId::slot));
         let overlay = self.overlay.filter(|_| self.overlay_visible);
         let aspect = self.output[0] as f32 / self.output[1] as f32;
         let tan_y = (view.vertical_fov * 0.5).tan();
@@ -365,7 +387,8 @@ impl Renderer {
         let view_projection = projection(view.eye, right / (tan_y * aspect), up / tan_y, view.forward);
         let (now, before) = ((self.index & 1) as usize, (self.index & 1 ^ 1) as usize);
         let ratio = self.output[0] as f32 / size[0] as f32;
-        let phases = (8.0 * ratio * ratio).ceil() as u32;
+        let reconstructing = self.reconstructing();
+        let phases = ((8.0 * ratio * ratio).ceil() as u32).max(if reconstructing { 64 } else { 1 });
         let phase = self.index % phases + 1;
         let targets = &self.targets;
         let mut data = FrameData {
@@ -441,7 +464,7 @@ impl Renderer {
             wind: environment.wind,
             previous_time: view.time,
             mist: environment.mist * self.settings.fog + (self.settings.fog - 1.0).max(0.0) * 0.5,
-            features: self.settings.features(),
+            features: self.settings.features() | u32::from(reconstructing) << 8,
             brightness: self.settings.brightness,
             overlay_size: overlay.map_or([0; 2], |(_, size)| size),
             neural_size: self.neural_size.unwrap_or([0; 2]),
@@ -454,6 +477,10 @@ impl Renderer {
             anisotropy: self.settings.sampler(),
             sharpness: self.settings.sharpness,
             wind_heading: environment.wind_heading,
+            guide_diffuse: guides[0],
+            guide_specular: guides[1],
+            guide_normals: guides[2],
+            guide_distance: guides[3],
             guides: scene.guides.address(gpu)?,
             studio: StudioData::zeroed(),
         };

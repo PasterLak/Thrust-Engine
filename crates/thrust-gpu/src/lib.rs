@@ -20,7 +20,7 @@ pub use accel::{BlasGeometry, BlasId};
 pub use commands::{Commands, Dispatch, PassTiming, Resource};
 pub use device::{Gpu, GpuCaps, GpuConfig, PipelineId};
 #[cfg(feature = "dlss")]
-pub use dlss::{DlssInputs, DlssMode};
+pub use dlss::{DlssGuides, DlssInputs, DlssMode};
 #[cfg(feature = "dlss")]
 pub use neural::NeuralInputs;
 pub use resources::{BufferId, BufferKind, Format, ImageDesc, ImageId};
