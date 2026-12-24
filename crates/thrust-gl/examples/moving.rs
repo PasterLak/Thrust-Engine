@@ -272,6 +272,8 @@ fn spawning(stage: &mut Stage) -> Result<()> {
 
     let mut desc = ground();
     desc.room = SceneRoom {
+        lamps: 0,
+        decals: 0,
         instances: 4,
         meshes: 1,
         parts: 1,
@@ -346,6 +348,8 @@ fn churn(stage: &mut Stage) -> Result<()> {
     let mut desc = ground();
     desc.meshes.push(single(1, ball(8)));
     desc.room = SceneRoom {
+        lamps: 0,
+        decals: 0,
         instances: ALIVE + PER_FRAME,
         meshes: 4,
         parts: 4,

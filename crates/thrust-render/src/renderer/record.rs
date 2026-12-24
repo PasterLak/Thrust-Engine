@@ -6,7 +6,7 @@ use crate::clusters::ClusterBuffers;
 use crate::frame::{FrameData, PushData};
 use thrust_core::Result;
 use thrust_core::bytemuck::bytes_of;
-use thrust_gpu::{BlasId, Commands, Dispatch, Groups, ImageId, MeshDraw, Raster};
+use thrust_gpu::{BlasId, Commands, Dispatch, Groups, ImageId, MeshDraw, Overlay, Raster};
 
 #[derive(Clone, Copy)]
 pub(super) enum Work {
@@ -26,6 +26,12 @@ pub(super) enum Work {
         push: PushData,
     },
     SkinRefit,
+    SpawnParticles {
+        push: PushData,
+    },
+    DrawParticles {
+        push: PushData,
+    },
     Mips(ImageId),
     SeaMips,
     Refit,
@@ -83,6 +89,30 @@ impl Renderer {
                     }
                 }
                 Ok(())
+            }
+            Work::SpawnParticles { push } => {
+                let spawns = self.scene.iter().flat_map(|scene| scene.particles.spawns());
+                let jobs = spawns.map(|(source, groups)| (PushData { source, ..*push }, groups));
+                commands.dispatch_each(name, self.pipelines.compute(Shader::ParticleSpawn), jobs);
+                Ok(())
+            }
+            Work::DrawParticles { push } => {
+                let (Some(pipeline), Some(scene)) = (self.pipelines.particles, &self.scene) else {
+                    return Ok(());
+                };
+                let groups = scene.particles.groups();
+                commands.draw_over(&Overlay {
+                    name,
+                    color: self.targets.frame.hdr,
+                    size: data.size,
+                    push: bytes_of(push),
+                    pipeline,
+                    groups: if groups > 256 {
+                        [256, groups.div_ceil(256)]
+                    } else {
+                        [groups, 1]
+                    },
+                })
             }
             Work::Mips(image) => {
                 commands.generate_mips(name, *image);

@@ -1,9 +1,13 @@
 mod canvas;
 mod clusters;
+mod decals;
 mod frame;
 mod guides;
+mod lamps;
 mod live;
 mod loading;
+mod materials;
+mod particles;
 mod renderer;
 mod residency;
 mod resolution;
@@ -13,6 +17,7 @@ mod streaming;
 mod studio;
 mod targets;
 mod tracks;
+mod tree;
 mod volumes;
 
 use thrust_scene as scene;
@@ -21,8 +26,9 @@ use thrust_scene as sun;
 pub use canvas::Canvas;
 pub use renderer::{FrameStats, Renderer, RendererConfig};
 pub use scene::{
-    Instance, LightSource, Material, MaterialFlags, Motion, Room, SceneDesc, SceneMesh, SceneRoom,
-    SceneStats, Skin, SkinPart, View, Visibility,
+    Burst, Decal, Impact, Instance, Lamp, LightSource, Material, MaterialFlags, Motion, Panel, ParticleKind,
+    ParticleRoom, ParticleShape, Room, SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Spot,
+    View, Visibility,
 };
 pub use settings::{PictureFilter, Settings, Upscaler};
 pub use skins::Actor;

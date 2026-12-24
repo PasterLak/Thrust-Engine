@@ -37,6 +37,7 @@ A draw is one mesh part with all its visible instances. Parts are sorted by prog
 - Clouds are flat and cast no shadow. No volumetric fog, particles, puddles, tracks, rain or falling snow. Wet and snowy surfaces are only tinted.
 - Water reflects the sky and hides the ground by depth, without refraction.
 - `TERRAIN` and `BLENDED` materials show their own textures without blending, `WINDOW` is dark glass, studio materials are drawn as plain ones.
+- `SceneDesc::lamps`, `profiles`, `decals` and `particles` are ignored, only `lights` shine. `GLASS` materials are drawn solid.
 - `Blanket` motion and the tables `rooms` and `room_light` are ignored.
 
 ## Quality

@@ -1,7 +1,13 @@
+mod decals;
+mod lamps;
+mod particles;
 mod scene;
 mod sun;
 mod view;
 
+pub use decals::Decal;
+pub use lamps::{Lamp, Panel, Spot};
+pub use particles::{Burst, Impact, ParticleKind, ParticleRoom, ParticleShape};
 pub use scene::{
     Instance, LightSource, Material, MaterialFlags, Motion, Room, SceneDesc, SceneMesh, SceneRoom,
     SceneStats, Skin, SkinPart, Visibility,

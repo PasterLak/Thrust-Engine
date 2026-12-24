@@ -1,4 +1,5 @@
 use crate::live::{Slots, limit, unknown};
+use crate::materials::{MaterialRecord, NO_TEXTURE};
 use crate::residency::{Need, Residency};
 use crate::scene::{Material, MaterialFlags};
 use std::collections::VecDeque;
@@ -6,11 +7,10 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::{Builder, JoinHandle};
 use thrust_asset::{AssetStore, Texture, TextureJob, TextureKind, load_texture, load_textures};
-use thrust_core::bytemuck::{self, Pod, Zeroable};
+use thrust_core::bytemuck::{self, Zeroable};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Commands, Format, Gpu, ImageDesc, ImageId, ImageUpload, Uploader};
 
-const NO_TEXTURE: u32 = u32::MAX;
 const MAX_SLOTS: usize = 2048;
 const TAIL_SIDE: u32 = 128;
 const REFERENCE_MIP: i32 = 10;
@@ -19,40 +19,6 @@ const WORKERS: usize = 4;
 const MAX_PENDING: usize = 16;
 const RELEASE_FRAMES: u32 = 3;
 const UNSEEN: u32 = u32::MAX;
-
-#[derive(Clone, Copy, Pod, Zeroable)]
-#[repr(C)]
-struct MaterialRecord {
-    textures: [u32; 4],
-    color: [f32; 3],
-    emissive: f32,
-    roughness: f32,
-    metal: f32,
-    uv_scale: f32,
-    flags: u32,
-    verge: f32,
-    base: u32,
-}
-
-impl MaterialRecord {
-    fn new(material: &Material) -> Self {
-        Self {
-            textures: [NO_TEXTURE; 4],
-            color: material.color,
-            emissive: material.emissive,
-            roughness: material.roughness,
-            metal: material.metal,
-            uv_scale: material.uv_scale,
-            flags: material.flags.0,
-            verge: material.verge,
-            base: if material.flags.contains(MaterialFlags::WINDOW) {
-                (material.rooms.start | material.rooms.len() << 16) as u32
-            } else {
-                material.base as u32
-            },
-        }
-    }
-}
 
 struct Streamed {
     format: Format,
@@ -84,6 +50,7 @@ pub(crate) struct TextureStreamer {
     pending: usize,
     releasing: u32,
     changed: bool,
+    glassy: bool,
     workers: Vec<JoinHandle<()>>,
 }
 
@@ -208,6 +175,9 @@ impl TextureStreamer {
         let records: Vec<_> = materials.iter().map(MaterialRecord::new).collect();
         let live = Slots::new(records.len(), room);
         let capacity = ((records.len() + room) * size_of::<MaterialRecord>()) as u64;
+        let glassy = materials
+            .iter()
+            .any(|material| material.flags.contains(MaterialFlags::GLASS));
         let opaque = materials.iter().map(Material::opaque).collect();
         let words = (MAX_SLOTS * 4) as u64;
         let mut buffer = |size, kind| gpu.create_buffer(size, kind);
@@ -233,6 +203,7 @@ impl TextureStreamer {
             slots,
             known,
             opaque,
+            glassy,
             live,
             materials,
             feedback,
@@ -252,6 +223,15 @@ impl TextureStreamer {
 
     pub fn opaque(&self, material: usize) -> Option<bool> {
         self.opaque.get(self.place(material)?).copied()
+    }
+
+    pub fn glassy(&self) -> bool {
+        self.glassy
+    }
+
+    pub fn shines(&self, material: usize) -> bool {
+        self.place(material)
+            .is_some_and(|place| self.records[place].flags & MaterialFlags::LIGHT.0 != 0)
     }
 
     fn place(&self, material: usize) -> Option<usize> {
@@ -290,6 +270,7 @@ impl TextureStreamer {
             self.opaque.push(true);
         }
         self.records[place] = MaterialRecord::new(material);
+        self.glassy |= material.flags.contains(MaterialFlags::GLASS);
         self.slots[place] = slots;
         self.opaque[place] = material.opaque();
         self.changed = true;
@@ -298,14 +279,16 @@ impl TextureStreamer {
 
     pub fn set_material(&mut self, id: usize, material: &Material) -> Result<()> {
         let place = self.place(id).ok_or_else(|| unknown("material"))?;
-        if self.opaque[place] != material.opaque() {
+        let lights = (self.records[place].flags ^ material.flags.0) & MaterialFlags::LIGHT.0;
+        if self.opaque[place] != material.opaque() || lights != 0 {
             return Err(Error::new(
                 "render.material",
-                "a material cannot change between solid and cut out",
+                "a material cannot change between solid and cut out or start to light the scene",
             ));
         }
         self.slots[place] = self.describe_material(material)?;
         self.records[place] = MaterialRecord::new(material);
+        self.glassy |= material.flags.contains(MaterialFlags::GLASS);
         self.changed = true;
         Ok(())
     }

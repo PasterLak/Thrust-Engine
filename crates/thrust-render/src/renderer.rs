@@ -172,6 +172,7 @@ impl Renderer {
 
     pub fn guide(&mut self, instance: usize, transform: Option<Affine3A>) {
         if let Some(scene) = &mut self.scene {
+            scene.lamps.follow(instance, transform.as_ref());
             match &scene.live {
                 Some(live) if live.is_live(instance) => {
                     if let Some(slot) = live.slot(instance) {
@@ -327,6 +328,9 @@ impl Renderer {
             scene.textures.set_budget(gpu, self.settings.texture_budget);
             scene.textures.prepare(gpu)?;
             scene.guides.upload(gpu)?;
+            scene.lamps.prepare();
+            scene.decals.prepare();
+            scene.particles.prepare(gpu, view.delta)?;
             if let Some(live) = &mut scene.live {
                 live.upload(gpu)?;
             }
@@ -360,6 +364,8 @@ impl Renderer {
         let mut commands = gpu.begin_frame()?;
         commands.update_pool()?;
         if let Some(scene) = &mut self.scene {
+            scene.lamps.upload(&mut commands)?;
+            scene.decals.upload(&mut commands)?;
             scene.textures.record(&mut commands)?;
         }
         self.graph.execute(&mut commands, |commands, name, work| {
