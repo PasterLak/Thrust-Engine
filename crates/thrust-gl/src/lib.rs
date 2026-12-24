@@ -2,9 +2,11 @@ mod actors;
 mod cascades;
 mod device;
 mod frame;
+mod glyphs;
 mod lamps;
 mod materials;
 mod meshes;
+mod painter;
 mod programs;
 mod quality;
 mod ranges;
@@ -16,6 +18,7 @@ mod texture;
 mod world;
 
 pub use actors::Actor;
+pub use painter::Painter;
 pub use quality::Quality;
 pub use renderer::{FrameStats, MemoryUse, Renderer, RendererConfig};
 pub use thrust_scene::{

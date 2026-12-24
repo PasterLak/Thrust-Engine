@@ -3,6 +3,7 @@ use thrust_asset::{TextureCoding, TextureKind};
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pixels {
     Rgba8,
+    Coverage,
     Rows,
     Sky,
     Cells,
@@ -69,6 +70,7 @@ impl Pixels {
         };
         match self {
             Self::Rgba8 => plain(glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE),
+            Self::Coverage => plain(glow::R8, glow::RED, glow::UNSIGNED_BYTE),
             Self::Rows => plain(glow::RGBA32F, glow::RGBA, glow::FLOAT),
             Self::Sky => plain(glow::R11F_G11F_B10F, glow::RGB, glow::FLOAT),
             Self::Cells => plain(glow::RGBA8UI, glow::RGBA_INTEGER, glow::UNSIGNED_BYTE),
@@ -96,6 +98,7 @@ impl Pixels {
         let texels = size[0] as usize * size[1] as usize;
         match self {
             Self::Rgba8 | Self::Cells | Self::Depth24 => texels * 4,
+            Self::Coverage => texels,
             Self::Rows => texels * 16,
             Self::Sky => texels * 12,
             Self::Depth16 => texels * 2,

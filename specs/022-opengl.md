@@ -60,6 +60,15 @@ RTX 3060 Ti and i7-12700K, desktop context, 1280x720, medians. This says nothing
 | 100 actors with 6144 triangles each | 0.13 ms | 0.82 ms | - |
 | 8000 instances, 1000 added and removed per frame | 0.39 ms | 1.44 ms | constant |
 
+## Painter
+`Painter` draws the flat interface of ordinary programs, without a scene. It takes a `GlContext` like the renderer, and a program uses one or the other.
+
+- Coordinates are pixels from the upper left corner. Colours are plain 8 bit values and are not converted.
+- Rectangles and letters go into one instance buffer and are drawn in the order of the calls with one draw. Its capacity is fixed, what does not fit is left out and counted by `lost`.
+- Letters come from a font file given by the program. They are rasterized when first used and kept in one 1024x1024 coverage texture, 1 MB. A full texture is emptied at the next `begin`; `incomplete` tells the program to draw again.
+- `text` cuts a line that is wider than its limit and ends it with an ellipsis. There is no kerning, no shaping and one font: scripts it lacks show its box for missing letters.
+- `picture` draws into memory and also works without a window.
+
 ## Phones
 Nothing has run on a phone yet. Linux works: `village`, `moving` and `window` pass on an Intel HD Graphics 3000 with Mesa 25.2.8. Missing for `aarch64-linux-android`:
 - The Rust target, and `CC` and the linker pointed at an NDK: `meshopt` and `zstd` build C and C++.
@@ -75,4 +84,5 @@ Nothing has run on a phone yet. Linux works: `village`, `moving` and `window` pa
 - `village` renders without a window with both contexts (`--es`, `--phone`, `--etc2`, `--plain`) and reports no OpenGL errors.
 - `compare` finds a mean difference below 28 of 255 to `thrust-render`, over tiles of 16 pixels. Measured: 17 to 20.
 - Every shader variant passes `glslangValidator` for both languages.
+- `Painter`: unit tests for letters and ellipsis, `picture` returns the drawn colours without a window.
 - `moving`: a pose on the GPU equals the CPU, an actor that was posed far away and moved back stays visible, a spawned scene equals a loaded one, memory is constant and frames allocate nothing.

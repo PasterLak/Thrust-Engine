@@ -18,6 +18,11 @@ Contain operating system differences in one crate and make development reloads f
 
 Input arrives as raw events with timestamps and becomes a snapshot per simulation step. Actions map to devices by code. Recorded input is stored at the snapshot level.
 
+## Sleeping programs
+`Host::frame` returns when it wants the next frame. `Flow::Continue` asks for it at once, as games do. `Flow::Wait` sleeps until something happens to the window: input, size, focus or damage. `Flow::WaitAtMost` also wakes after the given time. A program that waits uses no processor time.
+
+`system_font` returns the bytes of a common sans-serif font of the system, or nothing.
+
 ## Gamepads
 `Input` holds up to four gamepads in fixed slots. `gamepad(slot)` is one of them, `any_gamepad()` joins all for games with one player, `uses_gamepad()` tells which device was used last, so that a game can show fitting hints. A gamepad that was just connected counts as used.
 

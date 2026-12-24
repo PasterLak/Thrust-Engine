@@ -1,3 +1,4 @@
+mod font;
 mod gamepad;
 #[cfg(feature = "gl")]
 mod gl;
@@ -6,6 +7,7 @@ mod input;
 mod message;
 mod window;
 
+pub use font::system_font;
 pub use gamepad::{Button, GAMEPADS, Gamepad, GamepadState};
 #[cfg(feature = "gl")]
 pub use gl::{GlConfig, GlContext, GlFlavor};

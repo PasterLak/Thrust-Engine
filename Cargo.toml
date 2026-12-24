@@ -22,6 +22,7 @@ thrust-platform = { path = "crates/thrust-platform" }
 thrust-reflect = { path = "crates/thrust-reflect" }
 thrust-shader = { path = "crates/thrust-shader" }
 thrust-asset = { path = "crates/thrust-asset" }
+ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
 ash = { version = "0.38", default-features = false, features = ["loaded", "std", "debug"] }
 ash-window = "0.13"
 bytemuck = { version = "1.25", features = ["derive"] }

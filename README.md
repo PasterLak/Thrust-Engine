@@ -164,7 +164,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-agent` | Observe, control, save and replay a project |
 | `thrust-render` | Ray-traced renderer, shaders, settings |
 | `thrust-xr` | Headsets through OpenXR: session, eyes, controllers, and a simulated head for tests |
-| `thrust-gl` | Simple raster renderer for OpenGL 3.3 and ES 3.0, takes the same scenes |
+| `thrust-gl` | Simple raster renderer for OpenGL 3.3 and ES 3.0, takes the same scenes. `Painter` draws rectangles and text for ordinary programs |
 | `thrust-graph` | Render graph: pass order, barriers and shared memory |
 | `thrust-physics` | Rigid bodies and cloth, headless |
 | `thrust-animation` | Skeleton poses: clips, blending and matrices, headless |
