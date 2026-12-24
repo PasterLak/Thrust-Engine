@@ -224,6 +224,20 @@ fn actors(stage: &mut Stage) -> Result<()> {
         difference(&cpu, &rest),
     )?;
 
+    let far = Affine3A::from_translation(Vec3::X * 40.0);
+    if let Some(actor) = stage.renderer.actor(1) {
+        actor.bones.iter_mut().for_each(|bone| *bone = far * *bone);
+    }
+    stage.draw(None)?;
+    stage.renderer.guide(1, Some(far.inverse()));
+    stage.draw(None)?;
+    let moved = stage.picture("actor-moved")?;
+    same(
+        "a moved actor with a far pose",
+        difference(&gpu, &moved),
+        difference(&gpu, &rest),
+    )?;
+
     let side = CROWD.isqrt();
     let spot = |index: usize| {
         vec3(
@@ -266,7 +280,6 @@ fn spawning(stage: &mut Stage) -> Result<()> {
     }
     stage.load(&fixed)?;
     let guided = placed(1, spots[2], 0.0, 1.0, Motion::Still).transform;
-    stage.renderer.guide(3, Some(guided));
     stage.draw(None)?;
     let loaded = stage.picture("loaded")?;
 

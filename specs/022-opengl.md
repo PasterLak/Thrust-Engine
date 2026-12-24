@@ -47,6 +47,7 @@ A draw is one mesh part with all its visible instances. Parts are sorted by prog
 - Fixed when the scene is loaded: instances, meshes, parts, materials, bones, vertices and indices, from the scene and `SceneRoom`, as in spec 018. Nothing is allocated per frame.
 - Textures: all of one size limit, halved until they fit into the texture budget. BC on desktop, ETC2 and EAC on ES 3.0, where they are always present, and plain RGBA if BC is missing. Each format is cooked once and kept in the asset cache. `RendererConfig::coding` asks for one, so a PC can cook what phones need: a release pack holds only the formats that were loaded before `export`.
 - 64 lamps per frame. 4 morph targets per actor, the strongest ones.
+- `Motion::Guided` follows spec 013: visible at its scene transform until the first `guide`, and `guide` never shows more than `Visibility` allows.
 - Surfaces are drawn from both sides, because `SceneDesc` promises no winding.
 
 ## Cost
@@ -60,7 +61,7 @@ RTX 3060 Ti and i7-12700K, desktop context, 1280x720, medians. This says nothing
 | 8000 instances, 1000 added and removed per frame | 0.39 ms | 1.44 ms | constant |
 
 ## Phones
-Nothing has run on a phone or on Linux yet. Missing for `aarch64-linux-android`:
+Nothing has run on a phone yet. Linux works: `village`, `moving` and `window` pass on an Intel HD Graphics 3000 with Mesa 25.2.8. Missing for `aarch64-linux-android`:
 - The Rust target, and `CC` and the linker pointed at an NDK: `meshopt` and `zstd` build C and C++.
 - `winit` needs its feature `android-native-activity` or `android-game-activity`, and `thrust_platform::run` needs the `AndroidApp` of the program.
 - The window surface dies when the program goes to the background. `GlContext` has to drop and create it again.
@@ -74,4 +75,4 @@ Nothing has run on a phone or on Linux yet. Missing for `aarch64-linux-android`:
 - `village` renders without a window with both contexts (`--es`, `--phone`, `--etc2`, `--plain`) and reports no OpenGL errors.
 - `compare` finds a mean difference below 28 of 255 to `thrust-render`, over tiles of 16 pixels. Measured: 17 to 20.
 - Every shader variant passes `glslangValidator` for both languages.
-- `moving`: a pose on the GPU equals the CPU, a spawned scene equals a loaded one, memory is constant and frames allocate nothing.
+- `moving`: a pose on the GPU equals the CPU, an actor that was posed far away and moved back stays visible, a spawned scene equals a loaded one, memory is constant and frames allocate nothing.

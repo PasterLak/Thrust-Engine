@@ -1,3 +1,4 @@
+use crate::gamepad::Pads;
 use crate::{Input, Key};
 use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
 use std::sync::Arc;
@@ -89,6 +90,8 @@ struct Runner<'a, H: Host> {
     host: &'a mut H,
     window: Option<Window>,
     input: Input,
+    pads: Pads,
+    focused: bool,
     menu_was_open: bool,
     outcome: Result<()>,
 }
@@ -101,6 +104,8 @@ pub fn run<H: Host>(config: WindowConfig, host: &mut H) -> Result<()> {
         host,
         window: None,
         input: Input::default(),
+        pads: Pads::default(),
+        focused: true,
         menu_was_open: false,
         outcome: Ok(()),
     };
@@ -135,7 +140,18 @@ impl<H: Host> Runner<'_, H> {
         Ok(())
     }
 
+    fn read_gamepads(&mut self) {
+        for (slot, state) in self.pads.poll().into_iter().enumerate() {
+            if self.focused {
+                self.input.set_gamepad(slot, state);
+            } else {
+                self.input.mute_gamepad(slot, state);
+            }
+        }
+    }
+
     fn redraw(&mut self, target: &ActiveEventLoop) {
+        self.read_gamepads();
         let Some(window) = &self.window else { return };
         if self.input.pressed(Key::Fullscreen) {
             window.toggle_fullscreen();
@@ -179,7 +195,9 @@ impl<H: Host> ApplicationHandler for Runner<'_, H> {
         match event {
             WindowEvent::CloseRequested => target.exit(),
             WindowEvent::RedrawRequested => self.redraw(target),
+            WindowEvent::Focused(true) => self.focused = true,
             WindowEvent::Focused(false) => {
+                self.focused = false;
                 self.input.release_all();
                 if let Some(window) = &self.window {
                     self.input.captured = window.capture_cursor(false);

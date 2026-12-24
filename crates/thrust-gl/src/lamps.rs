@@ -86,7 +86,11 @@ impl Lamps {
             } else {
                 ((z as f32 - bias) / scale).exp2()
             };
-            let end = ((z as f32 + 1.0 - bias) / scale).exp2();
+            let end = if z + 1 == CELLS[2] {
+                f32::INFINITY
+            } else {
+                ((z as f32 + 1.0 - bias) / scale).exp2()
+            };
             let (from, to) = (start.max(depth - radius), end.min(depth + radius).max(start));
             let span = |axis: Vec3, tan: f32, count: usize| {
                 let along = offset.dot(axis);
@@ -125,6 +129,15 @@ mod tests {
 
     #[test]
     fn every_lit_point_finds_its_lamp() {
+        check([2.0, 1.0, -9.0], 3.0);
+    }
+
+    #[test]
+    fn lamps_behind_the_last_slice_are_found() {
+        check([90.0, 40.0, -200.0], 30.0);
+    }
+
+    fn check(position: [f32; 3], radius: f32) {
         let eye = Eye {
             place: Vec3::ZERO,
             right: Vec3::X,
@@ -133,8 +146,8 @@ mod tests {
             tan: [0.9, 0.5],
         };
         let lamp = LightSource {
-            position: [2.0, 1.0, -9.0],
-            radius: 3.0,
+            position,
+            radius,
             color: [1.0; 3],
         };
         let mut lamps = Lamps::new(&[lamp], 4);
@@ -143,10 +156,10 @@ mod tests {
         let mut found = 0;
         for step in 0..4000 {
             let part = |stride: usize| (step * stride % 101) as f32 / 50.5 - 1.0;
-            let offset = Vec3::new(part(31), part(17), part(53)) * 3.0;
+            let offset = Vec3::new(part(31), part(17), part(53)) * radius;
             let point = Vec3::from(lamp.position) + offset;
             let (x, y) = (point.x / -point.z / 0.9, point.y / -point.z / 0.5);
-            if offset.length() > 3.0 || x.abs() >= 1.0 || y.abs() >= 1.0 {
+            if offset.length() > radius || x.abs() >= 1.0 || y.abs() >= 1.0 {
                 continue;
             }
             let z = (((-point.z).log2() * scale + bias).max(0.0) as usize).min(CELLS[2] - 1);
