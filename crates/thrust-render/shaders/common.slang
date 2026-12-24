@@ -288,7 +288,7 @@ struct VolumeRecord {
     float seed;
     float detail;
     float lightStep;
-    uint padding;
+    float flame;
 };
 
 struct Influence {
@@ -430,7 +430,8 @@ struct Frame {
     uint view;
     float2 ahead;
     float fovea;
-    uint spare[3];
+    uint snowMaterial;
+    uint spare[2];
     LampNode* lampNodes;
     float* lampProfiles;
     Emitter* shining;
@@ -497,6 +498,7 @@ static const uint FLAG_TARMAC = 65536;
 static const uint FLAG_WAX = 131072;
 static const uint FLAG_BIRCH = 262144;
 static const uint FLAG_LIGHT = 1u << 20;
+static const uint FLAG_PACKED = 1u << 21;
 static const uint FLAG_GLASS = 1u << 30;
 static const uint FLAG_GLOW = 1u << 24;
 static const uint FLAG_INK = 1u << 25;

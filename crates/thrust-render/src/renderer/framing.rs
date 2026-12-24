@@ -160,7 +160,8 @@ impl Renderer {
                 Some(angle) if camera.order != 0 && !self.settings.resampling => angle.tan(),
                 _ => 0.0,
             },
-            spare: [0; 3],
+            snow_material: scene.snow,
+            spare: [0; 2],
             ahead: Vec2::new(0.5 - x / tan_x * 0.5, 0.5 + y / tan_y * 0.5),
             shared_exposure: match &self.second {
                 Some(second) if camera.order == 2 => gpu.address(second.exposure)?,

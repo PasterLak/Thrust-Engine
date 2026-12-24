@@ -30,6 +30,30 @@ float volumeDensity(Frame* frame, VolumeRecord volume, float3 p, out float heigh
     return body * ends * volume.density * 0.5 / radius;
 }
 
+float3 flameLight(Frame* frame, VolumeRecord volume, float3 p, out float heat) {
+    heat = 0.0;
+    float height = dot(p - volume.position, volume.axis);
+    if (height <= 0.0 || height >= volume.reach) return float3(0.0);
+    float rise = height / volume.reach;
+    float3 away = p - volumePath(frame, volume, height);
+    away -= volume.axis * dot(away, volume.axis);
+    if (dot(away, away) > volume.radius * volume.radius * 1.7) return float3(0.0);
+    float3 flow = (away + volume.axis * (height - frame->time * volume.speed)) * volume.detail + volume.seed * 57.0;
+    float4 broad = volumeNoise(frame, flow * float3(0.15, 0.075, 0.15));
+    float4 fine = volumeNoise(frame, flow * float3(0.42, 0.17, 0.42) + 0.31);
+    float4 slow = volumeNoise(frame, float3(frame->time * 0.045, volume.seed, 0.2));
+    away.xz += (float2(broad.a, fine.a) - 0.5) * volume.radius * (0.35 + 2.4 * rise);
+    float width = volume.radius * lerp(0.8, 1.3, smoothstep(0.0, 0.2, rise)) * pow(1.0 - rise, 0.7);
+    float tongues = broad.r * 0.55 + fine.r * 0.45;
+    float body = 1.0 - length(away) / max(width, 1e-4) - (1.0 - tongues) * (0.6 + 1.5 * rise) + (slow.a - 0.5) * 0.5;
+    heat = saturate(body * 1.7);
+    float hot = saturate(heat * (1.25 - 0.75 * rise));
+    float3 color = lerp(float3(1.0, 0.11, 0.008), float3(1.0, 0.34, 0.045), smoothstep(0.05, 0.4, hot));
+    color = lerp(color, float3(1.0, 0.62, 0.2), smoothstep(0.4, 0.95, hot));
+    float bed = smoothstep(0.1, 0.0, rise) * saturate(1.0 - length(away) / volume.radius) * smoothstep(0.35, 0.7, volumeNoise(frame, p * 1.9 + frame->time * 0.01).r);
+    return volume.glow * (color * (heat * (0.7 + 0.5 * hot)) + float3(1.0, 0.1, 0.008) * (bed * 0.8)) / volume.radius;
+}
+
 float3 addVolumes(Frame* frame, float3 color, float3 origin, float3 direction, float distance, float dither) {
     if (STUDIO || frame->volumeCount == 0) return color;
     static const int STEPS = 14;
@@ -69,6 +93,17 @@ float3 addVolumes(Frame* frame, float3 color, float3 origin, float3 direction, f
         if (closest > coarse * 1.5) continue;
         near = max(near, middle - width - coarse);
         far = min(far, middle + width + coarse);
+        if (volume.flame > 0.0) {
+            const int FLAME_STEPS = 26;
+            float pace = (far - near) / FLAME_STEPS;
+            for (int lick = 0; lick < FLAME_STEPS; lick++) {
+                float heat;
+                float3 light = flameLight(frame, volume, origin + direction * (near + (float(lick) + dither) * pace), heat);
+                glow += light * (kept * pace * volume.flame);
+                kept *= exp(-heat * volume.density * pace / volume.radius);
+            }
+            continue;
+        }
         float stride = (far - near) / STEPS;
         for (int step = 0; step < STEPS && kept > 0.01; step++) {
             float3 p = origin + direction * (near + (float(step) + dither) * stride);

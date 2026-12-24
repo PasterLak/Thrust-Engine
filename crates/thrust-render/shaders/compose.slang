@@ -60,7 +60,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float dither = grain.next();
     if (distance >= FAR) {
         writeGuides(frame, id.xy, float3(0.5), float3(0.0), float3(0.0), 0.0, UNREACHED);
-        float3 sky = applyVolume(frame, addVolumes(frame, celestial(frame, direction, true), frame->eye, direction, distance, dither), uv, FOG_FAR);
+        float3 sky = applyVolume(frame, addVolumes(frame, applyFog(frame, celestial(frame, direction, true), direction, distance), frame->eye, direction, distance, dither), uv, FOG_FAR);
         if (STUDIO) sky = finishStudio(frame, sky, direction, 1e9);
         images[frame->hdr][id.xy] = float4(sky, 1.0);
         return;
