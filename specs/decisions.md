@@ -58,6 +58,7 @@ Format: choice, reason, cost, and what would reverse it. Versions were checked o
 | D72 | `glow` for OpenGL functions | Thin, one interface for desktop and ES, no build step | Small loader cost at start | - |
 | D73 | `glutin` for contexts, inside `thrust-platform` behind the feature `gl` | WGL and EGL for Windows, Linux and Android on top of `raw-window-handle`, which is already used | WGL cannot work without a window, so tests use a hidden one | Only EGL platforms are left |
 | D74 | Own ETC2 and EAC encoder in `thrust-asset` | About 200 lines, only the simple block modes, runs when assets are cooked | Lower quality than large encoders | Block artefacts are visible |
+| D75 | `gilrs` for controllers, inside `thrust-platform` | Xbox, PlayStation and others with one layout, Windows and Linux | Brings the `windows` crate, needs `libudev` on Linux | Own bindings for vibration or motion are needed |
 
 ## Candidates to confirm when first needed
 `gpu-allocator` for GPU memory, `winit` for windows (0.31 is still beta, so compare the stable release and direct Win32), `glam` for math, `meshopt` for meshlets, `gltf` for import, `tracy-client` for profiling, `rapier3d` for physics.

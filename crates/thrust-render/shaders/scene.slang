@@ -297,8 +297,14 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     bool wintry = frame->snow > 0.0;
     float puddled = (flags & FLAG_WET) != 0 ? (material.height != NO_TEXTURE ? sampleMap(material.height, uv, lod).r : 0.5) : 0.0;
     if (wintry && (flags & FLAG_WET) != 0) applyWater(frame, surface, puddled, rawUv);
-    if ((flags & FLAG_BLENDED) != 0 && material.verge > 0.0) surface.ruts = smoothstep(0.45, 0.15, abs(rawUv.x + 1.15));
+    if ((flags & FLAG_BLENDED) != 0 && material.verge > 0.0) surface.ruts = wheelRuts(surface.position.xz, rawUv.x);
     applySnow(frame, surface, cone / facing, detailed);
+    if (wintry && detailed && surface.ruts > 0.0 && surface.snow > 0.0) {
+        float wall = (wheelRuts(surface.position.xz, rawUv.x + 0.02) - surface.ruts) * (0.045 / 0.02);
+        float3 outward = alongU / max(dot(alongU, alongU), 1e-12);
+        outward -= smooth * dot(smooth, outward);
+        surface.shading = normalize(surface.shading + normalize(outward + 1e-6) * (wall * surface.snow));
+    }
     if (detailed) applyTracks(frame, surface, cone);
     if (frame->wetness > 0.0 && (flags & (FLAG_LAMP | FLAG_DRIP)) == 0) applyRain(frame, surface);
     if (!STUDIO && surface.position.y < 0.45 && (flags & FLAG_LAMP) == 0) {

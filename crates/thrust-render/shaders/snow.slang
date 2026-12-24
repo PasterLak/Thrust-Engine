@@ -14,6 +14,13 @@ float snowRelief(float2 p, float cone) {
     return drifts + near * (pillows * pillows * 0.034 + clods * clods * 0.0075 + crumbs * 0.0008);
 }
 
+float wheelRuts(float2 p, float beyond) {
+    float wander = (valueNoise(p * 0.19 + 11.0) - 0.5) * 0.34 + (valueNoise(p * 0.9 + 3.0) - 0.5) * 0.07;
+    float middle = abs(beyond + 1.2 + wander);
+    float ragged = (fbm(p * 7.0, 3) - 0.5) * 0.09;
+    return smoothstep(0.27, 0.13, middle + ragged);
+}
+
 float snowCover(Frame* frame, Surface surface, float cone, float lumps) {
     float3 p = surface.position;
     bool grass = (surface.flags & FLAG_GRASS) != 0;
@@ -26,7 +33,9 @@ float snowCover(Frame* frame, Surface surface, float cone, float lumps) {
     if (leafy) level = 0.62 + 0.3 * abs(surface.shading.y);
     float need = lerp(1.12, leafy ? 0.66 : 0.52, frame->snow);
     float cover = smoothstep(need - 0.12, need + 0.1, level + (lumps - 0.5) * 0.45) * reached;
-    return cover * (1.0 - 0.72 * surface.ruts * smoothstep(0.3, 0.62, lumps * 0.7 + valueNoise(p.xz * 6.0) * 0.3));
+    if (surface.ruts <= 0.0) return cover;
+    float worn = fbm(p.xz * 0.45 + 31.0, 3) * 0.62 + fbm(p.xz * 5.3 + 5.0, 3) * 0.26 + saturate(1.5 - cone * 40.0) * (fbm(p.xz * 37.0, 2) - 0.5) * 0.16 + 0.06;
+    return cover * (1.0 - 0.8 * smoothstep(0.35, 0.95, surface.ruts) * smoothstep(0.46, 0.66, worn));
 }
 
 void applySnow(Frame* frame, inout Surface surface, float cone, bool detailed) {
@@ -39,7 +48,7 @@ void applySnow(Frame* frame, inout Surface surface, float cone, bool detailed) {
     float cover = snowCover(frame, surface, cone, lumps);
     if (cover <= 0.0) return;
     bool leafy = (surface.flags & FLAG_LEAFY) != 0;
-    float3 packed = lerp(SNOW_COLOR, float3(0.5, 0.5, 0.52), surface.ruts * 0.8);
+    float3 packed = lerp(SNOW_COLOR, float3(0.58, 0.6, 0.64), surface.ruts * 0.75);
     surface.albedo = lerp(surface.albedo, packed, cover);
     surface.roughness = lerp(surface.roughness, 0.92, cover);
     surface.metal *= 1.0 - cover;

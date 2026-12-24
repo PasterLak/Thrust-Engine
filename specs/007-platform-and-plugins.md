@@ -7,7 +7,7 @@ Contain operating system differences in one crate and make development reloads f
 `thrust-platform` covers windows, input, clocks, files, dynamic libraries and thread placement. Windows is the main system. Linux builds, passes all tests and opens windows on X11 and Wayland. Headless crates are tested on Linux from M2, because servers usually run there. Paths, line endings and case sensitivity are handled as if Linux were already supported.
 
 ### Linux
-- Packages on Ubuntu: `build-essential pkg-config libasound2-dev libxkbcommon-x11-0 curl xz-utils git python3`, a Vulkan 1.3 driver with ray query, and Rust from rustup. Other distributions have the same parts under other names.
+- Packages on Ubuntu: `build-essential pkg-config libasound2-dev libudev-dev libxkbcommon-x11-0 curl xz-utils git python3`, a Vulkan 1.3 driver with ray query, and Rust from rustup. Other distributions have the same parts under other names.
 - `tools/setup-sdk.sh` installs the pinned Vulkan SDK with `slangc` into `third_party/sdk/vulkan/x86_64`. `VULKAN_SDK` may point to another one.
 - `dlss` compiles to nothing outside Windows. The built-in upscaler is used and a request for DLSS returns `render.dlss`.
 - The GPU keeps the window and the display connection alive until it is destroyed, because closing a surface after the connection crashes Wayland drivers.
@@ -17,6 +17,13 @@ Contain operating system differences in one crate and make development reloads f
 - Mesa's software driver `lvp` runs the engine at a few frames per second, which is enough for checks without a GPU: `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`. No real GPU has been tested on Linux yet.
 
 Input arrives as raw events with timestamps and becomes a snapshot per simulation step. Actions map to devices by code. Recorded input is stored at the snapshot level.
+
+## Controllers
+- `gilrs` reads controllers: Windows.Gaming.Input on Windows, evdev on Linux. The one used last is active. None, or a system without support, is a normal state.
+- `Host::buttons` returns pairs of `Button` and `Key` for the current situation, so a project changes the layout with its state. `DEFAULT_BUTTONS` and `MENU_BUTTONS` are ready lists, the second is the default while `menu_open` is true. A button held while the layout changes is not a new press.
+- `Input::travel` joins the left stick with the movement keys, length at most 1. The right stick adds to `Input::look` by time, not by frames. Sticks have a round dead zone of 14 %, looking follows a curve for fine aim.
+- The left stick is also four `Tilt` buttons with hysteresis. Menu directions repeat while held.
+- A window without focus gets no controller input.
 
 ## Application icon
 Every Windows program that links `thrust-platform` gets the engine icon, for the file, the window and the taskbar. `build.rs` turns `icon.ico` into a resource with id 32000, without a resource compiler. A project replaces it by linking its own icon resource with id 1: Windows and the window code both prefer the lower id.

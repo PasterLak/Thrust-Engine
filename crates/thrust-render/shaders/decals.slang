@@ -16,7 +16,7 @@ void applyDecal(Frame* frame, Decal decal, inout Surface surface, float cone, bo
     float2 uv = float2(local.x + 0.5, 0.5 - local.y);
     float lod = clamp(10.0 + log2(max(cone * length(decal.rows[0].xyz), 1e-7)), 0.0, 9.0);
     float4 paint = material.albedo != NO_TEXTURE ? sampleMap(material.albedo, uv, lod) : float4(1.0);
-    float cover = paint.a * decal.opacity * facing;
+    float cover = paint.a * decal.opacity * facing * (1.0 - surface.snow);
     if (cover <= 0.0) return;
     surface.albedo = lerp(surface.albedo, paint.rgb * material.color, cover);
     surface.emission = lerp(surface.emission, paint.rgb * material.color * material.emissive, cover);

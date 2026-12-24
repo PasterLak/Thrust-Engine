@@ -125,7 +125,7 @@ The scene holds about 56 000 instances and 1.4 billion instanced triangles, and 
 - A GPU and driver with Vulkan ray query support
 - Rust stable and Python 3.11+
 - On Windows: the MSVC toolchain and Git Bash
-- On Ubuntu: `build-essential pkg-config libasound2-dev libxkbcommon-x11-0 curl xz-utils git python3`
+- On Ubuntu: `build-essential pkg-config libasound2-dev libudev-dev libxkbcommon-x11-0 curl xz-utils git python3`
 
 ```bash
 git clone https://github.com/PasterLak/Thrust-Engine.git

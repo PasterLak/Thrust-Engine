@@ -1,6 +1,8 @@
-use crate::{Input, Key};
+use crate::pad::Pads;
+use crate::{Button, DEFAULT_BUTTONS, Input, Key, MENU_BUTTONS};
 use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
 use std::sync::Arc;
+use std::time::Instant;
 use thrust_core::{Error, Result};
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
@@ -39,7 +41,16 @@ pub trait Host {
     fn menu_open(&self) -> Option<bool> {
         None
     }
+    fn buttons(&self) -> &[(Button, Key)] {
+        if self.menu_open() == Some(true) {
+            MENU_BUTTONS
+        } else {
+            DEFAULT_BUTTONS
+        }
+    }
 }
+
+const LONGEST_FRAME: f32 = 0.05;
 
 impl Window {
     pub fn size(&self) -> [u32; 2] {
@@ -89,6 +100,9 @@ struct Runner<'a, H: Host> {
     host: &'a mut H,
     window: Option<Window>,
     input: Input,
+    pads: Pads,
+    focused: bool,
+    last: Instant,
     menu_was_open: bool,
     outcome: Result<()>,
 }
@@ -101,6 +115,9 @@ pub fn run<H: Host>(config: WindowConfig, host: &mut H) -> Result<()> {
         host,
         window: None,
         input: Input::default(),
+        pads: Pads::new(),
+        focused: true,
+        last: Instant::now(),
         menu_was_open: false,
         outcome: Ok(()),
     };
@@ -137,6 +154,10 @@ impl<H: Host> Runner<'_, H> {
 
     fn redraw(&mut self, target: &ActiveEventLoop) {
         let Some(window) = &self.window else { return };
+        let delta = self.last.elapsed().as_secs_f32().min(LONGEST_FRAME);
+        self.last = Instant::now();
+        let raw = self.pads.read().filter(|_| self.focused).unwrap_or_default();
+        self.input.play(&raw, self.host.buttons(), delta);
         if self.input.pressed(Key::Fullscreen) {
             window.toggle_fullscreen();
         }
@@ -179,7 +200,9 @@ impl<H: Host> ApplicationHandler for Runner<'_, H> {
         match event {
             WindowEvent::CloseRequested => target.exit(),
             WindowEvent::RedrawRequested => self.redraw(target),
+            WindowEvent::Focused(true) => self.focused = true,
             WindowEvent::Focused(false) => {
+                self.focused = false;
                 self.input.release_all();
                 if let Some(window) = &self.window {
                     self.input.captured = window.capture_cursor(false);
@@ -270,6 +293,7 @@ fn map_key(code: KeyCode) -> Option<Key> {
         KeyCode::KeyF => Key::Fly,
         KeyCode::KeyE => Key::Interact,
         KeyCode::KeyP => Key::Photo,
+        KeyCode::KeyL => Key::Light,
         KeyCode::ControlLeft => Key::Crouch,
         KeyCode::Digit1 => Key::Preset1,
         KeyCode::Digit2 => Key::Preset2,

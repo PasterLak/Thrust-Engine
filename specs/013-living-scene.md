@@ -40,7 +40,7 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 
 ## Snow
 - `Environment::snow` (0 to 1) covers every surface open to the sky by its slope, `Environment::snowfall` draws flakes fixed to world cells like rain. No scene data changes with the season.
-- `snow.slang` gives soft relief, grains that flash as single ice facets in direct sun and worn wheel ruts on `BLENDED` strips. Footprints press deeper. `CLOTH` stays free of snow.
+- `snow.slang` gives soft relief, grains that flash as single ice facets in direct sun and two worn wheel ruts on `BLENDED` strips, pressed in and crumbling to the paving. Footprints press deeper. `CLOTH` stays free of snow.
 - `Motion::Blanket` shows a mesh of piled snow and raises it with the cover, `Motion::Wilt` shrinks plants under it, `Motion::Shed` drops leaves tree by tree.
 
 ## Volumes
@@ -54,7 +54,7 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - `Detail::Conifer` turns each scanned needle card into one or two opaque tapered triangles, coloured from an opaque texel, and keeps the twigs. Needles need no alpha test.
 
 ## Rain
-- Drops, splashes and puddle rings are fixed to world cells and hidden under roofs. Birds and wires are shadowless so they leave no dry spots in the shelter map. Nothing moves with the camera. Drops and splashes are drawn after upscaling at output resolution. Each 4x4 block of pixels searches the drops and flakes near it once, at most eight are kept.
+- Drops, splashes and puddle rings are fixed to world cells and hidden under roofs. Birds and wires are shadowless so they leave no dry spots in the shelter map. The map skips what is thinner than half a meter, so poles and rails keep neither rain nor snow off the ground. Nothing moves with the camera. Drops and splashes are drawn after upscaling at output resolution. Each 4x4 block of pixels searches the drops and flakes near it once, at most eight are kept.
 - Compose stores a history weight in the alpha of `hdr`, so rings in puddles stay sharp.
 
 ## Glare
