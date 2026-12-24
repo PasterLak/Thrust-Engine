@@ -1,7 +1,7 @@
-use crate::commands::Commands;
-use crate::device::Gpu;
-use crate::dlss::{self, ImageResource, SUCCESS, Status, wide};
-use crate::resources::ImageId;
+use crate::types::ImageId;
+use crate::vulkan::commands::Commands;
+use crate::vulkan::device::Gpu;
+use crate::vulkan::dlss::{self, ImageResource, SUCCESS, Status, wide};
 use ash::vk::{self, Handle};
 use std::ffi::{CStr, c_void};
 use std::path::Path;

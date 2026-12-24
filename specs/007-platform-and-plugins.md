@@ -23,7 +23,7 @@ Contain operating system differences in one crate and make development reloads f
 
 ### iOS
 - `thrust-metal` runs on iOS 16 and later. `thrust-gl` does not, and `thrust-render` neither: MoltenVK has no ray queries. Tested in the simulator with iOS 17.5, 18.0 and 26.5 on iPhone and iPad, never on a device, which is only built.
-- `bash tools/ios.sh run thrust-metal metal_window -- 600` makes an app of an example or program and starts it in the simulator. `--shot FILE` takes a picture, `--files FOLDER` puts files beside the program, `device` builds for a real one and leaves signing to you.
+- `bash tools/ios.sh run thrust-metal metal_window -- 600` makes an app of an example or program and starts it in the simulator. `--shot FILE` takes a picture, `--files FOLDER` puts files beside the program, `device` builds for a real one. With `IOS_PROFILE` (a development profile, its app id is used) and `IOS_DEVICE` it also signs, installs and starts the program and shows its output for `--seconds N`; the phone must be unlocked and trust the developer.
 - The system chooses the size of the window. `Window::size` is the whole screen, `Window::safe_area` the part without notch and home bar as left, top, width and height.
 - `Host::pause` tells that the program left the screen or came back: save there, iOS may end it without another word. No frame is asked for in between, drawing in the background is forbidden.
 - `run` never returns. `Flow::Exit` and errors end the process, which Apple allows only for failures, so a game has no exit button.

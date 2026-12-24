@@ -1,5 +1,5 @@
-use crate::device::Gpu;
-use crate::failed;
+use crate::vulkan::device::Gpu;
+use crate::vulkan::failed;
 use ash::vk;
 use std::fs;
 use std::path::Path;

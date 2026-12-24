@@ -19,6 +19,7 @@ fontdue.workspace = true
 [dev-dependencies]
 thrust-animation.workspace = true
 thrust-platform = { path = "../thrust-platform" }
+thrust-raster.workspace = true
 
 [features]
 dlss = ["thrust-gpu/dlss"]

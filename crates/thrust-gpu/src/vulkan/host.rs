@@ -1,7 +1,8 @@
-use crate::commands::Commands;
-use crate::context::Context;
-use crate::device::{Gpu, GpuConfig};
-use crate::resources::{Format, ImageId, color_layer, color_range};
+use crate::types::{Format, GpuConfig, ImageId};
+use crate::vulkan::commands::Commands;
+use crate::vulkan::context::Context;
+use crate::vulkan::device::Gpu;
+use crate::vulkan::resources::{color_layer, color_range};
 use ash::vk::{self, Handle};
 use std::ffi::c_void;
 use thrust_core::{Error, Result};

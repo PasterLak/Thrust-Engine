@@ -1,7 +1,8 @@
-use crate::accel::{Accel, BLAS, BlasGeometry, BlasId, TRACED, build_info, create_structure, ranges};
-use crate::device::Gpu;
-use crate::failed;
-use crate::resources::{Buffer, BufferKind};
+use crate::types::{BlasGeometry, BlasId, BufferKind};
+use crate::vulkan::accel::{Accel, BLAS, TRACED, build_info, create_structure, ranges};
+use crate::vulkan::device::Gpu;
+use crate::vulkan::failed;
+use crate::vulkan::resources::Buffer;
 use ash::vk;
 use thrust_core::Result;
 

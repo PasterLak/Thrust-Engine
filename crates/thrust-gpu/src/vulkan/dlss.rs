@@ -1,7 +1,8 @@
-use crate::commands::Commands;
-use crate::context::Context;
-use crate::device::Gpu;
-use crate::resources::{ImageId, color_range};
+use crate::types::ImageId;
+use crate::vulkan::commands::Commands;
+use crate::vulkan::context::Context;
+use crate::vulkan::device::Gpu;
+use crate::vulkan::resources::color_range;
 use ash::vk;
 use std::ffi::{CStr, c_char, c_void};
 use std::path::Path;

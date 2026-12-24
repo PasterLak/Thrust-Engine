@@ -1,5 +1,5 @@
-use crate::context::Context;
-use crate::failed;
+use crate::vulkan::context::Context;
+use crate::vulkan::failed;
 use ash::{khr, vk};
 use thrust_core::{Error, Result};
 

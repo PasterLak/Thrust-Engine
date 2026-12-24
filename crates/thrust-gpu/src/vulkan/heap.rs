@@ -1,20 +1,10 @@
-use crate::context::Context;
-use crate::device::Gpu;
-use crate::failed;
-use crate::resources::{Image, ImageDesc, ImageId, create_raw};
+use crate::types::{HeapId, ImageDesc, ImageId, ImageNeeds, ImagePlace};
+use crate::vulkan::context::Context;
+use crate::vulkan::device::Gpu;
+use crate::vulkan::failed;
+use crate::vulkan::resources::{Image, create_raw};
 use ash::vk;
 use thrust_core::Result;
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct HeapId(u32);
-
-#[derive(Clone, Copy, Debug)]
-pub struct ImageNeeds {
-    pub bytes: u64,
-    pub alignment: u64,
-}
-
-pub type ImagePlace = (ImageId, ImageDesc, Option<u64>);
 
 fn needs(context: &Context, desc: ImageDesc) -> Result<vk::MemoryRequirements> {
     let raw = create_raw(context, desc)?;

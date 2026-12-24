@@ -1,38 +1,11 @@
-use crate::device::{FrameSlot, Gpu, MAX_PASSES, PUSH_BYTES, PipelineId};
-use crate::failed;
-use crate::resources::{BufferId, ImageId, color_layer, color_range};
-use crate::swapchain::{Swapchain, wide_range_format};
+use crate::types::{BufferId, Dispatch, Groups, ImageId, MAX_PASSES, PUSH_BYTES, PassTiming, PipelineId};
+use crate::vulkan::device::{FrameSlot, Gpu};
+use crate::vulkan::failed;
+use crate::vulkan::resources::{color_layer, color_range};
+use crate::vulkan::swapchain::{Swapchain, wide_range_format};
 use ash::vk;
 use thrust_core::bytemuck::{Pod, bytes_of};
 use thrust_core::{Error, Result};
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Resource {
-    Image(ImageId),
-    Buffer(BufferId),
-    Vertices,
-    Shapes,
-    Scene,
-}
-
-#[derive(Clone, Copy)]
-pub enum Groups {
-    Count([u32; 2]),
-    Indirect(BufferId, u64),
-}
-
-pub struct Dispatch<'a> {
-    pub name: &'static str,
-    pub pipeline: PipelineId,
-    pub push: &'a [u8],
-    pub groups: Groups,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct PassTiming {
-    pub name: &'static str,
-    pub milliseconds: f32,
-}
 
 pub struct Commands<'a> {
     pub(crate) gpu: &'a mut Gpu,

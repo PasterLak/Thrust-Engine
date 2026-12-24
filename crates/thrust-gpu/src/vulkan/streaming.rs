@@ -1,10 +1,11 @@
-use crate::commands::Commands;
-use crate::context::Context;
-use crate::device::{FRAMES, Gpu};
-use crate::memory::{Memory, Slice};
 use crate::ranges::Ranges;
-use crate::resources::{BufferId, Image, ImageDesc, ImageId};
-use crate::upload::{copy_regions, prepare_images};
+use crate::types::{BufferId, FRAMES, ImageDesc, ImageId, ImageUpload};
+use crate::vulkan::commands::Commands;
+use crate::vulkan::context::Context;
+use crate::vulkan::device::Gpu;
+use crate::vulkan::memory::{Memory, Slice};
+use crate::vulkan::resources::Image;
+use crate::vulkan::upload::{copy_regions, prepare_images};
 use ash::vk;
 use thrust_core::{Error, Result};
 
@@ -30,11 +31,6 @@ pub(crate) struct StreamPool {
     retired: Vec<(ImageId, u32)>,
     vacant: Vec<ImageId>,
     limit: usize,
-}
-
-pub struct ImageUpload {
-    pub image: ImageId,
-    pub offset: u64,
 }
 
 impl StreamPool {

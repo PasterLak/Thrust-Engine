@@ -499,11 +499,27 @@ struct Push {
     uint filterShadow;
 };
 
+#ifdef __METAL__
+struct Table {
+    Texture2D<float4> textures[2048];
+    RWTexture2D<float4> images[2048];
+    SamplerState samplers[6];
+    RaytracingAccelerationStructure rayScene;
+};
+
+ParameterBlock<Table> table;
+#define textures table.textures
+#define images table.images
+#define samplers table.samplers
+#define rayScene table.rayScene
+ConstantBuffer<Push> push;
+#else
 [[vk::binding(0)]] Texture2D<float4> textures[];
 [[vk::binding(1)]] RWTexture2D<float4> images[];
 [[vk::binding(2)]] SamplerState samplers[6];
-[[vk::binding(3)]] RaytracingAccelerationStructure scene;
+[[vk::binding(3)]] RaytracingAccelerationStructure rayScene;
 [[vk::push_constant]] ConstantBuffer<Push> push;
+#endif
 
 static const uint NO_TEXTURE = 0xffffffff;
 static const float COAT_KIND = 2.0 / 255.0;

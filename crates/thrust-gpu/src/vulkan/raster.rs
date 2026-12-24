@@ -1,44 +1,9 @@
-use crate::commands::Commands;
-use crate::device::{Gpu, PipelineId};
-use crate::failed;
-use crate::resources::{BufferId, Format, ImageId};
+use crate::types::{Format, ImageId, MeshPipeline, Overlay, PipelineId, Raster};
+use crate::vulkan::commands::Commands;
+use crate::vulkan::device::Gpu;
+use crate::vulkan::failed;
 use ash::vk;
 use thrust_core::{Error, Result};
-
-pub struct MeshPipeline<'a> {
-    pub mesh: &'a [u32],
-    pub fragment: &'a [u32],
-    pub color: Format,
-    pub keeps_alpha: bool,
-    pub depth: Option<Format>,
-    pub constants: &'a [u32],
-}
-
-#[derive(Clone, Copy)]
-pub struct MeshDraw {
-    pub pipeline: PipelineId,
-    pub arguments_offset: u64,
-}
-
-pub struct Overlay<'a> {
-    pub name: &'static str,
-    pub color: ImageId,
-    pub size: [u32; 2],
-    pub push: &'a [u8],
-    pub pipeline: PipelineId,
-    pub groups: [u32; 2],
-}
-
-pub struct Raster<'a> {
-    pub name: &'static str,
-    pub color: ImageId,
-    pub depth: ImageId,
-    pub size: [u32; 2],
-    pub clear: bool,
-    pub push: &'a [u8],
-    pub arguments: BufferId,
-    pub draws: &'a [MeshDraw],
-}
 
 fn missing() -> Error {
     Error::new("gpu.mesh_shader", "the GPU has no VK_EXT_mesh_shader")

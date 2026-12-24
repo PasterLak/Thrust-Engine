@@ -62,7 +62,7 @@ uint visibleMask(Frame* frame) {
 Hit traceClosest(Frame* frame, float3 origin, float3 direction, float limit, uint mask, float spread) {
     RayDesc ray = { origin, 0.0, direction, limit };
     RayQuery<RAY_FLAG_NONE> query;
-    query.TraceRayInline(scene, RAY_FLAG_NONE, mask, ray);
+    query.TraceRayInline(rayScene, RAY_FLAG_NONE, mask, ray);
     while (query.Proceed()) {
         uint geometry = query.CandidateInstanceID() + query.CandidateGeometryIndex();
         float footprint = query.CandidateTriangleRayT() * spread;
@@ -87,7 +87,7 @@ Hit traceClosest(Frame* frame, float3 origin, float3 direction, float limit, uin
 float3 addVeils(Frame* frame, float3 color, float3 direction, float distance) {
     RayDesc ray = { frame->eye, 0.0, direction, min(distance, 500.0) };
     RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES> query;
-    query.TraceRayInline(scene, RAY_FLAG_NONE, MASK_VEILS, ray);
+    query.TraceRayInline(rayScene, RAY_FLAG_NONE, MASK_VEILS, ray);
     float3 shown = pow(max(color, 0.0), 1.0 / 2.2);
     while (query.Proceed()) {
         uint geometry = query.CandidateInstanceID() + query.CandidateGeometryIndex();
@@ -112,7 +112,7 @@ float3 finishStudio(Frame* frame, float3 color, float3 direction, float distance
 float traceVisibility(Frame* frame, float3 origin, float3 direction, float limit, uint mask = MASK_CASTERS) {
     RayDesc ray = { origin, 0.0, direction, limit };
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> query;
-    query.TraceRayInline(scene, RAY_FLAG_NONE, mask, ray);
+    query.TraceRayInline(rayScene, RAY_FLAG_NONE, mask, ray);
     while (query.Proceed()) {
         uint geometry = query.CandidateInstanceID() + query.CandidateGeometryIndex();
         if (passesCutout(frame, geometry, query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics(), 0.002, query.CandidateTriangleFrontFace(), direction, true)) {
@@ -126,7 +126,7 @@ float sunVisibility(Frame* frame, float3 origin, float3 direction, float limit, 
     static const float LEAF_LETS_THROUGH = 0.32;
     RayDesc ray = { origin, 0.0, direction, limit };
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> query;
-    query.TraceRayInline(scene, RAY_FLAG_NONE, MASK_CASTERS, ray);
+    query.TraceRayInline(rayScene, RAY_FLAG_NONE, MASK_CASTERS, ray);
     while (query.Proceed()) {
         uint geometry = query.CandidateInstanceID() + query.CandidateGeometryIndex();
         if (!passesCutout(frame, geometry, query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics(), 0.002, query.CandidateTriangleFrontFace(), direction, true)) continue;

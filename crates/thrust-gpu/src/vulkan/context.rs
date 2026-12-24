@@ -1,5 +1,5 @@
-use crate::failed;
-use crate::host::{DeviceHost, handle, loader, pointer};
+use crate::vulkan::failed;
+use crate::vulkan::host::{DeviceHost, handle, loader, pointer};
 use ash::{ext, khr, vk};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
 use std::any::Any;
@@ -326,7 +326,7 @@ fn suitable_family(
 
 #[cfg(all(feature = "dlss", windows))]
 fn has_dlss(instance: &ash::Instance, physical: vk::PhysicalDevice) -> Result<bool> {
-    for name in crate::dlss::EXTENSIONS {
+    for name in crate::vulkan::dlss::EXTENSIONS {
         if !has_extension(instance, physical, name)? {
             return Ok(false);
         }
@@ -340,7 +340,11 @@ fn vendor_extensions(
     physical: vk::PhysicalDevice,
 ) -> Result<&'static [&'static CStr]> {
     let ready = has_dlss(instance, physical)?;
-    Ok(if ready { &crate::dlss::EXTENSIONS } else { &[] })
+    Ok(if ready {
+        &crate::vulkan::dlss::EXTENSIONS
+    } else {
+        &[]
+    })
 }
 
 #[cfg(not(all(feature = "dlss", windows)))]

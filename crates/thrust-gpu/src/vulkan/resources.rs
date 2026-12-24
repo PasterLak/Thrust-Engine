@@ -1,46 +1,10 @@
-use crate::context::Context;
-use crate::failed;
-use crate::memory::{Memory, Slice};
-use crate::streaming::{StreamPool, StreamSlice};
+use crate::types::{BufferKind, Format, ImageDesc};
+use crate::vulkan::context::Context;
+use crate::vulkan::failed;
+use crate::vulkan::memory::{Memory, Slice};
+use crate::vulkan::streaming::{StreamPool, StreamSlice};
 use ash::vk;
 use thrust_core::Result;
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct BufferId(pub(crate) u32);
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct ImageId(pub(crate) u32);
-
-impl ImageId {
-    pub fn slot(self) -> u32 {
-        self.0
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum BufferKind {
-    Device,
-    Upload,
-    Readback,
-    AccelStorage,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Format {
-    Rgba16Float,
-    Rg16Float,
-    R32Float,
-    Rgba8Unorm,
-    Rgba16Snorm,
-    Bc1Srgb,
-    Bc1Unorm,
-    Bc3Srgb,
-    Bc4Unorm,
-    Bc5Unorm,
-    Depth32Float,
-    R32Uint,
-    Rgb9e5,
-}
 
 impl Format {
     pub(crate) fn raw(self) -> vk::Format {
@@ -61,57 +25,11 @@ impl Format {
         }
     }
 
-    pub(crate) fn compressed(self) -> bool {
-        matches!(
-            self,
-            Self::Bc1Srgb | Self::Bc1Unorm | Self::Bc3Srgb | Self::Bc4Unorm | Self::Bc5Unorm
-        )
-    }
-
     fn aspect(self) -> vk::ImageAspectFlags {
         match self {
             Self::Depth32Float => vk::ImageAspectFlags::DEPTH,
             _ => vk::ImageAspectFlags::COLOR,
         }
-    }
-
-    fn storage(self) -> bool {
-        !self.compressed() && !matches!(self, Self::Depth32Float | Self::Rgb9e5)
-    }
-
-    pub fn mip_bytes(self, width: u32, height: u32) -> usize {
-        let blocks = width.div_ceil(4) as usize * height.div_ceil(4) as usize;
-        let texels = width as usize * height as usize;
-        match self {
-            Self::Bc1Srgb | Self::Bc1Unorm | Self::Bc4Unorm => blocks * 8,
-            Self::Bc3Srgb | Self::Bc5Unorm => blocks * 16,
-            Self::Rgba16Float | Self::Rgba16Snorm => texels * 8,
-            Self::Rg16Float
-            | Self::R32Float
-            | Self::Rgba8Unorm
-            | Self::Depth32Float
-            | Self::R32Uint
-            | Self::Rgb9e5 => texels * 4,
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-pub struct ImageDesc {
-    pub width: u32,
-    pub height: u32,
-    pub mips: u32,
-    pub format: Format,
-}
-
-impl ImageDesc {
-    pub fn bytes(&self) -> usize {
-        (0..self.mips)
-            .map(|mip| {
-                self.format
-                    .mip_bytes((self.width >> mip).max(1), (self.height >> mip).max(1))
-            })
-            .sum()
     }
 }
 

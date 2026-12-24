@@ -31,7 +31,27 @@ impl Stage {
     }
 }
 
-const OPTIONS: &[&str] = &[
+const METAL: bool = cfg!(any(target_os = "macos", target_os = "ios"));
+const EXTENSION: &str = if METAL { "metal" } else { "spv" };
+const OPTIONS: &[&str] = if METAL { METAL_OPTIONS } else { VULKAN_OPTIONS };
+
+const METAL_OPTIONS: &[&str] = &[
+    "-target",
+    "metal",
+    "-entry",
+    "main",
+    "-O2",
+    "-fvk-use-scalar-layout",
+    "-matrix-layout-column-major",
+    "-D__METAL__=1",
+];
+
+const RAY_FLAGS: &str = "raytracing::intersection_params params;";
+const WHOLE_RAY_FLAGS: &str = "raytracing::intersection_params params;
+    params.assume_geometry_type(raytracing::geometry_type::triangle);
+    params.accept_any_intersection((flags & 0x04) != 0);";
+
+const VULKAN_OPTIONS: &[&str] = &[
     "-target",
     "spirv",
     "-profile",
@@ -77,12 +97,18 @@ impl Compiler {
     }
 
     pub fn compile(&self, name: &str, stage: Stage) -> Result<Vec<u32>> {
+        if METAL && stage != Stage::Compute {
+            return Ok(Vec::new());
+        }
         let hash = hash_sources(&self.sources, name, stage)?;
-        let output = self.cache.join(format!("{name}-{hash:016x}.spv"));
+        let output = self.cache.join(format!("{name}-{hash:016x}.{EXTENSION}"));
         if !output.is_file() {
             self.invoke(name, stage, &output)?;
         }
         let bytes = fs::read(&output).map_err(Error::wrap("shader.read", output.display()))?;
+        if METAL {
+            return self.pack(name, &bytes);
+        }
         Ok(bytes
             .as_chunks()
             .0
@@ -123,9 +149,28 @@ impl Compiler {
         })
     }
 
+    fn pack(&self, name: &str, text: &[u8]) -> Result<Vec<u32>> {
+        let source = self.sources.join(format!("{name}.slang"));
+        let source = fs::read_to_string(&source).map_err(Error::wrap("shader.sources", source.display()))?;
+        let [width, height, depth] = group_size(&source).ok_or_else(|| {
+            Error::new(
+                "shader.group",
+                format!("{name} has no numthreads with three numbers"),
+            )
+        })?;
+        let mut text = complete_flags(&String::from_utf8_lossy(text)).into_bytes();
+        let bytes = text.len();
+        text.resize(bytes.next_multiple_of(4), 0);
+        let words = text.as_chunks().0.iter().map(|word| u32::from_ne_bytes(*word));
+        Ok([width, height, depth, bytes as u32]
+            .into_iter()
+            .chain(words)
+            .collect())
+    }
+
     fn invoke(&self, name: &str, stage: Stage, output: &Path) -> Result<()> {
         let source = self.sources.join(format!("{name}.slang"));
-        let partial = output.with_extension(format!("{}.partial.spv", std::process::id()));
+        let partial = output.with_extension(format!("{}.partial.{EXTENSION}", std::process::id()));
         let result = Command::new(&self.slangc)
             .arg(&source)
             .args(OPTIONS)
@@ -149,6 +194,18 @@ impl Compiler {
         }
         moved.map_err(Error::wrap("shader.cache", output.display()))
     }
+}
+
+fn complete_flags(text: &str) -> String {
+    text.replacen(RAY_FLAGS, WHOLE_RAY_FLAGS, 1)
+}
+
+fn group_size(source: &str) -> Option<[u32; 3]> {
+    let (_, rest) = source.split_once("[numthreads(")?;
+    let (inside, _) = rest.split_once(')')?;
+    let mut sizes = inside.split(',').map(|size| size.trim().parse().ok());
+    let group = [sizes.next()??, sizes.next()??, sizes.next()??];
+    sizes.next().is_none().then_some(group)
 }
 
 fn includes(text: &str) -> impl Iterator<Item = &str> {
@@ -193,6 +250,14 @@ mod tests {
             assert_eq!(find_compiler(&sdk), Some(folder.join(COMPILER)));
             fs::remove_dir_all(&sdk).unwrap();
         }
+    }
+
+    #[test]
+    fn the_group_size_is_read_from_the_source() {
+        let text = "[shader(\"compute\")]\n[numthreads(8, 4, 1)]\nvoid main() {}";
+        assert_eq!(group_size(text), Some([8, 4, 1]));
+        assert_eq!(group_size("[numthreads(8, 4)]"), None);
+        assert_eq!(group_size("void main() {}"), None);
     }
 
     #[test]

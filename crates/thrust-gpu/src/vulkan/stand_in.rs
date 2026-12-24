@@ -1,8 +1,9 @@
-use crate::commands::Commands;
-use crate::device::Gpu;
-use crate::failed;
-use crate::host::{DeviceHost, HostImage, handle, pointer};
-use crate::resources::{BufferId, color_layer, color_range};
+use crate::types::BufferId;
+use crate::vulkan::commands::Commands;
+use crate::vulkan::device::Gpu;
+use crate::vulkan::failed;
+use crate::vulkan::host::{DeviceHost, HostImage, handle, pointer};
+use crate::vulkan::resources::{color_layer, color_range};
 use ash::vk::{self, Handle};
 use std::ffi::c_void;
 use thrust_core::{Error, Result};

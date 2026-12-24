@@ -54,7 +54,7 @@ bool buried(float3 origin, inout Random random) {
         float3 direction = cosineDirection(i % 2 == 0 ? float3(0.0, 1.0, 0.0) : float3(0.0, -1.0, 0.0), random);
         RayDesc ray = { origin, 0.0, direction, 4.0 };
         RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
-        query.TraceRayInline(scene, RAY_FLAG_NONE, MASK_ROOMS, ray);
+        query.TraceRayInline(rayScene, RAY_FLAG_NONE, MASK_ROOMS, ray);
         query.Proceed();
         if (query.CommittedStatus() == COMMITTED_TRIANGLE_HIT && !query.CommittedTriangleFrontFace() && query.CommittedRayT() < 0.6) inside++;
     }

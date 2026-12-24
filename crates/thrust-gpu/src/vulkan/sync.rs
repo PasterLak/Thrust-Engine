@@ -1,31 +1,8 @@
-use crate::commands::Commands;
-use crate::resources::ImageId;
+use crate::types::{ImageId, Usage, UsageSet};
+use crate::vulkan::commands::Commands;
 use ash::vk;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[repr(u8)]
-pub enum Usage {
-    Compute,
-    Shade,
-    Target,
-    Build,
-    Transfer,
-    Indirect,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct UsageSet(u8);
-
 impl Usage {
-    pub const ALL: [Self; 6] = [
-        Self::Compute,
-        Self::Shade,
-        Self::Target,
-        Self::Build,
-        Self::Transfer,
-        Self::Indirect,
-    ];
-
     fn stages(self) -> vk::PipelineStageFlags2 {
         type Stage = vk::PipelineStageFlags2;
         match self {
@@ -65,31 +42,6 @@ impl Usage {
 }
 
 impl UsageSet {
-    pub const NONE: Self = Self(0);
-
-    pub fn of(usage: Usage) -> Self {
-        Self(1 << usage as u8)
-    }
-
-    #[must_use]
-    pub fn with(self, other: Self) -> Self {
-        Self(self.0 | other.0)
-    }
-
-    pub fn holds(self, other: Self) -> bool {
-        self.0 & other.0 == other.0
-    }
-
-    pub fn is_empty(self) -> bool {
-        self.0 == 0
-    }
-
-    pub fn iter(self) -> impl Iterator<Item = Usage> {
-        Usage::ALL
-            .into_iter()
-            .filter(move |usage| self.holds(Self::of(*usage)))
-    }
-
     fn stages(self) -> vk::PipelineStageFlags2 {
         if self.is_empty() {
             return vk::PipelineStageFlags2::ALL_COMMANDS;

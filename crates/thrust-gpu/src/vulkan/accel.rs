@@ -1,26 +1,12 @@
-use crate::commands::Commands;
-use crate::context::Context;
-use crate::device::Gpu;
-use crate::failed;
-use crate::memory::Memory;
-use crate::resources::{Buffer, BufferId, BufferKind};
+use crate::types::{BlasGeometry, BlasId, BufferId, BufferKind};
+use crate::vulkan::commands::Commands;
+use crate::vulkan::context::Context;
+use crate::vulkan::device::Gpu;
+use crate::vulkan::failed;
+use crate::vulkan::memory::Memory;
+use crate::vulkan::resources::Buffer;
 use ash::vk;
 use thrust_core::Result;
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct BlasId(pub(crate) u32);
-
-#[derive(Clone, Copy)]
-pub struct BlasGeometry {
-    pub vertices: BufferId,
-    pub vertex_offset: u64,
-    pub vertex_stride: u64,
-    pub vertex_count: u32,
-    pub indices: BufferId,
-    pub index_offset: u64,
-    pub index_count: u32,
-    pub opaque: bool,
-}
 
 pub(crate) struct Accel {
     pub raw: vk::AccelerationStructureKHR,
@@ -151,7 +137,7 @@ impl Gpu {
         id
     }
 
-    fn shape(&self, id: BlasId) -> Option<&(Accel, Option<Refit>)> {
+    pub(crate) fn shape(&self, id: BlasId) -> Option<&(Accel, Option<Refit>)> {
         self.accels.get(id.0 as usize)?.as_ref()
     }
 

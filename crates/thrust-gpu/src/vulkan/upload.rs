@@ -1,6 +1,7 @@
-use crate::device::Gpu;
-use crate::failed;
-use crate::resources::{Buffer, BufferId, BufferKind, Image, ImageDesc, ImageId, color_layer, color_range};
+use crate::types::{BufferId, BufferKind, ImageDesc, ImageId};
+use crate::vulkan::device::Gpu;
+use crate::vulkan::failed;
+use crate::vulkan::resources::{Buffer, Image, color_layer, color_range};
 use ash::vk;
 use thrust_core::{Error, Result};
 

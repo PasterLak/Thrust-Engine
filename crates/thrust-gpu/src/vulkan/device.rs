@@ -1,36 +1,20 @@
-use crate::accel::{Accel, Refit};
-use crate::context::{Context, SharedWindow, validation_messages};
-use crate::failed;
-use crate::memory::{Memory, Slice};
 use crate::pool::Pool;
-use crate::resources::{Buffer, BufferId, BufferKind, Image, ImageDesc, ImageId};
 use crate::scope::Scopes;
-use crate::streaming::StreamPool;
-use crate::swapchain::Swapchain;
+use crate::types::{
+    ANISOTROPIES, BufferId, BufferKind, FRAMES, GpuCaps, GpuConfig, ImageDesc, ImageId, MAX_IMAGES,
+    MAX_PASSES, PUSH_BYTES, PipelineId, SAMPLERS,
+};
+use crate::vulkan::accel::{Accel, Refit};
+use crate::vulkan::context::{Context, SharedWindow, validation_messages};
+use crate::vulkan::failed;
+use crate::vulkan::memory::{Memory, Slice};
+use crate::vulkan::resources::{Buffer, Image};
+use crate::vulkan::streaming::StreamPool;
+use crate::vulkan::swapchain::Swapchain;
 use ash::vk;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use thrust_core::{Error, Result, parallel};
-
-pub(crate) const MAX_IMAGES: u32 = 2048;
-pub(crate) const PUSH_BYTES: u32 = 72;
-pub(crate) const MAX_PASSES: u32 = 64;
-pub(crate) const FRAMES: usize = 2;
-const ANISOTROPIES: [f32; 4] = [2.0, 4.0, 8.0, 16.0];
-const SAMPLERS: usize = 2 + ANISOTROPIES.len();
-
-pub struct GpuConfig {
-    pub validation: bool,
-}
-
-#[derive(Clone, Debug)]
-pub struct GpuCaps {
-    pub name: String,
-    pub mesh_shaders: bool,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct PipelineId(pub(crate) u32);
 
 pub(crate) struct FrameSlot {
     pub pool: vk::CommandPool,
@@ -49,9 +33,9 @@ pub struct Gpu {
     pub(crate) scopes: Scopes,
     pub(crate) tlas: Option<(Accel, Refit)>,
     #[cfg(all(feature = "dlss", windows))]
-    pub(crate) dlss: Option<crate::dlss::Dlss>,
+    pub(crate) dlss: Option<crate::vulkan::dlss::Dlss>,
     #[cfg(all(feature = "dlss", windows))]
-    pub(crate) neural: Option<crate::neural::Neural>,
+    pub(crate) neural: Option<crate::vulkan::neural::Neural>,
     pub(crate) frames: Vec<FrameSlot>,
     pub(crate) frame: usize,
     pub(crate) swapchain: Option<Swapchain>,

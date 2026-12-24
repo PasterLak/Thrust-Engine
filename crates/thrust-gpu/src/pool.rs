@@ -1,13 +1,9 @@
-use crate::accel::{BLAS, TRACED, build_info, create_structure, ranges};
-use crate::commands::Commands;
-use crate::device::{FRAMES, Gpu};
+use crate::native::{Commands, Gpu, ShapePlan, Structure};
 use crate::ranges::Ranges;
-use crate::resources::{BufferId, BufferKind};
-use ash::vk;
+use crate::types::{BlasGeometry, BufferId, BufferKind, FRAMES};
 use thrust_core::bytemuck;
 use thrust_core::{Error, Result};
 
-const SHAPE_ALIGNMENT: u64 = 256;
 const DATA_ALIGNMENT: u64 = 16;
 
 #[derive(Clone, Copy, Debug)]
@@ -33,23 +29,22 @@ pub struct PooledMesh {
 }
 
 struct Entry {
-    raw: vk::AccelerationStructureKHR,
+    raw: Structure,
     geometry: [u64; 2],
     shape: [u64; 2],
 }
 
-struct Build {
-    geometries: Vec<vk::AccelerationStructureGeometryKHR<'static>>,
-    ranges: Vec<vk::AccelerationStructureBuildRangeInfoKHR>,
-    raw: vk::AccelerationStructureKHR,
-    scratch: u64,
+pub(crate) struct Build {
+    pub plan: ShapePlan,
+    pub raw: Structure,
+    pub scratch: u64,
 }
 
-struct Patch {
-    target: BufferId,
-    source: u64,
-    offset: u64,
-    size: u64,
+pub(crate) struct Patch {
+    pub target: BufferId,
+    pub source: u64,
+    pub offset: u64,
+    pub size: u64,
 }
 
 pub(crate) struct Pool {
@@ -101,7 +96,7 @@ impl Gpu {
     pub fn open_pool(&mut self, size: PoolSize) -> Result<()> {
         self.close_pool()?;
         let upload = size.mesh_upload + size.patch_upload;
-        let alignment = self.context.scratch_alignment.max(SHAPE_ALIGNMENT);
+        let alignment = self.scratch_alignment();
         let mut create = |size: u64, kind| self.create_buffer(size.max(256), kind);
         self.pool = Some(Pool {
             size,
@@ -131,10 +126,8 @@ impl Gpu {
             return Ok(());
         };
         self.wait_idle()?;
-        for entry in pool.entries.iter().flatten() {
-            unsafe {
-                self.context.accel.destroy_acceleration_structure(entry.raw, None);
-            }
+        for entry in pool.entries.into_iter().flatten() {
+            self.destroy_structure(entry.raw);
         }
         for buffer in [pool.geometry, pool.shapes, pool.scratch]
             .into_iter()
@@ -178,12 +171,11 @@ impl Gpu {
             return Err(busy());
         }
         let base = self.address(geometry)?;
-        let counts: Vec<_> = parts.iter().map(|part| part.indices.len() as u32 / 3).collect();
-        let sizes = self.pooled_sizes(parts, &places, base, &counts);
-        let alignment = self.context.scratch_alignment.max(SHAPE_ALIGNMENT);
-        let scratch_base = self.address(scratch)?.next_multiple_of(alignment);
+        let alignment = self.scratch_alignment();
+        let scratch_base = self.scratch_start(scratch)?;
+        let sizes = self.shape_needs(&self.plan_shape(&describe(parts, &places, geometry, 0))?);
         let pool = self.pool.as_mut().ok_or_else(no_pool)?;
-        let needed = sizes.build_scratch_size.next_multiple_of(alignment);
+        let needed = sizes.scratch.next_multiple_of(alignment);
         if needed > pool.size.scratch {
             return Err(full("the build of this mesh"));
         }
@@ -194,33 +186,25 @@ impl Gpu {
             .free_geometry
             .take(size, DATA_ALIGNMENT)
             .ok_or_else(|| full("more geometry"))?;
-        let shape_size = sizes
-            .acceleration_structure_size
-            .next_multiple_of(SHAPE_ALIGNMENT);
-        let Some(shape) = pool.free_shapes.take(shape_size, SHAPE_ALIGNMENT) else {
+        let shape_size = sizes.storage.next_multiple_of(sizes.alignment);
+        let Some(shape) = pool.free_shapes.take(shape_size, sizes.alignment) else {
             pool.free_geometry.give(start, size);
             return Err(full("more acceleration structures"));
         };
         let scratch = scratch_base + pool.scratch_used;
         let shapes = pool.shapes;
-        let storage = self.buffer(shapes)?.raw;
-        let raw = match create_structure(&self.context, storage, shape, shape_size, BLAS) {
-            Ok(raw) => raw,
+        let made = self
+            .plan_shape(&describe(parts, &places, geometry, start))
+            .and_then(|plan| Ok((plan, self.create_structure_at(shapes, shape, shape_size)?)));
+        let pool = self.pool.as_mut().ok_or_else(no_pool)?;
+        let (plan, (raw, blas)) = match made {
+            Ok(made) => made,
             Err(error) => {
-                let pool = self.pool.as_mut().ok_or_else(no_pool)?;
                 pool.free_geometry.give(start, size);
                 pool.free_shapes.give(shape, shape_size);
                 return Err(error);
             }
         };
-        let info = vk::AccelerationStructureDeviceAddressInfoKHR::default().acceleration_structure(raw);
-        let blas = unsafe {
-            self.context
-                .accel
-                .get_acceleration_structure_device_address(&info)
-        };
-        let geometries = describe(parts, &places, base + start);
-        let pool = self.pool.as_mut().ok_or_else(no_pool)?;
         for (part, [vertices, indices]) in parts.iter().zip(&places) {
             pool.queue(geometry, start + vertices, part.vertices);
             pool.queue(geometry, start + indices, bytemuck::cast_slice(part.indices));
@@ -228,9 +212,8 @@ impl Gpu {
         pool.mesh_bytes += size;
         pool.scratch_used += needed;
         pool.builds.push(Build {
-            geometries,
-            ranges: ranges(&counts),
-            raw,
+            plan,
+            raw: raw.clone(),
             scratch,
         });
         let entry = Some(Entry {
@@ -255,26 +238,6 @@ impl Gpu {
         Ok(PooledMesh { id, blas, parts })
     }
 
-    fn pooled_sizes(
-        &self,
-        parts: &[PooledPart<'_>],
-        places: &[[u64; 2]],
-        base: u64,
-        counts: &[u32],
-    ) -> vk::AccelerationStructureBuildSizesInfoKHR<'static> {
-        let geometries = describe(parts, places, base);
-        let mut sizes = vk::AccelerationStructureBuildSizesInfoKHR::default();
-        unsafe {
-            self.context.accel.get_acceleration_structure_build_sizes(
-                vk::AccelerationStructureBuildTypeKHR::DEVICE,
-                &build_info(BLAS, TRACED, &geometries),
-                counts,
-                &mut sizes,
-            );
-        }
-        sizes
-    }
-
     pub fn free_mesh(&mut self, id: u32) {
         if let Some(pool) = &mut self.pool {
             pool.retired.push((id, FRAMES as u32));
@@ -294,6 +257,7 @@ impl Gpu {
         let slot = self.frame;
         let Some(pool) = &mut self.pool else { return Ok(()) };
         let mut index = 0;
+        let mut retired = Vec::new();
         while index < pool.retired.len() {
             let (id, frames) = pool.retired[index];
             if frames > 0 {
@@ -303,20 +267,22 @@ impl Gpu {
             }
             pool.retired.swap_remove(index);
             if let Some(entry) = pool.entries[id as usize].take() {
-                unsafe {
-                    self.context.accel.destroy_acceleration_structure(entry.raw, None);
-                }
+                retired.push(entry.raw);
                 pool.free_geometry.give(entry.geometry[0], entry.geometry[1]);
                 pool.free_shapes.give(entry.shape[0], entry.shape[1]);
                 pool.vacant.push(id);
             }
         }
-        if pool.pending.is_empty() {
-            return Ok(());
-        }
         let staging = pool.staging[slot];
         let pending = std::mem::take(&mut pool.pending);
-        let written = self.write(staging, 0, &pending);
+        for raw in retired {
+            self.destroy_structure(raw);
+        }
+        let written = if pending.is_empty() {
+            Ok(())
+        } else {
+            self.write(staging, 0, &pending)
+        };
         if let Some(pool) = &mut self.pool {
             pool.pending = pending;
             pool.pending.clear();
@@ -330,16 +296,22 @@ impl Gpu {
 fn describe(
     parts: &[PooledPart<'_>],
     places: &[[u64; 2]],
+    geometry: BufferId,
     base: u64,
-) -> Vec<vk::AccelerationStructureGeometryKHR<'static>> {
-    let shapes = parts.iter().zip(places).map(|(part, [vertices, indices])| {
-        crate::accel::triangle_geometry(
-            [base + vertices, base + indices],
-            part.stride,
-            (part.vertices.len() as u64 / part.stride) as u32,
-            part.opaque,
-        )
-    });
+) -> Vec<BlasGeometry> {
+    let shapes = parts
+        .iter()
+        .zip(places)
+        .map(|(part, [vertices, indices])| BlasGeometry {
+            vertices: geometry,
+            vertex_offset: base + vertices,
+            vertex_stride: part.stride,
+            vertex_count: (part.vertices.len() as u64 / part.stride) as u32,
+            indices: geometry,
+            index_offset: base + indices,
+            index_count: part.indices.len() as u32,
+            opaque: part.opaque,
+        });
     shapes.collect()
 }
 
@@ -354,38 +326,12 @@ impl Commands<'_> {
         let mut patches = std::mem::take(&mut pool.patches);
         let mut builds = std::mem::take(&mut pool.builds);
         let staging = pool.staging[self.gpu.frame];
-        let staging = self.gpu.buffer(staging)?.raw;
-        self.timed("pool_copy", |device, raw| {
-            for patch in &patches {
-                let Ok(target) = self.gpu.buffer(patch.target) else {
-                    continue;
-                };
-                let copy = [vk::BufferCopy::default()
-                    .src_offset(patch.source)
-                    .dst_offset(patch.offset)
-                    .size(patch.size)];
-                unsafe { device.cmd_copy_buffer(raw, staging, target.raw, &copy) };
-            }
-        });
-        self.full_barrier();
+        let scratch = pool.scratch;
+        self.copy_patches("pool_copy", staging, &patches)?;
+        self.settle();
         if !builds.is_empty() {
-            self.timed("pool_build", |_, raw| {
-                for build in &builds {
-                    let info = build_info(BLAS, TRACED, &build.geometries)
-                        .dst_acceleration_structure(build.raw)
-                        .scratch_data(vk::DeviceOrHostAddressKHR {
-                            device_address: build.scratch,
-                        });
-                    unsafe {
-                        self.gpu.context.accel.cmd_build_acceleration_structures(
-                            raw,
-                            &[info],
-                            &[&build.ranges],
-                        );
-                    }
-                }
-            });
-            self.full_barrier();
+            self.build_shapes("pool_build", scratch, &builds)?;
+            self.settle();
         }
         patches.clear();
         builds.clear();

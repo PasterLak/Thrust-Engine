@@ -1,6 +1,5 @@
-use crate::accel::BlasId;
-use crate::device::Gpu;
-use crate::resources::{BufferId, Image, ImageId};
+use crate::native::Gpu;
+use crate::types::{BlasId, BufferId, ImageId};
 use thrust_core::{Error, Result};
 
 #[must_use]
@@ -50,7 +49,7 @@ impl Gpu {
         }
         self.scopes.opened += 1;
         let owner = self.scopes.opened;
-        self.memory.owner = owner;
+        self.set_owner(owner);
         self.scopes.open = Some(Scope {
             owner,
             buffers: Vec::new(),
@@ -61,7 +60,7 @@ impl Gpu {
     }
 
     pub fn close_scope(&mut self) -> Result<Scope> {
-        self.memory.owner = 0;
+        self.set_owner(0);
         self.scopes
             .open
             .take()
@@ -71,30 +70,17 @@ impl Gpu {
     pub fn release_scope(&mut self, scope: Scope) -> Result<()> {
         self.close_pool()?;
         self.wait_idle()?;
-        let (context, memory) = (&self.context, &mut self.memory);
-        if let Some((accel, rebuild)) = self.tlas.take() {
-            accel.destroy(context, memory);
-            rebuild.destroy(context, memory);
-        }
+        self.drop_scene();
         for id in scope.shapes {
-            if let Some((accel, refit)) = self.accels[id.0 as usize].take() {
-                accel.destroy(context, memory);
-                if let Some(refit) = refit {
-                    refit.destroy(context, memory);
-                }
-            }
+            self.drop_shape(id);
         }
         for id in scope.buffers {
-            if let Some(buffer) = self.buffers[id.0 as usize].take() {
-                buffer.destroy(context, memory);
-            }
+            self.drop_buffer(id);
         }
         for id in scope.images {
-            let vacant = Image::vacant(self.images[id.0 as usize].desc);
-            std::mem::replace(&mut self.images[id.0 as usize], vacant).destroy(context);
-            self.stream.free_slot(id);
+            self.drop_image(id);
         }
-        memory.release_owner(context, scope.owner);
+        self.release_owner(scope.owner);
         trim(&mut self.buffers);
         trim(&mut self.accels);
         Ok(())

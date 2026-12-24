@@ -2,7 +2,16 @@
 #define THRUST_CLUSTERS
 #include "common.slang"
 
+#ifdef __METAL__
+struct Marks {
+    Texture2D<uint> identifiers[2048];
+};
+
+ParameterBlock<Marks> marks;
+#define identifiers marks.identifiers
+#else
 [[vk::binding(0)]] Texture2D<uint> identifiers[];
+#endif
 
 static const float NEAR_PLANE = 0.02;
 static const uint NO_INSTANCE = 0xffffffff;

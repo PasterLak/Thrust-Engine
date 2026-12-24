@@ -127,6 +127,7 @@ impl Drop for ShaderWatcher {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::METAL;
     use std::process::Command;
     use std::time::Instant;
 
@@ -161,7 +162,8 @@ mod tests {
         write("b.slang", "int x = 1; if (x > 2) return;");
         let changed = next(&watcher).unwrap();
         assert_eq!(changed.iter().map(|change| change.index).collect::<Vec<_>>(), [1]);
-        assert_eq!(changed[0].code[0], 0x0723_0203);
+        let first = if METAL { 1 } else { 0x0723_0203 };
+        assert_eq!(changed[0].code[0], first);
         write("a.slang", "int x = missing;");
         assert_eq!(next(&watcher).err().unwrap().code, "shader.compile");
         thread::sleep(INTERVAL * 4);
