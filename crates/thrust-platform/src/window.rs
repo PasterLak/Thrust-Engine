@@ -1,5 +1,5 @@
 use crate::gamepad::Pads;
-use crate::{Input, Key};
+use crate::{GAMEPADS, Input, Key, Rumble};
 use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
 use std::sync::Arc;
 use thrust_core::{Error, Result};
@@ -39,6 +39,9 @@ pub trait Host {
     fn frame(&mut self, window: &Window, input: &Input) -> Result<Flow>;
     fn menu_open(&self) -> Option<bool> {
         None
+    }
+    fn rumble(&self, _slot: usize) -> Rumble {
+        Rumble::default()
     }
 }
 
@@ -150,6 +153,17 @@ impl<H: Host> Runner<'_, H> {
         }
     }
 
+    fn shake_gamepads(&mut self) {
+        for slot in 0..GAMEPADS {
+            let wanted = if self.focused {
+                self.host.rumble(slot)
+            } else {
+                Rumble::default()
+            };
+            self.pads.rumble(slot, wanted);
+        }
+    }
+
     fn redraw(&mut self, target: &ActiveEventLoop) {
         self.read_gamepads();
         let Some(window) = &self.window else { return };
@@ -175,7 +189,7 @@ impl<H: Host> Runner<'_, H> {
         self.input.end_frame();
         window.0.window.request_redraw();
         match result {
-            Ok(Flow::Continue) => {}
+            Ok(Flow::Continue) => self.shake_gamepads(),
             Ok(Flow::Exit) => target.exit(),
             Err(error) => self.finish(target, Err(error)),
         }
@@ -198,6 +212,7 @@ impl<H: Host> ApplicationHandler for Runner<'_, H> {
             WindowEvent::Focused(true) => self.focused = true,
             WindowEvent::Focused(false) => {
                 self.focused = false;
+                self.shake_gamepads();
                 self.input.release_all();
                 if let Some(window) = &self.window {
                     self.input.captured = window.capture_cursor(false);
