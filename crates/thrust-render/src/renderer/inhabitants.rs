@@ -1,4 +1,5 @@
 use super::Renderer;
+use crate::lamps::Lamp;
 use crate::live::{Live, limit};
 use crate::loading::Scene;
 use crate::scene::{Instance, Material, Motion, SceneMesh};
@@ -17,6 +18,9 @@ impl Renderer {
 
     pub fn add_mesh(&mut self, gpu: &mut Gpu, mesh: &SceneMesh) -> Result<usize> {
         let Scene { live, textures, .. } = self.inhabited()?;
+        if mesh.parts.iter().any(|(material, _)| textures.shines(*material)) {
+            return Err(fixed_light());
+        }
         room(live)?.add_mesh(gpu, mesh, |material| textures.opaque(material))
     }
 
@@ -25,7 +29,12 @@ impl Renderer {
     }
 
     pub fn add_instance(&mut self, instance: &Instance) -> Result<usize> {
-        let Scene { live, guides, .. } = self.inhabited()?;
+        let Scene {
+            live, guides, lamps, ..
+        } = self.inhabited()?;
+        if lamps.brightens(instance.mesh) {
+            return Err(fixed_light());
+        }
         let (slot, id) = room(live)?.add_instance(instance, guides.spawned())?;
         if instance.motion == Motion::Guided {
             guides.spawn(slot, instance.transform, instance.visibility.mask());
@@ -42,12 +51,36 @@ impl Renderer {
     }
 
     pub fn set_material(&mut self, id: usize, material: &Material) -> Result<()> {
-        self.inhabited()?.textures.set_material(id, material)
+        let scene = self.inhabited()?;
+        scene.textures.set_material(id, material)?;
+        scene.lamps.recolor(id, material);
+        Ok(())
     }
 
     pub fn remove_material(&mut self, id: usize) -> Result<()> {
         self.inhabited()?.textures.remove_material(id)
     }
+}
+
+impl Renderer {
+    pub fn set_lamp(&mut self, lamp: usize, look: &Lamp) -> Result<()> {
+        self.inhabited()?.lamps.set(lamp, look)
+    }
+
+    pub fn add_lamp(&mut self, lamp: &Lamp) -> Result<usize> {
+        self.inhabited()?.lamps.add(lamp)
+    }
+
+    pub fn remove_lamp(&mut self, lamp: usize) -> Result<()> {
+        self.inhabited()?.lamps.remove(lamp)
+    }
+}
+
+fn fixed_light() -> Error {
+    Error::new(
+        "render.light_mesh",
+        "a mesh that lights the scene must be part of it",
+    )
 }
 
 fn room(live: &mut Option<Live>) -> Result<&mut Live> {

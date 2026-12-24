@@ -1,4 +1,4 @@
-#include "scene.slang"
+#include "lights.slang"
 #include "volumes.slang"
 
 float3 environmentScale(float3 f0, float roughness, float facing) {
@@ -146,7 +146,8 @@ void main(uint3 id: SV_DispatchThreadID) {
     float3 mirror = reflect(direction, facet);
     if (dot(mirror, normal) < 0.01) mirror = normalize(mirror + normal * (0.01 - dot(mirror, normal)));
     float openness = saturate(luminance(light.rgb) / max(luminance(skyAmbient(frame, shading)), 1e-5));
-    float3 reflected = skyRadiance(frame, mirror, 2.0 + roughness * 5.0) * min(openness, 1.0) * material.w;
+    float3 above = skyRadiance(frame, mirror, 2.0 + roughness * 5.0);
+    float3 reflected = (frame->steadyLamps > 0 ? min(above, light.rgb) : above * min(openness, 1.0)) * material.w;
     float sharp = gathered ? 1.0 - smoothstep(0.34, 0.52, roughness) : 1.0 - smoothstep(0.16, 0.34, roughness);
     if (sharp > 0.0 && !foliage && ((frame->features & USE_REFLECTIONS) != 0 || water)) {
         float3 origin = offsetOrigin(position, normal, distance);
@@ -158,7 +159,8 @@ void main(uint3 id: SV_DispatchThreadID) {
             Surface surface = resolveSurface(frame, hit, origin, mirror, 0.0015 + roughness * 0.05, true);
             bool known;
             traced = shadeSecondary(frame, surface, cachedIndirect(frame, surface, known));
-            traced += surface.albedo * allLamps(frame, surface.position, surface.shading);
+            Random lampNoise = Random(id.xy, frame->index, 41);
+            traced += secondLamps(frame, surface, surface.shading, 1.0, lampNoise);
             traced = applyFog(frame, traced, mirror, hit.distance);
         } else {
             traced = celestial(frame, mirror, false);

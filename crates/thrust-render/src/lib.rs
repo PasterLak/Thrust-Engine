@@ -2,6 +2,7 @@ mod canvas;
 mod clusters;
 mod frame;
 mod guides;
+mod lamps;
 mod live;
 mod loading;
 mod renderer;
@@ -18,6 +19,7 @@ mod tracks;
 mod volumes;
 
 pub use canvas::Canvas;
+pub use lamps::{Lamp, Panel, Spot};
 pub use renderer::{FrameStats, Renderer, RendererConfig, View};
 pub use scene::{
     Instance, LightSource, Material, MaterialFlags, Motion, Room, SceneDesc, SceneMesh, SceneRoom,

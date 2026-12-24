@@ -46,7 +46,30 @@ struct Light {
     float3 position;
     float radius;
     float3 color;
-    float padding;
+    uint flags;
+    float clearance;
+    float bulb;
+    uint axis;
+    uint up;
+    float2 shape;
+    uint cookie;
+    uint profile;
+};
+
+struct LampNode {
+    float3 low;
+    uint next;
+    float3 high;
+    uint lamp;
+};
+
+struct Emitter {
+    float* shares;
+    uint geometry;
+    uint instance;
+    uint count;
+    float area;
+    uint padding[2];
 };
 
 struct RoomRecord {
@@ -339,6 +362,11 @@ struct Frame {
     float snow;
     float snowfall;
     SkinRecord* skins;
+    LampNode* lampNodes;
+    float* lampProfiles;
+    Emitter* shining;
+    uint lampNodeCount;
+    uint steadyLamps;
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;
@@ -391,6 +419,7 @@ static const uint FLAG_CLOTH = 32768;
 static const uint FLAG_TARMAC = 65536;
 static const uint FLAG_WAX = 131072;
 static const uint FLAG_BIRCH = 262144;
+static const uint FLAG_LIGHT = 1u << 20;
 static const uint FLAG_GLOW = 1u << 24;
 static const uint FLAG_INK = 1u << 25;
 static const uint FLAG_PIT = 1u << 26;

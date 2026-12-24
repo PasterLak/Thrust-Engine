@@ -1,5 +1,10 @@
 #include "resample.slang"
-#include "lamps.slang"
+
+Surface struckSurface(Frame* frame, Hit hit, float3 origin, float3 direction, float spread) {
+    Surface surface = resolveSurface(frame, hit, origin, direction, spread, false);
+    if ((surface.flags & FLAG_LIGHT) != 0) surface.emission = float3(0.0);
+    return surface;
+}
 
 float3 bounceLight(Frame* frame, Surface surface, inout Random random) {
     bool known;
@@ -9,8 +14,15 @@ float3 bounceLight(Frame* frame, Surface surface, inout Random random) {
     float3 origin = offsetOrigin(surface.position, surface.normal, 1.0);
     Hit hit = traceClosest(frame, origin, direction, 60.0, MASK_CASTERS, 0.05);
     if (!hit.valid) return skyRadiance(frame, direction, 5.0);
-    Surface next = resolveSurface(frame, hit, origin, direction, 0.1, false);
-    return shadeSecondary(frame, next, skyAmbient(frame, next.normal) * 0.4);
+    Surface next = struckSurface(frame, hit, origin, direction, 0.1);
+    if (frame->steadyLamps == 0) return shadeSecondary(frame, next, skyAmbient(frame, next.normal) * 0.4);
+    float3 last = cachedIndirect(frame, next, known);
+    if (!known) {
+        float3 upward = cosineDirection(next.normal, random.next2());
+        float open = traceVisibility(frame, offsetOrigin(next.position, next.normal, 1.0), upward, 150.0);
+        last = open > 0.0 ? skyRadiance(frame, upward, 5.0) : float3(0.0);
+    }
+    return shadeSecondary(frame, next, last) + secondLamps(frame, next, next.normal, 0.6, random);
 }
 
 float3 gather(Frame* frame, float3 origin, float3 normal, float3 shading, inout Random random) {
@@ -18,8 +30,8 @@ float3 gather(Frame* frame, float3 origin, float3 normal, float3 shading, inout 
     if (dot(direction, normal) <= 0.0) direction = reflect(direction, normal);
     Hit hit = traceClosest(frame, origin, direction, 150.0, MASK_CASTERS, 0.02);
     if (hit.valid) {
-        Surface surface = resolveSurface(frame, hit, origin, direction, 0.05, false);
-        return shadeSecondary(frame, surface, bounceLight(frame, surface, random)) + surface.albedo * allLamps(frame, surface.position, surface.normal) * 0.6;
+        Surface surface = struckSurface(frame, hit, origin, direction, 0.05);
+        return shadeSecondary(frame, surface, bounceLight(frame, surface, random)) + secondLamps(frame, surface, surface.normal, 0.6, random);
     }
     return skyRadiance(frame, direction, 3.0);
 }
@@ -33,10 +45,10 @@ Bounce firstBounce(Frame* frame, float3 origin, float3 normal, float3 shading, i
     bounce.position = direction;
     bounce.normal = -direction;
     if (hit.valid) {
-        Surface surface = resolveSurface(frame, hit, origin, direction, 0.05, false);
+        Surface surface = struckSurface(frame, hit, origin, direction, 0.05);
         bounce.position = surface.position;
         bounce.normal = surface.normal;
-        bounce.radiance = shadeSecondary(frame, surface, bounceLight(frame, surface, random)) + surface.albedo * allLamps(frame, surface.position, surface.normal) * 0.6;
+        bounce.radiance = shadeSecondary(frame, surface, bounceLight(frame, surface, random)) + secondLamps(frame, surface, surface.normal, 0.6, random);
     } else {
         bounce.radiance = skyRadiance(frame, direction, 3.0);
     }
@@ -47,8 +59,8 @@ Bounce firstBounce(Frame* frame, float3 origin, float3 normal, float3 shading, i
     return bounce;
 }
 
-float lampVisible(Frame* frame, float3 origin, float3 toward, float span, inout Random random) {
-    return traceVisibility(frame, origin, coneDirection(toward, 0.08 / span, random.next2()), max(span - 0.35, 0.0));
+bool shines(Frame* frame, uint lamp) {
+    return (frame->lights[lamp].flags & LAMP_SHINING) != 0;
 }
 
 void resampledLight(Frame* frame, uint2 pixel, float distance, float3 position, float3 origin, float3 normal, float3 shading, bool foliage, uint rays, inout Random random, out float3 indirect, out float3 lamps) {
@@ -71,8 +83,9 @@ void resampledLight(Frame* frame, uint2 pixel, float distance, float3 position, 
     chosen.lampKnown = true;
     float3 toward;
     float span;
-    if (frame->night > 0.0 && frame->lightCount > 0) {
-        for (uint i = 0; i < frame->lightCount; i++) {
+    if (lampsLit(frame)) {
+        uint node = 0;
+        for (uint i = nextLamp(frame, position, node); i != NO_LAMP; i = nextLamp(frame, position, node)) {
             float weight = luminance(lampIrradiance(frame, i, position, shading, foliage, toward, span));
             if (weight <= 0.0) continue;
             lampTotal += weight;
@@ -83,8 +96,12 @@ void resampledLight(Frame* frame, uint2 pixel, float distance, float3 position, 
         }
         chosen.lampCount = 1.0;
         if (lampTotal > 1e-6) {
-            lampIrradiance(frame, chosen.lamp, position, shading, foliage, toward, span);
-            lampTotal *= lampVisible(frame, origin, toward, span, random);
+            if (shines(frame, chosen.lamp)) {
+                chosen.lampKnown = false;
+            } else {
+                lampSample(frame, chosen.lamp, position, origin, shading, foliage, random, toward, span);
+                lampTotal *= traceVisibility(frame, origin, toward, max(span, 0.0));
+            }
         }
     }
 
@@ -103,8 +120,8 @@ void resampledLight(Frame* frame, uint2 pixel, float distance, float3 position, 
 
     lamps = float3(0.0);
     if (chosen.lampWeight > 0.0) {
-        float3 value = lampIrradiance(frame, chosen.lamp, position, shading, foliage, toward, span);
-        if (!chosen.lampKnown) chosen.lampWeight *= lampVisible(frame, origin, toward, span, random);
+        float3 value = lampSample(frame, chosen.lamp, position, origin, shading, foliage, random, toward, span);
+        if (!chosen.lampKnown || shines(frame, chosen.lamp)) value *= traceVisibility(frame, origin, toward, max(span, 0.0));
         lamps = value * chosen.lampWeight;
     }
 }

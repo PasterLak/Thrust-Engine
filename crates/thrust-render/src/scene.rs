@@ -1,6 +1,7 @@
+use crate::lamps::Lamp;
 use std::ops::{BitOr, Range};
-use thrust_asset::Mesh;
 use thrust_asset::{Influence, MorphDelta};
+use thrust_asset::{LightProfile, Mesh};
 use thrust_core::math::Affine3A;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -28,6 +29,7 @@ impl MaterialFlags {
     pub const WAX: Self = Self(131_072);
     pub const BIRCH: Self = Self(262_144);
 
+    pub const LIGHT: Self = Self(1 << 20);
     pub const GLOW: Self = Self(1 << 24);
     pub const INK: Self = Self(1 << 25);
     pub const PIT: Self = Self(1 << 26);
@@ -247,6 +249,7 @@ pub struct SceneRoom {
     pub meshes: usize,
     pub parts: usize,
     pub materials: usize,
+    pub lamps: usize,
     pub megabytes: u32,
     pub upload_megabytes: u32,
 }
@@ -263,6 +266,8 @@ pub struct SceneDesc {
     pub meshes: Vec<SceneMesh>,
     pub instances: Vec<Instance>,
     pub lights: Vec<LightSource>,
+    pub lamps: Vec<Lamp>,
+    pub profiles: Vec<LightProfile>,
     pub rooms: Vec<Room>,
     pub room_light: Vec<u32>,
     pub skins: Vec<Skin>,

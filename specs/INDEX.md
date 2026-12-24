@@ -19,6 +19,7 @@
 | 014 | 014-studio.md | plain backgrounds, unlit and special materials, drifting dots, extra keys |
 | 017 | 017-animation.md | skeletons, morph targets, poses, GPU skinning |
 | 018 | 018-dynamic-scene.md | adding and removing meshes, materials and instances at run time |
+| 019 | 019-lamps.md | point, spot, panel and profile lamps, shining meshes, lamp tree |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

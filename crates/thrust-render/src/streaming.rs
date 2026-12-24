@@ -254,6 +254,11 @@ impl TextureStreamer {
         self.opaque.get(self.place(material)?).copied()
     }
 
+    pub fn shines(&self, material: usize) -> bool {
+        self.place(material)
+            .is_some_and(|place| self.records[place].flags & MaterialFlags::LIGHT.0 != 0)
+    }
+
     fn place(&self, material: usize) -> Option<usize> {
         let first = self.records.len().min(self.live.first());
         if material < first {
@@ -298,10 +303,11 @@ impl TextureStreamer {
 
     pub fn set_material(&mut self, id: usize, material: &Material) -> Result<()> {
         let place = self.place(id).ok_or_else(|| unknown("material"))?;
-        if self.opaque[place] != material.opaque() {
+        let lights = (self.records[place].flags ^ material.flags.0) & MaterialFlags::LIGHT.0;
+        if self.opaque[place] != material.opaque() || lights != 0 {
             return Err(Error::new(
                 "render.material",
-                "a material cannot change between solid and cut out",
+                "a material cannot change between solid and cut out or start to light the scene",
             ));
         }
         self.slots[place] = self.describe_material(material)?;

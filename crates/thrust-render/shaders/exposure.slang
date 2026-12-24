@@ -38,7 +38,7 @@ void main() {
                 seen += images[frame->depth][uint2(spot * float2(frame->size))].r > min(range - 0.5, 9000.0) ? 1.0 / 16.0 : 0.0;
             }
         }
-        if (i > 0) seen *= frame->night * saturate(3.0 / max(range, 1.0));
+        if (i > 0) seen *= float(frame->lights[i - 1].flags & 1) * frame->night * saturate(3.0 / max(range, 1.0));
         float* slot = frame->exposure + 4 + i * 4;
         slot[0] = uv.x;
         slot[1] = uv.y;

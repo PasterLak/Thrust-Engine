@@ -1,6 +1,6 @@
 #include "lens_common.slang"
 #include "panes.slang"
-#include "lamps.slang"
+#include "lights.slang"
 #include "volumes.slang"
 
 static const int LONGEST_PATH = 7;
@@ -81,7 +81,7 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
                 surface.roughness = 0.04;
             }
             if (surface.water && (surface.flags & FLAG_SEA) != 0) lookBelow(frame, surface, direction, spread);
-            if (mirrored || (surface.flags & FLAG_LAMP) == 0) found = surface.emission;
+            if (mirrored || (surface.flags & (FLAG_LAMP | FLAG_LIGHT)) == 0) found = surface.emission;
         }
         if (bounce == 0) distance = hit.valid ? hit.distance : FAR;
         bool foliage = (surface.flags & FLAG_LEAFY) != 0;

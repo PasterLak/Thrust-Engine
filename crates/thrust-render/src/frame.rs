@@ -114,6 +114,11 @@ pub(crate) struct FrameData {
     pub snow: f32,
     pub snowfall: f32,
     pub skins: u64,
+    pub lamp_nodes: u64,
+    pub lamp_profiles: u64,
+    pub shining: u64,
+    pub lamp_node_count: u32,
+    pub steady_lamps: u32,
     pub studio: StudioData,
 }
 
