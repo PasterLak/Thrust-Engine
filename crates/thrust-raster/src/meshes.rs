@@ -195,6 +195,7 @@ impl<B: Backend> Meshes<B> {
                 material: *material as u32,
                 look: look.unwrap_or(Look {
                     water: false,
+                    veil: false,
                     skinned: skin.is_some(),
                     cutout: false,
                     bumpy: false,

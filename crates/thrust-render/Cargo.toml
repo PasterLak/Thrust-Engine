@@ -13,7 +13,6 @@ thrust-shader.workspace = true
 thrust-asset.workspace = true
 thrust-scene.workspace = true
 bytemuck.workspace = true
-fontdue.workspace = true
 
 [dev-dependencies]
 thrust-animation.workspace = true

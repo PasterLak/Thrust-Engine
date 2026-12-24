@@ -66,6 +66,13 @@ impl Device {
         unsafe { self.gl.color_mask(on, on, on, on) };
     }
 
+    pub fn blend_over(&self) {
+        unsafe {
+            self.gl.enable(glow::BLEND);
+            self.gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
+        }
+    }
+
     pub fn blend(&self, on: bool) {
         unsafe {
             if on {

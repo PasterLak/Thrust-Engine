@@ -4,7 +4,7 @@ use thrust_core::{Error, Result};
 pub struct Canvas {
     font: Font,
     pub size: [u32; 2],
-    pub(crate) pixels: Vec<u32>,
+    pixels: Vec<u32>,
 }
 
 impl Canvas {

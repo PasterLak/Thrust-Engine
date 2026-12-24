@@ -1,14 +1,14 @@
 use crate::backend::{Backend, BufferKind, BufferUse, Filter, Pixels, TextureLayout};
 use crate::cascades::{Cascade, Eye};
 use crate::lamps::{CELLS, LampData, slices};
-use crate::materials::SurfaceData;
+use crate::materials::{Layer, SurfaceData};
 use crate::meshes::Batch;
 use crate::scene::Scene;
 use crate::sky::SkyLight;
 use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable};
 use thrust_core::math::{Mat4, Vec2, Vec3};
-use thrust_scene::{Environment, Sky, View};
+use thrust_scene::{Environment, Sky, Studio, View};
 
 pub const CASCADES: usize = 4;
 pub const NEAR: f32 = 0.1;
@@ -48,6 +48,24 @@ pub struct FrameData {
     snowfall: f32,
     shadow_texel: f32,
     padding: f32,
+    studio: StudioData,
+}
+
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+struct StudioData {
+    sky: Vec3,
+    pit_glow: f32,
+    ambient: Vec3,
+    haze_density: f32,
+    pit_center: Vec3,
+    shadow_glow: f32,
+    haze_color: Vec3,
+    haze_height: f32,
+    beam_base: Vec3,
+    beam_radius: f32,
+    beam_color: Vec3,
+    beam_height: f32,
 }
 
 pub(crate) struct FrameCopy<B: Backend> {
@@ -75,6 +93,26 @@ pub(crate) struct FrameInput<'a, B: Backend> {
     pub exposure: f32,
     pub size: [u32; 2],
     pub shadow_side: u32,
+    pub studio: &'a Studio,
+}
+
+impl StudioData {
+    fn new(studio: &Studio) -> Self {
+        Self {
+            sky: studio.sky,
+            pit_glow: studio.pit_glow,
+            ambient: studio.ambient,
+            haze_density: studio.haze.density,
+            pit_center: studio.pit_center,
+            shadow_glow: studio.shadow_glow,
+            haze_color: studio.haze.color,
+            haze_height: studio.haze.height,
+            beam_base: studio.beam.base,
+            beam_radius: studio.beam.radius,
+            beam_color: studio.beam.color,
+            beam_height: studio.beam.height,
+        }
+    }
 }
 
 impl FrameData {
@@ -118,6 +156,7 @@ impl FrameData {
             rain: environment.rain,
             snowfall: environment.snowfall,
             shadow_texel: 1.0 / input.shadow_side as f32,
+            studio: StudioData::new(input.studio),
             ..data
         }
     }
@@ -179,11 +218,11 @@ impl<'a, B: Backend> Frame<'a, B> {
         self.scene.materials.textures(material as usize)
     }
 
-    pub fn batches(&self, view: usize, water: bool) -> impl Iterator<Item = Batch<'a>> + use<'a, B> {
+    pub fn batches(&self, view: usize, layer: Layer) -> impl Iterator<Item = Batch<'a>> + use<'a, B> {
         let scene = self.scene;
         let parts = scene.meshes.parts.iter();
         parts
-            .filter(move |part| part.look.water == water && part.indices > 0)
+            .filter(move |part| part.look.layer() == layer && part.indices > 0)
             .filter_map(move |part| {
                 let [start, count] = scene.world.group(view, part.mesh as usize);
                 (count > 0).then_some(Batch { part, start, count })

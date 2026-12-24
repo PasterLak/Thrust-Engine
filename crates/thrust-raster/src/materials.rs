@@ -26,9 +26,27 @@ pub struct SurfaceData {
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct Look {
     pub water: bool,
+    pub veil: bool,
     pub skinned: bool,
     pub cutout: bool,
     pub bumpy: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Layer {
+    Solid,
+    Water,
+    Veil,
+}
+
+impl Look {
+    pub fn layer(self) -> Layer {
+        match (self.water, self.veil) {
+            (true, _) => Layer::Water,
+            (_, true) => Layer::Veil,
+            _ => Layer::Solid,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -47,6 +65,7 @@ pub(crate) struct Materials<B: Backend> {
     pub surfaces: B::Buffer,
     pub stride: usize,
     bumpy: bool,
+    studio: bool,
     pub texture_bytes: usize,
     pub texture_side: u32,
 }
@@ -145,6 +164,7 @@ impl<B: Backend> Materials<B> {
             surfaces: device.buffer(BufferKind::Uniforms, count * stride, BufferUse::Patched)?,
             stride,
             bumpy: quality.normal_maps,
+            studio: quality.studio,
             texture_side: side,
         };
         for (index, material) in materials.iter().enumerate() {
@@ -175,12 +195,14 @@ impl<B: Backend> Materials<B> {
             padding: [0; 3],
         };
         device.write_buffer(&self.surfaces, index * self.stride, bytemuck::bytes_of(&data))?;
+        let has = |flag| self.studio && material.flags.contains(flag);
         self.entries[index] = Some(Entry {
             textures,
             look: Look {
                 water: material.flags.contains(MaterialFlags::SEA),
+                veil: has(MaterialFlags::VEIL) || has(MaterialFlags::PORTAL),
                 skinned: false,
-                cutout: material.cutout && textures[0].is_some(),
+                cutout: material.cutout && textures[0].is_some() || has(MaterialFlags::SHELL),
                 bumpy: textures[2].is_some(),
             },
             hidden: material.flags.contains(MaterialFlags::DRIP),

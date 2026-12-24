@@ -72,7 +72,7 @@ impl Boards {
     }
 
     pub fn paint(&mut self, gpu: &mut Gpu, index: usize, canvas: &Canvas) -> Result<()> {
-        let area = canvas.pixels.len();
+        let area = canvas.pixels().len();
         let others = self.slots.iter().enumerate().filter(|(other, _)| *other != index);
         let used: usize = others
             .filter_map(|(_, slot)| slot.picture.as_ref())
@@ -86,7 +86,7 @@ impl Boards {
         }
         let slot = self.slots.get_mut(index).ok_or_else(|| unknown("board"))?;
         if let Some(picture) = slot.picture.as_mut().filter(|old| old.size == canvas.size) {
-            picture.change(&canvas.pixels);
+            picture.change(canvas.pixels());
             return Ok(());
         }
         if let Some(old) = slot.picture.take() {
@@ -94,7 +94,7 @@ impl Boards {
         }
         slot.picture = Some(Picture {
             size: canvas.size,
-            pixels: canvas.pixels.clone(),
+            pixels: canvas.pixels().to_vec(),
             buffer: gpu.create_buffer(area as u64 * 4, BufferKind::Device)?,
             dirty: Some([0, canvas.size[1] as usize]),
         });

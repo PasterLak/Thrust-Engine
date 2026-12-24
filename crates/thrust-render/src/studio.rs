@@ -1,37 +1,7 @@
+use crate::Studio;
 use crate::frame::FrameData;
 use thrust_core::bytemuck::{Pod, Zeroable};
 use thrust_core::math::Vec3;
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Studio {
-    pub sky: Vec3,
-    pub ambient: Vec3,
-    pub light_direction: Vec3,
-    pub light_color: Vec3,
-    pub light_angle: f32,
-    pub lamps: f32,
-    pub exposure: f32,
-    pub pit_center: Vec3,
-    pub pit_glow: f32,
-    pub shadow_glow: f32,
-    pub haze: Haze,
-    pub beam: Beam,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Haze {
-    pub color: Vec3,
-    pub height: f32,
-    pub density: f32,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Beam {
-    pub base: Vec3,
-    pub height: f32,
-    pub radius: f32,
-    pub color: Vec3,
-}
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -52,27 +22,25 @@ pub(crate) struct StudioData {
     padding: [u32; 3],
 }
 
-impl Studio {
-    pub(crate) fn apply(&self, data: &mut FrameData) {
-        data.studio = StudioData {
-            sky: self.sky,
-            pit_glow: self.pit_glow,
-            ambient: self.ambient,
-            haze_density: self.haze.density,
-            pit_center: self.pit_center,
-            exposure: self.exposure,
-            haze_color: self.haze.color,
-            haze_height: self.haze.height,
-            beam_base: self.beam.base,
-            beam_radius: self.beam.radius,
-            beam_color: self.beam.color,
-            beam_height: self.beam.height,
-            shadow_glow: self.shadow_glow,
-            padding: [0; 3],
-        };
-        data.light_direction = self.light_direction;
-        data.light_color = self.light_color;
-        data.light_angle = self.light_angle;
-        data.night = self.lamps;
-    }
+pub(crate) fn apply(studio: &Studio, data: &mut FrameData) {
+    data.studio = StudioData {
+        sky: studio.sky,
+        pit_glow: studio.pit_glow,
+        ambient: studio.ambient,
+        haze_density: studio.haze.density,
+        pit_center: studio.pit_center,
+        exposure: studio.exposure,
+        haze_color: studio.haze.color,
+        haze_height: studio.haze.height,
+        beam_base: studio.beam.base,
+        beam_radius: studio.beam.radius,
+        beam_color: studio.beam.color,
+        beam_height: studio.beam.height,
+        shadow_glow: studio.shadow_glow,
+        padding: [0; 3],
+    };
+    data.light_direction = studio.light_direction;
+    data.light_color = studio.light_color;
+    data.light_angle = studio.light_angle;
+    data.night = studio.lamps;
 }

@@ -1,5 +1,5 @@
 use super::Renderer;
-use crate::canvas::Canvas;
+use crate::Canvas;
 use crate::scene::Board;
 use crate::tracks::{Footprint, Presser, Splash};
 use thrust_core::math::{Vec2, Vec3};
@@ -74,7 +74,7 @@ impl Renderer {
     pub fn show_overlay(&mut self, gpu: &mut Gpu, canvas: Option<&Canvas>) -> Result<()> {
         self.overlay_visible = canvas.is_some();
         let Some(canvas) = canvas else { return Ok(()) };
-        let bytes = bytemuck::cast_slice(&canvas.pixels);
+        let bytes = bytemuck::cast_slice(canvas.pixels());
         let (buffers, _) = match self.overlay {
             Some(overlay) if overlay.1 == canvas.size => overlay,
             old => {

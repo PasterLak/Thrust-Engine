@@ -7,6 +7,10 @@
 #define NEEDLES 2048u
 #define BLENDED 16384u
 #define GLOW 16777216u
+#define INK 33554432u
+#define PIT 67108864u
+#define PORTAL 134217728u
+#define SHELL 268435456u
 #define LEAFY (FOLIAGE | GRASS | NEEDLES)
 
 BLOCK(Frame) {
@@ -41,6 +45,18 @@ BLOCK(Frame) {
     float snowfall;
     float shadowTexel;
     float padding;
+    PACKED studioSky;
+    float pitGlow;
+    PACKED studioAmbient;
+    float hazeDensity;
+    PACKED pitCenter;
+    float shadowGlow;
+    PACKED hazeColor;
+    float hazeHeight;
+    PACKED beamBase;
+    float beamRadius;
+    PACKED beamColor;
+    float beamHeight;
 } NAMED(frame);
 
 BLOCK(Surface) {

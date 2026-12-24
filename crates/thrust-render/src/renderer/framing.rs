@@ -3,7 +3,7 @@ use super::eyes::{Camera, Moment};
 use super::projection::halton;
 use crate::backdrops::NO_BACKDROP;
 use crate::frame::FrameData;
-use crate::studio::StudioData;
+use crate::studio::{self, StudioData};
 use crate::sun::Environment;
 use thrust_core::bytemuck::Zeroable;
 use thrust_core::math::Vec2;
@@ -209,7 +209,7 @@ impl Renderer {
             scene.particles.fill(gpu, &mut data)?;
         }
         if let Some(studio) = &self.studio {
-            studio.apply(&mut data);
+            studio::apply(studio, &mut data);
         }
         if let Some(previous) = &self.previous
             && !moment.reset

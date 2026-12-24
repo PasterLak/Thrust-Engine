@@ -1,4 +1,4 @@
-#if defined(SKY) || defined(COPY)
+#if defined(SKY) || defined(COPY) || defined(OVERLAY)
 in vec2 corner;
 uniform vec3 texel;
 #else
@@ -16,6 +16,10 @@ void main() {
     picture = shadeSky(corner);
 #elif defined(COPY)
     picture = copyPicture(corner * 0.5 + 0.5, texel.xy, texel.z);
+#elif defined(OVERLAY)
+    picture = overlayTexel(corner * 0.5 + 0.5);
+#elif defined(VEILS)
+    picture = shadeVeil(surfaceUv, worldPosition, worldNormal);
 #elif defined(WATER)
     picture = shadeWater(surfaceUv, worldPosition);
 #elif defined(DEPTH_ONLY)

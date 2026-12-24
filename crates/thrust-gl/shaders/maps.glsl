@@ -10,6 +10,10 @@ vec4 albedoTexel(vec2 uv) {
     return texture(albedoMap, uv);
 }
 
+vec4 albedoTexelAt(vec2 uv, float lod) {
+    return textureLod(albedoMap, uv, lod);
+}
+
 vec3 armTexel(vec2 uv) {
     return texture(armMap, uv).rgb;
 }
@@ -24,6 +28,10 @@ vec3 skyTexel(vec2 uv, float lod) {
 
 vec3 sourceTexel(vec2 uv) {
     return texture(sourceMap, uv).rgb;
+}
+
+vec4 overlayTexel(vec2 uv) {
+    return texture(sourceMap, vec2(uv.x, 1.0 - uv.y));
 }
 
 float shadowTexel(int layer, vec3 spot) {

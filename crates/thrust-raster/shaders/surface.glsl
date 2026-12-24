@@ -23,7 +23,22 @@ vec3 bend(vec3 normal, vec3 worldPosition, vec2 uv) {
     return normalize(tangent * (scale * xy.x) - bitangent * (scale * xy.y) + normal * z);
 }
 
+vec4 shadePit(vec3 position, vec3 normal, vec3 view, float away) {
+    float depth = dot(position - frame.eye, frame.forward);
+    float open = sunVisibility(position, normal, depth);
+    vec3 key = frame.lightColor * saturate(dot(normal, frame.light));
+    vec3 light = key * open + skyLight(normal) + lampLight(position, normal, depth, false);
+    vec3 color = pitShade(position) * (frame.pitGlow > 0.0 ? vec3(frame.pitGlow) : light);
+    if (frame.pitGlow > 0.0) {
+        vec3 center = frame.pitCenter;
+        float reach = ramp(7.0, 10.0, length(position.xz - center.xz));
+        color += key * (ramp(0.3, 1.0, 1.0 - open) * reach * frame.shadowGlow);
+    }
+    return finishStudio(color, -view, away);
+}
+
 vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 origin) {
+    if (STUDIO && CUTOUT && (surface.flags & SHELL) != 0u && frontFacing) discard;
     vec2 uv = surfaceUv * surface.uvScale;
     if ((surface.flags & (BLENDED | TERRAIN)) != 0u) uv = worldPosition.zx * surface.uvScale;
     vec4 base = albedoTexel(uv);
@@ -31,7 +46,8 @@ vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 ori
     float away = length(toEye);
     vec3 view = toEye / away;
     vec3 smoothNormal = normalize(worldNormal);
-    if (dot(smoothNormal, view) < 0.0) smoothNormal = -smoothNormal;
+    bool leafy = (surface.flags & LEAFY) != 0u;
+    if (!(STUDIO && leafy) && dot(smoothNormal, view) < 0.0) smoothNormal = -smoothNormal;
     vec3 normal = smoothNormal;
     if (NORMAL_MAP) normal = bend(smoothNormal, worldPosition, uv);
     vec3 arm = armTexel(uv);
@@ -40,7 +56,6 @@ vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 ori
     float occlusion = arm.x;
     float roughness = clamp(arm.y * surface.roughnessScale, 0.04, 1.0);
     float metal = arm.z * surface.metalScale;
-    bool leafy = (surface.flags & LEAFY) != 0u;
     if ((surface.flags & GRASS) != 0u) {
         float dry = ramp(0.78, 1.0, surfaceUv.x);
         vec3 blade = mix(meadowTint(worldPosition.xz) * vec3(0.85, 1.0, 0.75), vec3(0.2, 0.155, 0.07), dry * 0.8);
@@ -60,6 +75,8 @@ vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 ori
         roughness = 0.05;
         metal = 0.0;
     }
+    if (STUDIO && (surface.flags & PIT) != 0u) return shadePit(worldPosition, smoothNormal, view, away);
+    if (STUDIO && (surface.flags & GLOW) != 0u) return finishStudio(albedo * surface.emissive, -view, away);
     float open = saturate(smoothNormal.y * 1.5);
     float wet = frame.wetness * mix(0.4, 1.0, open);
     albedo *= mix(1.0, 0.7, wet);
@@ -79,7 +96,7 @@ vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 ori
         float toward = pow(saturate(dot(-view, frame.light)), 5.0);
         vec3 through = saturate(albedo * vec3(1.55, 1.7, 0.7) + albedo.g * vec3(0.12, 0.1, 0.0));
         color = albedo * (direct * saturate(facing * 0.8 + 0.2) + indirect * occlusion);
-        color += direct * through * (back * (0.35 + 1.5 * toward));
+        if (!STUDIO) color += direct * through * (back * (0.35 + 1.5 * toward));
     } else {
         color = albedo * (1.0 - metal) * (direct * saturate(facing) + indirect * occlusion);
     }
@@ -89,9 +106,11 @@ vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 ori
     vec3 scale = environmentScale(f0, roughness, saturate(dot(normal, view)));
     vec3 ground = vec3(0.10, 0.11, 0.07) * (frame.lightColor * max(frame.light.y, 0.0) + frame.ambient[0].rgb);
     vec3 around = skyRadiance(vec3(mirrored.x, max(mirrored.y, 0.0), mirrored.z), roughness * 5.0);
-    around = mix(around, ground, ramp(0.0, 0.15 + roughness, -mirrored.y));
+    if (STUDIO && leafy) around = vec3(0.0);
+    if (!STUDIO) around = mix(around, ground, ramp(0.0, 0.15 + roughness, -mirrored.y));
     color += around * scale * occlusion;
     if ((surface.flags & GLOW) != 0u) color = albedo * surface.emissive;
     if ((surface.flags & LAMP) != 0u) color += vec3(1.0, 0.68, 0.36) * surface.emissive * frame.night;
+    if (STUDIO) return finishStudio(addHaze(color, worldPosition.y), -view, away);
     return finish(applyFog(color, -view, away, frame.eye.y), 1.0);
 }

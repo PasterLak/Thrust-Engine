@@ -374,7 +374,7 @@ impl Backend for Metal {
         let state = match step {
             Step::Shadow(_) => &self.shaders.shadow_depth,
             Step::Early | Step::Solid => &self.shaders.solid_depth,
-            Step::Sky | Step::Water => &self.shaders.behind_depth,
+            Step::Sky | Step::Water | Step::Veil => &self.shaders.behind_depth,
         };
         encoder.setDepthStencilState(Some(state));
         if let Step::Shadow(layer) = step {

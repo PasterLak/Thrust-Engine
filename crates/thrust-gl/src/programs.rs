@@ -35,6 +35,8 @@ pub(crate) struct Programs {
     shadow: Vec<Program>,
     early: Vec<Program>,
     water: Program,
+    veil: Program,
+    pub overlay: Program,
     pub sky: Program,
     pub copy: Program,
 }
@@ -56,13 +58,15 @@ pub(crate) fn paint_source(embedded: bool) -> Source {
 pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
     let defines = |kind: &str, shadow: bool, look: Look| {
         format!(
-            "#define {kind}\nconst bool SHADOW = {shadow};\nconst bool SKINNED = {};\nconst bool CUTOUT = {};\nconst bool NORMAL_MAP = {};\nconst int CASCADES = {};\nconst int SHADOW_TAPS = {};\nconst int LAMP_LAYERS = {};\n",
+            "#define {kind}\nconst bool SHADOW = {shadow};\nconst bool SKINNED = {};\nconst bool CUTOUT = {};\nconst bool NORMAL_MAP = {};\nconst int CASCADES = {};\nconst int SHADOW_TAPS = {};\nconst int LAMP_LAYERS = {};\nconst bool STUDIO = {};\nconst bool VEIL = {};\n",
             look.skinned,
             look.cutout,
             look.bumpy,
             quality.shadow_cascades,
             quality.shadow_taps,
-            quality.lamp_layers()
+            quality.lamp_layers(),
+            quality.studio,
+            look.veil
         )
     };
     let mesh = [
@@ -78,10 +82,12 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
         let start = [DIALECT, shaders::BLOCKS, shaders::NOISE, MAPS];
         [&start[..], parts, &[FRAGMENT]].concat()
     };
-    let solid = painted(&[shaders::SHADE, shaders::LIGHT, shaders::SURFACE]);
+    let solid = painted(&[shaders::SHADE, shaders::STUDIO, shaders::LIGHT, shaders::SURFACE]);
+    let veil = painted(&[shaders::VEIL]);
+    let overlay = painted(&[]);
     let depth = painted(&[shaders::CUTOUT]);
     let water = painted(&[shaders::SHADE, shaders::LIGHT, shaders::WATER]);
-    let sky = painted(&[shaders::SHADE, shaders::SKY]);
+    let sky = painted(&[shaders::SHADE, shaders::STUDIO, shaders::SKY]);
     let copy = painted(&[shaders::COPY]);
     let looks = (0..LOOKS).map(look);
     let mut output = Vec::new();
@@ -105,12 +111,26 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
     output.push(source("water".into(), embedded, &plain("WATER"), &mesh, &water));
     output.push(source("sky".into(), embedded, &plain("SKY"), &screen, &sky));
     output.push(source("copy".into(), embedded, &plain("COPY"), &screen, &copy));
+    let veiled = Look {
+        veil: true,
+        ..look(0)
+    };
+    let defines = defines("VEILS", false, veiled);
+    output.push(source("veil".into(), embedded, &defines, &mesh, &veil));
+    output.push(source(
+        "overlay".into(),
+        embedded,
+        &plain("OVERLAY"),
+        &screen,
+        &overlay,
+    ));
     output
 }
 
 fn look(index: usize) -> Look {
     Look {
         water: false,
+        veil: false,
         skinned: index & 2 != 0,
         cutout: index & 1 != 0,
         bumpy: index & 4 != 0,
@@ -141,11 +161,13 @@ impl Programs {
             water: one()?,
             sky: one()?,
             copy: one()?,
+            veil: one()?,
+            overlay: one()?,
         })
     }
 
     pub fn delete(self, device: &Device) {
-        let single = [self.water, self.sky, self.copy];
+        let single = [self.water, self.sky, self.copy, self.veil, self.overlay];
         let many = self.solid.into_iter().chain(self.shadow).chain(self.early);
         for program in many.chain(single) {
             device.delete_program(program);
@@ -157,6 +179,7 @@ impl Programs {
             Step::Shadow(_) => &self.shadow[index(look) % DEPTH_LOOKS],
             Step::Early => &self.early[usize::from(look.skinned)],
             _ if look.water => &self.water,
+            _ if look.veil => &self.veil,
             _ => &self.solid[index(look)],
         }
     }
@@ -184,8 +207,17 @@ mod tests {
         };
         let folder = std::env::temp_dir().join(format!("thrust-gl-{}", std::process::id()));
         std::fs::create_dir_all(&folder).expect("folder");
+        let studio = Quality {
+            studio: true,
+            ..Quality::desktop()
+        };
+        let levels = [
+            ("desktop", Quality::desktop()),
+            ("phone", Quality::phone()),
+            ("studio", studio),
+        ];
         for embedded in [false, true] {
-            for (level, quality) in [("desktop", Quality::desktop()), ("phone", Quality::phone())] {
+            for (level, quality) in levels {
                 for source in sources(embedded, &quality)
                     .into_iter()
                     .chain([paint_source(embedded)])

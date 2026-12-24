@@ -1,4 +1,4 @@
-use crate::backend::{Backend, Frame, Look};
+use crate::backend::{Backend, Frame, Layer, Look};
 use thrust_core::Result;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -14,11 +14,20 @@ pub enum Step {
     Solid,
     Sky,
     Water,
+    Veil,
 }
 
 impl Step {
     pub fn depth_only(self) -> bool {
         matches!(self, Self::Shadow(_) | Self::Early)
+    }
+
+    fn layer(self) -> Layer {
+        match self {
+            Self::Water => Layer::Water,
+            Self::Veil => Layer::Veil,
+            _ => Layer::Solid,
+        }
     }
 
     fn look(self, look: Look) -> Look {
@@ -44,6 +53,7 @@ pub(crate) fn draw<B: Backend>(device: &mut B, frame: &Frame<B>, early: bool) ->
     device.set_step(Step::Sky);
     device.draw_sky();
     walk(device, frame, 0, Step::Water);
+    walk(device, frame, 0, Step::Veil);
     device.end_target();
     device.end_drawing()
 }
@@ -52,7 +62,7 @@ fn walk<B: Backend>(device: &mut B, frame: &Frame<B>, view: usize, step: Step) {
     device.set_step(step);
     let mut current = None;
     let mut material = None;
-    for batch in frame.batches(view, step == Step::Water) {
+    for batch in frame.batches(view, step.layer()) {
         let part = batch.part;
         if step == Step::Early && part.look.cutout {
             continue;

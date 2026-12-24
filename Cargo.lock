@@ -2562,7 +2562,6 @@ name = "thrust-render"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
- "fontdue",
  "thrust-animation",
  "thrust-asset",
  "thrust-core",
@@ -2577,6 +2576,7 @@ dependencies = [
 name = "thrust-scene"
 version = "0.1.0"
 dependencies = [
+ "fontdue",
  "thrust-asset",
  "thrust-core",
 ]
