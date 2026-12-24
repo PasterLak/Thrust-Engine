@@ -92,6 +92,7 @@ NVIDIA libraries are not part of this repository. Without them the engine uses i
 | **ECS** | Archetype chunks, sparse components, change detection, families and command buffers. Systems are plain functions, and a missing order between conflicting systems is an error |
 | **Jobs** | Work stealing, parallel loops and job graphs that do not allocate while they run |
 | **Lamps** | Point, spot with cookies, rectangle and IES profile lamps, by day and by night, and glowing meshes that light the scene. 1000 lamps cost 1.6 times the frame time of 10 |
+| **Particles** | Sparks, debris, magic and tracers on the GPU from a fixed pool. They bounce off the real scene, and an empty pool costs nothing |
 | **Dynamic scene** | Meshes, materials, lamps and instances are added and removed while the program runs, inside a fixed memory limit and without a stall |
 | **Animation** | glTF skeletons, morph targets and clips. Poses are blended headless, vertices are deformed on the GPU, and a character at rest costs nothing |
 | **Physics** | Rigid bodies on top of Rapier, buoyancy, a walking capsule and a deterministic cloth solver |

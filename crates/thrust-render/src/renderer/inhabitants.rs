@@ -2,6 +2,7 @@ use super::Renderer;
 use crate::lamps::Lamp;
 use crate::live::{Live, limit};
 use crate::loading::Scene;
+use crate::particles::{Burst, ParticleKind};
 use crate::scene::{Instance, Material, Motion, SceneMesh};
 use thrust_core::{Error, Result};
 use thrust_gpu::Gpu;
@@ -65,6 +66,14 @@ impl Renderer {
 impl Renderer {
     pub fn set_lamp(&mut self, lamp: usize, look: &Lamp) -> Result<()> {
         self.inhabited()?.lamps.set(lamp, look)
+    }
+
+    pub fn burst(&mut self, burst: &Burst) -> Result<()> {
+        self.inhabited()?.particles.burst(burst)
+    }
+
+    pub fn set_particle_kind(&mut self, kind: usize, look: &ParticleKind) -> Result<()> {
+        self.inhabited()?.particles.set_kind(kind, look)
     }
 
     pub fn add_lamp(&mut self, lamp: &Lamp) -> Result<usize> {

@@ -56,6 +56,48 @@ struct Light {
     uint profile;
 };
 
+struct Particle {
+    float3 position;
+    float life;
+    float3 velocity;
+    float age;
+    uint look;
+    uint light;
+    uint resting;
+    uint spare;
+};
+
+struct ParticleKind {
+    float3 color;
+    float size;
+    float3 lastColor;
+    float lastSize;
+    float glow;
+    float opacity;
+    float gravity;
+    float drag;
+    float wind;
+    float impact;
+    float stretch;
+    float spin;
+    float fade;
+    uint shape;
+    uint padding[2];
+};
+
+struct Burst {
+    float3 position;
+    float radius;
+    float3 direction;
+    float spread;
+    float2 speed;
+    float2 life;
+    uint kind;
+    uint first;
+    uint count;
+    uint capacity;
+};
+
 struct LampNode {
     float3 low;
     uint next;
@@ -367,6 +409,11 @@ struct Frame {
     Emitter* shining;
     uint lampNodeCount;
     uint steadyLamps;
+    Particle* particles;
+    ParticleKind* particleKinds;
+    Burst* particleBursts;
+    uint particleCount;
+    uint spare;
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;

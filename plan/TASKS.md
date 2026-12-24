@@ -57,7 +57,7 @@ Blocks ordinary games:
 - [x] X.6 | 004 | Local lights: spot, area and IES lights, lit by day as well as at night | Each type matches the path tracer within the error threshold
 - [x] X.7 | 004 | Light grid or light tree in place of the loop over all lamps | 1000 lights cost close to 10 in a benchmark
 - [x] X.8 | 004 | Emissive meshes sampled as light sources | A glowing mesh lights a room like the path tracer
-- [ ] X.9 | 004, 013 | GPU particles: sparks, debris, magic, tracers | A fixed pool of 100 000 particles, no allocation per frame
+- [x] X.9 | 004, 013 | GPU particles: sparks, debris, magic, tracers | A fixed pool of 100 000 particles, no allocation per frame
 - [ ] X.10 | 004 | General transparent material: glass with refraction, tint and roughness | Matches the path tracer within the error threshold
 - [ ] X.11 | 004 | Decals: bullet holes, dirt, blood, signs | Visible in primary rays and reflections, fixed limit
 
@@ -81,4 +81,5 @@ Performance and hardware reach:
 - [ ] X.26 | 002 | Low-latency mode such as Reflex | Input latency measured before and after
 - [ ] X.28 | 018 | `load_scene` frees the memory of the scene before it | Loading a scene 20 times keeps memory constant
 - [ ] X.29 | 002 | Keep compiled pipelines in a cache file of the engine, because the driver drops its own when it is full | The second start of ThrustVillage compiles nothing, whatever the state of the driver cache
+- [ ] X.30 | 004 | Bloom without square edges around very bright small sources | The night picture of the `particles` example shows round halos
 - [ ] X.27 | 004 | Raster-only path with clustered lighting for GPUs without ray query | ThrustVillage runs with ray query disabled

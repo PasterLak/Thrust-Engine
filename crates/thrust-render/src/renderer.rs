@@ -340,6 +340,7 @@ impl Renderer {
             scene.textures.prepare(gpu)?;
             scene.guides.upload(gpu)?;
             scene.lamps.prepare();
+            scene.particles.prepare(gpu, view.delta)?;
             if let Some(live) = &mut scene.live {
                 live.upload(gpu)?;
             }

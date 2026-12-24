@@ -5,6 +5,7 @@ mod guides;
 mod lamps;
 mod live;
 mod loading;
+mod particles;
 mod renderer;
 mod residency;
 mod resolution;
@@ -20,6 +21,7 @@ mod volumes;
 
 pub use canvas::Canvas;
 pub use lamps::{Lamp, Panel, Spot};
+pub use particles::{Burst, Impact, ParticleKind, ParticleRoom, ParticleShape};
 pub use renderer::{FrameStats, Renderer, RendererConfig, View};
 pub use scene::{
     Instance, LightSource, Material, MaterialFlags, Motion, Room, SceneDesc, SceneMesh, SceneRoom,

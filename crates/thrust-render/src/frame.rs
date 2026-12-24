@@ -119,6 +119,11 @@ pub(crate) struct FrameData {
     pub shining: u64,
     pub lamp_node_count: u32,
     pub steady_lamps: u32,
+    pub particles: u64,
+    pub particle_kinds: u64,
+    pub particle_bursts: u64,
+    pub particle_count: u32,
+    pub spare: u32,
     pub studio: StudioData,
 }
 

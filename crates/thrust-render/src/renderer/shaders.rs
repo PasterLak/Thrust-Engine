@@ -37,9 +37,11 @@ pub(super) enum Shader {
     Cull,
     Pyramid,
     Skin,
+    ParticleSpawn,
+    ParticleStep,
 }
 
-const COMPUTE: [&str; 29] = [
+const COMPUTE: [&str; 31] = [
     "sky_map",
     "gbuffer",
     "lighting",
@@ -69,15 +71,20 @@ const COMPUTE: [&str; 29] = [
     "cull",
     "pyramid",
     "skin",
+    "particle_spawn",
+    "particle_step",
 ];
-const DRAWING: [(&str, Stage); 2] = [
+const DRAWING: [(&str, Stage); 4] = [
     ("cluster_mesh", Stage::Mesh),
     ("cluster_fragment", Stage::Fragment),
+    ("particle_mesh", Stage::Mesh),
+    ("particle_fragment", Stage::Fragment),
 ];
 
 pub(super) struct Pipelines {
     compute: Vec<PipelineId>,
     pub clusters: Option<[PipelineId; 2]>,
+    pub particles: Option<PipelineId>,
     constants: [u32; 2],
 }
 
@@ -86,7 +93,17 @@ fn drawing<'a>(codes: &'a [Vec<u32>], constants: &'a [u32; 3]) -> MeshPipeline<'
         mesh: &codes[0],
         fragment: &codes[1],
         color: Format::R32Uint,
-        depth: Format::Depth32Float,
+        depth: Some(Format::Depth32Float),
+        constants,
+    }
+}
+
+fn floating<'a>(codes: &'a [Vec<u32>], constants: &'a [u32; 2]) -> MeshPipeline<'a> {
+    MeshPipeline {
+        mesh: &codes[2],
+        fragment: &codes[3],
+        color: Format::Rgba16Float,
+        depth: None,
         constants,
     }
 }
@@ -105,9 +122,15 @@ impl Pipelines {
         } else {
             None
         };
+        let particles = if supported {
+            Some(gpu.create_mesh_pipeline(&floating(&codes, &constants))?)
+        } else {
+            None
+        };
         Ok(Self {
             compute,
             clusters,
+            particles,
             constants,
         })
     }
@@ -126,6 +149,9 @@ impl Pipelines {
         }
         for change in drawn {
             codes[change.index - COMPUTE.len()] = change.code;
+        }
+        if let Some(id) = self.particles {
+            gpu.replace_mesh_pipeline(id, &floating(codes, &self.constants))?;
         }
         let [studio, parked] = self.constants;
         for (cutout, id) in self.clusters.iter().flatten().enumerate() {

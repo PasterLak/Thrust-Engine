@@ -149,6 +149,11 @@ impl Renderer {
             shining: gpu.address(scene.lamps.shining)?,
             lamp_node_count: scene.lamps.active_nodes(sky.night),
             steady_lamps: scene.lamps.steady(),
+            particles: 0,
+            particle_kinds: 0,
+            particle_bursts: 0,
+            particle_count: 0,
+            spare: 0,
             guides: scene.guides.address(gpu)?,
             raster: match self.clusters() {
                 Some(clusters) => gpu.address(clusters.work)?,
@@ -163,6 +168,9 @@ impl Renderer {
             snowfall: environment.snowfall,
             studio: StudioData::zeroed(),
         };
+        if self.pipelines.particles.is_some() {
+            scene.particles.fill(gpu, &mut data)?;
+        }
         if let Some(studio) = &self.studio {
             studio.apply(&mut data);
         }

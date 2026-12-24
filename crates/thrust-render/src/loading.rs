@@ -2,6 +2,7 @@ use crate::clusters::{ClusterBuffers, ClusterList, MeshClusters, cluster_meshes}
 use crate::guides::{GuideList, Guides, matrix_rows};
 use crate::lamps::Lamps;
 use crate::live::{Live, LiveBuffers};
+use crate::particles::Particles;
 use crate::scene::{Instance, Material, Motion, SceneDesc, SceneMesh, SceneStats};
 use crate::skins::{Actors, Cast, skins_by_mesh};
 use crate::streaming::TextureStreamer;
@@ -17,6 +18,7 @@ pub(crate) struct Scene {
     pub geometries: BufferId,
     pub textures: TextureStreamer,
     pub lamps: Lamps,
+    pub particles: Particles,
     pub rooms: BufferId,
     pub room_light: BufferId,
     pub room_count: u32,
@@ -283,6 +285,7 @@ impl Scene {
             rooms: gpu.create_buffer_with(bytemuck::cast_slice(&rooms))?,
             geometries,
             lamps,
+            particles: Particles::new(gpu, &desc.particles)?,
             instances,
             animated,
             previous: gpu.create_buffer(count * TRANSFORM_BYTES, BufferKind::Device)?,

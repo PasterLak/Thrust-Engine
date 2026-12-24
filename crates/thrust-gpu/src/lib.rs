@@ -31,7 +31,7 @@ pub use heap::{HeapId, ImageNeeds, ImagePlace};
 pub use neural::NeuralInputs;
 pub use pool::{PoolSize, PooledMesh, PooledPart};
 pub use ranges::Ranges;
-pub use raster::{MeshDraw, MeshPipeline, Raster};
+pub use raster::{MeshDraw, MeshPipeline, Overlay, Raster};
 pub use resources::{BufferId, BufferKind, Format, ImageDesc, ImageId};
 pub use streaming::ImageUpload;
 pub use sync::{Usage, UsageSet};

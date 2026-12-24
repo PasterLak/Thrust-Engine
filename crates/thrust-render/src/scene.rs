@@ -1,4 +1,5 @@
 use crate::lamps::Lamp;
+use crate::particles::ParticleRoom;
 use std::ops::{BitOr, Range};
 use thrust_asset::{Influence, MorphDelta};
 use thrust_asset::{LightProfile, Mesh};
@@ -272,6 +273,7 @@ pub struct SceneDesc {
     pub room_light: Vec<u32>,
     pub skins: Vec<Skin>,
     pub room: SceneRoom,
+    pub particles: ParticleRoom,
 }
 
 #[derive(Clone, Copy, Debug)]
