@@ -1,4 +1,4 @@
-#include "layers.slang"
+#include "brushed.slang"
 #include "lens_common.slang"
 #include "panes.slang"
 #include "lights.slang"
@@ -26,7 +26,7 @@ float3 roughNormal(float3 normal, float roughness, float2 u) {
     return normalize(t * (sine * cos(2.0 * PI * u.y)) + b * (sine * sin(2.0 * PI * u.y)) + normal * cosine);
 }
 
-float3 sunLight(Frame* frame, Surface surface, float3 direction, bool foliage, float3 f0, inout Random random, float gloss = 1.0) {
+float3 sunLight(Frame* frame, Surface surface, float3 direction, bool foliage, float3 f0, inout Random random, float gloss = 1.0, Grooves grooves = {}) {
     float3 key = frame->lightDirection;
     bool below = dot(surface.normal, key) <= 0.0;
     if (below && !foliage) return float3(0.0);
@@ -50,6 +50,7 @@ float3 sunLight(Frame* frame, Surface surface, float3 direction, bool foliage, f
     float nl = saturate(facing);
     float nv = max(dot(surface.shading, view), 1e-3);
     float shape = min(a * a / max(d * d, 1e-9) * 0.25 / max(lerp(2.0 * nl * nv, nl + nv, a) * 0.5, 1e-3) * nl, 60.0);
+    if (grooves.strength > 0.0) shape = groovedShine(grooves, surface.shading, view, key, surface.roughness);
     float3 fresnel = f0 + (1.0 - f0) * pow(1.0 - saturate(dot(view, h)), 5.0);
     float3 sparks = surface.snow > 0.5 ? snowGlitter(frame, surface.position, surface.shading, view, seenFrom(frame, frame->eye, surface.position) * pixelCone(frame, seenFrom(frame, frame->eye, surface.position), frame->outputSize.y)) : float3(0.0);
     return frame->lightColor * visible * (base * nl + shape * fresnel * gloss + sparks);
@@ -118,6 +119,7 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
         bool foliage = (surface.flags & FLAG_LEAFY) != 0;
         float3 f0 = lerp(float3(surface.water ? 0.022 : (surface.flags & FLAG_SKIN) != 0 ? SKIN_MIRROR : 0.04), surface.albedo, surface.metal);
         bool skin = hit.valid && (surface.flags & FLAG_SKIN) != 0 && surface.snow < 0.5 && bounce < 3;
+        Grooves grooves = {};
         float over = 0.0;
         float fuzzShare = 0.0;
         float3 fuzz = float3(0.0);
@@ -138,11 +140,16 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
         } else if (hit.valid) {
             Layers layers = {};
             if ((surface.flags & FLAG_LAYERED) != 0) layers = layersOf(frame->materials[frame->geometries[hit.geometry].material]);
+            if (layers.brushed != 0.0 && layers.coat + layers.sheen <= 0.0) {
+                float3 along = groovesAt(frame, hit, surface.shading);
+                if (layers.brushed < 0.0) along = cross(surface.shading, along);
+                grooves = { along, cross(surface.shading, along), round(abs(layers.brushed) * 7.0) / 7.0 * 0.95 };
+            }
             float facing = saturate(-dot(surface.shading, direction));
             over = coatShare(layers.coat, facing);
             fuzz = sheenTint(layers.sheen, surface.albedo);
             fuzzShare = sheenShare(facing) * max(fuzz.r, max(fuzz.g, fuzz.b));
-            found += sunLight(frame, surface, direction, foliage, f0, random) * ((1.0 - over) * (1.0 - fuzzShare));
+            found += sunLight(frame, surface, direction, foliage, f0, random, 1.0, grooves) * ((1.0 - over) * (1.0 - fuzzShare));
             if (layers.coat + layers.sheen > 0.0) found += layerSun(frame, surface, direction, layers.coat, fuzz, random);
             float3 start = offsetOrigin(surface.position, surface.normal, 1.0);
             found += surface.albedo * ((1.0 - surface.metal) * (1.0 - over) * (1.0 - fuzzShare)) * sampleLamps(frame, surface.position, surface.shading, foliage, start, random);
@@ -165,6 +172,7 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
             if (dot(direction, surface.normal) < 0.01) direction = normalize(direction + surface.normal * (0.01 - dot(direction, surface.normal)));
         } else if (mirrored) {
             float3 facet = surface.roughness > 0.03 ? roughNormal(surface.shading, surface.roughness, random.next2()) : surface.shading;
+            if (grooves.strength > 0.0) facet = groovedNormal(grooves, surface.shading, surface.roughness, random.next2());
             direction = reflect(direction, facet);
             kept *= scale / chance;
             if (dot(direction, surface.normal) < 0.01) direction = normalize(direction + surface.normal * (0.01 - dot(direction, surface.normal)));

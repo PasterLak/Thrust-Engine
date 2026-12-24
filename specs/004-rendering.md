@@ -53,8 +53,8 @@ Every view provides jitter, unjittered matrices for the current and previous fra
 Surfaces too rough for a reflection ray take the sky in the mirror direction. Where that direction points down, they take the ground instead: the light the surface already gathered, less the share of the sky, divided by the share below the horizon. It costs no ray. The `layers` example fails when the underside of a blue metal ball is more than 16 of 255 off the path tracer.
 
 ## Material layers
-`Material::coat` lays clear lacquer over any surface: a smooth mirror of 4 % that grows at the edge, takes its light from the base and gets the reflection ray. `Material::sheen` adds the soft edge light of velvet, half tinted by the surface. A material has one of them, sheen wins.
-- Both live in the bits of the metal channel, no image is added. They show on seen surfaces and in the path tracer, reflections and bounces see the base.
+`Material::coat` lays clear lacquer over any surface: a smooth mirror of 4 % that grows at the edge, takes its light from the base and gets the reflection ray. `Material::sheen` adds the soft edge light of velvet, half tinted by the surface. `Material::brushed` stretches highlights and reflections across fine grooves: 1 for deep grooves along U of the texture, -1 along V, for brushed metal and lathe marks. A material has one of the three, sheen before coat before brushed.
+- All live in the bits of the metal channel, no image is added. Grooves keep 7 depths and 32 directions, dithered over frames, and are either metal or not. Reflections of the sky take 6 samples across the grooves. They show on seen surfaces and in the path tracer, reflections and bounces see the base.
 - Leaves, water, glass, skin, windows and snow take no layer.
 - `cargo run --release -p thrust-render --example layers -- --validation` fails when layers add more than 1.0 to the mean difference to the path tracer.
 

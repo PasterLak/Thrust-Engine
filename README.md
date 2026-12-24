@@ -95,7 +95,7 @@ NVIDIA libraries are not part of this repository. Without them the engine uses i
 | **Particles** | Sparks, debris, magic and tracers on the GPU from a fixed pool. They bounce off the real scene, and an empty pool costs nothing |
 | **Glass** | Clear, tinted, frosted and solid glass that bends light, checked against the path tracer |
 | **Skin** | Light that spreads under the skin and shines red through thin parts, pores, lines and folds that bend with the body, checked against the path tracer |
-| **Material layers** | Lacquer over paint, wood or metal and the soft edge of velvet, checked against the path tracer |
+| **Material layers** | Lacquer over paint, wood or metal, the soft edge of velvet and the stretched highlights of brushed metal, checked against the path tracer |
 | **Environment maps** | A Radiance HDR panorama in place of the sky lights the scene and shows in reflections. Its sun is found by itself and casts sharp shadows |
 | **Panes** | Split screen, a map with an orthographic lens and camera pictures on materials: up to four views in one frame, each with its own size |
 | **Decals** | Up to 1024 painted boxes with color, roughness and normals, visible in reflections too, added and removed at run time |

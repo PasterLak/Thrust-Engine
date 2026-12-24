@@ -53,7 +53,7 @@ float3 seenLight(Frame* frame, Hit hit, float3 origin, float3 direction, float t
 void main(uint3 id: SV_DispatchThreadID) {
     Frame* frame = push.frame;
     if (any(id.xy >= frame->size)) return;
-    if (abs(images[frame->material][id.xy].z - GLASS_KIND) > 0.02) return;
+    if (abs(images[frame->material][id.xy].z - GLASS_KIND) > 0.005) return;
     Random random = Random(id.xy, frame->index, 53);
     float2 uv = pixelUv(frame, id.xy);
     int rays = isAside(frame, uv) ? 1 : 3;
