@@ -1,5 +1,4 @@
-#include "layers.slang"
-#include "scene.slang"
+#include "brushed.slang"
 #include "clusters.slang"
 #include "skin_light.slang"
 #include "skin_detail.slang"
@@ -96,8 +95,16 @@ void main(uint3 id: SV_DispatchThreadID) {
     }
     if ((surface.flags & FLAG_LAYERED) != 0 && kind == 0.0) {
         Layers layers = layersOf(frame->materials[frame->geometries[hit.geometry].material]);
-        kind = layers.sheen > 0.0 ? SHEEN_KIND : COAT_KIND;
-        surface.metal = packLayers(surface.metal, layers);
+        if (layers.coat + layers.sheen > 0.0) {
+            kind = layers.sheen > 0.0 ? SHEEN_KIND : COAT_KIND;
+            surface.metal = packLayers(surface.metal, layers);
+        } else {
+            Random dither = Random(id.xy, frame->index, 61);
+            float3 along = groovesAt(frame, hit, surface.shading);
+            if (layers.brushed < 0.0) along = cross(surface.shading, along);
+            kind = surface.metal > 0.5 ? BRUSHED_METAL_KIND : BRUSHED_KIND;
+            surface.metal = packGrooves(surface.shading, along, abs(layers.brushed), dither.next());
+        }
     }
     bool lit = (surface.flags & (FLAG_GLOW | FLAG_PORTAL)) != 0;
     if (STUDIO && (lit || (surface.flags & FLAG_PIT) != 0)) {

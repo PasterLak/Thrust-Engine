@@ -45,6 +45,7 @@ struct Material {
     float scatter;
     float coat;
     float sheen;
+    float brushed;
 };
 
 struct Light {
@@ -509,6 +510,8 @@ struct Push {
 static const uint NO_TEXTURE = 0xffffffff;
 static const float COAT_KIND = 2.0 / 255.0;
 static const float SHEEN_KIND = 5.0 / 255.0;
+static const float BRUSHED_METAL_KIND = 8.0 / 255.0;
+static const float BRUSHED_KIND = 18.0 / 255.0;
 static const float WINDOW_KIND = 0.2;
 static const float SNOW_KIND = 0.15;
 static const float GLASS_KIND = 0.05;

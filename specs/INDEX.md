@@ -29,6 +29,7 @@
 | 026 | 026-metal.md | Metal renderer for Macs |
 | 027 | 027-shared-raster.md | What OpenGL and Metal share: passes, shader formulas, render scale. How to add a feature once |
 | 028 | 028-panes.md | split screen, maps with an orthographic lens, camera pictures on materials |
+| 029 | 029-sheet.md | sprites, shapes and text over the picture, drawn on the GPU |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |
