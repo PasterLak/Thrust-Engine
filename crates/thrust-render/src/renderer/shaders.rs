@@ -80,22 +80,30 @@ const COMPUTE: [&str; 34] = [
     "boards",
     "view_panes",
 ];
-const DRAWING: [(&str, Stage); 6] = [
+const DRAWING: [(&str, Stage); 8] = [
     ("cluster_mesh", Stage::Mesh),
     ("cluster_fragment", Stage::Fragment),
     ("particle_mesh", Stage::Mesh),
     ("particle_fragment", Stage::Fragment),
     ("line_mesh", Stage::Mesh),
     ("line_fragment", Stage::Fragment),
+    ("sheet_mesh", Stage::Mesh),
+    ("sheet_fragment", Stage::Fragment),
 ];
 
 pub(super) const PIPELINE_FILE: &str = "pipelines.bin";
-const LINE_CODES: usize = 4;
+const FLAT_CODES: usize = 4;
 
 const ON_DEMAND: [Shader; 2] = [Shader::Path, Shader::PathFilter];
 
+#[derive(Clone, Copy)]
+pub(super) enum Flat {
+    Lines,
+    Sheet,
+}
+
 #[derive(Default)]
-struct LinePipeline {
+struct FlatPipeline {
     codes: Vec<Vec<u32>>,
     made: Option<(PipelineId, Format)>,
 }
@@ -105,7 +113,7 @@ pub(super) struct Pipelines {
     asleep: Vec<(usize, Vec<u32>)>,
     pub clusters: Option<[PipelineId; 2]>,
     pub particles: Option<PipelineId>,
-    lines: LinePipeline,
+    flat: [FlatPipeline; 2],
     constants: [u32; 2],
 }
 
@@ -135,7 +143,7 @@ pub(super) fn keep_pipelines(gpu: &mut Gpu) {
     let _ = gpu.keep_pipelines();
 }
 
-impl LinePipeline {
+impl FlatPipeline {
     fn desc<'a>(&'a self, color: Format, constants: &'a [u32; 2]) -> MeshPipeline<'a> {
         MeshPipeline {
             mesh: &self.codes[0],
@@ -149,13 +157,14 @@ impl LinePipeline {
 }
 
 impl Pipelines {
-    pub fn lines(&self) -> Option<PipelineId> {
-        self.lines.made.map(|(id, _)| id)
+    pub fn flat(&self, kind: Flat) -> Option<PipelineId> {
+        self.flat[kind as usize].made.map(|(id, _)| id)
     }
 
-    pub fn wake_lines(&mut self, gpu: &mut Gpu, color: Format) -> Result<()> {
-        let desc = self.lines.desc(color, &self.constants);
-        let id = match self.lines.made {
+    pub fn wake_flat(&mut self, gpu: &mut Gpu, kind: Flat, color: Format) -> Result<()> {
+        let flat = &mut self.flat[kind as usize];
+        let desc = flat.desc(color, &self.constants);
+        let id = match flat.made {
             Some((_, made)) if made == color => return Ok(()),
             Some((id, _)) => {
                 gpu.replace_mesh_pipeline(id, &desc)?;
@@ -163,7 +172,7 @@ impl Pipelines {
             }
             None => gpu.create_mesh_pipeline(&desc)?,
         };
-        self.lines.made = Some((id, color));
+        flat.made = Some((id, color));
         keep_pipelines(gpu);
         Ok(())
     }
@@ -171,10 +180,8 @@ impl Pipelines {
     pub fn new(gpu: &mut Gpu, store: &AssetStore, studio: bool) -> Result<Self> {
         let mut shaders = load(store)?;
         let mut codes = shaders.split_off(COMPUTE.len());
-        let lines = LinePipeline {
-            codes: codes.split_off(LINE_CODES),
-            made: None,
-        };
+        let sheet = codes.split_off(FLAT_CODES + 2);
+        let flat = [codes.split_off(FLAT_CODES), sheet].map(|codes| FlatPipeline { codes, made: None });
         let constants = [u32::from(studio), u32::from(cfg!(not(windows)))];
         let asleep: Vec<_> = ON_DEMAND
             .iter()
@@ -204,7 +211,7 @@ impl Pipelines {
             asleep,
             clusters,
             particles,
-            lines,
+            flat,
             constants,
         })
     }
@@ -246,13 +253,15 @@ impl Pipelines {
         }
         for change in drawn {
             let index = change.index - COMPUTE.len();
-            match index.checked_sub(LINE_CODES) {
-                Some(index) => self.lines.codes[index] = change.code,
+            match index.checked_sub(FLAT_CODES) {
+                Some(index) => self.flat[index / 2].codes[index % 2] = change.code,
                 None => codes[index] = change.code,
             }
         }
-        if let Some((id, color)) = self.lines.made {
-            gpu.replace_mesh_pipeline(id, &self.lines.desc(color, &self.constants))?;
+        for flat in &self.flat {
+            if let Some((id, color)) = flat.made {
+                gpu.replace_mesh_pipeline(id, &flat.desc(color, &self.constants))?;
+            }
         }
         if let Some(id) = self.particles {
             gpu.replace_mesh_pipeline(id, &floating(codes, &self.constants))?;

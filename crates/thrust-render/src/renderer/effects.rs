@@ -1,6 +1,6 @@
 use super::Renderer;
 use super::passes::{Declaring, image, images};
-use super::shaders::Shader;
+use super::shaders::{Flat, Shader};
 use crate::backdrops::Shown;
 use crate::frame::{FrameData, PushData};
 use thrust_asset::Backdrop;
@@ -67,14 +67,22 @@ impl Renderer {
 
     pub(super) fn prepare_lines(&mut self, gpu: &mut Gpu) -> Result<()> {
         self.line_records = None;
-        if self.lines.count() > 0 && gpu.caps().mesh_shaders {
-            let color = match self.settings.paper_white {
-                Some(_) => Format::Rgba16Float,
-                None => Format::Rgba8Unorm,
-            };
-            self.pipelines.wake_lines(gpu, color)?;
+        self.sheet_records = None;
+        if self.pipelines.clusters.is_none() {
+            return Ok(());
+        }
+        let color = match self.settings.paper_white {
+            Some(_) => Format::Rgba16Float,
+            None => Format::Rgba8Unorm,
+        };
+        if self.lines.count() > 0 {
+            self.pipelines.wake_flat(gpu, Flat::Lines, color)?;
             self.lines.upload(gpu)?;
             self.line_records = self.lines.address(gpu)?;
+        }
+        if self.sheet.count() > 0 && !self.headset {
+            self.pipelines.wake_flat(gpu, Flat::Sheet, color)?;
+            self.sheet_records = self.sheet.prepare(gpu)?;
         }
         Ok(())
     }

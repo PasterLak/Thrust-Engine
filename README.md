@@ -98,6 +98,7 @@ NVIDIA libraries are not part of this repository. Without them the engine uses i
 | **Material layers** | Lacquer over paint, wood or metal, the soft edge of velvet and the stretched highlights of brushed metal, checked against the path tracer |
 | **Environment maps** | A Radiance HDR panorama in place of the sky lights the scene and shows in reflections. Its sun is found by itself and casts sharp shadows |
 | **Panes** | Split screen, a map with an orthographic lens and camera pictures on materials: up to four views in one frame, each with its own size |
+| **2D drawing** | Sprites, round boxes, lines and text over the picture, drawn on the GPU. Text comes from the curves of the font and is sharp at any size, 10 000 sprites take 0.14 ms on an RTX 3060 Ti |
 | **Decals** | Up to 1024 painted boxes with color, roughness and normals, visible in reflections too, added and removed at run time |
 | **Dynamic scene** | Meshes, materials, lamps and instances are added and removed while the program runs, inside a fixed memory limit and without a stall |
 | **Animation** | glTF skeletons, morph targets and clips. Poses are blended headless, vertices are deformed on the GPU, and a character at rest costs nothing |

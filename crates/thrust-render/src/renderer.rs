@@ -23,6 +23,7 @@ use crate::loading::Scene;
 use crate::resolution::ResolutionScaler;
 use crate::scene::{MaterialFlags, SceneDesc, SceneStats, View};
 use crate::settings::{Settings, Upscaler};
+use crate::sheet::Sheet;
 use crate::skins::Actor;
 use crate::studio::Studio;
 use crate::sun::Environment;
@@ -103,6 +104,8 @@ pub struct Renderer {
     boards: Boards,
     backdrop: Option<Shown>,
     lines: Lines,
+    sheet: Sheet,
+    sheet_records: Option<u64>,
     line_records: Option<u64>,
     hidden: Hidden,
 }
@@ -177,6 +180,8 @@ impl Renderer {
             boards: Boards::new(gpu)?,
             backdrop: None,
             lines: Lines::default(),
+            sheet: Sheet::default(),
+            sheet_records: None,
             line_records: None,
             hidden: Hidden::default(),
         })
@@ -426,6 +431,7 @@ impl Renderer {
             scene.textures.record(&mut commands)?;
         }
         self.boards.upload(&mut commands)?;
+        self.sheet.upload(&mut commands)?;
         self.graph.execute(&mut commands, |commands, name, work| {
             self.record(commands, name, work, &frames[0])
         })?;
@@ -433,6 +439,7 @@ impl Renderer {
             scene.textures.collect(&mut commands)?;
         }
         self.lines.clear();
+        self.sheet.clear();
         self.internal = frames[0].size;
         for (index, data) in frames.iter().enumerate() {
             self.for_eye(index, |renderer| {

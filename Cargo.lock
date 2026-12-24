@@ -2467,6 +2467,7 @@ dependencies = [
 name = "thrust-render"
 version = "0.1.0"
 dependencies = [
+ "ab_glyph",
  "bytemuck",
  "fontdue",
  "thrust-animation",
