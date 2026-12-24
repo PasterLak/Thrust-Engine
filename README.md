@@ -98,6 +98,7 @@ NVIDIA libraries are not part of this repository. Without them the engine uses i
 | **Physics** | Rigid bodies on top of Rapier, buoyancy, a walking capsule and a deterministic cloth solver |
 | **Spatial queries** | BVH, dynamic tree and k-d tree for ray, range and frustum queries |
 | **Assets** | glTF models, texture compression, mesh simplification and a disk cache |
+| **Input** | Keyboard, mouse and up to four gamepads with hot plugging (evdev on Linux, XInput on Windows) |
 | **Audio** | Low-latency output, WAV clips and procedural sound |
 | **Agent tooling** | An AI agent or a test reads, changes, steps, saves, replays and compares a running project through seven MCP tools |
 
@@ -165,7 +166,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-ngx-relay` | Small helper library for NVIDIA NGX |
 | `thrust-reflect` | Type data for reading, changing and saving components |
 | `thrust-shader` | Slang compilation and shader cache |
-| `thrust-platform` | Window, input, default icon and other OS calls |
+| `thrust-platform` | Window, keyboard, mouse and gamepad input, default icon and other OS calls |
 | `thrust-audio` | Sound output, clips and synthesis |
 | `thrust-ecs` | World, queries, commands and system schedule, headless |
 | `thrust-spatial` | Spatial data structures |
