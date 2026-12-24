@@ -36,7 +36,7 @@ A draw is one mesh part with all its visible instances. Parts are sorted by prog
 ## What looks different from the ray traced renderer
 - No bounced light, reflections of objects, contact shadows from the sky or lamp shadows. Rooms and covered places are too bright by day.
 - Clouds are flat and cast no shadow. No volumetric fog, particles, puddles, tracks, rain or falling snow. Wet and snowy surfaces are only tinted.
-- Water reflects the sky and hides the ground by depth, without refraction.
+- Water reflects the sky and hides the ground by depth, without refraction. Waves that get smaller than a pixel in the distance fade out, or they would form rings.
 - `TERRAIN` and `BLENDED` materials show their own textures without blending, `WINDOW` is dark glass, studio materials are drawn as plain ones.
 - `SceneDesc::lamps`, `profiles`, `decals` and `particles` are ignored, only `lights` shine. `GLASS` materials are drawn solid.
 - `Blanket` motion and the tables `rooms` and `room_light` are ignored.
@@ -62,6 +62,8 @@ RTX 3060 Ti and i7-12700K, desktop context, 1280x720, medians. This says nothing
 | 8000 instances, 1000 added and removed per frame | 0.39 ms | 1.44 ms | constant |
 
 ## Painter
+The letters and the list of quads live in `thrust-raster`, `GlCanvas` draws them. `thrust-metal` has the same painter.
+
 `Painter` draws the flat interface of ordinary programs, without a scene. It takes a `GlContext` like the renderer, and a program uses one or the other.
 
 - Coordinates are pixels from the upper left corner. Colours are plain 8 bit values and are not converted.

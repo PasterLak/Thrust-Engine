@@ -2,9 +2,11 @@ mod actors;
 pub mod backend;
 mod cascades;
 mod frame;
+mod glyphs;
 mod lamps;
 mod materials;
 mod meshes;
+mod painter;
 mod quality;
 mod ranges;
 mod renderer;
@@ -14,6 +16,7 @@ mod world;
 
 pub use actors::Actor;
 pub use backend::Backend;
+pub use painter::{Canvas, Painter, Quad};
 pub use quality::Quality;
 pub use renderer::{FrameStats, MemoryUse, Renderer, RendererConfig};
 pub use thrust_scene::{

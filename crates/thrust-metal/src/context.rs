@@ -1,11 +1,15 @@
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::ProtocolObject;
-use objc2_metal::{MTLCopyAllDevices, MTLCreateSystemDefaultDevice, MTLDevice, MTLPixelFormat};
+use objc2_metal::{MTLCopyAllDevices, MTLCreateSystemDefaultDevice, MTLDevice, MTLGPUFamily, MTLPixelFormat};
+use thrust_asset::TextureCoding;
 use thrust_core::{Error, Result};
 use thrust_platform::{MetalSurface, Window};
+use thrust_raster::backend::Limits;
 
 pub(crate) type Gpu = Retained<ProtocolObject<dyn MTLDevice>>;
 pub(crate) const SCREEN: MTLPixelFormat = MTLPixelFormat::BGRA8Unorm;
+const LARGEST_TEXTURE: u32 = 16_384;
+const UNIFORM_ALIGNMENT: usize = 256;
 
 #[derive(Clone, Copy, Debug)]
 pub struct MetalConfig {
@@ -63,4 +67,32 @@ impl MetalContext {
             })
         })
     }
+}
+
+pub(crate) fn limits(gpu: &Gpu, wanted: Option<TextureCoding>) -> Result<Limits> {
+    let blocks = gpu.supportsBCTextureCompression();
+    let mobile = gpu.supportsFamily(MTLGPUFamily::Apple2);
+    let coding = wanted.unwrap_or(match (blocks, mobile) {
+        (true, _) => TextureCoding::Bc,
+        (false, true) => TextureCoding::Etc2,
+        (false, false) => TextureCoding::Plain,
+    });
+    let known = match coding {
+        TextureCoding::Bc => blocks,
+        TextureCoding::Etc2 => mobile,
+        TextureCoding::Plain => true,
+    };
+    if !known {
+        let text = format!("this GPU has no {coding:?} textures");
+        return Err(Error::new("metal.limit", text));
+    }
+    let samples = [8, 4, 2]
+        .into_iter()
+        .find(|count| gpu.supportsTextureSampleCount(*count));
+    Ok(Limits {
+        coding,
+        largest_texture: LARGEST_TEXTURE,
+        uniform_alignment: UNIFORM_ALIGNMENT,
+        samples: samples.unwrap_or(1) as u32,
+    })
 }

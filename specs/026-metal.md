@@ -25,7 +25,15 @@ A program picks one: `MetalContext::for_window(window, MetalConfig::default())` 
 ## Shaders
 `shaders/*.metal` are joined into one library and compiled at start, because the offline compiler is part of Xcode and not of every Mac. Function constants make the variants. The formulas repeat the GLSL ones, and `metal_compare` keeps both alike: change both.
 
+## Painter
+`thrust_metal::Painter` has the calls of the OpenGL one (`022-opengl.md`). Letters, clipping and the list of quads are shared in `thrust-raster`, and a `Canvas` per API only keeps the letter texture and draws the list. Letters travel through staging chunks, quads through one buffer per frame in flight. A program uses either the painter or the renderer on a window.
+
+## Without vertical sync
+macOS shows at most one picture per refresh and keeps three. A program that draws faster waits in `present` until one is free, so single frames take up to two refreshes longer although neither processor is busy. Use vertical sync outside of measurements.
+
 ## Devices
+On a Mac with two GPUs, the first window on the strong one takes about 1.4 s, because macOS switches the screen over to it. `low_power` avoids that.
+
 `MetalConfig::low_power` picks the GPU that is built into the processor. BC textures are used where the GPU has them, ETC2 on Apple GPUs without BC, else plain RGBA.
 
 ## Cost
@@ -51,5 +59,6 @@ Run with `MTL_DEBUG_LAYER=1`, which turns on Metal's own validation.
 - `cargo tree -p thrust-metal -e normal` contains neither `glow` nor `ash`.
 - `metal_village` renders with both GPUs (`--low-power`) and both qualities (`--phone`) without a problem.
 - `metal_compare` finds a mean difference below 1 of 255 to `thrust-gl`, over tiles of 16 pixels. Measured: 0.3 to 0.5.
+- The painters of both APIs differ by at most 1 of 255 in any pixel. Measured: 0. `metal_compare` checks this too.
 - `metal_moving` passes the checks of `moving`: memory is constant and frames allocate nothing.
 - `metal_window 3300` runs for a minute with constant memory.

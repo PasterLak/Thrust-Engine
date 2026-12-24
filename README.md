@@ -100,7 +100,7 @@ NVIDIA libraries are not part of this repository. Without them the engine uses i
 | **Physics** | Rigid bodies on top of Rapier, buoyancy, a walking capsule and a deterministic cloth solver |
 | **Spatial queries** | BVH, dynamic tree and k-d tree for ray, range and frustum queries |
 | **Assets** | glTF models, texture compression, mesh simplification and a disk cache |
-| **Input** | Keyboard, mouse and up to four gamepads with hot plugging and vibration (evdev on Linux, XInput on Windows) |
+| **Input** | Keyboard, mouse and up to four gamepads with hot plugging and vibration (evdev on Linux, XInput on Windows, GameController without vibration on macOS) |
 | **Audio** | Low-latency output, WAV clips and procedural sound |
 | **Hot reload** | Edited project code and shaders go live in a running program and the world keeps its state. A shipped build links everything statically |
 | **VR** | Two eyes in one frame that share all world updates, at 1.6 to 1.7 times the cost of one, with optional foveation. Sharp windows and signs in the world, held and thrown bodies. The OpenXR session with poses, controllers and haptics starts on a Quest 3 over Link, a longer test while worn is still open. |
@@ -179,7 +179,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-render` | Ray-traced renderer, shaders, settings |
 | `thrust-xr` | Headsets through OpenXR: session, eyes, controllers, and a simulated head for tests |
 | `thrust-gl` | Simple raster renderer for OpenGL 3.3 and ES 3.0, takes the same scenes. `Painter` draws rectangles and text for ordinary programs |
-| `thrust-metal` | The same raster renderer for Macs on Metal |
+| `thrust-metal` | The same raster renderer and `Painter` for Macs on Metal |
 | `thrust-raster` | CPU side of both raster renderers: culling, lamps, sky, meshes |
 | `thrust-gl-kit` | OpenGL 3.3 building blocks for games with their own shaders: buffers, bloom, vector text, automatic render scale |
 | `thrust-graph` | Render graph: pass order, barriers and shared memory |

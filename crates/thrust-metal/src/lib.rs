@@ -1,6 +1,7 @@
 #![cfg(target_os = "macos")]
 
 mod backend;
+mod canvas;
 mod context;
 mod formats;
 mod pass;
@@ -9,6 +10,7 @@ mod recorder;
 mod targets;
 
 pub use backend::Metal;
+pub use canvas::MetalCanvas;
 pub use context::{MetalConfig, MetalContext};
 pub use thrust_raster::{
     Actor, Environment, FrameStats, Instance, LightSource, Material, MaterialFlags, MemoryUse, Motion,
@@ -16,4 +18,5 @@ pub use thrust_raster::{
     Visibility,
 };
 
+pub type Painter = thrust_raster::Painter<MetalCanvas>;
 pub type Renderer = thrust_raster::Renderer<Metal>;
