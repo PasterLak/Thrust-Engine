@@ -83,10 +83,12 @@ float2 cloudWeather(Frame* frame, float2 p, float cover) {
 float cloudBody(Frame* frame, float3 p, float2 weather, float height) {
     float ceiling = lerp(lerp(0.22, 1.0, weather.y), 1.0, frame->rain * 0.6);
     float profile = smoothstep(0.0, 0.07, height) * (1.0 - smoothstep(ceiling * 0.3, ceiling, height));
+    if (profile <= 0.0) return 0.0;
+    float need = 1.02 - weather.x * 0.58 - frame->rain * 0.24;
     float shape = volumeNoise(frame, p * float3(0.23, 0.3, 0.23)).r;
+    if ((shape * 0.72 + 0.28) * lerp(0.6, 1.0, profile) <= need) return 0.0;
     float lumps = volumeNoise(frame, float3(p.z * 0.61, p.y * 0.7, -p.x * 0.61) + 0.37).g;
     float mass = shape * 0.72 + lumps * 0.28;
-    float need = 1.02 - weather.x * 0.58 - frame->rain * 0.24;
     return saturate((mass * lerp(0.6, 1.0, profile) - need) / max(1.0 - need, 0.05) * 2.2) * profile;
 }
 

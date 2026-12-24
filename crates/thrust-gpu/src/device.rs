@@ -63,6 +63,8 @@ pub struct Gpu {
     pub(crate) stream: StreamPool,
     pub(crate) pool: Option<Pool>,
     pub(crate) heaps: Vec<Option<Slice>>,
+    pub(crate) pipeline_cache: vk::PipelineCache,
+    pub(crate) saved_cache: usize,
     pub(crate) context: Context,
 }
 
@@ -116,6 +118,8 @@ impl Gpu {
             stream: StreamPool::default(),
             pool: None,
             heaps: Vec::new(),
+            pipeline_cache: vk::PipelineCache::null(),
+            saved_cache: 0,
             context,
         })
     }
@@ -267,7 +271,7 @@ impl Gpu {
         let special = vk::SpecializationInfo::default()
             .map_entries(&entries)
             .data(bytemuck::cast_slice(constants));
-        let (device, layout) = (&self.context.device, self.layout);
+        let (device, layout, cache) = (&self.context.device, self.layout, self.pipeline_cache);
         parallel::map(shaders, |code| {
             let info = vk::ShaderModuleCreateInfo::default().code(code);
             let module =
@@ -280,7 +284,7 @@ impl Gpu {
             let info = [vk::ComputePipelineCreateInfo::default()
                 .stage(stage)
                 .layout(layout)];
-            let result = unsafe { device.create_compute_pipelines(vk::PipelineCache::null(), &info, None) };
+            let result = unsafe { device.create_compute_pipelines(cache, &info, None) };
             unsafe { device.destroy_shader_module(module, None) };
             Ok(result.map_err(|(_, error)| failed("create pipeline")(error))?[0])
         })
@@ -357,6 +361,7 @@ impl Drop for Gpu {
                 device.destroy_query_pool(frame.queries, None);
             }
             device.destroy_command_pool(self.transfer_pool, None);
+            device.destroy_pipeline_cache(self.pipeline_cache, None);
             device.destroy_pipeline_layout(self.layout, None);
             device.destroy_descriptor_pool(self.descriptor_pool, None);
             device.destroy_descriptor_set_layout(self.set_layout, None);

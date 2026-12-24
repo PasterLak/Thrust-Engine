@@ -20,7 +20,7 @@ use crate::skins::Actor;
 use crate::studio::Studio;
 use crate::sun::Environment;
 use crate::targets::Targets;
-use crate::tracks::{Footprint, Splash};
+use crate::tracks::{Footprint, Presser, Splash};
 use crate::volumes::{VolumeEmitter, Volumes};
 use effects::{PATH_PASS, PathTracer};
 
@@ -218,6 +218,12 @@ impl Renderer {
         }
     }
 
+    pub fn press(&mut self, objects: impl Iterator<Item = Presser>) {
+        if let Some(tracks) = self.scene.as_mut().and_then(|scene| scene.tracks.as_mut()) {
+            tracks.press(objects);
+        }
+    }
+
     pub fn set_volumes(&mut self, emitters: &[VolumeEmitter]) {
         self.volumes.set(emitters);
     }
@@ -345,6 +351,7 @@ impl Renderer {
             if let Some(tracks) = &mut scene.tracks {
                 tracks.update(view.time);
                 tracks.upload(gpu)?;
+                tracks.finish();
             }
         }
         self.prepare_reservoirs(gpu)?;

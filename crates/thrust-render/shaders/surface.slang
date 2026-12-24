@@ -120,6 +120,7 @@ void applyWear(Frame* frame, inout Surface surface, float3 paint, float base) {
     surface.albedo = lerp(surface.albedo, float3(0.045, 0.036, 0.024), soil * 0.6);
     float damp = saturate(surface.normal.y * 0.5 - surface.normal.z * 0.5 + 0.3) * (0.35 + soil + saturate(surface.normal.y) * 0.3);
     float moss = smoothstep(0.62, 0.8, fbm(float2(along, p.y + p.x * 0.3) * 1.9 + 4.0, 4) * 0.8 + damp * 0.28) * lerp(1.0, 0.3, smoothstep(0.86, 0.97, surface.normal.y));
+    moss *= lerp(1.0, smoothstep(1.3, 0.35, height + (broad - 0.5)), wall);
     if (moss > 0.0) {
         float near = saturate(1.6 - length(p - frame->eye) * 0.08);
         float tufts = lerp(0.5, valueNoise3(p * 31.0) * 0.45 + valueNoise3(p * 83.0) * 0.55, near);
@@ -263,11 +264,11 @@ float seaFoam(Frame* frame, float2 p, float depth, float cone) {
     float crest = pow(roll, 9.0) * smoothstep(1.2, 0.15, depth) * smoothstep(0.3, 0.6, fbm(p * 0.45 + time * 0.05, 3));
     float2 drift = p + float2(sin(time * 0.4 + p.y), cos(time * 0.33 + p.x)) * 0.05;
     float fine = saturate(1.5 - cone * 9.0);
-    float2 warped = drift + (float2(fbm(drift * 2.3, 3), fbm(drift * 2.3 + 50.0, 3)) - 0.5) * 0.7;
-    float cells = bubbles(warped * 7.0) * 0.45 + bubbles(warped * 19.0 + 9.0) * 0.35 + bubbles(drift * 47.0) * 0.3;
+    float2 warped = drift + (float2(fbm(drift * 2.3, 3), fbm(drift * 2.3 + 50.0, 3)) - 0.5) * 0.3;
+    float cells = bubbles(warped * 9.0) * 0.2 + bubbles(warped * 21.0 + 9.0) * 0.45 + bubbles(drift * 47.0) * 0.45;
     float lace = lerp(0.45, cells, fine) * (0.3 + 1.5 * fbm(drift * 1.3, 4));
     float cover = saturate(edge * 0.95 + crest * 0.75);
-    return smoothstep(1.0 - cover, 1.75 - cover, lace + cover * 0.2) * smoothstep(0.0, 0.3, cover) * 0.85;
+    return smoothstep(1.0 - cover, 1.75 - cover, lace + cover * 0.2) * smoothstep(0.0, 0.3, cover) * 0.7;
 }
 
 float crestFoam(Frame* frame, float2 p, float crest, float cone) {

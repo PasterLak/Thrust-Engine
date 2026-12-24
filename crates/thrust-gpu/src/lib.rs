@@ -11,6 +11,7 @@ mod heap;
 mod memory;
 #[cfg(all(feature = "dlss", windows))]
 mod neural;
+mod pipeline_cache;
 mod pool;
 mod ranges;
 mod raster;

@@ -27,5 +27,5 @@ pub use settings::{PictureFilter, Settings, Upscaler};
 pub use skins::Actor;
 pub use studio::{Beam, Haze, Studio};
 pub use sun::Environment;
-pub use tracks::{Footprint, Splash};
+pub use tracks::{Footprint, Presser, Splash};
 pub use volumes::{VolumeEmitter, VolumeMedium};

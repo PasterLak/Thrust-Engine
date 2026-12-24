@@ -41,22 +41,34 @@ RockSample rockFace(Material material, float3 p, float3 n, float meters, float c
     return rock;
 }
 
+float crevices(float2 p, float warp) {
+    float wide = 1.0 - abs(valueNoise(float2(p.x * 0.085 + warp * 2.5, p.y * 0.017 + warp)) * 2.0 - 1.0);
+    float thin = 1.0 - abs(valueNoise(float2(p.x * 0.31 - warp * 3.0, p.y * 0.055)) * 2.0 - 1.0);
+    return max(smoothstep(0.84, 0.99, wide), smoothstep(0.88, 1.0, thin) * 0.7);
+}
+
 float3 cliffColor(Material material, float3 p, float3 n, float cone, out float3 tilt) {
     RockSample near = rockFace(material, p, n, 6.0, cone);
     RockSample middle = rockFace(material, p + 31.0, n, 27.0, cone);
     RockSample far = rockFace(material, p + 77.0, n, 118.0, cone);
     float close = saturate(1.6 - cone * 9.0);
     tilt = near.tilt * close * 0.8 + middle.tilt * 0.75 + far.tilt * 0.4;
-    float value = luminance(near.color) * 0.4 + luminance(middle.color) * 0.45 + luminance(far.color) * 0.22;
+    float mean = max(luminance(sampleMap(material.albedo, float2(0.5), 10.0).rgb), 1e-3);
+    float value = mean * pow(max(luminance(middle.color) / mean, 0.05), 1.35);
+    value *= lerp(1.0, luminance(far.color) / mean, 0.7) * lerp(1.0, luminance(near.color) / mean, 0.35 + 0.65 * close);
     float warp = fbm(p.xz * 0.013 + p.y * 0.009, 4);
     float bed = dot(p, float3(0.19, 0.93, 0.31)) * 0.045 + warp * 5.0;
     float strata = lerp(valueNoise(float2(bed, 3.0)), valueNoise(float2(bed * 4.3, 9.0)), 0.4);
     float3 pale = lerp(float3(0.86, 0.88, 0.92), float3(1.02, 0.93, 0.82), smoothstep(0.3, 0.7, valueNoise(p.xz * 0.011 + p.y * 0.017)));
-    float3 stone = value * pale * lerp(0.72, 1.18, strata);
+    float bench = valueNoise(float2(bed * 11.0, warp * 6.0));
+    tilt.y += (bench - 0.5) * 0.7;
+    float3 stone = value * pale * lerp(0.62, 1.25, strata) * lerp(0.8, 1.12, bench);
     float2 facing = n.xz * n.xz + 1e-4;
     float sided = smoothstep(0.35, 0.65, facing.x / (facing.x + facing.y));
     float run = lerp(fbm(float2(p.x * 0.13 + warp * 2.0, p.y * 0.012), 4), fbm(float2(p.z * 0.13 + warp * 2.0 + 40.0, p.y * 0.012), 4), sided);
     float streak = smoothstep(0.55, 0.8, run);
+    float cracked = lerp(crevices(p.xy, warp), crevices(p.zy + 40.0, warp), sided);
+    stone *= lerp(1.0, 0.38, cracked * smoothstep(0.9, 0.7, n.y));
     stone *= lerp(1.0, 0.5, streak * smoothstep(0.8, 0.5, n.y));
     float lichen = smoothstep(0.55, 0.75, fbm(p.xz * 0.21 + p.y * 0.17, 4));
     return lerp(stone, stone * float3(0.95, 1.0, 0.62) + float3(0.006, 0.008, 0.0), lichen * 0.6);
@@ -96,7 +108,7 @@ void washShore(Frame* frame, inout Surface surface, float cone, bool detailed) {
     float rim = smoothstep(-0.006, 0.006, above) * smoothstep(0.05, 0.012, above);
     if (rim > 0.0 && cone < 0.06) {
         float lace = bubbles(p * 9.0 + ripple) * 0.6 + bubbles(p * 23.0) * 0.5;
-        surface.albedo = lerp(surface.albedo, float3(0.62, 0.65, 0.66), smoothstep(0.35, 0.9, lace) * rim * 0.75 * smoothstep(0.06, 0.02, cone));
+        surface.albedo = lerp(surface.albedo, float3(0.62, 0.65, 0.66), smoothstep(0.3, 1.05, lace) * lerp(0.25, 1.0, valueNoise(p * 71.0)) * rim * 0.5 * smoothstep(0.06, 0.02, cone));
     }
 }
 
@@ -164,7 +176,9 @@ void shadeTerrain(Frame* frame, uint index, inout Surface surface, float cone, b
     if (p.y > 110.0) {
         float broad = fbm(q * 0.021 + 3.0, 4);
         float gullies = fbm(float2(q.x * 0.05 + detail, q.y * 0.05 - p.y * 0.01), 4);
-        float snow = smoothstep(170.0, 310.0, p.y + (broad - 0.5) * 200.0 + (gullies - 0.5) * 150.0) * smoothstep(0.5, 0.74, n.y + detail * 0.5 + (gullies - 0.5) * 0.35);
+        float crumbs = valueNoise(q * 0.17 + p.y * 0.05) * 0.6 + valueNoise(q * 0.51 + p.y * 0.13) * 0.4 - 0.5;
+        float snow = smoothstep(205.0, 275.0, p.y + (broad - 0.5) * 200.0 + (gullies - 0.5) * 150.0 + crumbs * 60.0);
+        snow *= smoothstep(0.57, 0.67, n.y + detail * 0.5 + (gullies - 0.5) * 0.35 + crumbs * 0.28);
         color = lerp(color, float3(0.78, 0.82, 0.88), snow);
         rough = normalize(lerp(rough, n, snow * 0.7));
     }

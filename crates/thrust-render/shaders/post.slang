@@ -50,8 +50,12 @@ float3 smoothEdges(Frame* frame, int2 pixel, float2 uv, float3 color) {
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
-void main(uint3 id: SV_DispatchThreadID) {
+void main(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID, uint thread: SV_GroupIndex) {
     Frame* frame = push.frame;
+    if (!STUDIO && (frame->rain > 0.0 || frame->snowfall > 0.0)) {
+        findPrecipitation(frame, group.xy, thread);
+        GroupMemoryBarrierWithGroupSync();
+    }
     if (any(id.xy >= frame->outputSize)) return;
     float2 uv = (float2(id.xy) + 0.5) / float2(frame->outputSize);
     int2 pixel = int2(id.xy);
@@ -82,8 +86,8 @@ void main(uint3 id: SV_DispatchThreadID) {
         float3 direction = primaryDirection(frame, uv);
         uint2 inner = uint2(uv * float2(frame->size));
         float distance = images[frame->depth][inner].r;
-        if (frame->rain > 0.0) color += rainLight(frame, inner, uv, direction, distance);
-        if (frame->snowfall > 0.0) color += fallingSnow(frame, uv, direction, distance);
+        if (frame->rain > 0.0) color += rainLight(frame, inner, id.xy, uv, direction, distance);
+        if (frame->snowfall > 0.0) color += fallingSnow(frame, id.xy, uv, direction, distance);
         color += splashLight(frame, uv, direction, distance);
     }
     float2 centered = uv - 0.5;

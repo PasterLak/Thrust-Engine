@@ -97,7 +97,7 @@ impl Gpu {
             .dynamic_state(&dynamic)
             .layout(self.layout)
             .push_next(&mut targets)];
-        let created = unsafe { device.create_graphics_pipelines(vk::PipelineCache::null(), &info, None) };
+        let created = unsafe { device.create_graphics_pipelines(self.pipeline_cache, &info, None) };
         for module in modules {
             unsafe { device.destroy_shader_module(module, None) };
         }

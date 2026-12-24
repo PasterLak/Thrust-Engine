@@ -188,6 +188,8 @@ impl Scene {
                     vertices: part.vertices.len() as u32,
                     triangles: part.triangle_count() as u32,
                     center: Vec2::new(transform.translation.x, transform.translation.z),
+                    axis: Vec2::new(transform.matrix3.x_axis.x, transform.matrix3.x_axis.z)
+                        .normalize_or(Vec2::X),
                     extent: extent * transform.matrix3.x_axis.length(),
                 });
             }

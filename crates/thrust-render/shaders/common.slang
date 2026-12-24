@@ -120,7 +120,14 @@ struct TrampleSlot {
     uint capacity;
 };
 
-static const uint TRAMPLE_SLOTS = 6;
+static const uint TRAMPLE_SLOTS = 14;
+static const uint PRESSERS = 9;
+
+struct Presser {
+    float2 place;
+    float height;
+    float radius;
+};
 
 struct Tracks {
     TrampleSlot slots[TRAMPLE_SLOTS];
@@ -132,6 +139,10 @@ struct Tracks {
     float2 walker;
     float reach;
     float standing;
+    Presser pressers[PRESSERS];
+    Presser earlier[PRESSERS];
+    float stir;
+    uint unused;
 };
 
 struct Reservoir {

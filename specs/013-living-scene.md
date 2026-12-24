@@ -54,7 +54,7 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - `Detail::Conifer` turns each scanned needle card into one or two opaque tapered triangles, coloured from an opaque texel, and keeps the twigs. Needles need no alpha test.
 
 ## Rain
-- Drops, splashes and puddle rings are fixed to world cells and hidden under roofs. Birds and wires are shadowless so they leave no dry spots in the shelter map. Nothing moves with the camera. Drops and splashes are drawn after upscaling at output resolution.
+- Drops, splashes and puddle rings are fixed to world cells and hidden under roofs. Birds and wires are shadowless so they leave no dry spots in the shelter map. Nothing moves with the camera. Drops and splashes are drawn after upscaling at output resolution. Each 4x4 block of pixels searches the drops and flakes near it once, at most eight are kept.
 - Compose stores a history weight in the alpha of `hdr`, so rings in puddles stay sharp.
 
 ## Glare
@@ -75,7 +75,9 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 ## Tracks
 - `Renderer::tread` adds a footprint, the last 64 are kept. Soft ground is pressed in, paving gets wet prints when `Footprint::wet` is above 0.
 - `Renderer::splash` throws drops, rings and foam from a point on water, scaled by `Splash::strength` (1 is a step). The last 8 are kept. Applications call it for steps and for bodies that cross the surface.
-- `Motion::Grass` marks lawns that bend. `Renderer::stand` gives the walker. Six pooled copies of the nearest patches are deformed on the GPU, at most one rebuilt a frame and only while something moves.
+- `Motion::Grass` marks lawns that bend. `Renderer::stand` gives the walker. Fourteen pooled copies of the nearest patches are deformed on the GPU, at most one rebuilt a frame and only while something moves. Distance is measured to the turned square of a patch, the nearest patch goes first.
+- `Renderer::press` gives up to eight objects as `Presser` (lowest point and radius). They flatten grass while they lie on it, the grass stands up when they leave.
+- `Motion::Sway` plants within 9 m of the walker lean away from the walker and the pressers in `animate.slang`: flowers and weeds most, bushes less, trees only rustle when walked past. Last frame's pressers are kept for motion vectors.
 
 ## Light through thin things
 - Leaves let 32 % of sun rays through, so shade under trees is soft.

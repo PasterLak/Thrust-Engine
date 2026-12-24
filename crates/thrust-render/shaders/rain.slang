@@ -28,27 +28,84 @@ struct CellWalk {
     }
 }
 
-float fallingDrops(Frame* frame, float3 direction, float distance, float size, float2 span, int steps, float pixel) {
-    static const float PERIOD = 2.1;
-    static const float RADIUS = 0.0011;
-    float2 slant = frame->windHeading * frame->wind * 0.13;
+static const uint BLOCK = 4;
+static const uint BLOCKS = 4;
+static const uint RAIN_LAYERS = 2;
+static const uint SNOW_LAYERS = 3;
+static const uint HELD = 8;
+static const uint RAIN_JOBS = BLOCKS * SNOW_LAYERS;
+static const uint JOBS = RAIN_JOBS + BLOCKS * RAIN_LAYERS;
+static const float BLOCK_REACH = 2.13;
+
+struct Layer {
+    float size;
+    float2 span;
+    int steps;
+    float strength;
+}
+
+static const Layer RAIN[RAIN_LAYERS] = { { 0.24, float2(0.45, 4.5), 20, 0.6 }, { 0.62, float2(3.2, 17.0), 24, 1.1 } };
+static const Layer SNOW[SNOW_LAYERS] = { { 0.17, float2(0.35, 2.6), 22, 0.75 }, { 0.42, float2(1.9, 9.0), 26, 1.0 }, { 1.1, float2(7.0, 30.0), 28, 1.25 } };
+
+groupshared float4 held[JOBS * HELD];
+groupshared uint heldCount[JOBS];
+
+void hold(uint job, float4 item) {
+    uint slot = heldCount[job];
+    if (slot >= HELD) return;
+    held[job * HELD + slot] = item;
+    heldCount[job] = slot + 1;
+}
+
+float pixelSpread(Frame* frame) {
+    return 2.0 * frame->tanY / float(frame->outputSize.y);
+}
+
+float2 rainSlant(Frame* frame) {
+    return frame->windHeading * frame->wind * 0.13;
+}
+
+static const float DROP_RADIUS = 0.0011;
+
+void findDrops(Frame* frame, uint job, float3 direction, float distance, Layer layer) {
+    float pixel = pixelSpread(frame);
+    float2 slant = rainSlant(frame);
     float2 origin = frame->eye.xz + slant * frame->eye.y;
     float2 heading = direction.xz + slant * direction.y;
     heading += float2(1e-4, 1.3e-4);
     float squared = dot(heading, heading);
-    float reach = min(span.y, distance);
-    CellWalk walk = CellWalk((origin + heading * span.x) / size, heading / size);
-    float sum = 0.0;
+    float reach = min(layer.span.y, distance);
+    CellWalk walk = CellWalk((origin + heading * layer.span.x) / layer.size, heading / layer.size);
     float travelled = 0.0;
-    for (int i = 0; i < steps && span.x + travelled < reach; i++) {
+    for (int i = 0; i < layer.steps && layer.span.x + travelled < reach; i++) {
         float2 cell = walk.cell;
         travelled = walk.advance();
-        float seed = hash21(cell + size * 71.0);
-        float2 center = (cell + 0.1 + 0.8 * float2(seed, hash21(cell + 57.3))) * size;
+        float seed = hash21(cell + layer.size * 71.0);
+        float2 center = (cell + 0.1 + 0.8 * float2(seed, hash21(cell + 57.3))) * layer.size;
         float along = dot(center - origin, heading) / squared;
+        if (along <= layer.span.x * 0.95 || along >= reach * 1.05) continue;
+        float radius = max(DROP_RADIUS, pixel * along * 0.75) + pixel * along * BLOCK_REACH;
+        if (length(origin + heading * along - center) < radius) hold(job, float4(center - origin, seed, 0.0));
+    }
+}
+
+float fallingDrops(Frame* frame, uint job, float3 direction, float distance, Layer layer) {
+    static const float PERIOD = 2.1;
+    uint count = heldCount[job];
+    if (count == 0) return 0.0;
+    float pixel = pixelSpread(frame);
+    float2 heading = direction.xz + rainSlant(frame) * direction.y + float2(1e-4, 1.3e-4);
+    float squared = dot(heading, heading);
+    float2 span = layer.span;
+    float reach = min(span.y, distance);
+    float sum = 0.0;
+    for (uint i = 0; i < count; i++) {
+        float4 item = held[job * HELD + i];
+        float seed = item.z;
+        float along = dot(item.xy, heading) / squared;
         if (along <= span.x || along >= reach) continue;
-        float radius = max(RADIUS, pixel * along * 0.75);
-        float cover = 1.0 - length(origin + heading * along - center) / radius;
+        float radius = max(DROP_RADIUS, pixel * along * 0.75);
+        float cover = 1.0 - length(heading * along - item.xy) / radius;
         if (cover <= 0.0) continue;
         float height = frame->eye.y + direction.y * along;
         float fall = (height + frame->time * lerp(7.4, 9.2, frac(seed * 17.0))) / PERIOD + seed * 91.0;
@@ -60,29 +117,30 @@ float fallingDrops(Frame* frame, float3 direction, float distance, float size, f
         if (shape <= 0.0) continue;
         float2 there = frame->eye.xz + direction.xz * along;
         shape *= smoothstep(span.x, span.x * 1.5, along) * smoothstep(span.y, span.y * 0.65, along);
-        sum += shape * cover * sqrt(RADIUS / radius) * openToSky(frame, float3(there.x, height, there.y));
+        sum += shape * cover * sqrt(DROP_RADIUS / radius) * openToSky(frame, float3(there.x, height, there.y));
     }
     return sum;
 }
 
-float snowLayer(Frame* frame, float3 direction, float distance, float size, float2 span, int steps, float pixel) {
+void findFlakes(Frame* frame, uint job, float3 direction, float distance, Layer layer) {
     static const float PERIOD = 0.55;
+    float pixel = pixelSpread(frame);
     float time = frame->time;
     float2 origin = frame->eye.xz - frame->windHeading * (time * (0.25 + frame->wind * 2.4));
     float2 heading = direction.xz + float2(1e-4, 1.3e-4);
     float squared = dot(heading, heading);
-    float reach = min(span.y, distance);
-    CellWalk walk = CellWalk((origin + heading * span.x) / size, heading / size);
-    float sum = 0.0;
+    float size = layer.size;
+    float reach = min(layer.span.y, distance);
+    CellWalk walk = CellWalk((origin + heading * layer.span.x) / size, heading / size);
     float travelled = 0.0;
-    for (int i = 0; i < steps && span.x + travelled < reach; i++) {
+    for (int i = 0; i < layer.steps && layer.span.x + travelled < reach; i++) {
         float2 cell = walk.cell;
         travelled = walk.advance();
         float seed = hash21(cell + size * 71.0);
         float other = hash21(cell + 57.3);
         float2 center = (cell + 0.25 + 0.5 * float2(seed, other)) * size;
         float along = dot(center - origin, heading) / squared;
-        if (along <= span.x || along >= reach) continue;
+        if (along <= layer.span.x * 0.95 || along >= reach * 1.05) continue;
         float speed = lerp(0.75, 1.35, other);
         float height = frame->eye.y + direction.y * along + time * speed + seed * 91.0;
         float slot = floor(height / PERIOD);
@@ -93,8 +151,25 @@ float snowLayer(Frame* frame, float3 direction, float distance, float size, floa
         float level = (slot + 0.25 + 0.5 * frac(pick * 37.0)) * PERIOD - time * speed - seed * 91.0;
         float3 away = float3(center.x - origin.x, level - frame->eye.y, center.y - origin.y);
         float depth = dot(away, direction);
-        if (depth <= span.x || depth >= reach) continue;
+        if (depth <= layer.span.x * 0.95 || depth >= reach * 1.05) continue;
         float flake = lerp(0.0022, 0.0052, frac(pick * 91.0));
+        float radius = max(flake, pixel * depth * 0.85) + pixel * depth * BLOCK_REACH;
+        if (length(away - direction * depth) < radius) hold(job, float4(away, flake));
+    }
+}
+
+float driftingFlakes(Frame* frame, uint job, float3 direction, float distance, Layer layer) {
+    uint count = heldCount[job];
+    if (count == 0) return 0.0;
+    float pixel = pixelSpread(frame);
+    float2 span = layer.span;
+    float reach = min(span.y, distance);
+    float sum = 0.0;
+    for (uint i = 0; i < count; i++) {
+        float3 away = held[job * HELD + i].xyz;
+        float flake = held[job * HELD + i].w;
+        float depth = dot(away, direction);
+        if (depth <= span.x || depth >= reach) continue;
         float radius = max(flake, pixel * depth * 0.85);
         float gap = length(away - direction * depth) / radius;
         if (gap >= 1.0) continue;
@@ -103,6 +178,35 @@ float snowLayer(Frame* frame, float3 direction, float distance, float size, floa
         sum += shape * openToSky(frame, frame->eye + away);
     }
     return sum;
+}
+
+float farthestDepth(Frame* frame, uint2 corner) {
+    float far = 0.0;
+    for (uint i = 0; i < 4; i++) {
+        float2 uv = (float2(corner + uint2(i & 1, i >> 1) * (BLOCK - 1)) + 0.5) / float2(frame->outputSize);
+        far = max(far, images[frame->depth][min(uint2(uv * float2(frame->size)), frame->size - 1)].r);
+    }
+    return far;
+}
+
+void findPrecipitation(Frame* frame, uint2 group, uint thread) {
+    if (thread >= JOBS) return;
+    heldCount[thread] = 0;
+    uint block = thread % BLOCKS;
+    uint layer = thread / BLOCKS;
+    uint2 corner = group * 8 + uint2(block & 1, block >> 1) * BLOCK;
+    float3 direction = primaryDirection(frame, (float2(corner) + 0.5 * BLOCK) / float2(frame->outputSize));
+    float distance = farthestDepth(frame, corner);
+    if (thread < RAIN_JOBS) {
+        if (frame->snowfall > 0.0) findFlakes(frame, thread, direction, distance, SNOW[layer]);
+    } else if (frame->rain > 0.0) {
+        findDrops(frame, thread, direction, distance, RAIN[layer - SNOW_LAYERS]);
+    }
+}
+
+uint precipitationBlock(uint2 pixel) {
+    uint2 place = (pixel & 7) / BLOCK;
+    return place.y * 2 + place.x;
 }
 
 float splashDrops(Frame* frame, float3 direction, float distance, float3 normal, float pixel) {
@@ -152,10 +256,11 @@ float splashDrops(Frame* frame, float3 direction, float distance, float3 normal,
     return sum * open * smoothstep(15.0, 9.0, distance);
 }
 
-float3 rainLight(Frame* frame, uint2 inner, float2 uv, float3 direction, float distance) {
-    float pixel = 2.0 * frame->tanY / float(frame->outputSize.y);
-    float drops = fallingDrops(frame, direction, distance, 0.24, float2(0.45, 4.5), 20, pixel) * 0.6;
-    drops += fallingDrops(frame, direction, distance, 0.62, float2(3.2, 17.0), 24, pixel) * 1.1;
+float3 rainLight(Frame* frame, uint2 inner, uint2 place, float2 uv, float3 direction, float distance) {
+    float pixel = pixelSpread(frame);
+    uint block = precipitationBlock(place);
+    float drops = 0.0;
+    for (uint i = 0; i < RAIN_LAYERS; i++) drops += fallingDrops(frame, RAIN_JOBS + i * BLOCKS + block, direction, distance, RAIN[i]) * RAIN[i].strength;
     float splashes = 0.0;
     if (distance < 15.0) splashes = splashDrops(frame, direction, distance, decodeOct(images[frame->normals][inner].zw), pixel);
     if (drops + splashes <= 0.0) return float3(0.0);
@@ -219,11 +324,10 @@ float flungWater(Frame* frame, Splash splash, float3 direction, float distance, 
     return sum * smoothstep(life, life * 0.6, age);
 }
 
-float3 fallingSnow(Frame* frame, float2 uv, float3 direction, float distance) {
-    float pixel = 2.0 * frame->tanY / float(frame->outputSize.y);
-    float flakes = snowLayer(frame, direction, distance, 0.17, float2(0.35, 2.6), 22, pixel) * 0.75;
-    flakes += snowLayer(frame, direction, distance, 0.42, float2(1.9, 9.0), 26, pixel);
-    flakes += snowLayer(frame, direction, distance, 1.1, float2(7.0, 30.0), 28, pixel) * 1.25;
+float3 fallingSnow(Frame* frame, uint2 place, float2 uv, float3 direction, float distance) {
+    uint block = precipitationBlock(place);
+    float flakes = 0.0;
+    for (uint i = 0; i < SNOW_LAYERS; i++) flakes += driftingFlakes(frame, i * BLOCKS + block, direction, distance, SNOW[i]) * SNOW[i].strength;
     if (flakes <= 0.0) return float3(0.0);
     float3 sky = textures[frame->sky].SampleLevel(samplers[1], float2(0.5), 7.0).rgb;
     float3 near = textures[frame->resolved].SampleLevel(samplers[1], uv, 5.0).rgb;
@@ -235,7 +339,7 @@ float3 fallingSnow(Frame* frame, float2 uv, float3 direction, float distance) {
 float3 splashLight(Frame* frame, float2 uv, float3 direction, float distance) {
     if (frame->tracks == nullptr) return float3(0.0);
     Tracks* tracks = frame->tracks;
-    float pixel = 2.0 * frame->tanY / float(frame->outputSize.y);
+    float pixel = pixelSpread(frame);
     float drops = 0.0;
     for (uint i = 0; i < SPLASHES; i++) drops += flungWater(frame, tracks->splashes[i], direction, distance, pixel);
     if (drops <= 0.0) return float3(0.0);
