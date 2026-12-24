@@ -7,10 +7,12 @@ mod lamps;
 mod materials;
 mod meshes;
 mod painter;
+mod passes;
 mod quality;
 mod ranges;
 mod renderer;
 mod scene;
+pub mod shaders;
 mod sky;
 mod world;
 

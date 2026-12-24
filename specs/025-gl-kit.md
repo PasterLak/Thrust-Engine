@@ -11,7 +11,7 @@ Building blocks for games that draw their own look on old PCs, such as laptops f
 - Color targets are `R11F_G11F_B10F`, half the size of RGBA16F.
 - `Post` is one chain: bloom in five levels, light shafts at quarter size, exposure and tone mapping at the render size. The last pass smooths edges on finished colors and scales them to the window, because stretching HDR values leaves blocky edges around lights.
 - `Overlay` draws lines, bars and text at window resolution. Letters are strokes, so there is no font file.
-- `GpuTimer` reads frame times five frames late, without stalls. `ScaleController` turns them into a render scale. After each step down it waits longer before it tries a step up, so the scale does not swing.
+- `GpuTimer` reads frame times five frames late, without stalls. `ScaleController` from `thrust-core` turns them into a render scale. After each step down it waits longer before it tries a step up, so the scale does not swing.
 
 Objects live as long as the context. Only targets, which follow the render scale, and programs, which a game may reload, are released earlier.
 

@@ -61,7 +61,8 @@ pub struct Frame<'a, B: Backend> {
     pub(crate) copy: &'a FrameCopy<B>,
     pub(crate) sky: &'a B::Texture,
     pub(crate) index: usize,
-    pub(crate) lit: usize,
+    pub(crate) shadows: [Option<usize>; CASCADES],
+    pub(crate) views: usize,
 }
 
 pub(crate) struct FrameInput<'a, B: Backend> {
@@ -123,8 +124,9 @@ impl FrameData {
 }
 
 impl<'a, B: Backend> Frame<'a, B> {
-    pub fn lit_cascades(&self) -> usize {
-        self.lit
+    pub(crate) fn shadows(&self) -> impl Iterator<Item = (usize, usize)> + use<B> {
+        let views = self.shadows.into_iter().enumerate();
+        views.filter_map(|(layer, view)| view.map(|view| (layer, view)))
     }
 
     pub fn frame(&self) -> &'a B::Buffer {

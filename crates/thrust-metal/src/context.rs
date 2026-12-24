@@ -94,5 +94,7 @@ pub(crate) fn limits(gpu: &Gpu, wanted: Option<TextureCoding>) -> Result<Limits>
         largest_texture: LARGEST_TEXTURE,
         uniform_alignment: UNIFORM_ALIGNMENT,
         samples: samples.unwrap_or(1) as u32,
+        hides_covered: gpu.supportsFamily(MTLGPUFamily::Apple1),
+        exact_timer: true,
     })
 }

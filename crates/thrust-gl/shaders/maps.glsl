@@ -1,0 +1,35 @@
+uniform sampler2D albedoMap;
+uniform sampler2D armMap;
+uniform sampler2D normalMap;
+uniform sampler2D skyMap;
+uniform sampler2D sourceMap;
+uniform sampler2DArrayShadow shadowMap;
+uniform usampler2D cellMap;
+
+vec4 albedoTexel(vec2 uv) {
+    return texture(albedoMap, uv);
+}
+
+vec3 armTexel(vec2 uv) {
+    return texture(armMap, uv).rgb;
+}
+
+vec2 normalTexel(vec2 uv) {
+    return texture(normalMap, uv).rg;
+}
+
+vec3 skyTexel(vec2 uv, float lod) {
+    return textureLod(skyMap, uv, lod).rgb;
+}
+
+vec3 sourceTexel(vec2 uv) {
+    return texture(sourceMap, uv).rgb;
+}
+
+float shadowTexel(int layer, vec3 spot) {
+    return texture(shadowMap, vec4(spot.xy, float(layer), spot.z));
+}
+
+uvec4 cellTexel(ivec2 spot) {
+    return texelFetch(cellMap, spot, 0);
+}

@@ -8,27 +8,30 @@ use objc2_foundation::{NSError, NSString};
 use objc2_metal::{
     MTLBlendFactor, MTLColorWriteMask, MTLCompareFunction, MTLCompileOptions, MTLDataType,
     MTLDepthStencilDescriptor, MTLDepthStencilState, MTLDevice, MTLFunction, MTLFunctionConstantValues,
-    MTLGPUFamily, MTLLibrary, MTLPixelFormat, MTLPrimitiveTopologyClass, MTLRenderPipelineDescriptor,
+    MTLLibrary, MTLPixelFormat, MTLPrimitiveTopologyClass, MTLRenderPipelineDescriptor,
     MTLRenderPipelineState, MTLSamplerAddressMode, MTLSamplerDescriptor, MTLSamplerMinMagFilter,
     MTLSamplerMipFilter, MTLSamplerState,
 };
 use std::ptr::NonNull;
 use thrust_core::{Error, Result};
 use thrust_raster::Quality;
-use thrust_raster::backend::Look;
+use thrust_raster::backend::{Look, Step};
+use thrust_raster::shaders;
 
-const SOURCE: &str = concat!(
-    include_str!("../shaders/frame.metal"),
-    include_str!("../shaders/shade.metal"),
-    include_str!("../shaders/light.metal"),
-    include_str!("../shaders/vertex.metal"),
-    include_str!("../shaders/surface.metal"),
-    include_str!("../shaders/water.metal"),
-    include_str!("../shaders/screen.metal"),
-);
+const DIALECT: &str = include_str!("../shaders/dialect.metal");
+const PLACE_MAPS: &str = include_str!("../shaders/place.maps.metal");
+const HOLE_MAPS: &str = include_str!("../shaders/hole.maps.metal");
+const SKY_MAPS: &str = include_str!("../shaders/sky.maps.metal");
+const LIGHT_MAPS: &str = include_str!("../shaders/light.maps.metal");
+const SURFACE_MAPS: &str = include_str!("../shaders/surface.maps.metal");
+const COPY_MAPS: &str = include_str!("../shaders/copy.maps.metal");
+const MAIN: &str = include_str!("../shaders/main.metal");
+const LOOKS: usize = 8;
+const DEPTH_LOOKS: usize = 4;
 
 pub(crate) type Pipeline = Retained<ProtocolObject<dyn MTLRenderPipelineState>>;
 pub(crate) type DepthState = Retained<ProtocolObject<dyn MTLDepthStencilState>>;
+pub(crate) type Sampler = Retained<ProtocolObject<dyn MTLSamplerState>>;
 type Library = Retained<ProtocolObject<dyn MTLLibrary>>;
 type Function = Retained<ProtocolObject<dyn MTLFunction>>;
 
@@ -43,27 +46,49 @@ pub(crate) struct Pipelines {
     early: Vec<Pipeline>,
     solid: Vec<Pipeline>,
     shadow: Vec<Pipeline>,
-    pub water: Pipeline,
+    water: Pipeline,
     pub sky: Pipeline,
     pub copy: Pipeline,
-    pub sampler: Retained<ProtocolObject<dyn MTLSamplerState>>,
-}
-
-#[derive(Clone, Copy, Default)]
-struct Variant {
-    skinned: bool,
-    cutout: bool,
-    bumpy: bool,
+    pub sampler: Sampler,
 }
 
 struct Plan<'a> {
     vertex: &'a str,
     fragment: Option<&'a str>,
-    variant: Variant,
+    look: Look,
     color: Option<MTLPixelFormat>,
     depth: Option<MTLPixelFormat>,
     samples: u32,
     blended: bool,
+}
+
+fn library_source() -> String {
+    use shaders::{BLOCKS, COPY, CUTOUT, LIGHT, NOISE, PLACE, SHADE, SKY, SURFACE, WATER};
+    let mut text = [DIALECT, BLOCKS].concat();
+    let groups: [(&str, &[&str]); 6] = [
+        ("Place", &[PLACE_MAPS, NOISE, PLACE]),
+        ("Holes", &[HOLE_MAPS, CUTOUT]),
+        ("Sky", &[SKY_MAPS, NOISE, SHADE, SKY]),
+        ("Water", &[SKY_MAPS, LIGHT_MAPS, NOISE, SHADE, LIGHT, WATER]),
+        (
+            "Shading",
+            &[
+                SKY_MAPS,
+                LIGHT_MAPS,
+                HOLE_MAPS,
+                SURFACE_MAPS,
+                NOISE,
+                SHADE,
+                LIGHT,
+                SURFACE,
+            ],
+        ),
+        ("Copy", &[COPY_MAPS, COPY]),
+    ];
+    for (name, parts) in groups {
+        text += &format!("struct {name} {{\n{}}};\n", parts.concat());
+    }
+    text + MAIN
 }
 
 pub(crate) fn failed(name: &str) -> impl FnOnce(Retained<NSError>) -> Error {
@@ -77,7 +102,7 @@ pub(crate) fn failed(name: &str) -> impl FnOnce(Retained<NSError>) -> Error {
 
 impl Shaders {
     pub fn new(gpu: &Gpu) -> Result<Self> {
-        let source = NSString::from_str(SOURCE);
+        let source = NSString::from_str(&library_source());
         let options = MTLCompileOptions::new();
         options.setPreserveInvariance(true);
         let library = gpu
@@ -98,12 +123,9 @@ impl Shaders {
         })
     }
 
-    fn function(&self, name: &str, variant: Variant, quality: &Quality) -> Result<Function> {
+    fn function(&self, name: &str, look: Look, quality: &Quality) -> Result<Function> {
         let values = MTLFunctionConstantValues::new();
-        for (index, flag) in [variant.skinned, variant.cutout, variant.bumpy]
-            .iter()
-            .enumerate()
-        {
+        for (index, flag) in [look.skinned, look.cutout, look.bumpy].iter().enumerate() {
             let value = NonNull::from(flag).cast();
             unsafe { values.setConstantValue_type_atIndex(value, MTLDataType::Bool, index) };
         }
@@ -123,11 +145,11 @@ impl Shaders {
 
     fn pipeline(&self, gpu: &Gpu, plan: &Plan, quality: &Quality) -> Result<Pipeline> {
         let descriptor = MTLRenderPipelineDescriptor::new();
-        let vertex = self.function(plan.vertex, plan.variant, quality)?;
+        let vertex = self.function(plan.vertex, plan.look, quality)?;
         descriptor.setLabel(Some(&NSString::from_str(plan.fragment.unwrap_or(plan.vertex))));
         descriptor.setVertexFunction(Some(&vertex));
         if let Some(name) = plan.fragment {
-            let fragment = self.function(name, plan.variant, quality)?;
+            let fragment = self.function(name, plan.look, quality)?;
             descriptor.setFragmentFunction(Some(&fragment));
         }
         descriptor.setRasterSampleCount(plan.samples as usize);
@@ -138,7 +160,7 @@ impl Shaders {
         if let Some(format) = plan.color {
             let color = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
             color.setPixelFormat(format);
-            if plan.fragment.is_none() {
+            if plan.vertex == "early_vertex" {
                 color.setWriteMask(MTLColorWriteMask::None);
             }
             color.setBlendingEnabled(plan.blended);
@@ -152,52 +174,46 @@ impl Shaders {
     }
 }
 
+fn look(index: usize) -> Look {
+    Look {
+        water: false,
+        skinned: index & 2 != 0,
+        cutout: index & 1 != 0,
+        bumpy: index & 4 != 0,
+    }
+}
+
+fn index(look: Look) -> usize {
+    usize::from(look.bumpy) * 4 + usize::from(look.skinned) * 2 + usize::from(look.cutout)
+}
+
 impl Pipelines {
     pub fn new(gpu: &Gpu, shaders: &Shaders, quality: &Quality, windowed: bool) -> Result<Self> {
         let lit = Plan {
             vertex: "mesh_vertex",
             fragment: Some("surface_fragment"),
-            variant: Variant::default(),
+            look: look(0),
             color: Some(PICTURE),
             depth: Some(DEPTH),
             samples: quality.samples,
             blended: false,
         };
         let build = |plan: Plan| shaders.pipeline(gpu, &plan, quality);
-        let solid = (0..8).map(|index| {
+        let holes = |look: Look| look.cutout.then_some("hole_fragment");
+        let solid = (0..LOOKS).map(look).map(|look| build(Plan { look, ..lit }));
+        let early = (0..DEPTH_LOOKS).step_by(2).map(look).map(|look| {
             build(Plan {
-                variant: Variant {
-                    skinned: index & 4 != 0,
-                    cutout: index & 2 != 0,
-                    bumpy: index & 1 != 0,
-                },
+                vertex: "early_vertex",
+                fragment: None,
+                look,
                 ..lit
             })
         });
-        let hides_covered = gpu.supportsFamily(MTLGPUFamily::Apple1);
-        let early = [false, true]
-            .into_iter()
-            .filter(|_| !hides_covered)
-            .map(|skinned| {
-                build(Plan {
-                    fragment: None,
-                    variant: Variant {
-                        skinned,
-                        ..Variant::default()
-                    },
-                    ..lit
-                })
-            });
-        let shadow = (0..4).map(|index| {
-            let cutout = index & 1 != 0;
+        let shadow = (0..DEPTH_LOOKS).map(look).map(|look| {
             build(Plan {
                 vertex: "shadow_vertex",
-                fragment: cutout.then_some("shadow_fragment"),
-                variant: Variant {
-                    skinned: index & 2 != 0,
-                    cutout,
-                    bumpy: false,
-                },
+                fragment: holes(look),
+                look,
                 color: None,
                 depth: Some(shadow_format(quality)),
                 samples: 1,
@@ -230,26 +246,17 @@ impl Pipelines {
         })
     }
 
-    pub fn of(&self, look: Look) -> &Pipeline {
-        if look.water {
-            return &self.water;
+    pub fn of(&self, step: Step, look: Look) -> &Pipeline {
+        match step {
+            Step::Shadow(_) => &self.shadow[index(look) % DEPTH_LOOKS],
+            Step::Early => &self.early[usize::from(look.skinned)],
+            _ if look.water => &self.water,
+            _ => &self.solid[index(look)],
         }
-        &self.solid[usize::from(look.skinned) * 4 + usize::from(look.cutout) * 2 + usize::from(look.bumpy)]
-    }
-
-    pub fn early_of(&self, look: Look) -> Option<&Pipeline> {
-        if look.cutout {
-            return None;
-        }
-        self.early.get(usize::from(look.skinned))
-    }
-
-    pub fn shadow_of(&self, look: Look) -> &Pipeline {
-        &self.shadow[usize::from(look.skinned) * 2 + usize::from(look.cutout)]
     }
 }
 
-fn sampler(gpu: &Gpu, quality: &Quality) -> Result<Retained<ProtocolObject<dyn MTLSamplerState>>> {
+fn sampler(gpu: &Gpu, quality: &Quality) -> Result<Sampler> {
     let descriptor = MTLSamplerDescriptor::new();
     descriptor.setMinFilter(MTLSamplerMinMagFilter::Linear);
     descriptor.setMagFilter(MTLSamplerMinMagFilter::Linear);

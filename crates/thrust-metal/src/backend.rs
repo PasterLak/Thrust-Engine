@@ -2,7 +2,10 @@
 
 use crate::context::{Gpu, MetalContext, limits};
 use crate::formats::{format, pack_color, row_bytes, stored_bytes};
-use crate::pass::{Encoder, Pass, Slot, Unit, fragment_bytes, fragment_texture, screen, vertex_bytes};
+use crate::pass::{
+    Encoder, Slot, Unit, bind_frame, bind_material, draw_batch, fragment_bytes, fragment_texture, screen,
+    vertex_bytes,
+};
 use crate::pipelines::{Pipelines, Shaders};
 use crate::recorder::{RawBuffer, Recorder, fill, memory, shared_buffer};
 use crate::targets::{PassPlan, RawTexture, Shadows, Targets};
@@ -19,7 +22,9 @@ use std::ptr::NonNull;
 use thrust_asset::TextureCoding;
 use thrust_core::{Error, Result, bytemuck};
 use thrust_platform::MetalSurface;
-use thrust_raster::backend::{Backend, BufferKind, BufferUse, Frame, Limits, Pixels, TextureLayout};
+use thrust_raster::backend::{
+    Backend, Batch, BufferKind, BufferUse, Frame, Limits, Look, Pixels, Step, Target, TextureLayout,
+};
 use thrust_raster::{Quality, RendererConfig};
 
 const SHADOW_SLOPE: f32 = 1.6;
@@ -48,6 +53,7 @@ pub struct Metal {
     pipelines: Pipelines,
     targets: Targets,
     shadows: Shadows,
+    open: Option<Encoder>,
     drawable: Option<Retained<ProtocolObject<dyn CAMetalDrawable>>>,
 }
 
@@ -79,47 +85,6 @@ impl Metal {
             .commands()?
             .renderCommandEncoderWithDescriptor(plan)
             .ok_or_else(|| Error::new("metal.memory", "no render encoder"))
-    }
-
-    fn draw_shadows(&self, frame: &Frame<Self>) -> Result<()> {
-        for (layer, plan) in self.shadows.layers.iter().enumerate() {
-            let encoder = self.encoder(plan)?;
-            if layer < frame.lit_cascades() {
-                encoder.setDepthStencilState(Some(&self.shaders.shadow_depth));
-                encoder.setDepthBias_slopeScale_clamp(SHADOW_UNITS, SHADOW_SLOPE, 0.0);
-                vertex_bytes(&encoder, Slot::Cascade, &(layer as u32));
-                let pass = Pass {
-                    encoder: &encoder,
-                    frame,
-                    pipelines: &self.pipelines,
-                    shadow: true,
-                };
-                pass.bind();
-                pass.draw(layer + 1, false);
-            }
-            encoder.endEncoding();
-        }
-        Ok(())
-    }
-
-    fn draw_scene(&self, frame: &Frame<Self>) -> Result<()> {
-        let encoder = self.encoder(&self.targets.scene)?;
-        let pass = Pass {
-            encoder: &encoder,
-            frame,
-            pipelines: &self.pipelines,
-            shadow: false,
-        };
-        pass.bind();
-        fragment_texture(&encoder, Unit::Shadow, &self.shadows.map);
-        encoder.setDepthStencilState(Some(&self.shaders.solid_depth));
-        pass.draw_early();
-        pass.draw(0, false);
-        encoder.setDepthStencilState(Some(&self.shaders.behind_depth));
-        screen(&encoder, &self.pipelines.sky);
-        pass.draw(0, true);
-        encoder.endEncoding();
-        Ok(())
     }
 
     fn finish(&mut self) -> Result<()> {
@@ -209,6 +174,7 @@ impl Backend for Metal {
                 pipelines: Pipelines::new(&gpu, &shaders, &quality, surface.is_some())?,
                 targets: Targets::new(&gpu, config.output, &quality, surface.is_some())?,
                 shadows: Shadows::new(&gpu, &quality)?,
+                open: None,
                 drawable: None,
                 shaders,
                 limits,
@@ -385,14 +351,75 @@ impl Backend for Metal {
         Ok(())
     }
 
-    fn draw(&mut self, frame: &Frame<Self>) -> Result<()> {
+    fn begin_drawing(&mut self, _: &Frame<Self>) {}
+
+    fn begin_target(&mut self, frame: &Frame<Self>, target: Target) -> Result<()> {
         autoreleasepool(|_| {
-            self.draw_shadows(frame)?;
-            self.draw_scene(frame)?;
-            if self.surface.is_none() {
-                self.finish()?;
-                self.recorder.get_mut().submit(true);
+            let plan = match target {
+                Target::Shadow(layer) => &self.shadows.layers[layer],
+                Target::Scene => &self.targets.scene,
+            };
+            let encoder = self.encoder(plan)?;
+            bind_frame(&encoder, frame, &self.pipelines.sampler);
+            if target == Target::Scene {
+                fragment_texture(&encoder, Unit::Shadow, &self.shadows.map);
             }
+            self.open = Some(encoder);
+            Ok(())
+        })
+    }
+
+    fn set_step(&mut self, step: Step) {
+        let Some(encoder) = &self.open else { return };
+        let state = match step {
+            Step::Shadow(_) => &self.shaders.shadow_depth,
+            Step::Early | Step::Solid => &self.shaders.solid_depth,
+            Step::Sky | Step::Water => &self.shaders.behind_depth,
+        };
+        encoder.setDepthStencilState(Some(state));
+        if let Step::Shadow(layer) = step {
+            encoder.setDepthBias_slopeScale_clamp(SHADOW_UNITS, SHADOW_SLOPE, 0.0);
+            vertex_bytes(encoder, Slot::Cascade, &(layer as u32));
+        }
+    }
+
+    fn set_look(&mut self, step: Step, look: Look) {
+        if let Some(encoder) = &self.open {
+            encoder.setRenderPipelineState(self.pipelines.of(step, look));
+        }
+    }
+
+    fn set_material(&mut self, frame: &Frame<Self>, step: Step, material: u32) {
+        if let Some(encoder) = &self.open {
+            bind_material(encoder, frame, step, material);
+        }
+    }
+
+    fn draw_batch(&mut self, frame: &Frame<Self>, _: Step, batch: &Batch) {
+        if let Some(encoder) = &self.open {
+            draw_batch(encoder, frame, batch);
+        }
+    }
+
+    fn draw_sky(&mut self) {
+        if let Some(encoder) = &self.open {
+            screen(encoder, &self.pipelines.sky);
+        }
+    }
+
+    fn end_target(&mut self) {
+        if let Some(encoder) = self.open.take() {
+            encoder.endEncoding();
+        }
+    }
+
+    fn end_drawing(&mut self) -> Result<()> {
+        if self.surface.is_some() {
+            return Ok(());
+        }
+        autoreleasepool(|_| {
+            self.finish()?;
+            self.recorder.get_mut().submit(true);
             Ok(())
         })
     }

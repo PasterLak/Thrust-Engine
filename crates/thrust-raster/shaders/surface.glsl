@@ -1,0 +1,97 @@
+vec3 meadowTint(vec2 p) {
+    float wide = fbm(p * 0.035 + 9.0) * 0.875;
+    float fine = valueNoise(p * 0.45);
+    vec3 green = mix(vec3(0.042, 0.066, 0.013), vec3(0.085, 0.1, 0.021), fine);
+    vec3 color = mix(green, vec3(0.16, 0.12, 0.045), ramp(0.52, 0.72, wide + fine * 0.12) * 0.75);
+    return mix(color, vec3(0.13, 0.045, 0.03), ramp(0.6, 0.75, fbm(p * 0.06 + 40.0) * 0.875) * 0.6);
+}
+
+vec3 bend(vec3 normal, vec3 worldPosition, vec2 uv) {
+    vec2 xy = normalTexel(uv) * 2.0 - 1.0;
+    vec3 stepX = dFdx(worldPosition);
+    vec3 stepY = dFdy(worldPosition);
+    vec2 uvX = dFdx(uv);
+    vec2 uvY = dFdy(uv);
+    vec3 a = cross(stepY, normal);
+    vec3 b = cross(normal, stepX);
+    vec3 tangent = a * uvX.x + b * uvY.x;
+    vec3 bitangent = a * uvX.y + b * uvY.y;
+    float most = max(dot(tangent, tangent), dot(bitangent, bitangent));
+    if (most < 1e-20) return normal;
+    float scale = inversesqrt(most) * sign(dot(cross(stepX, stepY), normal));
+    float z = sqrt(saturate(1.0 - dot(xy, xy)));
+    return normalize(tangent * (scale * xy.x) - bitangent * (scale * xy.y) + normal * z);
+}
+
+vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 origin) {
+    vec2 uv = surfaceUv * surface.uvScale;
+    if ((surface.flags & (BLENDED | TERRAIN)) != 0u) uv = worldPosition.zx * surface.uvScale;
+    vec4 base = albedoTexel(uv);
+    vec3 toEye = frame.eye - worldPosition;
+    float away = length(toEye);
+    vec3 view = toEye / away;
+    vec3 smoothNormal = normalize(worldNormal);
+    if (dot(smoothNormal, view) < 0.0) smoothNormal = -smoothNormal;
+    vec3 normal = smoothNormal;
+    if (NORMAL_MAP) normal = bend(smoothNormal, worldPosition, uv);
+    vec3 arm = armTexel(uv);
+    if (CUTOUT && base.a < 0.5) discard;
+    vec3 albedo = surface.tint * base.rgb;
+    float occlusion = arm.x;
+    float roughness = clamp(arm.y * surface.roughnessScale, 0.04, 1.0);
+    float metal = arm.z * surface.metalScale;
+    bool leafy = (surface.flags & LEAFY) != 0u;
+    if ((surface.flags & GRASS) != 0u) {
+        float dry = ramp(0.78, 1.0, surfaceUv.x);
+        vec3 blade = mix(meadowTint(worldPosition.xz) * vec3(0.85, 1.0, 0.75), vec3(0.2, 0.155, 0.07), dry * 0.8);
+        blade = mix(blade, blade * vec3(1.35, 1.2, 0.8), surfaceUv.y * surfaceUv.y * 0.7);
+        albedo = blade * mix(0.35, 1.2, surfaceUv.y) * mix(0.65, 1.3, fract(surfaceUv.x * 7.0));
+        normal = normalize(mix(smoothNormal, vec3(0.0, 1.0, 0.0), 0.6));
+        roughness = 0.62;
+        occlusion = mix(0.12, 1.0, surfaceUv.y);
+    }
+    if ((surface.flags & NEEDLES) != 0u) {
+        albedo *= mix(0.7, 1.3, hash21(origin)) * mix(0.55, 1.35, surfaceUv.y);
+        occlusion = mix(0.35, 1.0, surfaceUv.x);
+    }
+    if ((surface.flags & TINTED) != 0u) albedo *= mix(0.8, 1.2, hash21(origin));
+    if ((surface.flags & WINDOW) != 0u) {
+        albedo = vec3(0.02);
+        roughness = 0.05;
+        metal = 0.0;
+    }
+    float open = saturate(smoothNormal.y * 1.5);
+    float wet = frame.wetness * mix(0.4, 1.0, open);
+    albedo *= mix(1.0, 0.7, wet);
+    roughness *= mix(1.0, leafy ? 0.8 : 0.45, wet);
+    float cover = frame.snow * ramp(0.35, 0.7, smoothNormal.y);
+    albedo = mix(albedo, vec3(0.8, 0.83, 0.87), cover);
+    roughness = mix(roughness, 0.85, cover);
+
+    float depth = dot(-toEye, frame.forward);
+    float shade = sunVisibility(worldPosition, smoothNormal, depth);
+    float facing = dot(normal, frame.light);
+    vec3 indirect = skyLight(normal) + lampLight(worldPosition, normal, depth, leafy);
+    vec3 direct = frame.lightColor * shade;
+    vec3 color;
+    if (leafy) {
+        float back = saturate(0.35 - facing * 0.65);
+        float toward = pow(saturate(dot(-view, frame.light)), 5.0);
+        vec3 through = saturate(albedo * vec3(1.55, 1.7, 0.7) + albedo.g * vec3(0.12, 0.1, 0.0));
+        color = albedo * (direct * saturate(facing * 0.8 + 0.2) + indirect * occlusion);
+        color += direct * through * (back * (0.35 + 1.5 * toward));
+    } else {
+        color = albedo * (1.0 - metal) * (direct * saturate(facing) + indirect * occlusion);
+    }
+    vec3 f0 = mix(vec3(0.04), albedo, metal);
+    if (!leafy) color += keySpecular(normal, view, frame.light, f0, roughness) * direct;
+    vec3 mirrored = reflect(-view, normal);
+    vec3 scale = environmentScale(f0, roughness, saturate(dot(normal, view)));
+    vec3 ground = vec3(0.10, 0.11, 0.07) * (frame.lightColor * max(frame.light.y, 0.0) + frame.ambient[0].rgb);
+    vec3 around = skyRadiance(vec3(mirrored.x, max(mirrored.y, 0.0), mirrored.z), roughness * 5.0);
+    around = mix(around, ground, ramp(0.0, 0.15 + roughness, -mirrored.y));
+    color += around * scale * occlusion;
+    if ((surface.flags & GLOW) != 0u) color = albedo * surface.emissive;
+    if ((surface.flags & LAMP) != 0u) color += vec3(1.0, 0.68, 0.36) * surface.emissive * frame.night;
+    return finish(applyFog(color, -view, away, frame.eye.y), 1.0);
+}

@@ -1,6 +1,6 @@
 # ThrustEngine
 
-Code-only Rust engine framework (games, apps, simulations). Vulkan with ray tracing first, a simpler raster renderer for old PCs and phones on OpenGL (`specs/022-opengl.md`) and for Macs on Metal (`specs/026-metal.md`), Windows first, portable by design. No editor or GUI tooling.
+Code-only Rust engine framework (games, apps, simulations). Vulkan with ray tracing first, a simpler raster renderer for old PCs and phones on OpenGL (`specs/022-opengl.md`) and for Macs on Metal (`specs/026-metal.md`), both on shared code (`specs/027-shared-raster.md`), Windows first, portable by design. No editor or GUI tooling.
 
 Core purpose: extreme optimization. Lowest possible CPU time, GPU time and memory use decide every design choice.
 
