@@ -65,6 +65,46 @@ float fallingDrops(Frame* frame, float3 direction, float distance, float size, f
     return sum;
 }
 
+float snowLayer(Frame* frame, float3 direction, float distance, float size, float2 span, int steps, float pixel) {
+    static const float PERIOD = 0.55;
+    float time = frame->time;
+    float2 origin = frame->eye.xz - frame->windHeading * (time * (0.25 + frame->wind * 2.4));
+    float2 heading = direction.xz + float2(1e-4, 1.3e-4);
+    float squared = dot(heading, heading);
+    float reach = min(span.y, distance);
+    CellWalk walk = CellWalk((origin + heading * span.x) / size, heading / size);
+    float sum = 0.0;
+    float travelled = 0.0;
+    for (int i = 0; i < steps && span.x + travelled < reach; i++) {
+        float2 cell = walk.cell;
+        travelled = walk.advance();
+        float seed = hash21(cell + size * 71.0);
+        float other = hash21(cell + 57.3);
+        float2 center = (cell + 0.25 + 0.5 * float2(seed, other)) * size;
+        float along = dot(center - origin, heading) / squared;
+        if (along <= span.x || along >= reach) continue;
+        float speed = lerp(0.75, 1.35, other);
+        float height = frame->eye.y + direction.y * along + time * speed + seed * 91.0;
+        float slot = floor(height / PERIOD);
+        float pick = hash21(float2(slot, seed * 311.0));
+        if (pick > 0.92 * frame->snowfall) continue;
+        float twist = slot * 2.4 + seed * 40.0;
+        center += float2(sin(time * (1.1 + pick) + twist), cos(time * (0.9 + other) + twist)) * size * 0.17;
+        float level = (slot + 0.25 + 0.5 * frac(pick * 37.0)) * PERIOD - time * speed - seed * 91.0;
+        float3 away = float3(center.x - origin.x, level - frame->eye.y, center.y - origin.y);
+        float depth = dot(away, direction);
+        if (depth <= span.x || depth >= reach) continue;
+        float flake = lerp(0.0022, 0.0052, frac(pick * 91.0));
+        float radius = max(flake, pixel * depth * 0.85);
+        float gap = length(away - direction * depth) / radius;
+        if (gap >= 1.0) continue;
+        float shape = (1.0 - gap * gap) * (flake * flake) / (radius * radius);
+        shape *= smoothstep(span.x, span.x * 1.6, depth) * smoothstep(span.y, span.y * 0.7, depth);
+        sum += shape * openToSky(frame, frame->eye + away);
+    }
+    return sum;
+}
+
 float splashDrops(Frame* frame, float3 direction, float distance, float3 normal, float pixel) {
     if (distance > 15.0 || normal.y < 0.7) return 0.0;
     static const float SIZE = 0.17;
@@ -177,6 +217,19 @@ float flungWater(Frame* frame, Splash splash, float3 direction, float distance, 
         sum += exp(-ring * ring * 2600.0 / size) * (1.0 - open) * ragged * 0.45 / max(size, 1.0);
     }
     return sum * smoothstep(life, life * 0.6, age);
+}
+
+float3 fallingSnow(Frame* frame, float2 uv, float3 direction, float distance) {
+    float pixel = 2.0 * frame->tanY / float(frame->outputSize.y);
+    float flakes = snowLayer(frame, direction, distance, 0.17, float2(0.35, 2.6), 22, pixel) * 0.75;
+    flakes += snowLayer(frame, direction, distance, 0.42, float2(1.9, 9.0), 26, pixel);
+    flakes += snowLayer(frame, direction, distance, 1.1, float2(7.0, 30.0), 28, pixel) * 1.25;
+    if (flakes <= 0.0) return float3(0.0);
+    float3 sky = textures[frame->sky].SampleLevel(samplers[1], float2(0.5), 7.0).rgb;
+    float3 near = textures[frame->resolved].SampleLevel(samplers[1], uv, 5.0).rgb;
+    float mu = dot(direction, frame->lightDirection);
+    float3 sun = frame->lightColor * (0.05 + 0.2 * pow(saturate(mu), 6.0));
+    return (sky * 0.75 + near * 0.35 + sun) * min(flakes, 1.2);
 }
 
 float3 splashLight(Frame* frame, float2 uv, float3 direction, float distance) {

@@ -25,6 +25,7 @@ impl MaterialFlags {
     pub const CLOTH: Self = Self(32768);
     pub const TARMAC: Self = Self(65536);
     pub const WAX: Self = Self(131_072);
+    pub const BIRCH: Self = Self(262_144);
 
     pub const GLOW: Self = Self(1 << 24);
     pub const INK: Self = Self(1 << 25);
@@ -104,6 +105,16 @@ pub enum Motion {
     Grass {
         strength: f32,
     },
+    Wilt {
+        strength: f32,
+        loss: f32,
+    },
+    Shed {
+        strength: f32,
+    },
+    Blanket {
+        depth: f32,
+    },
     Float {
         roll: f32,
     },
@@ -140,7 +151,10 @@ impl Motion {
                 wander,
             } => (6, [phase, life, turn, wander]),
             Self::Sway { strength } => (1, [strength, 0.0, 0.0, 0.0]),
-            Self::Grass { strength } => (1, [strength, 1.0, 0.0, 0.0]),
+            Self::Grass { strength } => (1, [strength, 1.0, 0.88, 0.0]),
+            Self::Wilt { strength, loss } => (1, [strength, 0.0, loss, 0.0]),
+            Self::Shed { strength } => (1, [strength, 0.0, 0.0, 1.0]),
+            Self::Blanket { depth } => (7, [depth, 0.0, 0.0, 0.0]),
             Self::Float { roll } => (2, [roll, 0.0, 0.0, 0.0]),
             Self::Detail {
                 size,
@@ -199,6 +213,7 @@ pub struct SceneDesc {
     pub meshes: Vec<SceneMesh>,
     pub instances: Vec<Instance>,
     pub lights: Vec<LightSource>,
+    pub chimneys: Vec<[f32; 4]>,
     pub rooms: Vec<Room>,
     pub room_light: Vec<u32>,
 }

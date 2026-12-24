@@ -15,6 +15,8 @@ pub(crate) struct Scene {
     pub textures: TextureStreamer,
     pub lights: BufferId,
     pub light_count: u32,
+    pub chimneys: BufferId,
+    pub chimney_count: u32,
     pub rooms: BufferId,
     pub room_light: BufferId,
     pub room_count: u32,
@@ -239,6 +241,12 @@ impl Scene {
             geometries: gpu.create_buffer_with(bytemuck::cast_slice(&geometry.records))?,
             lights: gpu.create_buffer_with(bytemuck::cast_slice(&lights))?,
             light_count,
+            chimneys: gpu.create_buffer_with(bytemuck::cast_slice(if desc.chimneys.is_empty() {
+                &[[0.0; 4]]
+            } else {
+                &desc.chimneys[..]
+            }))?,
+            chimney_count: desc.chimneys.len() as u32,
             instances: gpu.create_buffer_with(bytemuck::cast_slice(&instances))?,
             animated,
             previous: gpu.create_buffer(count * TRANSFORM_BYTES, BufferKind::Device)?,

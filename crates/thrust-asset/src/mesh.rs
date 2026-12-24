@@ -55,18 +55,19 @@ pub fn encode_normal(normal: [f32; 3]) -> u32 {
 }
 
 #[cfg(test)]
+fn decode_normal(packed: u32) -> [f32; 3] {
+    let x = f32::from(packed as u16 as i16) / 32767.0;
+    let y = f32::from((packed >> 16) as u16 as i16) / 32767.0;
+    let z = 1.0 - x.abs() - y.abs();
+    let fold = (-z).max(0.0);
+    let normal = [x - fold.copysign(x), y - fold.copysign(y), z];
+    let length = normal.iter().map(|v| v * v).sum::<f32>().sqrt();
+    normal.map(|value| value / length)
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
-
-    fn decode(packed: u32) -> [f32; 3] {
-        let x = f32::from(packed as u16 as i16) / 32767.0;
-        let y = f32::from((packed >> 16) as u16 as i16) / 32767.0;
-        let z = 1.0 - x.abs() - y.abs();
-        let fold = (-z).max(0.0);
-        let normal = [x - fold.copysign(x), y - fold.copysign(y), z];
-        let length = normal.iter().map(|v| v * v).sum::<f32>().sqrt();
-        normal.map(|value| value / length)
-    }
 
     #[test]
     fn normals_survive_encoding() {
@@ -77,7 +78,7 @@ mod tests {
             [0.48, 0.6, -0.64],
             [-0.48, 0.6, 0.64],
         ] {
-            let decoded = decode(encode_normal(normal));
+            let decoded = decode_normal(encode_normal(normal));
             for axis in 0..3 {
                 assert!(
                     (decoded[axis] - normal[axis]).abs() < 1e-3,

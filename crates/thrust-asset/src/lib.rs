@@ -1,6 +1,7 @@
 mod cluster;
 mod mesh;
 mod model;
+mod needles;
 mod picture;
 mod simplify;
 mod store;

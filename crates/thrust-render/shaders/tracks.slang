@@ -36,17 +36,17 @@ void applyTracks(Frame* frame, inout Surface surface, float cone) {
         float fine = saturate(1.6 - cone * 90.0);
         float height = soleHeight(local, ragged);
         float pressed = saturate(-height);
-        float soft = surface.soil * smoothstep(120.0, 60.0, age);
+        float soft = surface.soil * lerp(smoothstep(120.0, 60.0, age), 1.0, surface.snow);
         if (soft > 0.0) {
             const float STEP = 0.004;
             float2 rise = float2(soleHeight(local + float2(STEP, 0.0), ragged), soleHeight(local + float2(0.0, STEP), ragged)) - height;
-            rise *= 0.014 / STEP * soft * fine;
+            rise *= lerp(0.014, 0.034, surface.snow) / STEP * soft * fine;
             float2 slope = print.heading * rise.x + float2(-print.heading.y, print.heading.x) * (rise.y * print.side);
             surface.shading = normalize(surface.shading - float3(slope.x, 0.0, slope.y));
-            surface.albedo *= lerp(1.0, 0.48, pressed * soft);
-            surface.occlusion *= lerp(1.0, 0.7, pressed * soft);
+            surface.albedo *= lerp(float3(1.0), lerp(float3(0.48), float3(0.74, 0.79, 0.86), surface.snow), pressed * soft);
+            surface.occlusion *= lerp(1.0, lerp(0.7, 0.5, surface.snow), pressed * soft);
         }
-        float wet = sqrt(print.wet) * smoothstep(45.0, 8.0, age) * (1.0 - surface.soil * 0.6);
+        float wet = sqrt(print.wet) * smoothstep(45.0, 8.0, age) * (1.0 - surface.soil * 0.6) * (1.0 - surface.snow);
         float soaked = smoothstep(0.35, 0.8, pressed + (valueNoise(p * 60.0) - 0.5) * 0.5) * wet;
         surface.albedo *= lerp(1.0, 0.5, soaked);
         surface.roughness = lerp(surface.roughness, 0.28, soaked);

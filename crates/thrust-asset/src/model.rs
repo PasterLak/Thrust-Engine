@@ -1,5 +1,6 @@
 use crate::AssetStore;
 use crate::mesh::{Mesh, Vertex, encode_normal};
+use crate::needles::draw_needles;
 use crate::simplify::{simplify, thin_foliage};
 use crate::texture::alpha_path;
 use std::fs;
@@ -11,6 +12,7 @@ pub enum Detail {
     Full,
     Simplified(f32),
     Tree { wood: f32, leaves: f32, growth: f32 },
+    Conifer { wood: f32, needles: f32, growth: f32 },
 }
 
 #[derive(Clone, Debug)]
@@ -66,13 +68,21 @@ fn read_material(material: &gltf::Material<'_>, folder: &Path) -> MaterialSource
     }
 }
 
+fn is_twig(material: &MaterialSource) -> bool {
+    material.name.ends_with("twig") || material.name.ends_with("twigs")
+}
+
 fn cook(path: &Path, detail: Detail) -> Result<Vec<u8>> {
     let document = gltf::Gltf::open(path).map_err(Error::wrap("asset.gltf", path.display()))?;
     let folder = path.parent().unwrap_or(Path::new("."));
-    let materials: Vec<_> = document
+    let conifer = matches!(detail, Detail::Conifer { .. });
+    let mut materials: Vec<_> = document
         .materials()
         .map(|material| read_material(&material, folder))
         .collect();
+    for material in &mut materials {
+        material.cutout &= !(conifer && is_twig(material));
+    }
     let mut buffers = Vec::new();
     for buffer in document.buffers() {
         let gltf::buffer::Source::Uri(uri) = buffer.source() else {
@@ -95,11 +105,21 @@ fn cook(path: &Path, detail: Detail) -> Result<Vec<u8>> {
             }
             let mesh = read_primitive(&primitive, &buffers, node.transform())?;
             let cutout = materials.get(material).is_some_and(|material| material.cutout);
+            let twig = materials.get(material).is_some_and(is_twig);
             let mesh = match detail {
                 Detail::Full => mesh,
                 Detail::Simplified(ratio) => simplify(&mesh, ratio),
                 Detail::Tree { leaves, growth, .. } if cutout => thin_foliage(&mesh, leaves, growth),
                 Detail::Tree { wood, .. } => simplify(&mesh, wood),
+                Detail::Conifer { needles, growth, .. } if twig => {
+                    let alpha = materials[material]
+                        .albedo
+                        .as_deref()
+                        .and_then(|uri| image::open(alpha_path(&folder.join(uri))).ok())
+                        .map(|picture| picture.into_luma8());
+                    draw_needles(&mesh, alpha.as_ref(), needles, growth)
+                }
+                Detail::Conifer { wood, .. } => simplify(&mesh, wood),
             };
             encode(
                 &mut output,

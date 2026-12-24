@@ -201,6 +201,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     setFootprint(frame, direction, surface.normal, cone, detailed);
     if ((flags & FLAG_TERRAIN) != 0) {
         shadeTerrain(frame, record.material, surface, cone / facing, detailed, direction);
+        applySnow(frame, surface, cone / facing, detailed);
         if (detailed) applyTracks(frame, surface, cone);
         if (frame->wetness > 0.0) applyRain(frame, surface);
         return surface;
@@ -291,6 +292,12 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     if ((flags & FLAG_MOSS) != 0) applyMoss(frame, surface);
     if ((flags & FLAG_TARMAC) != 0) wearTarmac(frame, record.material, surface, cone / facing, detailed);
     if ((flags & FLAG_BLENDED) != 0) blendVerge(frame, material, surface, detailed && rawUv.x > material.verge - 0.9 ? groundNormal(frame, material.base, surface) : smooth, rawUv.x, cone / facing, detailed, direction);
+    if ((flags & FLAG_BIRCH) != 0) birchBark(surface, hit.local);
+    bool wintry = frame->snow > 0.0;
+    float puddled = (flags & FLAG_WET) != 0 ? (material.height != NO_TEXTURE ? sampleMap(material.height, uv, lod).r : 0.5) : 0.0;
+    if (wintry && (flags & FLAG_WET) != 0) applyWater(frame, surface, puddled, rawUv);
+    if ((flags & FLAG_BLENDED) != 0 && material.verge > 0.0) surface.ruts = smoothstep(0.45, 0.15, abs(rawUv.x + 1.15));
+    applySnow(frame, surface, cone / facing, detailed);
     if (detailed) applyTracks(frame, surface, cone);
     if (frame->wetness > 0.0 && (flags & (FLAG_LAMP | FLAG_DRIP)) == 0) applyRain(frame, surface);
     if (!STUDIO && surface.position.y < 0.45 && (flags & FLAG_LAMP) == 0) {
@@ -298,12 +305,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
         surface.albedo *= lerp(1.0, 0.45, soaked);
         surface.roughness = lerp(surface.roughness, 0.3, soaked);
     }
-    if ((flags & FLAG_WET) != 0) {
-        float height = material.height != NO_TEXTURE
-            ? sampleMap(material.height, uv, lod).r
-            : 0.5;
-        applyWater(frame, surface, height, rawUv);
-    }
+    if (!wintry && (flags & FLAG_WET) != 0) applyWater(frame, surface, puddled, rawUv);
     if (STUDIO && (flags & FLAG_PORTAL) != 0) {
         float2 slant = -float2(dot(direction, normalize(alongU)), dot(direction, normalize(alongV)));
         surface.emission = portalColor(frame, material, uv, slant);

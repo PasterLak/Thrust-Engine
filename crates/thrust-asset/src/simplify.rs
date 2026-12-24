@@ -40,15 +40,7 @@ fn reduce(mesh: &Mesh, target: usize, error: f32, options: meshopt::SimplifyOpti
 }
 
 pub(crate) fn thin_foliage(mesh: &Mesh, ratio: f32, growth: f32) -> Mesh {
-    let mut parents: Vec<u32> = (0..mesh.vertices.len() as u32).collect();
-    weld_duplicates(mesh, &mut parents);
-    for triangle in mesh.indices.as_chunks::<3>().0 {
-        let root = find(&mut parents, triangle[0]);
-        for corner in &triangle[1..] {
-            let other = find(&mut parents, *corner);
-            parents[other as usize] = root;
-        }
-    }
+    let mut parents = joined(mesh);
     let count = mesh.vertices.len();
     let mut keep = vec![None; count];
     let mut centers = vec![([0f32; 3], 0f32); count];
@@ -80,6 +72,35 @@ pub(crate) fn thin_foliage(mesh: &Mesh, ratio: f32, growth: f32) -> Mesh {
         }
     }
     compact(&grown, &indices)
+}
+
+fn joined(mesh: &Mesh) -> Vec<u32> {
+    let mut parents: Vec<u32> = (0..mesh.vertices.len() as u32).collect();
+    weld_duplicates(mesh, &mut parents);
+    for triangle in mesh.indices.as_chunks::<3>().0 {
+        let root = find(&mut parents, triangle[0]);
+        for corner in &triangle[1..] {
+            let other = find(&mut parents, *corner);
+            parents[other as usize] = root;
+        }
+    }
+    parents
+}
+
+pub(crate) fn clusters(mesh: &Mesh) -> Vec<u32> {
+    let mut parents = joined(mesh);
+    (0..parents.len() as u32)
+        .map(|index| find(&mut parents, index))
+        .collect()
+}
+
+pub(crate) fn simplify_thin(mesh: &Mesh, indices: &[u32], ratio: f32) -> Mesh {
+    let part = compact(mesh, indices);
+    if part.indices.is_empty() {
+        return part;
+    }
+    let target = (part.triangle_count() as f32 * ratio) as usize * 3;
+    reduce(&part, target, 0.05, meshopt::SimplifyOptions::None)
 }
 
 fn weld_duplicates(mesh: &Mesh, parents: &mut [u32]) {

@@ -290,6 +290,12 @@ struct Frame {
     RasterHead* raster;
     uint visibility;
     uint drawnDepth;
+    float4* chimneys;
+    uint chimneyCount;
+    float aurora;
+    float snow;
+    float snowfall;
+    uint spare[2];
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;
@@ -322,6 +328,7 @@ struct Push {
 
 static const uint NO_TEXTURE = 0xffffffff;
 static const float WINDOW_KIND = 0.2;
+static const float SNOW_KIND = 0.15;
 static const uint FLAG_FOLIAGE = 1;
 static const uint FLAG_WET = 2;
 static const uint FLAG_WINDOW = 4;
@@ -340,6 +347,7 @@ static const uint FLAG_BLENDED = 16384;
 static const uint FLAG_CLOTH = 32768;
 static const uint FLAG_TARMAC = 65536;
 static const uint FLAG_WAX = 131072;
+static const uint FLAG_BIRCH = 262144;
 static const uint FLAG_GLOW = 1u << 24;
 static const uint FLAG_INK = 1u << 25;
 static const uint FLAG_PIT = 1u << 26;

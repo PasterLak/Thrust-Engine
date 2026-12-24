@@ -93,6 +93,7 @@ fn measure(gpu: &mut Gpu, renderer: &mut Renderer) -> Result<()> {
         wind: 0.2,
         wind_heading: [1.0, 0.0],
         mist: 0.0,
+        ..Environment::default()
     };
     let mut cpu = Vec::new();
     let mut passes: Vec<(&str, f32)> = Vec::new();

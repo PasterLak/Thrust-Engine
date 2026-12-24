@@ -58,6 +58,7 @@ All pictures are 1080p captures of ThrustVillage, the engine's demo scene. The o
 ### 🌊 Water and weather
 - **FFT ocean** in three wave tiles, with foam, caustics and depth-based absorption
 - Refraction down to the real sea bed, and soft wet shorelines
+- Snow that covers the scene, glitters in the sun and keeps footprints, snowfall, northern lights and chimney smoke
 - Rain, puddles with rings, drops running down windows, splashes from steps and falling objects
 - Ray-marched clouds with multiple scattering, a sun halo and iridescent edges
 - One wind direction shared by waves, grass, trees, rain, clouds and flags

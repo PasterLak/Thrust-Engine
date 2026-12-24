@@ -10,6 +10,8 @@ void pose(Frame* frame, InstanceRecord record, float time, out float4 rows[3]) {
         float lift = length(float3(rows[0].y, rows[1].y, rows[2].y));
         float push = gust(frame, origin.xz + seed * 3.0, time) + wind * 0.2 * sin(time * (2.1 + seed) + seed * 40.0);
         float cross = wind * 0.3 * sin(time * (1.3 + seed * 0.6) + seed * 17.0);
+        lift *= 1.0 - frame->snow * record.motion.z;
+        for (int row = 0; row < 3; row++) rows[row].y *= 1.0 - frame->snow * record.motion.z;
         float strength = record.motion.x * lift;
         rows[0].y += strength * (heading.x * push - heading.y * cross);
         rows[2].y += strength * (heading.y * push + heading.x * cross);
@@ -23,6 +25,8 @@ void pose(Frame* frame, InstanceRecord record, float time, out float4 rows[3]) {
         rows[0].xyz = x.xyz - y.xyz * roll;
         rows[1].xyz = y.xyz + x.xyz * roll + z.xyz * pitch;
         rows[2].xyz = z.xyz - y.xyz * pitch;
+    } else if (record.kind == 7) {
+        rows[1].w -= (1.0 - saturate(frame->snow)) * record.motion.x;
     } else if (record.kind == 3) {
         float radius = record.motion.x;
         float angle = time * record.motion.y + record.motion.z;
@@ -43,6 +47,13 @@ void pose(Frame* frame, InstanceRecord record, float time, out float4 rows[3]) {
         rows[1] = float4(wing.y * size, lift.y * size, forward.y * size, center.y);
         rows[2] = float4(wing.z * size, lift.z * size, forward.z * size, center.z);
     }
+}
+
+bool outOfSeason(Frame* frame, InstanceRecord record) {
+    if (record.kind == 7) return frame->snow < 0.06;
+    if (record.kind != 1) return false;
+    float bare = 0.2 + 0.5 * hash21(float2(record.rows[0].w, record.rows[2].w));
+    return frame->snow * record.motion.z > 0.9 || record.motion.w > 0.0 && frame->snow > bare;
 }
 
 void drift(InstanceRecord record, float time, out float4 rows[3]) {
@@ -160,7 +171,8 @@ void main(uint3 id: SV_DispatchThreadID) {
         return;
     }
     pose(frame, record, frame->time, output.rows);
-    output.packed = record.kind == 4 && !detailVisible(record, frame->eye.xz) ? record.packed & 0xffffff : record.packed;
+    bool hidden = outOfSeason(frame, record) || record.kind == 4 && !detailVisible(record, frame->eye.xz);
+    output.packed = hidden ? record.packed & 0xffffff : record.packed;
     output.flags = 1u << 24;
     output.blas = record.blas;
     bool trampled = false;

@@ -88,6 +88,49 @@ float4 highClouds(Frame* frame, float3 direction, float time, float3 ambient) {
     return float4(color, amount * smoothstep(0.03, 0.2, direction.y) * (1.0 - frame->rain));
 }
 
+float curtain(Frame* frame, float2 p, float time, out float along) {
+    float2 warp = float2(volumeNoise(frame, float3(p * 0.05, 0.13 + time * 0.0016)).a, volumeNoise(frame, float3(p.yx * 0.05 + 0.4, 0.62 - time * 0.0013)).a) - 0.5;
+    float2 q = p + warp * 9.0;
+    float2 fold = float2(volumeNoise(frame, float3(p * 0.19 + 0.2, 0.3 + time * 0.004)).a, 0.0) - 0.5;
+    float curl = volumeNoise(frame, float3(p * 0.47 + 0.6, 0.55 - time * 0.006)).a - 0.5;
+    float across = q.x * 0.34 + q.y * 0.94 + fold.x * 2.6 + curl * 0.9;
+    along = q.x * 0.94 - q.y * 0.34;
+    float band = across / 3.4 + 0.5;
+    float row = floor(band);
+    float strength = 0.35 + 0.65 * hash21(float2(row, 4.7));
+    float gap = (band - row - 0.5) * 3.4;
+    float sheet = gap < 0.0 ? exp(gap * 16.0) : exp(-gap * 4.2);
+    return sheet * strength * smoothstep(0.25, 0.5, volumeNoise(frame, float3(q * 0.027 + 0.7, 0.8 + time * 0.0011)).a);
+}
+
+float3 northernLights(Frame* frame, float3 direction, float time) {
+    static const int STEPS = 56;
+    float rise = direction.y + 0.035;
+    if (rise <= 0.05) return float3(0.0);
+    float3 sum = float3(0.0);
+    float dither = frac(hash21(direction.xz * 757.0) + float(frame->index >> 4) * 0.618);
+    for (int i = 0; i < STEPS; i++) {
+        float t = (float(i) + dither) / STEPS;
+        float height = 1.0 + 2.3 * t * t;
+        float2 p = direction.xz * (height / rise) * 1.5;
+        float along;
+        float glow = curtain(frame, p, time, along);
+        if (glow < 0.004) continue;
+        float rays = volumeNoise(frame, float3(along * 0.41, 0.37, time * 0.009)).a * 0.5 + volumeNoise(frame, float3(along * 1.7, 0.71, time * 0.021)).a * 0.5;
+        rays = smoothstep(0.28, 0.72, rays);
+        float tall = lerp(0.16, 0.62, rays);
+        float above = height - 1.0;
+        float body = smoothstep(0.0, 0.05, above) * exp(-above / tall);
+        float3 low = float3(0.1, 1.0, 0.42);
+        float3 high = float3(0.5, 0.2, 0.85);
+        float3 color = lerp(low, high, smoothstep(0.35, 1.25, above));
+        color = lerp(float3(0.85, 0.22, 0.5), color, smoothstep(0.0, 0.09, above));
+        sum += color * (glow * body * (0.3 + 0.9 * rays) * t);
+    }
+    float pulse = 0.8 + 0.2 * sin(time * 0.23 + direction.x * 2.0);
+    return sum * (pulse / STEPS * smoothstep(0.05, 0.22, direction.y));
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void main(uint3 id: SV_DispatchThreadID) {
@@ -106,6 +149,8 @@ void main(uint3 id: SV_DispatchThreadID) {
         sky += atmosphere(direction, frame->moonDirection, 0.05) * float3(0.75, 0.9, 1.15) * moonlight;
         sky += float3(0.0006, 0.0009, 0.0016) * moonlight;
     }
+    float polar = frame->aurora * moonlight;
+    if (polar > 0.0) sky += northernLights(frame, direction, time) * (polar * 3.4);
     float veil = 1.0;
     if (direction.y > 0.004) {
         float3 ambient = atmosphere(normalize(float3(direction.x * 0.2, 1.0, direction.z * 0.2)), sun, 22.0);

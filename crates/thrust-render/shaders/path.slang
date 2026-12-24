@@ -1,6 +1,7 @@
 #include "lens_common.slang"
 #include "panes.slang"
 #include "lamps.slang"
+#include "smoke.slang"
 
 static const int LONGEST_PATH = 7;
 
@@ -45,14 +46,16 @@ float3 sunLight(Frame* frame, Surface surface, float3 direction, bool foliage, f
     float nv = max(dot(surface.shading, view), 1e-3);
     float shape = min(a * a / max(d * d, 1e-9) * 0.25 / max(lerp(2.0 * nl * nv, nl + nv, a) * 0.5, 1e-3) * nl, 60.0);
     float3 fresnel = f0 + (1.0 - f0) * pow(1.0 - saturate(dot(view, h)), 5.0);
-    return frame->lightColor * visible * (base * nl + shape * fresnel);
+    float3 sparks = surface.snow > 0.5 ? snowGlitter(frame, surface.position, surface.shading, view, length(surface.position - frame->eye) * 2.0 * frame->tanY / float(frame->outputSize.y)) : float3(0.0);
+    return frame->lightColor * visible * (base * nl + shape * fresnel + sparks);
 }
 
 float2 evenPoint(uint index, float2 seed) {
     return frac(seed + float2(float(index & 4095u)) * float2(0.7548777, 0.5698403));
 }
 
-float3 follow(Frame* frame, float3 origin, float3 direction, float2 uv, float spread, float2 seed, inout Random random) {
+float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float spread, float2 seed, inout Random random) {
+    float3 origin = eye;
     float3 sum = float3(0.0);
     float3 kept = float3(1.0);
     float limit = 14.0 / max(frame->exposure[0], 1e-3);
@@ -121,6 +124,7 @@ float3 follow(Frame* frame, float3 origin, float3 direction, float2 uv, float sp
         }
     }
     sum = applyHaze(frame, sum, first, distance);
+    sum = addSmoke(frame, sum, eye, first, distance, random.next());
     if ((frame->features & USE_VOLUME) != 0) {
         float4 fog = sampleFog(frame->fogSum, uv, fogSlice(min(distance, FOG_FAR)) - 1.0);
         sum = sum * fog.a + fog.rgb;
@@ -130,7 +134,7 @@ float3 follow(Frame* frame, float3 origin, float3 direction, float2 uv, float sp
 
 float3 applyHaze(Frame* frame, float3 color, float3 direction, float distance) {
     if (distance >= FAR) return color;
-    float density = 0.00012 + frame->mist * 0.00035 + frame->rain * 0.0022;
+    float density = 0.00012 + frame->mist * 0.00035 + frame->rain * 0.0022 + frame->snowfall * 0.0026;
     float3 bent = normalize(float3(direction.x, max(direction.y, 0.03) + 0.05, direction.z));
     return lerp(color, skyRadiance(frame, bent, 4.0), 1.0 - exp(-distance * density));
 }

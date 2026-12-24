@@ -1,4 +1,5 @@
 #include "scene.slang"
+#include "smoke.slang"
 
 float3 environmentScale(float3 f0, float roughness, float facing) {
     float4 r = roughness * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
@@ -23,7 +24,7 @@ float3 keySpecular(float3 normal, float3 view, float3 light, float3 f0, float ro
 
 float3 applyFog(Frame* frame, float3 color, float3 direction, float distance) {
     if (STUDIO) return color;
-    float density = 0.00012 + frame->mist * 0.00035 + frame->rain * 0.0022;
+    float density = 0.00012 + frame->mist * 0.00035 + frame->rain * 0.0022 + frame->snowfall * 0.0026;
     float amount = 1.0 - exp(-distance * density);
     float3 bent = normalize(float3(direction.x, max(direction.y, 0.03) + 0.05, direction.z));
     return lerp(color, skyRadiance(frame, bent, 4.0), amount);
@@ -67,9 +68,11 @@ void main(uint3 id: SV_DispatchThreadID) {
     float distance = images[frame->depth][id.xy].r;
     float2 uv = pixelUv(frame, id.xy);
     float3 direction = primaryDirection(frame, uv);
+    Random grain = Random(id.xy, frame->index, 31);
+    float dither = grain.next();
     if (distance >= FAR) {
         writeGuides(frame, id.xy, float3(0.5), float3(0.0), float3(0.0), 0.0, UNREACHED);
-        float3 sky = applyVolume(frame, celestial(frame, direction, true), uv, FOG_FAR);
+        float3 sky = applyVolume(frame, addSmoke(frame, celestial(frame, direction, true), frame->eye, direction, distance, dither), uv, FOG_FAR);
         if (STUDIO) sky = finishStudio(frame, sky, direction, 1e9);
         images[frame->hdr][id.xy] = float4(sky, 1.0);
         return;
@@ -130,6 +133,9 @@ void main(uint3 id: SV_DispatchThreadID) {
     float3 f0 = lerp(float3(water ? 0.022 : 0.04), albedo, metal);
     float nv = saturate(dot(shading, view));
     if (!foliage) color += keySpecular(shading, view, key, f0, roughness) * frame->lightColor * light.a;
+    if (!STUDIO && abs(material.z - SNOW_KIND) < 0.02 && light.a > 0.0) {
+        color += snowGlitter(frame, position, shading, view, distance * 2.0 * frame->tanY / float(frame->size.y)) * frame->lightColor * light.a;
+    }
     float3 scale = environmentScale(f0, roughness, nv);
     bool gathered = reconstructs(frame);
     float3 facet = shading;
@@ -163,5 +169,5 @@ void main(uint3 id: SV_DispatchThreadID) {
     writeGuides(frame, id.xy, seen, scale, shading, roughness, reach);
     if (STUDIO) color = finishStudio(frame, addHaze(frame, color, position.y), direction, distance);
     float steady = water && frame->rain > 0.0 ? lerp(1.0, 0.3, frame->rain * saturate(1.5 - distance * 0.07)) : 1.0;
-    images[frame->hdr][id.xy] = float4(applyVolume(frame, applyFog(frame, color, direction, distance), uv, distance), steady);
+    images[frame->hdr][id.xy] = float4(applyVolume(frame, addSmoke(frame, applyFog(frame, color, direction, distance), frame->eye, direction, distance, dither), uv, distance), steady);
 }

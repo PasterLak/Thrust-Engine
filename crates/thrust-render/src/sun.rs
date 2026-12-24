@@ -5,7 +5,7 @@ const ATMOSPHERE: f32 = 6_420_000.0;
 const SUN_STRENGTH: f32 = 28.0;
 const MOON_STRENGTH: f32 = 0.05;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Environment {
     pub hour: f32,
     pub cloud_cover: f32,
@@ -14,6 +14,10 @@ pub struct Environment {
     pub wind: f32,
     pub wind_heading: [f32; 2],
     pub mist: f32,
+    pub aurora: f32,
+    pub snow: f32,
+    pub snowfall: f32,
+    pub smoke: bool,
 }
 
 pub(crate) struct Sky {
@@ -31,7 +35,7 @@ impl Environment {
         let sun = Vec3::new(angle.cos(), angle.sin() * 0.82, angle.sin() * 0.42 + 0.22).normalize();
         let moon = Vec3::new(-0.48, 0.62, 0.42).normalize();
         let night = smooth(0.06, -0.09, sun.y);
-        let overcast = 1.0 - 0.96 * self.rain;
+        let overcast = (1.0 - 0.96 * self.rain) * (1.0 - 0.8 * self.snowfall);
         let sunlight =
             overcast * transmittance(sun) * SUN_STRENGTH * smooth(-0.03, 0.02, sun.y) / std::f32::consts::PI;
         if sun.y > -0.03 {
@@ -94,6 +98,7 @@ mod tests {
             wind: 0.5,
             wind_heading: [1.0, 0.0],
             mist: 0.0,
+            ..Environment::default()
         }
         .sky();
         let sunset = Environment {
@@ -104,6 +109,7 @@ mod tests {
             wind: 0.5,
             wind_heading: [1.0, 0.0],
             mist: 0.0,
+            ..Environment::default()
         }
         .sky();
         assert!(noon.light_color.y > 4.0 && noon.night == 0.0);
@@ -116,6 +122,7 @@ mod tests {
             wind: 0.5,
             wind_heading: [1.0, 0.0],
             mist: 0.0,
+            ..Environment::default()
         }
         .sky();
         assert!(midnight.night == 1.0 && midnight.light.y > 0.0);

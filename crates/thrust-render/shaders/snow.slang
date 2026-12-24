@@ -1,0 +1,94 @@
+#ifndef THRUST_SNOW
+#define THRUST_SNOW
+#include "common.slang"
+
+static const float3 SNOW_COLOR = float3(0.86, 0.89, 0.93);
+
+float snowRelief(float2 p, float cone) {
+    float drifts = valueNoise(p * 0.55 + 7.0) * 0.3 + valueNoise(p * 1.7) * 0.11;
+    float near = saturate(1.5 - cone * 40.0);
+    if (near <= 0.0) return drifts;
+    float pillows = valueNoise(p * 4.6 + 3.0);
+    float clods = valueNoise(p * 13.0 + 11.0);
+    float crumbs = valueNoise(p * 48.0);
+    return drifts + near * (pillows * pillows * 0.034 + clods * clods * 0.0075 + crumbs * 0.0008);
+}
+
+float snowCover(Frame* frame, Surface surface, float cone, float lumps) {
+    float3 p = surface.position;
+    bool grass = (surface.flags & FLAG_GRASS) != 0;
+    bool leafy = (surface.flags & FLAG_LEAFY) != 0;
+    float shore = smoothstep(0.18, 0.6, p.y + (lumps - 0.5) * 0.35);
+    float open = openToSky(frame, p + float3(0.0, leafy ? 0.3 : 0.12, 0.0));
+    float reached = smoothstep(0.1, 0.75, open + (lumps - 0.5) * 0.5) * shore;
+    if (grass) return reached * frame->snow * smoothstep(1.0, 0.15, surface.occlusion) * 0.9;
+    float level = lerp(surface.smooth.y, surface.shading.y, leafy ? 0.0 : 0.35);
+    if (leafy) level = 0.62 + 0.3 * abs(surface.shading.y);
+    float need = lerp(1.12, leafy ? 0.66 : 0.52, frame->snow);
+    float cover = smoothstep(need - 0.12, need + 0.1, level + (lumps - 0.5) * 0.45) * reached;
+    return cover * (1.0 - 0.72 * surface.ruts * smoothstep(0.3, 0.62, lumps * 0.7 + valueNoise(p.xz * 6.0) * 0.3));
+}
+
+void applySnow(Frame* frame, inout Surface surface, float cone, bool detailed) {
+    if (STUDIO || frame->snow <= 0.0 || surface.position.y < 0.0) return;
+    if ((surface.flags & (FLAG_LAMP | FLAG_DRIP | FLAG_WAX | FLAG_CLOTH)) != 0) return;
+    float3 p = surface.position;
+    float2 q = p.xz + p.y * 0.31;
+    float near = saturate(1.7 - cone * 2.5);
+    float lumps = lerp(fbm(q * 0.11, 4), fbm(q * 1.9, 3), near);
+    float cover = snowCover(frame, surface, cone, lumps);
+    if (cover <= 0.0) return;
+    bool leafy = (surface.flags & FLAG_LEAFY) != 0;
+    float3 packed = lerp(SNOW_COLOR, float3(0.5, 0.5, 0.52), surface.ruts * 0.8);
+    surface.albedo = lerp(surface.albedo, packed, cover);
+    surface.roughness = lerp(surface.roughness, 0.92, cover);
+    surface.metal *= 1.0 - cover;
+    surface.soil = lerp(surface.soil, 1.0, cover);
+    surface.occlusion = lerp(surface.occlusion, 1.0, cover);
+    surface.snow = cover;
+    if (cover > 0.5) surface.water = false;
+    if (leafy) return;
+    float3 soft = surface.smooth;
+    if (detailed && cone < 0.6) {
+        float step = max(0.004, cone * 0.8);
+        float here = snowRelief(q, cone);
+        float2 rise = float2(snowRelief(q + float2(step, 0.0), cone), snowRelief(q + float2(0.0, step), cone)) - here;
+        rise = clamp(rise / step, -0.8, 0.8);
+        soft = normalize(soft - float3(rise.x, 0.0, rise.y) * saturate(1.4 - cone * 2.0));
+        float edge = cover * (1.0 - cover) * 4.0;
+        surface.occlusion = lerp(surface.occlusion, 0.8, edge * 0.5);
+    }
+    if (dot(soft, surface.normal) < 0.05) soft = surface.smooth;
+    surface.shading = normalize(lerp(surface.shading, soft, smoothstep(0.2, 0.8, cover)));
+}
+
+float3 snowGlitter(Frame* frame, float3 position, float3 normal, float3 view, float pixel) {
+    static const float FINEST = 0.0035;
+    float facing = dot(normal, frame->lightDirection);
+    if (facing <= 0.0) return float3(0.0);
+    if (pixel > 0.05) return float3(0.0);
+    float3 middle = normalize(view + frame->lightDirection);
+    float level = log2(max(pixel * 1.3, FINEST));
+    float base = floor(level);
+    float3 sum = float3(0.0);
+    for (int octave = 0; octave < 2; octave++) {
+        float size = exp2(base + float(octave));
+        float share = octave == 0 ? 1.0 - (level - base) : level - base;
+        float3 grid = position / size;
+        float3 cell = floor(grid);
+        float3 wrapped = cell - floor(cell / 4096.0) * 4096.0;
+        float3 seed = float3(hash31(wrapped + 0.37), hash31(wrapped.yzx + 19.1), hash31(wrapped.zxy + 47.7));
+        float3 facet = normalize(normal * 0.75 + (seed - 0.5) * 1.5);
+        float flash = smoothstep(0.99, 1.0, dot(facet, middle));
+        if (flash <= 0.0) continue;
+        float3 away = grid - cell - 0.5;
+        float body = saturate(1.6 - dot(away, away) * 5.0);
+        float3 hue = lerp(float3(1.0), 0.55 + 0.75 * cos(6.2832 * (seed.x * 3.0 + float3(0.0, 0.33, 0.67))), 0.35);
+        sum += max(hue, 0.0) * (flash * body * share);
+    }
+    float far = 1.0 / (1.0 + pixel * pixel * 9000.0);
+    float fuzz = pow(1.0 - saturate(dot(normal, view)), 3.0) * 0.05 + 0.035 * (1.0 - facing);
+    return sum * (30.0 * far * smoothstep(0.0, 0.25, facing)) + fuzz * smoothstep(0.0, 0.12, facing) * float3(0.92, 0.96, 1.0);
+}
+
+#endif

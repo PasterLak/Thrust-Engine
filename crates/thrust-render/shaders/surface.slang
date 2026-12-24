@@ -4,6 +4,7 @@
 #include "sampling.slang"
 #include "sea_common.slang"
 #include "tracks.slang"
+#include "snow.slang"
 
 struct Surface {
     float depth;
@@ -19,6 +20,8 @@ struct Surface {
     float occlusion;
     uint flags;
     float soil;
+    float snow;
+    float ruts;
     bool water;
 };
 
@@ -146,6 +149,17 @@ void applyMoss(Frame* frame, inout Surface surface) {
     float3 lumpy = normalize(lerp(surface.shading, n, 0.6) + (float3(valueNoise3(p * 60.0), 0.5, valueNoise3(p.zxy * 60.0)) - 0.5) * 0.9);
     surface.shading = normalize(lerp(surface.shading, lumpy, cover));
     surface.occlusion *= lerp(1.0, 0.55 + 0.45 * fuzz, cover);
+}
+
+void birchBark(inout Surface surface, float3 p) {
+    float around = atan2(p.z, p.x);
+    float marks = valueNoise(float2(around * 2.3 + p.y * 0.4, p.y * 31.0)) * 0.65 + valueNoise(float2(around * 5.0, p.y * 74.0)) * 0.35;
+    float broad = valueNoise(float2(around * 1.1 + 5.0, p.y * 2.6));
+    float dark = smoothstep(0.66, 0.78, marks + (broad - 0.5) * 0.35);
+    float scars = smoothstep(0.72, 0.86, valueNoise(float2(around * 1.4 + 9.0, p.y * 5.0)));
+    float foot = smoothstep(0.9, 0.1, p.y + (broad - 0.5) * 0.9);
+    float3 paper = lerp(float3(0.62, 0.59, 0.54), float3(0.78, 0.76, 0.72), broad);
+    surface.albedo = lerp(paper, float3(0.045, 0.038, 0.033), max(max(dark, scars), foot * 0.8));
 }
 
 float3 meadowTint(float2 p) {

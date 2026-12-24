@@ -56,7 +56,8 @@ impl Renderer {
             light_color: sky.light_color,
             night: sky.night,
             sun_direction: sky.sun,
-            cloud_cover: environment.cloud_cover + (0.97 - environment.cloud_cover) * environment.rain,
+            cloud_cover: environment.cloud_cover
+                + (0.97 - environment.cloud_cover) * environment.rain.max(environment.snowfall * 0.8),
             moon_direction: sky.moon,
             light_count: scene.light_count,
             geometries: gpu.address(scene.geometries)?,
@@ -149,6 +150,12 @@ impl Renderer {
             },
             visibility: targets.frame.visibility.slot(),
             drawn_depth: targets.frame.drawn_depth.slot(),
+            chimneys: gpu.address(scene.chimneys)?,
+            chimney_count: if environment.smoke { scene.chimney_count } else { 0 },
+            aurora: environment.aurora,
+            snow: environment.snow,
+            snowfall: environment.snowfall,
+            spare: [0; 2],
             studio: StudioData::zeroed(),
         };
         if let Some(studio) = &self.studio {
