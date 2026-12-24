@@ -1,8 +1,10 @@
 mod bake;
+mod drawn;
 mod effects;
 mod eyes;
 mod framing;
 mod inhabitants;
+mod panes;
 mod passes;
 mod projection;
 mod raster;
@@ -12,9 +14,11 @@ mod shaders;
 mod surface;
 mod vendor;
 
+use crate::backdrops::Shown;
 use crate::boards::Boards;
 use crate::frame::FrameData;
 use crate::hidden::Hidden;
+use crate::lines::Lines;
 use crate::loading::Scene;
 use crate::resolution::ResolutionScaler;
 use crate::scene::{MaterialFlags, SceneDesc, SceneStats, View};
@@ -23,21 +27,20 @@ use crate::skins::Actor;
 use crate::studio::Studio;
 use crate::sun::Environment;
 use crate::targets::Targets;
-use crate::tracks::{Footprint, Presser, Splash};
 use crate::volumes::{VolumeEmitter, Volumes};
 use effects::{PATH_PASS, PathTracer};
-use eyes::{Moment, SecondEye, first_exposure};
+use eyes::{Moment, SecondEye, first_exposure, unusable};
 
 use record::Work;
 use reservoirs::Reservoirs;
-use shaders::{LiveShaders, Pipelines};
+use shaders::{LiveShaders, PIPELINE_FILE, Pipelines, keep_pipelines};
 use std::sync::Arc;
 use std::time::Instant;
 use thrust_asset::{AssetStore, Vertex};
 use thrust_core::bytemuck::{self, Zeroable, bytes_of};
-use thrust_core::math::{Affine3A, Vec3};
+use thrust_core::math::Affine3A;
 use thrust_core::{Error, Result};
-use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, ImageId, PassTiming};
+use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, ImageId, PassTiming, Scope};
 use thrust_graph::Graph;
 
 const LIGHT_LIMIT: usize = 64;
@@ -45,6 +48,7 @@ const FRAME_COPIES: usize = 2;
 
 pub(crate) use eyes::Camera;
 pub use eyes::Eyes;
+pub use panes::{Lens, MAX_PANES, Pane, Panes};
 #[cfg(test)]
 pub(crate) use projection::projection;
 
@@ -71,6 +75,7 @@ pub struct Renderer {
     constants: [BufferId; FRAME_COPIES],
     exposure: BufferId,
     scene: Option<Scene>,
+    scene_scope: Option<Scope>,
     scaler: ResolutionScaler,
     output: [u32; 2],
     previous: Option<FrameData>,
@@ -90,8 +95,15 @@ pub struct Renderer {
     focus: f32,
     studio: Option<Studio>,
     second: Option<SecondEye>,
+    panes: Vec<SecondEye>,
+    composed: bool,
+    watchers: [[f32; 4]; MAX_PANES - 1],
+    corners: [Option<[u32; 2]>; MAX_PANES],
     headset: bool,
     boards: Boards,
+    backdrop: Option<Shown>,
+    lines: Lines,
+    line_records: Option<u64>,
     hidden: Hidden,
 }
 
@@ -115,7 +127,11 @@ impl Renderer {
         store: &AssetStore,
         studio: Option<Studio>,
     ) -> Result<Self> {
+        if !gpu.has_pipeline_cache() {
+            gpu.load_pipeline_cache(&store.side_file(PIPELINE_FILE))?;
+        }
         let pipelines = Pipelines::new(gpu, store, studio.is_some())?;
+        keep_pipelines(gpu);
         let mut graph = Graph::default();
         let size = size_of::<FrameData>() as u64;
         Ok(Self {
@@ -130,6 +146,7 @@ impl Renderer {
             ],
             exposure: first_exposure(gpu)?,
             scene: None,
+            scene_scope: None,
             scaler: ResolutionScaler::new(config.target_milliseconds, config.fixed_scale),
             output: config.output,
             previous: None,
@@ -152,10 +169,27 @@ impl Renderer {
             focus: 0.0,
             studio,
             second: None,
+            panes: Vec::new(),
+            composed: false,
+            watchers: [[0.0; 4]; MAX_PANES - 1],
+            corners: [None; MAX_PANES],
             headset: false,
             boards: Boards::new(gpu)?,
+            backdrop: None,
+            lines: Lines::default(),
+            line_records: None,
             hidden: Hidden::default(),
         })
+    }
+
+    pub fn unload_scene(&mut self, gpu: &mut Gpu) -> Result<()> {
+        if let Some(mut scene) = self.scene.take() {
+            scene.textures.drop_all(gpu);
+        }
+        match self.scene_scope.take() {
+            Some(scope) => gpu.release_scope(scope),
+            None => Ok(()),
+        }
     }
 
     pub fn load_scene(
@@ -164,7 +198,18 @@ impl Renderer {
         desc: &SceneDesc,
         store: &Arc<AssetStore>,
     ) -> Result<SceneStats> {
-        let scene = Scene::new(gpu, desc, store, self.studio.is_some())?;
+        self.unload_scene(gpu)?;
+        gpu.open_scope()?;
+        let made = Scene::new(gpu, desc, store, self.studio.is_some());
+        let scope = gpu.close_scope()?;
+        let scene = match made {
+            Ok(scene) => scene,
+            Err(error) => {
+                gpu.release_scope(scope)?;
+                return Err(error);
+            }
+        };
+        self.scene_scope = Some(scope);
         let stats = scene.stats;
         if desc
             .materials
@@ -175,7 +220,8 @@ impl Renderer {
         }
         self.scene = Some(scene);
         self.previous = None;
-        self.second.iter_mut().for_each(SecondEye::forget);
+        let states = self.second.iter_mut().chain(&mut self.panes);
+        states.for_each(SecondEye::forget);
         Ok(stats)
     }
 
@@ -203,32 +249,6 @@ impl Renderer {
 
     pub fn actor(&mut self, instance: usize) -> Option<Actor<'_>> {
         self.scene.as_mut()?.actors.actor(instance)
-    }
-
-    pub fn tread(&mut self, print: Footprint) {
-        let time = self.previous.map_or(0.0, |frame| frame.time);
-        if let Some(tracks) = self.scene.as_mut().and_then(|scene| scene.tracks.as_mut()) {
-            tracks.tread(print, time);
-        }
-    }
-
-    pub fn splash(&mut self, splash: Splash) {
-        let time = self.previous.map_or(0.0, |frame| frame.time);
-        if let Some(tracks) = self.scene.as_mut().and_then(|scene| scene.tracks.as_mut()) {
-            tracks.splash(splash, time);
-        }
-    }
-
-    pub fn stand(&mut self, place: Option<Vec3>) {
-        if let Some(tracks) = self.scene.as_mut().and_then(|scene| scene.tracks.as_mut()) {
-            tracks.stand(place);
-        }
-    }
-
-    pub fn press(&mut self, objects: impl Iterator<Item = Presser>) {
-        if let Some(tracks) = self.scene.as_mut().and_then(|scene| scene.tracks.as_mut()) {
-            tracks.press(objects);
-        }
     }
 
     pub fn set_volumes(&mut self, emitters: &[VolumeEmitter]) {
@@ -338,6 +358,7 @@ impl Renderer {
         environment: &Environment,
     ) -> Result<Commands<'a>> {
         self.second.iter_mut().for_each(SecondEye::forget);
+        self.leave_panes(gpu)?;
         let camera = Camera::on_monitor(view, self.output);
         self.render_cameras(gpu, &[camera], &Moment::of(view), environment)
     }
@@ -378,8 +399,9 @@ impl Renderer {
             }
         }
         self.prepare_effects(gpu)?;
-        let mut frames = [FrameData::zeroed(); 2];
-        let mut addresses = [0; 2];
+        self.prepare_lines(gpu)?;
+        let mut frames = [FrameData::zeroed(); MAX_PANES];
+        let mut addresses = [0; MAX_PANES];
         for (index, camera) in cameras.iter().enumerate() {
             (frames[index], addresses[index]) = self.for_eye(index, |renderer| {
                 renderer.prepare_eye(gpu, camera, moment, environment)
@@ -410,6 +432,7 @@ impl Renderer {
         if let Some(scene) = &mut self.scene {
             scene.textures.collect(&mut commands)?;
         }
+        self.lines.clear();
         self.internal = frames[0].size;
         for (index, data) in frames.iter().enumerate() {
             self.for_eye(index, |renderer| {
@@ -418,6 +441,9 @@ impl Renderer {
                 }
                 renderer.previous = Some(*data);
             });
+        }
+        if self.composed {
+            self.previous = Some(frames[0]);
         }
         self.index = self.index.wrapping_add(1);
         Ok(commands)
@@ -435,9 +461,12 @@ impl Renderer {
         if self.restart {
             data.reset = 1;
         }
+        if let Some(backdrop) = &self.backdrop {
+            backdrop.apply(&mut data);
+        }
         self.apply_effects(gpu, &mut data)?;
         self.volumes.apply(gpu, &mut data)?;
-        let eye = camera.order.saturating_sub(1) as usize;
+        let eye = camera.pane as usize;
         self.boards.aim(eye, &data);
         if !self.boards.is_empty(eye) {
             data.boards = self.boards.write(gpu)?;

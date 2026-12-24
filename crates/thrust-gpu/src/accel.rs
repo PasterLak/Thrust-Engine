@@ -141,12 +141,22 @@ impl Gpu {
             ranges: ranges(&counts),
             scratch,
         };
-        self.accels.push((built, Some(refit)));
-        Ok(BlasId(self.accels.len() as u32 - 1))
+        Ok(self.add_shape(built, Some(refit)))
+    }
+
+    pub(crate) fn add_shape(&mut self, accel: Accel, refit: Option<Refit>) -> BlasId {
+        self.accels.push(Some((accel, refit)));
+        let id = BlasId(self.accels.len() as u32 - 1);
+        self.scopes.note_shape(id);
+        id
+    }
+
+    fn shape(&self, id: BlasId) -> Option<&(Accel, Option<Refit>)> {
+        self.accels.get(id.0 as usize)?.as_ref()
     }
 
     pub fn blas_address(&self, id: BlasId) -> u64 {
-        self.accels[id.0 as usize].0.address
+        self.shape(id).map_or(0, |(accel, _)| accel.address)
     }
 
     pub fn create_tlas(&mut self, instances: BufferId, count: u32) -> Result<()> {
@@ -261,7 +271,7 @@ impl Commands<'_> {
         }
         let gpu = &*self.gpu;
         gpu.frames[gpu.frame].time(&gpu.context.device, self.raw, name, |raw| {
-            for (accel, refit) in ids.iter().map(|id| &gpu.accels[id.0 as usize]) {
+            for (accel, refit) in ids.iter().filter_map(|id| gpu.shape(*id)) {
                 let Some(refit) = refit else { continue };
                 let info = build_info(BLAS, refit_flags(), &refit.geometries)
                     .mode(vk::BuildAccelerationStructureModeKHR::UPDATE)
@@ -279,7 +289,7 @@ impl Commands<'_> {
 
     pub fn rebuild_blas(&mut self, name: &'static str, id: BlasId) {
         let gpu = &*self.gpu;
-        if let (accel, Some(refit)) = &gpu.accels[id.0 as usize] {
+        if let Some((accel, Some(refit))) = gpu.shape(id) {
             let info = build_info(BLAS, refit_flags(), &refit.geometries)
                 .dst_acceleration_structure(accel.raw)
                 .scratch_data(vk::DeviceOrHostAddressKHR {

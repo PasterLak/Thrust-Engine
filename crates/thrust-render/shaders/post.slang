@@ -48,11 +48,33 @@ float3 smoothEdges(Frame* frame, int2 pixel, float2 uv, float3 color) {
     return check < low || check > high ? near : far;
 }
 
+float3 smoothGlow(Frame* frame, float2 uv, float level) {
+    float2 size = max(floor(float2(frame->outputSize) / exp2(level)), 1.0);
+    float2 place = uv * size - 0.5;
+    float2 share = fract(place);
+    float2 rest = 1.0 - share;
+    float2 cube = share * share * share;
+    float2 early = rest * rest * rest / 6.0;
+    float2 low = early + (4.0 - 6.0 * share * share + 3.0 * cube) / 6.0;
+    float2 high = 1.0 - low;
+    float2 first = floor(place) + 0.5;
+    float2 near = (first - early / low) / size;
+    float2 far = (first + 1.0 + cube / (6.0 * high)) / size;
+    float3 sum = float3(0.0);
+    for (int i = 0; i < 4; i++) {
+        bool2 later = bool2((i & 1) != 0, (i >> 1) != 0);
+        float2 weight = select(later, high, low);
+        float3 found = textures[frame->resolved].SampleLevel(samplers[1], select(later, far, near), level).rgb;
+        sum += (STUDIO ? max(found - 1.1, 0.0) : found) * weight.x * weight.y;
+    }
+    return sum;
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void main(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID, uint thread: SV_GroupIndex) {
     Frame* frame = push.frame;
-    if (!STUDIO && (frame->rain > 0.0 || frame->snowfall > 0.0)) {
+    if (!STUDIO && frame->parallel == 0 && (frame->rain > 0.0 || frame->snowfall > 0.0)) {
         findPrecipitation(frame, group.xy, thread);
         GroupMemoryBarrierWithGroupSync();
     }
@@ -75,19 +97,11 @@ void main(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID, uint thread: S
     float3 bloom = float3(0.0);
     float aspect = float(frame->outputSize.x) / float(frame->outputSize.y);
     for (int level = 2; level <= 6; level++) {
-        float radius = 0.7 * exp2(float(level)) / float(frame->outputSize.x);
-        float3 tap = float3(0.0);
-        for (int i = 0; i < 4; i++) {
-            float2 offset = float2((i & 1) * 2 - 1, (i >> 1) * 2 - 1) * radius;
-            offset.y *= aspect;
-            float3 found = textures[frame->resolved].SampleLevel(samplers[1], uv + offset, float(level)).rgb;
-            tap += STUDIO ? max(found - 1.1, 0.0) : found;
-        }
-        bloom += tap * 0.25;
+        bloom += smoothGlow(frame, uv, float(level));
     }
     color = STUDIO ? color + bloom * 0.12 : lerp(color, bloom / 5.0, 0.055);
     if ((frame->features & USE_FLARE) != 0) color += lensFlare(frame, uv, aspect);
-    if (!STUDIO && (frame->rain > 0.0 || frame->snowfall > 0.0 || frame->tracks != nullptr)) {
+    if (!STUDIO && frame->parallel == 0 && (frame->rain > 0.0 || frame->snowfall > 0.0 || frame->tracks != nullptr)) {
         float3 direction = primaryDirection(frame, uv);
         uint2 inner = uint2(uv * float2(frame->size));
         float distance = images[frame->depth][inner].r;

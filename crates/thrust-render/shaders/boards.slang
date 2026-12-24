@@ -1,4 +1,5 @@
 #include "common.slang"
+#include "open_share.slang"
 
 float4 takePixel(Board* board, int2 place) {
     if (any(place < 0) || place.x >= int(board->width) || place.y >= int(board->height)) return float4(0.0);
@@ -18,25 +19,12 @@ float4 takeSmooth(Board* board, float2 place) {
 
 float3 meet(Frame* frame, Board* board, float2 uv) {
     float3 direction = primaryDirection(frame, uv);
+    float3 origin = primaryOrigin(frame, uv);
     float3 normal = cross(board->down, board->right);
-    float distance = dot(board->corner - frame->eye, normal) / min(dot(direction, normal), -1e-8);
-    float3 local = frame->eye + direction * distance - board->corner;
+    float distance = dot(board->corner - origin, normal) / min(dot(direction, normal), -1e-8);
+    float3 local = origin + direction * distance - board->corner;
     return float3(dot(local, board->right) / dot(board->right, board->right), dot(local, board->down) / dot(board->down, board->down),
                   dot(direction, normal) < 0.0 ? distance : -1.0);
-}
-
-float openShare(Frame* frame, float2 uv, float distance) {
-    float2 place = uv * float2(frame->size) - frame->jitter - 0.5;
-    int2 first = int2(floor(place));
-    float2 share = place - float2(first);
-    float open = 0.0;
-    for (int i = 0; i < 4; i++) {
-        int2 offset = int2(i & 1, i >> 1);
-        int2 pixel = clamp(first + offset, int2(0), int2(frame->size) - 1);
-        float2 part = lerp(1.0 - share, share, float2(offset));
-        open += images[frame->depth][pixel].r * 1.004 + 0.006 > distance ? part.x * part.y : 0.0;
-    }
-    return open;
 }
 
 [shader("compute")]

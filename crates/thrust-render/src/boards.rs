@@ -1,6 +1,7 @@
 use crate::Canvas;
 use crate::frame::{FrameData, PushData};
 use crate::live::{limit, unknown};
+use crate::renderer::MAX_PANES;
 use crate::scene::Board;
 use thrust_core::bytemuck::{Pod, Zeroable, cast_slice};
 use thrust_core::math::{Affine3A, Vec2, Vec3, Vec4, vec2};
@@ -49,7 +50,7 @@ struct Job {
 pub(crate) struct Boards {
     slots: Vec<Slot>,
     records: [BufferId; 2],
-    jobs: [Vec<Job>; 2],
+    jobs: [Vec<Job>; MAX_PANES],
 }
 
 impl Boards {
@@ -61,7 +62,7 @@ impl Boards {
                 gpu.create_buffer(bytes, BufferKind::Upload)?,
                 gpu.create_buffer(bytes, BufferKind::Upload)?,
             ],
-            jobs: [Vec::with_capacity(MAX_BOARDS), Vec::with_capacity(MAX_BOARDS)],
+            jobs: std::array::from_fn(|_| Vec::with_capacity(MAX_BOARDS)),
         })
     }
 
@@ -210,7 +211,12 @@ fn frame(board: &Board) -> [Vec3; 3] {
 
 fn area(board: &Board, data: &FrameData) -> Option<([u32; 2], [u32; 2])> {
     let [corner, right, down] = frame(board);
-    if (data.eye - corner).dot(down.cross(right)) <= 0.0 {
+    let toward = if data.parallel != 0 {
+        -data.forward
+    } else {
+        data.eye - corner
+    };
+    if toward.dot(down.cross(right)) <= 0.0 {
         return None;
     }
     let output = Vec2::from_array(data.output_size.map(|side| side as f32));

@@ -22,7 +22,7 @@ float3 lensFlare(Frame* frame, float2 uv, float aspect) {
     float visible = frame->exposure[6];
     if (visible > 0.002) {
         float2 source = (float2(frame->exposure[4], frame->exposure[5]) - 0.5) * float2(aspect, 1.0);
-        float veil = textures[frame->sky].SampleLevel(samplers[1], encodeSky(frame->lightDirection), 0.0).a;
+        float veil = frame->backdrop != NO_TEXTURE ? 1.0 : textures[frame->sky].SampleLevel(samplers[1], encodeSky(frame->lightDirection), 0.0).a;
         float3 power = frame->lightColor * (visible * veil * (1.0 - frame->rain) * gaze(source - ahead, 5.0, 0.18));
         float2 away = p - source;
         float distance = length(away);

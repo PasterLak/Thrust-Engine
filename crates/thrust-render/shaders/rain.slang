@@ -1,5 +1,6 @@
 #ifndef THRUST_RAIN
 #define THRUST_RAIN
+#include "sky.slang"
 #include "sampling.slang"
 
 struct CellWalk {
@@ -192,6 +193,7 @@ float farthestDepth(Frame* frame, uint2 corner) {
 void findPrecipitation(Frame* frame, uint2 group, uint thread) {
     if (thread >= JOBS) return;
     heldCount[thread] = 0;
+    if (frame->parallel != 0) return;
     uint block = thread % BLOCKS;
     uint layer = thread / BLOCKS;
     uint2 corner = group * 8 + uint2(block & 1, block >> 1) * BLOCK;
@@ -264,7 +266,7 @@ float3 rainLight(Frame* frame, uint2 inner, uint2 place, float2 uv, float3 direc
     float splashes = 0.0;
     if (distance < 15.0) splashes = splashDrops(frame, direction, distance, decodeOct(images[frame->normals][inner].zw), pixel);
     if (drops + splashes <= 0.0) return float3(0.0);
-    float3 sky = textures[frame->sky].SampleLevel(samplers[1], float2(0.5), 7.0).rgb;
+    float3 sky = skyRadiance(frame, float3(0.0, 1.0, 0.0), 5.415);
     float3 near = textures[frame->resolved].SampleLevel(samplers[1], uv, 5.0).rgb;
     return ((sky * 0.55 + near * 0.6) * drops * 0.55 + (sky * 0.5 + near * 0.8) * splashes * 1.25) * frame->rain;
 }
@@ -329,7 +331,7 @@ float3 fallingSnow(Frame* frame, uint2 place, float2 uv, float3 direction, float
     float flakes = 0.0;
     for (uint i = 0; i < SNOW_LAYERS; i++) flakes += driftingFlakes(frame, i * BLOCKS + block, direction, distance, SNOW[i]) * SNOW[i].strength;
     if (flakes <= 0.0) return float3(0.0);
-    float3 sky = textures[frame->sky].SampleLevel(samplers[1], float2(0.5), 7.0).rgb;
+    float3 sky = skyRadiance(frame, float3(0.0, 1.0, 0.0), 5.415);
     float3 near = textures[frame->resolved].SampleLevel(samplers[1], uv, 5.0).rgb;
     float mu = dot(direction, frame->lightDirection);
     float3 sun = frame->lightColor * (0.05 + 0.2 * pow(saturate(mu), 6.0));
@@ -343,7 +345,7 @@ float3 splashLight(Frame* frame, float2 uv, float3 direction, float distance) {
     float drops = 0.0;
     for (uint i = 0; i < SPLASHES; i++) drops += flungWater(frame, tracks->splashes[i], direction, distance, pixel);
     if (drops <= 0.0) return float3(0.0);
-    float3 sky = textures[frame->sky].SampleLevel(samplers[1], float2(0.5), 7.0).rgb;
+    float3 sky = skyRadiance(frame, float3(0.0, 1.0, 0.0), 5.415);
     float3 near = textures[frame->resolved].SampleLevel(samplers[1], uv, 5.0).rgb;
     return (sky * 0.75 + near * 0.8) * min(drops, 1.4);
 }

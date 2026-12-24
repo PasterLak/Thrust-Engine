@@ -128,6 +128,9 @@ fn distance_in_view(record: &VolumeRecord, data: &FrameData) -> Option<f32> {
     let radius = record.low.distance(record.high) * 0.5;
     let ahead = center.dot(data.forward);
     let outside = |side: Vec3, tan: f32| {
+        if data.parallel != 0 {
+            return center.dot(side).abs() > tan + radius;
+        }
         let shift = data.axis.dot(side);
         let widest = tan + shift.abs();
         (center.dot(side) - ahead * shift).abs() > ahead * tan + radius * (1.0 + widest * widest).sqrt()

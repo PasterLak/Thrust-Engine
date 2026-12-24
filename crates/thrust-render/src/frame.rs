@@ -135,6 +135,15 @@ pub(crate) struct FrameData {
     pub decal_nodes: u64,
     pub boards: u64,
     pub kept_light: u64,
+    pub backdrop: u32,
+    pub backdrop_level: f32,
+    pub backdrop_turn: Vec2,
+    pub backdrop_strength: f32,
+    pub backdrop_spare: [u32; 3],
+    pub watchers: [[f32; 4]; 3],
+    pub pane: u32,
+    pub parallel: u32,
+    pub pane_spare: [u32; 2],
     pub studio: StudioData,
 }
 

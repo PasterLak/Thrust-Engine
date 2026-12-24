@@ -35,7 +35,7 @@ glam = { version = "0.34", features = ["bytemuck"] }
 glow = "0.18"
 glutin = { version = "0.32", default-features = false, features = ["egl", "wgl"] }
 gltf = { version = "1.4", default-features = false, features = ["utils", "names", "KHR_texture_transform"] }
-image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+image = { version = "0.25", default-features = false, features = ["hdr", "jpeg", "png"] }
 libloading = "0.8"
 meshopt = "0.7"
 objc2 = "0.6"

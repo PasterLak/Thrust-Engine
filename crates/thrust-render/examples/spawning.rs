@@ -13,6 +13,8 @@ const ALIVE: usize = 8000;
 const FRAMES: usize = 400;
 const MESH_LIFE: usize = 6;
 
+const RELOADS: usize = 20;
+
 fn ball(rings: u32, bumps: f32) -> Mesh {
     let mut mesh = Mesh::default();
     let columns = rings * 2;
@@ -202,9 +204,49 @@ fn churn(stage: &mut Stage) -> Result<()> {
     stage.picture("churn").map(|_| ())
 }
 
+fn reload(stage: &mut Stage) -> Result<()> {
+    let mut desc = ground();
+    desc.materials.push(colored([0.8, 0.2, 0.1], 0.5));
+    desc.meshes.push(single(2, ball(512, 5.0)));
+    desc.instances
+        .push(place(2, vec3(0.0, 1.0, 0.0), 1.0, Motion::Still));
+    desc.room = SceneRoom {
+        instances: 4,
+        meshes: 1,
+        parts: 1,
+        materials: 1,
+        lamps: 0,
+        decals: 0,
+        megabytes: 80,
+        upload_megabytes: 2,
+    };
+    let mut reserved = Vec::with_capacity(RELOADS);
+    let mut pictures = Vec::with_capacity(2);
+    for round in 0..RELOADS {
+        stage.load(&desc)?;
+        if round == 0 || round + 1 == RELOADS {
+            pictures.push(settle(stage, "reloaded")?);
+        } else {
+            stage.draw(None)?;
+        }
+        reserved.push(stage.gpu.reserved_memory() >> 20);
+    }
+    let everywhere = vec![true; pictures[0].len() / 4];
+    let apart = difference(&pictures[0], &pictures[1], &everywhere);
+    println!("reloaded {RELOADS} times, reserved MB {reserved:?}, mean difference {apart:.3}");
+    if reserved.iter().any(|megabytes| *megabytes != reserved[0]) || apart > 1.0 {
+        return Err(Error::new(
+            "spawning.reload",
+            "loading a scene again leaves a trace",
+        ));
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let mut stage = Stage::new("spawning")?;
     same_picture(&mut stage)?;
     churn(&mut stage)?;
+    reload(&mut stage)?;
     stage.finish()
 }

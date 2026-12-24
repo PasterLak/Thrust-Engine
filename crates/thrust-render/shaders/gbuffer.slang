@@ -1,3 +1,4 @@
+#include "layers.slang"
 #include "scene.slang"
 #include "clusters.slang"
 #include "skin_light.slang"
@@ -31,11 +32,11 @@ Hit drawnHit(Frame* frame, uint2 pixel, float3 direction) {
     return hit;
 }
 
-Hit primaryHit(Frame* frame, uint2 pixel, float3 direction, float spread) {
-    if (frame->raster == nullptr) return traceClosest(frame, frame->eye, direction, FAR, visibleMask(frame), spread);
+Hit primaryHit(Frame* frame, uint2 pixel, float3 eye, float3 direction, float spread) {
+    if (frame->raster == nullptr) return traceClosest(frame, eye, direction, FAR, visibleMask(frame), spread);
     Hit drawn = drawnHit(frame, pixel, direction);
     if (!mayTrace(frame, pixel, drawn.valid ? drawn.distance : FAR)) return drawn;
-    Hit traced = traceClosest(frame, frame->eye, direction, drawn.valid ? drawn.distance : FAR, TRACED_BIT >> 24, spread);
+    Hit traced = traceClosest(frame, eye, direction, drawn.valid ? drawn.distance : FAR, TRACED_BIT >> 24, spread);
     return traced.valid ? traced : drawn;
 }
 
@@ -46,11 +47,13 @@ void main(uint3 id: SV_DispatchThreadID) {
     if (any(id.xy >= frame->size)) return;
     float2 uv = pixelUv(frame, id.xy);
     float3 direction = primaryDirection(frame, uv);
-    float spread = 2.0 * frame->tanY / float(frame->size.y);
+    float3 eye = primaryOrigin(frame, uv);
+    float spread = pixelCone(frame, FAR, frame->size.y);
     Hit hit = {};
-    if (!isHidden(frame, uv)) hit = primaryHit(frame, id.xy, direction, spread);
+    if (!isHidden(frame, uv)) hit = primaryHit(frame, id.xy, eye, direction, spread);
     float distance = hit.valid ? hit.distance : FAR;
-    float3 position = frame->eye + direction * distance;
+    spread = pixelCone(frame, distance, frame->size.y);
+    float3 position = eye + direction * distance;
     float3 earlier = position;
     bool moving = false;
     if (hit.valid) {
@@ -76,11 +79,9 @@ void main(uint3 id: SV_DispatchThreadID) {
         images[frame->material][id.xy] = float4(0.0);
         return;
     }
-    noting = ((id.x + frame->index * 5u) & 3) == 0 && ((id.y + (frame->index >> 2) * 3u) & 3) == 0;
-    Surface surface = resolveSurface(frame, hit, frame->eye, direction, spread, true);
-    if (surface.water && (surface.flags & FLAG_SEA) != 0) {
-        lookBelow(frame, surface, direction, spread);
-    }
+    startNotes(frame, id.xy);
+    Surface surface = resolveSeen(frame, hit, eye, direction, spread);
+    sendNote(frame, id.xy);
     float glow = max(surface.emission.r, max(surface.emission.g, surface.emission.b));
     glow = glow > 0.002 ? glow : 0.0;
     if (glow > 0.0) surface.albedo = surface.emission / glow;
@@ -92,6 +93,11 @@ void main(uint3 id: SV_DispatchThreadID) {
         kind = SKIN_KIND;
         applySkin(frame, surface, hit, distance * spread / max(abs(dot(surface.normal, direction)), 0.15), true);
         surface.metal = packScatter(frame->materials[drawn.material].scatter * length(hit.toWorld[0].xyz));
+    }
+    if ((surface.flags & FLAG_LAYERED) != 0 && kind == 0.0) {
+        Layers layers = layersOf(frame->materials[frame->geometries[hit.geometry].material]);
+        kind = layers.sheen > 0.0 ? SHEEN_KIND : COAT_KIND;
+        surface.metal = packLayers(surface.metal, layers);
     }
     bool lit = (surface.flags & (FLAG_GLOW | FLAG_PORTAL)) != 0;
     if (STUDIO && (lit || (surface.flags & FLAG_PIT) != 0)) {

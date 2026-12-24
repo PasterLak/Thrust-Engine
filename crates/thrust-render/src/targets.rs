@@ -46,7 +46,7 @@ pub(crate) struct Sea {
 const LENS_TILE: u32 = 16;
 const RESOLVED_MIPS: u32 = 8;
 const SEA_SIZE: u32 = 256;
-const SKY_SIZE: u32 = 1536;
+pub const SKY_SIZE: u32 = 1536;
 const NOISE_SIZE: u32 = 528;
 const SHELTER_SIZE: u32 = 1024;
 pub(crate) const FOG_SIZE: [u32; 2] = [1024, 432];
@@ -182,6 +182,20 @@ impl Targets {
         })
     }
 
+    pub fn resize_history(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
+        let pairs = [
+            self.depth,
+            self.normals,
+            self.moments,
+            self.light_history,
+            self.resolved,
+        ];
+        for id in pairs.into_iter().flatten() {
+            gpu.resize_target(id, size)?;
+        }
+        Ok(())
+    }
+
     pub fn ensure_wide_screen(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
         if self.wide_screen.is_none() {
             self.wide_screen = Some(target(gpu, size, Format::Rgba16Float)?);
@@ -210,15 +224,8 @@ impl Targets {
     }
 
     pub fn resize<W>(&mut self, gpu: &mut Gpu, graph: &mut Graph<W>, size: [u32; 2]) -> Result<()> {
-        let pairs = [
-            self.depth,
-            self.normals,
-            self.moments,
-            self.light_history,
-            self.resolved,
-        ];
-        let single = [self.screen].into_iter().chain(self.wide_screen);
-        for id in pairs.into_iter().flatten().chain(single) {
+        self.resize_history(gpu, size)?;
+        for id in [self.screen].into_iter().chain(self.wide_screen) {
             gpu.resize_target(id, size)?;
         }
         let frame = &self.frame;

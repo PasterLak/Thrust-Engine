@@ -43,6 +43,8 @@ struct Material {
     uint base;
     float ior;
     float scatter;
+    float coat;
+    float sheen;
 };
 
 struct Light {
@@ -465,6 +467,15 @@ struct Frame {
     LampNode* decalNodes;
     Board* boards;
     LightCell* keptLight;
+    uint backdrop;
+    float backdropLevel;
+    float2 backdropTurn;
+    float backdropStrength;
+    uint backdropSpare[3];
+    float4 watchers[3];
+    uint pane;
+    uint parallel;
+    uint paneSpare[2];
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;
@@ -496,6 +507,8 @@ struct Push {
 [[vk::push_constant]] ConstantBuffer<Push> push;
 
 static const uint NO_TEXTURE = 0xffffffff;
+static const float COAT_KIND = 2.0 / 255.0;
+static const float SHEEN_KIND = 5.0 / 255.0;
 static const float WINDOW_KIND = 0.2;
 static const float SNOW_KIND = 0.15;
 static const float GLASS_KIND = 0.05;
@@ -521,7 +534,9 @@ static const uint FLAG_WAX = 131072;
 static const uint FLAG_BIRCH = 262144;
 static const uint FLAG_SKIN = 1u << 19;
 static const uint FLAG_LIGHT = 1u << 20;
-static const uint FLAG_PACKED = 1u << 21;
+static const uint FLAG_PACKED = 1u << 23;
+static const uint FLAG_LAYERED = 1u << 21;
+static const uint FLAG_SCREEN = 1u << 22;
 static const uint FLAG_GLASS = 1u << 30;
 static const uint FLAG_GLOW = 1u << 24;
 static const uint FLAG_INK = 1u << 25;
@@ -620,18 +635,27 @@ float hash21(float2 p) {
 float fract(float x) { return x - floor(x); }
 float3 fract(float3 x) { return x - floor(x); }
 
+float4 fract(float4 x) { return x - floor(x); }
+
 float valueNoise(float2 p) {
     float2 cell = floor(p);
     float2 f = p - cell;
     f = f * f * (3.0 - 2.0 * f);
-    float a = lerp(hash21(cell), hash21(cell + float2(1, 0)), f.x);
-    float b = lerp(hash21(cell + float2(0, 1)), hash21(cell + float2(1, 1)), f.x);
-    return lerp(a, b, f.y);
+    float4 edges = fract(float4(cell, cell + 1.0) * 0.1031);
+    float4 x = edges.xzxz;
+    float4 y = edges.yyww;
+    float4 mixed = x * (y + 33.33) + y * (x + 33.33) + x * (x + 33.33);
+    x += mixed;
+    y += mixed;
+    float4 corners = fract((x + y) * x);
+    float2 sides = lerp(corners.xz, corners.yw, f.x);
+    return lerp(sides.x, sides.y, f.y);
 }
 
 float fbm(float2 p, int octaves) {
     float sum = 0.0;
     float weight = 0.5;
+    [loop]
     for (int i = 0; i < octaves; i++) {
         sum += valueNoise(p) * weight;
         p = float2(p.x * 1.6 + p.y * 1.2, p.y * 1.6 - p.x * 1.2) + 17.3;
@@ -646,15 +670,22 @@ float hash31(float3 p) {
     return fract((p.x + p.y) * p.z);
 }
 
+float4 hashLayer(float4 x, float4 y, float z) {
+    float4 mixed = x * (z + 31.32) + y * (y + 31.32) + z * (x + 31.32);
+    return fract((x + mixed + y + mixed) * (z + mixed));
+}
+
 float valueNoise3(float3 p) {
     float3 cell = floor(p);
     float3 f = p - cell;
     f = f * f * (3.0 - 2.0 * f);
-    float low = lerp(lerp(hash31(cell), hash31(cell + float3(1, 0, 0)), f.x),
-                     lerp(hash31(cell + float3(0, 1, 0)), hash31(cell + float3(1, 1, 0)), f.x), f.y);
-    float high = lerp(lerp(hash31(cell + float3(0, 0, 1)), hash31(cell + float3(1, 0, 1)), f.x),
-                      lerp(hash31(cell + float3(0, 1, 1)), hash31(cell + float3(1, 1, 1)), f.x), f.y);
-    return lerp(low, high, f.z);
+    float3 near = fract(cell * 0.1031);
+    float3 far = fract((cell + 1.0) * 0.1031);
+    float4 x = float4(near.x, far.x, near.x, far.x);
+    float4 y = float4(near.yy, far.yy);
+    float4 corners = lerp(hashLayer(x, y, near.z), hashLayer(x, y, far.z), f.z);
+    float2 sides = lerp(corners.xz, corners.yw, f.x);
+    return lerp(sides.x, sides.y, f.y);
 }
 
 static const uint NOISE_SIDE = 64;
@@ -709,8 +740,24 @@ float gust(Frame* frame, float2 p, float time) {
 }
 
 float3 primaryDirection(Frame* frame, float2 uv) {
+    if (frame->parallel != 0) return frame->forward;
     float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
     return normalize(frame->axis + frame->right * (ndc.x * frame->tanX) + frame->up * (ndc.y * frame->tanY));
+}
+
+float3 primaryOrigin(Frame* frame, float2 uv) {
+    if (frame->parallel == 0) return frame->eye;
+    float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+    return frame->eye + frame->right * (ndc.x * frame->tanX) + frame->up * (ndc.y * frame->tanY);
+}
+
+float seenFrom(Frame* frame, float3 eye, float3 position) {
+    return frame->parallel != 0 ? dot(position - eye, frame->forward) : length(position - eye);
+}
+
+float pixelCone(Frame* frame, float distance, uint rows) {
+    float cone = 2.0 * frame->tanY / float(rows);
+    return frame->parallel != 0 ? cone / max(distance, 1e-2) : cone;
 }
 
 float2 projectPrevious(Frame* frame, float3 position) {
@@ -751,7 +798,8 @@ float2 pixelUv(Frame* frame, uint2 pixel) {
 }
 
 float3 worldPosition(Frame* frame, uint2 pixel, float distance) {
-    return frame->eye + primaryDirection(frame, pixelUv(frame, pixel)) * distance;
+    float2 uv = pixelUv(frame, pixel);
+    return primaryOrigin(frame, uv) + primaryDirection(frame, uv) * distance;
 }
 
 float highlightRoom(Frame* frame, float3 color, float scene) {
@@ -771,14 +819,18 @@ bool covered(Frame* frame, uint2 pixel) {
     return all(pixel >= corner) && all(pixel - corner < frame->overlaySize);
 }
 
-float3 applyOverlay(Frame* frame, uint2 pixel, float3 color) {
-    if (frame->overlaySize.x == 0) return color;
-    uint2 corner = (frame->outputSize - frame->overlaySize) / 2;
+float3 blendOverlay(Frame* frame, uint2 pixel, uint2 size, uint2 panelSize, float3 color) {
+    uint2 corner = (size - panelSize) / 2;
     uint2 place = pixel - corner;
-    if (any(pixel < corner) || any(place >= frame->overlaySize)) return color * 0.6;
-    uint packed = frame->overlay[place.y * frame->overlaySize.x + place.x];
+    if (any(pixel < corner) || any(place >= panelSize)) return color * 0.6;
+    uint packed = frame->overlay[place.y * panelSize.x + place.x];
     float4 panel = float4(packed & 255, (packed >> 8) & 255, (packed >> 16) & 255, packed >> 24) / 255.0;
     return lerp(color, panel.rgb, panel.a);
+}
+
+float3 applyOverlay(Frame* frame, uint2 pixel, float3 color) {
+    if (frame->overlaySize.x == 0) return color;
+    return blendOverlay(frame, pixel, frame->outputSize, frame->overlaySize, color);
 }
 
 #endif

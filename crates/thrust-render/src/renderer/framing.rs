@@ -1,6 +1,7 @@
 use super::Renderer;
 use super::eyes::{Camera, Moment};
-use super::projection::{halton, projection};
+use super::projection::halton;
+use crate::backdrops::NO_BACKDROP;
 use crate::frame::FrameData;
 use crate::studio::StudioData;
 use crate::sun::Environment;
@@ -33,18 +34,21 @@ impl Renderer {
         let overlay = self.overlay.filter(|_| self.overlay_visible && camera.order == 0);
         let ([x, y], [tan_x, tan_y]) = (camera.center, camera.half);
         let forward = camera.forward;
-        let view_projection = projection(
-            camera.eye,
-            (camera.right - forward * x) / tan_x,
-            (camera.up - forward * y) / tan_y,
-            forward,
-        );
+        let view_projection = camera.projection();
         let ratio = self.output[0] as f32 / size[0] as f32;
         let reconstructing = self.reconstructing();
         let phases = ((8.0 * ratio * ratio).ceil() as u32).max(if reconstructing { 64 } else { 1 });
         let phase = self.index % phases + 1;
         let targets = &self.targets;
         let mut data = FrameData {
+            backdrop: NO_BACKDROP,
+            backdrop_level: 0.0,
+            backdrop_turn: Vec2::X,
+            backdrop_strength: 0.0,
+            backdrop_spare: [0; 3],
+            watchers: self.watchers,
+            pane: camera.pane,
+            pane_spare: [0; 2],
             view_projection,
             previous_view_projection: view_projection,
             eye: camera.eye,
@@ -122,7 +126,9 @@ impl Renderer {
                 | u32::from(reconstructing) << 8
                 | u32::from(reservoirs[0] != 0) << 9,
             brightness: self.settings.brightness,
-            overlay_size: overlay.map_or([0; 2], |(_, size)| size),
+            overlay_size: overlay
+                .filter(|_| !self.composed)
+                .map_or([0; 2], |(_, size)| size),
             neural_size: self.neural_size.unwrap_or([0; 2]),
             neural_color: neural[0],
             neural_motion: neural[1],
@@ -161,6 +167,7 @@ impl Renderer {
                 _ => 0.0,
             },
             snow_material: scene.snow,
+            parallel: u32::from(camera.parallel),
             hidden: 0,
             ahead: Vec2::new(0.5 - x / tan_x * 0.5, 0.5 + y / tan_y * 0.5),
             shared_exposure: match &self.second {

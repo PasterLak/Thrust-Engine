@@ -106,7 +106,7 @@ void reuse(Frame* frame, uint2 pixel, float distance, float3 position, float3 no
         float2 uv = pixelUv(frame, uint2(near)) + images[frame->motion][near].rg;
         if (any(uv <= 0.0) || any(uv >= 1.0)) continue;
         uint2 old = min(uint2(uv * float2(frame->previousSize) + (random.next2() - 0.5) * 0.7), frame->previousSize - 1);
-        float expected = length(source - frame->previousEye);
+        float expected = seenFrom(frame, frame->previousEye, source);
         if (abs(images[frame->previousDepth][old].r - expected) > expected * 0.02 + 0.03) continue;
         if (dot(decodeOct(images[frame->previousNormals][old].zw), normal) < 0.75) continue;
 

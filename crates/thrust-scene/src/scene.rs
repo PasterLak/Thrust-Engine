@@ -33,7 +33,7 @@ impl MaterialFlags {
 
     pub const SKIN: Self = Self(1 << 19);
     pub const LIGHT: Self = Self(1 << 20);
-    pub const PACKED: Self = Self(1 << 21);
+    pub const PACKED: Self = Self(1 << 23);
     pub const GLASS: Self = Self(1 << 30);
     pub const GLOW: Self = Self(1 << 24);
     pub const INK: Self = Self(1 << 25);
@@ -76,6 +76,8 @@ pub struct Material {
     pub base: usize,
     pub ior: f32,
     pub scatter: f32,
+    pub coat: f32,
+    pub sheen: f32,
     pub rooms: Range<usize>,
 }
 
@@ -97,6 +99,8 @@ impl Default for Material {
             base: 0,
             ior: 1.5,
             scatter: 0.0014,
+            coat: 0.0,
+            sheen: 0.0,
             rooms: 0..0,
         }
     }

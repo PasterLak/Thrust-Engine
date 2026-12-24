@@ -34,17 +34,17 @@ float3 softLight(Frame* frame, float3 start, float3 normal, float3 shading, int 
     return sum;
 }
 
-float3 seenLight(Frame* frame, Hit hit, float3 origin, float3 direction, float travelled, float spread, int rays, inout Random random) {
+float3 seenLight(Frame* frame, Hit hit, float3 origin, float3 direction, float travelled, float spread, int rays, bool renews, inout Random random) {
     if (!hit.valid) return celestial(frame, direction, true);
     Surface surface = resolveSurface(frame, hit, origin, direction, spread, true);
     bool known;
     float3 light = cachedIndirect(frame, surface, known);
     float3 start = offsetOrigin(surface.position, surface.normal, 1.0);
     bool indoors = frame->steadyLamps > 0 && frame->keptLight != nullptr;
-    if (!known && indoors) light = keptLight(frame, surface, random);
+    if (!known && indoors) light = keptLight(frame, surface, renews, random);
     if (!known && !indoors) light = softLight(frame, start, surface.normal, surface.shading, rays, random);
     light = shadeSecondary(frame, surface, light);
-    if (!known) light += indoors ? seenLamps(frame, surface, surface.shading, random) : secondLamps(frame, surface, surface.shading, 1.0, random);
+    if (!known) light += indoors ? seenLamps(frame, surface, surface.shading, uint(rays), random) : secondLamps(frame, surface, surface.shading, 1.0, random);
     return applyFog(frame, light, direction, travelled + hit.distance);
 }
 
@@ -57,15 +57,17 @@ void main(uint3 id: SV_DispatchThreadID) {
     Random random = Random(id.xy, frame->index, 53);
     float2 uv = pixelUv(frame, id.xy);
     int rays = isAside(frame, uv) ? 1 : 3;
-    float spread = 2.0 * frame->tanY / float(frame->size.y);
     float3 first = primaryDirection(frame, uv);
     float distance = images[frame->depth][id.xy].r;
-    float3 origin = frame->eye + first * max(distance * 0.998 - 0.01, 0.0);
+    float spread = pixelCone(frame, distance, frame->size.y);
+    float3 eye = primaryOrigin(frame, uv);
+    float3 origin = eye + first * max(distance * 0.998 - 0.01, 0.0);
     Hit hit = traceClosest(frame, origin, first, FAR, visibleMask(frame), spread);
     if (!isGlass(frame, hit)) {
-        origin = frame->eye;
+        origin = eye;
         hit = traceClosest(frame, origin, first, FAR, visibleMask(frame), spread);
     }
+    bool renews = renewsLight(frame, id.xy);
     float3 color = float3(0.0);
     if (isGlass(frame, hit)) {
         Crossing entry = crossingAt(frame, hit, origin, first);
@@ -97,12 +99,13 @@ void main(uint3 id: SV_DispatchThreadID) {
                 }
             }
             if (max(kept.r, max(kept.g, kept.b)) > 0.002 && !isGlass(frame, seen)) {
-                color += kept * seenLight(frame, seen, start, direction, travelled, spread, rays, random);
+                int needed = clamp(int(ceil(luminance(kept) * float(rays) * 1.2)), 1, rays);
+                color += kept * seenLight(frame, seen, start, direction, travelled, spread, needed, renews && branch == 1, random);
             }
         }
     }
     if (any(isnan(color)) || any(isinf(color))) color = float3(0.0);
     Random grain = Random(id.xy, frame->index, 31);
-    color = addVolumes(frame, applyFog(frame, color, first, distance), frame->eye, first, distance, grain.next());
+    color = addVolumes(frame, applyFog(frame, color, first, distance), eye, first, distance, grain.next());
     images[frame->hdr][id.xy] = float4(applyVolume(frame, color, uv, distance), 1.0);
 }
