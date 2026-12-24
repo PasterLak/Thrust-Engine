@@ -31,7 +31,7 @@ A window that is covered completely, minimized or not visible gets `Flow::Contin
 `system_font` returns the bytes of a common sans-serif font of the system, or nothing.
 
 ## Typing
-`Input::typed` lists what was typed since the last frame, in order and with key repeat, at most 64 strokes. Text follows the keyboard layout. With Control or Alt a letter arrives as `Shortcut` and is named by its place on a US keyboard, so shortcuts work in every layout. Control and Alt together are AltGr and give text. There is no input method for scripts that need one. `Input::modifiers` holds the keys held now, for clicks.
+`Input::typed` lists what was typed since the last frame, in order and with key repeat, at most 64 strokes. Text follows the keyboard layout. With Control or Alt a letter arrives as `Shortcut` and is named by its place on a US keyboard, so shortcuts work in every layout. Control and Alt together are AltGr and give text. On a Mac Command counts as Control, and Option gives text. There is no input method for scripts that need one. `Input::modifiers` holds the keys held now, for clicks.
 
 ## Gamepads
 `Input` holds up to four gamepads in fixed slots. `gamepad(slot)` is one of them, `any_gamepad()` joins all for games with one player, `uses_gamepad()` tells which device was used last, so that a game can show fitting hints. A gamepad that was just connected counts as used.
