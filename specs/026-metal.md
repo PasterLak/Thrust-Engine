@@ -10,7 +10,7 @@ The scenes of the OpenGL renderer run on Macs through Metal, faster than through
 | `thrust-gl`, `thrust-metal` | One `Backend` each: buffers, textures, targets, state, and the shader parts that read textures. `Renderer` is an alias for the shared one with that backend |
 | `thrust-platform`, feature `metal` | `MetalSurface`: a `CAMetalLayer` in the view of a window. The rest of Metal is inside `thrust-metal` |
 
-`Backend` is a compile-time parameter, so no call goes through a table. `thrust-metal` compiles to an empty crate outside macOS. Its Metal types stay inside.
+`Backend` is a compile-time parameter, so no call goes through a table. `thrust-metal` compiles to an empty crate outside macOS and iOS. Its Metal types stay inside.
 
 A program picks one: `MetalContext::for_window(window, MetalConfig::default())` or `MetalContext::offscreen(..)`, then `Renderer::new(context, &config)`. All other calls equal `thrust-gl`.
 
@@ -21,6 +21,7 @@ A program picks one: `MetalContext::for_window(window, MetalConfig::default())` 
 - The depth pass before the lit pass is skipped on Apple GPUs, which hide covered pixels themselves. On Intel and AMD both draws need the same depth to the last bit: the position is `invariant` and the library is compiled with `preserveInvariance`.
 - Reversed depth in the lit pass, ordinary depth in the shadows.
 - Vertices are pulled by index from buffers. Base vertex and base instance replace the attribute offsets of OpenGL.
+- On iOS the layer lies above that of the view and is always in step with the screen. BC textures are not used there.
 - On Apple GPUs multisampled colour and depth are memoryless. On Intel and AMD they are private textures.
 
 ## Shaders
@@ -55,7 +56,7 @@ On the built-in Intel UHD 630 the street takes 16.1 ms of GPU time, 21.1 ms with
 The Radeon changes its clock with load and heat: the same street took 2.9 ms of GPU time in one session and 5.3 ms in another. Compare two versions only in turns within one run. The OpenGL timer query on macOS can report more than the whole frame takes. With a locked screen macOS gives OpenGL without a window to the built-in GPU, which makes the comparison worthless.
 
 ## Not tested
-Apple GPUs, a screen with another refresh rate than 60 Hz, moving a window between screens. What `thrust-gl` leaves out of a scene is left out here too (`022-opengl.md`).
+Apple GPUs, 120 Hz on iOS, a screen with another refresh rate than 60 Hz, moving a window between screens. What `thrust-gl` leaves out of a scene is left out here too (`022-opengl.md`).
 
 ## Errors
 `metal.context`, `metal.shader`, `metal.memory`, `metal.call`, `metal.limit` (a texture format was asked for that the GPU lacks), `metal.picture`, `metal.surface`, and the shared `raster.scene`, `raster.memory`, `raster.limit` and `render.room`.

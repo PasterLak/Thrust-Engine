@@ -1,6 +1,6 @@
 use crate::typing::MOST_TYPED;
 use crate::{GAMEPADS, Gamepad, GamepadState};
-use crate::{Modifiers, Stroke};
+use crate::{Modifiers, Stroke, Touch};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(usize)]
@@ -51,6 +51,8 @@ pub struct Input {
     pub captured: bool,
     pub modifiers: Modifiers,
     pub typed: Vec<Stroke>,
+    pub touches: Vec<Touch>,
+    pub(crate) pointer: Option<u64>,
 }
 
 impl Input {
@@ -109,6 +111,7 @@ impl Input {
         self.look = [0.0; 2];
         self.scroll = 0.0;
         self.typed.clear();
+        self.end_touches();
     }
 
     pub(crate) fn stroke(&mut self, stroke: Stroke) {
@@ -130,6 +133,8 @@ impl Input {
     pub(crate) fn release_all(&mut self) {
         self.held = [false; KEY_COUNT];
         self.modifiers = Modifiers::default();
+        self.touches.clear();
+        self.pointer = None;
         for gamepad in self.gamepads.iter_mut().flatten() {
             *gamepad = Gamepad::default();
         }
