@@ -1,8 +1,8 @@
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 #[path = "../../thrust-gl/examples/support/mod.rs"]
 mod support;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 fn main() -> thrust_core::Result<()> {
     use support::{Stage, asked, cache, show};
     use thrust_metal::{Metal, MetalConfig, MetalContext, Quality};
@@ -21,7 +21,7 @@ fn main() -> thrust_core::Result<()> {
     show(&mut stage, &format!("metal-{level}"))
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
 fn main() {
-    println!("Metal needs macOS");
+    println!("Metal needs macOS or iOS");
 }

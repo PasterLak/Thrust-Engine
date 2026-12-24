@@ -7,7 +7,7 @@ bool isCoarse(Frame* frame, uint2 pixel) {
 }
 
 bool isLit(Frame* frame, uint2 pixel) {
-    return all(pixel < frame->size) && images[frame->depth][pixel].r < FAR;
+    return all(pixel < frame->size) && images[frame->depth][pixel].r < FAR && !isShared(frame, pixel);
 }
 
 uint2 litPixel(Frame* frame, uint2 pixel) {
@@ -25,7 +25,7 @@ bool takePixel(Frame* frame, inout uint2 pixel) {
     if (coarse) pixel *= 2;
     if (any(pixel >= frame->size) || isCoarse(frame, pixel) != coarse) return false;
     if (coarse) pixel = litPixel(frame, pixel);
-    return true;
+    return !isShared(frame, pixel);
 }
 
 void keepLight(Frame* frame, uint2 pixel, float4 light) {
@@ -36,7 +36,7 @@ void keepLight(Frame* frame, uint2 pixel, float4 light) {
     uint2 corner = pixel & ~1u;
     for (uint i = 0; i < 4; i++) {
         uint2 place = corner + uint2(i & 1, i >> 1);
-        if (all(place < frame->size)) images[frame->light][place] = isLit(frame, place) ? light : float4(0.0);
+        if (all(place < frame->size) && !isShared(frame, place)) images[frame->light][place] = isLit(frame, place) ? light : float4(0.0);
     }
 }
 

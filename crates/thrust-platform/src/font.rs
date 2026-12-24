@@ -5,7 +5,12 @@ const PLACES: [&str; 2] = [
     "/System/Library/Fonts/Supplemental/Arial.ttf",
     "/Library/Fonts/Arial.ttf",
 ];
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(target_os = "ios")]
+const PLACES: [&str; 2] = [
+    "/System/Library/Fonts/Core/Helvetica.ttc",
+    "/System/Library/Fonts/Core/HelveticaNeue.ttc",
+];
+#[cfg(not(any(windows, target_os = "macos", target_os = "ios")))]
 const PLACES: [&str; 6] = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/TTF/DejaVuSans.ttf",
@@ -16,5 +21,12 @@ const PLACES: [&str; 6] = [
 ];
 
 pub fn system_font() -> Option<Vec<u8>> {
-    PLACES.iter().find_map(|place| std::fs::read(place).ok())
+    let root = if cfg!(target_os = "ios") {
+        std::env::var("IPHONE_SIMULATOR_ROOT").unwrap_or_default()
+    } else {
+        String::new()
+    };
+    PLACES
+        .iter()
+        .find_map(|place| std::fs::read(format!("{root}{place}")).ok())
 }

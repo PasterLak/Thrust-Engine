@@ -1,6 +1,8 @@
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::ProtocolObject;
-use objc2_metal::{MTLCopyAllDevices, MTLCreateSystemDefaultDevice, MTLDevice, MTLGPUFamily, MTLPixelFormat};
+#[cfg(target_os = "macos")]
+use objc2_metal::MTLCopyAllDevices;
+use objc2_metal::{MTLCreateSystemDefaultDevice, MTLDevice, MTLGPUFamily, MTLPixelFormat};
 use thrust_asset::TextureCoding;
 use thrust_core::{Error, Result};
 use thrust_platform::{MetalSurface, Window};
@@ -31,12 +33,19 @@ impl Default for MetalConfig {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn saving(config: MetalConfig) -> Option<Gpu> {
+    let wanted = config.low_power;
+    wanted.then(|| MTLCopyAllDevices().iter().find(|gpu| gpu.isLowPower()))?
+}
+
+#[cfg(target_os = "ios")]
+fn saving(_: MetalConfig) -> Option<Gpu> {
+    None
+}
+
 fn choose(config: MetalConfig) -> Result<Gpu> {
-    let saving = config
-        .low_power
-        .then(|| MTLCopyAllDevices().iter().find(|gpu| gpu.isLowPower()));
-    saving
-        .flatten()
+    saving(config)
         .or_else(|| MTLCreateSystemDefaultDevice())
         .ok_or_else(|| Error::new("metal.context", "this computer has no Metal device"))
 }
@@ -50,6 +59,7 @@ impl MetalContext {
             layer.setDevice(Some(&gpu));
             layer.setPixelFormat(SCREEN);
             layer.setFramebufferOnly(true);
+            #[cfg(target_os = "macos")]
             layer.setDisplaySyncEnabled(config.vertical_sync);
             layer.setOpaque(true);
             Ok(Self {
@@ -70,7 +80,7 @@ impl MetalContext {
 }
 
 pub(crate) fn limits(gpu: &Gpu, wanted: Option<TextureCoding>) -> Result<Limits> {
-    let blocks = gpu.supportsBCTextureCompression();
+    let blocks = cfg!(target_os = "macos") && gpu.supportsBCTextureCompression();
     let mobile = gpu.supportsFamily(MTLGPUFamily::Apple2);
     let coding = wanted.unwrap_or(match (blocks, mobile) {
         (true, _) => TextureCoding::Bc,

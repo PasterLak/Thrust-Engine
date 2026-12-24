@@ -21,6 +21,16 @@ Contain operating system differences in one crate and make development reloads f
 - The feature `metal` adds `MetalSurface`, a `CAMetalLayer` in the view of a window. Sizes are in pixels, not points.
 - An OpenGL context needs the main thread. Elsewhere `GlContext` returns an error instead of waiting for ever, so tests that need one are skipped on macOS.
 
+### iOS
+- `thrust-metal` runs on iOS 16 and later. `thrust-gl` does not, and `thrust-render` neither: MoltenVK has no ray queries. Tested in the simulator with iOS 17.5, 18.0 and 26.5 on iPhone and iPad, never on a device, which is only built.
+- `bash tools/ios.sh run thrust-metal metal_window -- 600` makes an app of an example or program and starts it in the simulator. `--shot FILE` takes a picture, `--files FOLDER` puts files beside the program, `device` builds for a real one and leaves signing to you.
+- The system chooses the size of the window. `Window::size` is the whole screen, `Window::safe_area` the part without notch and home bar as left, top, width and height.
+- `Host::pause` tells that the program left the screen or came back: save there, iOS may end it without another word. No frame is asked for in between, drawing in the background is forbidden.
+- `run` never returns. `Flow::Exit` and errors end the process, which Apple allows only for failures, so a game has no exit button.
+- Files of the app lie beside the program (`std::env::current_exe`), the folder is read-only. Write to `Documents` or `Library/Caches` below `HOME`.
+- UIKit forgets a frame that is asked for while drawing, and iOS 17 sleeps after one asked for later. So the next frame is asked for after drawing, and a timer wakes the loop once.
+- The simulator has no ray tracing and shows the speed of the Mac, not of a phone.
+
 Input arrives as raw events with timestamps and becomes a snapshot per simulation step. Actions map to devices by code. Recorded input is stored at the snapshot level.
 
 ## Sleeping programs
@@ -29,6 +39,9 @@ Input arrives as raw events with timestamps and becomes a snapshot per simulatio
 A window that is covered completely, minimized or not visible gets `Flow::Continue` frames about 30 times a second instead of as fast as possible: vertical sync does not hold it back, and macOS let it run at twice the rate of the screen. Covered windows are reported on macOS and X11, the rest is asked for on macOS only. Do not measure in a window while the screen is locked.
 
 `system_font` returns the bytes of a common sans-serif font of the system, or nothing.
+
+## Touch
+`Input::touches` lists up to ten fingers with place, start and movement since the last frame, as parts of the window like `Input::cursor`. A finger stays in the list for the frame in which it is lifted, so a short tap is never missed. The first finger also moves the cursor and holds `Key::Click`, so menus made for a mouse work. Nothing in it is special to iOS.
 
 ## Typing
 `Input::typed` lists what was typed since the last frame, in order and with key repeat, at most 64 strokes. Text follows the keyboard layout. With Control or Alt a letter arrives as `Shortcut` and is named by its place on a US keyboard, so shortcuts work in every layout. Control and Alt together are AltGr and give text. On a Mac Command counts as Control, and Option gives text. There is no input method for scripts that need one. `Input::modifiers` holds the keys held now, for clicks.

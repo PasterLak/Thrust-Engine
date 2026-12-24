@@ -51,6 +51,7 @@ pub struct Settings {
     pub depth_of_field: f32,
     pub paper_white: Option<f32>,
     pub foveation: Option<f32>,
+    pub shared_light: bool,
 }
 
 impl Default for Settings {
@@ -82,6 +83,7 @@ impl Default for Settings {
             depth_of_field: 0.0,
             paper_white: None,
             foveation: None,
+            shared_light: true,
         }
     }
 }

@@ -2,7 +2,7 @@ use winit::event::{ElementState, KeyEvent, Modifiers as WindowModifiers};
 use winit::keyboard::{KeyCode, PhysicalKey};
 
 pub(crate) const MOST_TYPED: usize = 64;
-const MAC: bool = cfg!(target_os = "macos");
+const MAC: bool = cfg!(any(target_os = "macos", target_os = "ios"));
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Modifiers {

@@ -246,8 +246,25 @@ impl Renderer {
             t.moments[before],
         ]);
         let exposure = Resource::Buffer(self.exposure);
+        let held = self.second.as_ref().filter(|_| data.first_eye != 0);
+        if let Some(first) = held.map(|second| second.held(now)) {
+            let push = PushData {
+                source: f.filter_a.slot(),
+                ..push
+            };
+            declaring
+                .compute("share", Shader::Share, push, size)
+                .reads(
+                    Usage::Compute,
+                    &images([depth, normals, first[0], first[1], f.filter_a]),
+                )
+                .writes(Usage::Compute, &images([f.light, t.moments[now]]));
+        }
+        let marks = [image(t.moments[now])];
+        let marks = if data.first_eye != 0 { &marks[..] } else { &[] };
         let lighting = declaring
             .tracing("lighting", Shader::Lighting, push, size)
+            .reads(Usage::Compute, marks)
             .reads(Usage::Compute, &images([depth, normals, f.material, f.motion]))
             .reads(Usage::Compute, &old)
             .reads(Usage::Compute, &[exposure])
@@ -262,6 +279,7 @@ impl Renderer {
             let blocks = data.size.map(|side| side.div_ceil(16));
             declaring
                 .tracing("lighting", Shader::Lighting, push, blocks)
+                .reads(Usage::Compute, marks)
                 .reads(Usage::Compute, &images([depth, normals, f.material, f.motion]))
                 .reads(Usage::Compute, &old)
                 .reads(Usage::Compute, &[exposure])
@@ -279,6 +297,7 @@ impl Renderer {
         declaring
             .compute("temporal", Shader::Temporal, push, size)
             .reads(Usage::Compute, &images([depth, normals, f.motion, f.light]))
+            .reads(Usage::Compute, marks)
             .reads(Usage::Compute, &old)
             .writes(Usage::Compute, &images([f.filter_a, t.moments[now]]));
         let chain = [

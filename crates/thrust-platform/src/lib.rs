@@ -6,8 +6,9 @@ mod headset;
 mod input;
 mod layout;
 mod message;
-#[cfg(all(feature = "metal", target_os = "macos"))]
+#[cfg(all(feature = "metal", any(target_os = "macos", target_os = "ios")))]
 mod metal;
+mod touch;
 mod typing;
 mod window;
 
@@ -19,7 +20,8 @@ pub use headset::headset_runtime;
 pub use input::{Input, Key};
 pub use layout::{DEFAULT_BUTTONS, Layout, MENU_BUTTONS};
 pub use message::show_error;
-#[cfg(all(feature = "metal", target_os = "macos"))]
+#[cfg(all(feature = "metal", any(target_os = "macos", target_os = "ios")))]
 pub use metal::MetalSurface;
+pub use touch::Touch;
 pub use typing::{Modifiers, Stroke, Typed};
 pub use window::{Flow, Host, Window, WindowConfig, run};

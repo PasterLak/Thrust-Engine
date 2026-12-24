@@ -10,5 +10,8 @@ thrust-core.workspace = true
 thrust-asset.workspace = true
 fontdue.workspace = true
 
+[dev-dependencies]
+thrust-platform.workspace = true
+
 [lints]
 workspace = true

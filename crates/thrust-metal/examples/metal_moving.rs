@@ -1,8 +1,8 @@
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 #[path = "../../thrust-gl/examples/support/mod.rs"]
 mod support;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 mod counting {
     use std::alloc::{GlobalAlloc, Layout, System};
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -27,7 +27,7 @@ mod counting {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 fn main() -> thrust_core::Result<()> {
     use support::{Stage, asked, cache, moving};
     use thrust_metal::{Metal, MetalConfig, MetalContext, Quality};
@@ -40,7 +40,7 @@ fn main() -> thrust_core::Result<()> {
     moving::run(&mut stage, &counting::ALLOCATIONS)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
 fn main() {
-    println!("Metal needs macOS");
+    println!("Metal needs macOS or iOS");
 }
