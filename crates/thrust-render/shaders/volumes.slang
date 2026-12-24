@@ -29,8 +29,8 @@ float volumeDensity(Frame* frame, VolumeRecord volume, float3 p, out float heigh
     float body = smoothstep(0.0, 0.55, saturate(inside) - (1.0 - billows) * ragged * 0.8);
     float ends = smoothstep(0.0, volume.radius, height) * smoothstep(volume.reach, volume.reach * 0.3, height);
     if (volume.puffs > 0.0) {
-        float beat = volumeNoise(frame, float3((height - frame->time * volume.speed) * 0.05, volume.seed * 0.37, volume.seed * 0.19)).r;
-        body *= lerp(1.0, smoothstep(0.32, 0.62, beat), volume.puffs);
+        float beat = volumeNoise(frame, float3((height - frame->time * volume.speed) * 0.13, volume.seed * 0.37, volume.seed * 0.19)).r;
+        body *= lerp(1.0, 0.12 + 0.88 * smoothstep(0.32, 0.6, beat), volume.puffs);
     }
     return body * ends * volume.density * 0.5 / radius;
 }
