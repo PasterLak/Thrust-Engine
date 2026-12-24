@@ -3,6 +3,7 @@
 #include "fogging.slang"
 #include "glass_common.slang"
 #include "skin_light.slang"
+#include "layers.slang"
 
 float3 environmentScale(float3 f0, float roughness, float facing) {
     float4 r = roughness * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
@@ -84,7 +85,16 @@ void main(uint3 id: SV_DispatchThreadID) {
     float3 albedo = packed.rgb * packed.rgb;
     float roughness = packed.a;
     bool skin = isSkin(material.z);
+    Layers layers = {};
     float metal = skin ? 0.0 : material.x;
+    if (abs(material.z - COAT_KIND) < 0.005) {
+        float2 parts = unpackCoat(material.x);
+        metal = parts.x;
+        layers.coat = parts.y;
+    } else if (abs(material.z - SHEEN_KIND) < 0.005) {
+        metal = 0.0;
+        layers.sheen = material.x;
+    }
     float glow = material.y * material.y * 16.0;
     bool water = material.z > 0.75;
     bool foliage = material.z > 0.25 && !water;
@@ -134,14 +144,22 @@ void main(uint3 id: SV_DispatchThreadID) {
     if (skin && lampsLit(frame)) color += lampGloss(frame, position, shading, view, roughness, light.rgb);
     float3 f0 = lerp(float3(water ? 0.022 : skin ? SKIN_MIRROR : 0.04), albedo, metal);
     float nv = saturate(dot(shading, view));
+    float over = coatShare(layers.coat, nv);
+    if (layers.sheen > 0.0) {
+        float3 tint = sheenTint(layers.sheen, seen);
+        float share = sheenShare(nv);
+        color *= 1.0 - max(tint.r, max(tint.g, tint.b)) * share;
+        color += tint * (frame->lightColor * light.a * facing * sheenShape(shading, view, key) + light.rgb * material.w * share);
+    }
     if (!foliage) color += keySpecular(shading, view, key, f0, roughness) * frame->lightColor * light.a;
+    if (layers.coat > 0.0) color = color * (1.0 - over) + layers.coat * coatShine(shading, view, key) * frame->lightColor * light.a;
     if (!STUDIO && abs(material.z - SNOW_KIND) < 0.02 && light.a > 0.0) {
         color += snowGlitter(frame, position, shading, view, distance * 2.0 * frame->tanY / float(frame->size.y)) * frame->lightColor * light.a;
     }
-    float3 scale = environmentScale(f0, roughness, nv);
+    float3 scale = environmentScale(f0, roughness, nv) * (1.0 - over);
     bool gathered = reconstructs(frame);
     float3 facet = shading;
-    if (gathered && !water && roughness > 0.08) {
+    if (gathered && !water && roughness > 0.08 && layers.coat <= 0.0) {
         Random random = Random(id.xy, frame->index, 5);
         facet = glossyNormal(shading, roughness, random.next2());
     }
@@ -151,16 +169,18 @@ void main(uint3 id: SV_DispatchThreadID) {
     float3 above = skyRadiance(frame, mirror, 2.0 + roughness * 5.0);
     float3 reflected = (frame->steadyLamps > 0 ? light.rgb * min(1.0, luminance(above) / max(luminance(light.rgb), 1e-6)) : above * min(openness, 1.0)) * material.w;
     float sharp = gathered ? 1.0 - smoothstep(0.34, 0.52, roughness) : 1.0 - smoothstep(0.16, 0.34, roughness);
-    if (sharp > 0.0 && !foliage && ((frame->features & USE_REFLECTIONS) != 0 || water)) {
+    float3 coated = reflected;
+    float glossy = layers.coat > 0.0 ? COAT_ROUGHNESS : roughness;
+    if (max(sharp, layers.coat) > 0.0 && !foliage && ((frame->features & USE_REFLECTIONS) != 0 || water)) {
         float3 origin = offsetOrigin(position, normal, distance);
         float3 clear = float3(1.0);
         float past;
-        Hit hit = traceClear(frame, origin, mirror, 500.0, visibleMask(frame), 0.0015 + roughness * 0.05, clear, past);
+        Hit hit = traceClear(frame, origin, mirror, 500.0, visibleMask(frame), 0.0015 + glossy * 0.05, clear, past);
         float3 traced;
         if (hit.valid) {
             reach = hit.distance + past;
             startNotes(frame, id.xy);
-            Surface surface = resolveSurface(frame, hit, origin, mirror, 0.0015 + roughness * 0.05, true);
+            Surface surface = resolveSurface(frame, hit, origin, mirror, 0.0015 + glossy * 0.05, true);
             sendNote(frame, id.xy);
             bool known;
             Random lampNoise = Random(id.xy, frame->index, 41);
@@ -174,9 +194,10 @@ void main(uint3 id: SV_DispatchThreadID) {
             traced = clear * celestial(frame, mirror, false);
         }
         reflected = lerp(reflected, traced, sharp);
+        coated = traced;
     }
-    color += reflected * scale;
-    writeGuides(frame, id.xy, seen, scale, shading, roughness, reach);
+    color += reflected * scale + coated * over;
+    writeGuides(frame, id.xy, seen, scale + over, shading, roughness, reach);
     if (STUDIO) color = finishStudio(frame, addHaze(frame, color, position.y), direction, distance);
     float steady = water && frame->rain > 0.0 ? lerp(1.0, 0.3, frame->rain * saturate(1.5 - distance * 0.07)) : 1.0;
     images[frame->hdr][id.xy] = float4(applyVolume(frame, addVolumes(frame, applyFog(frame, color, direction, distance), frame->eye, direction, distance, dither), uv, distance), steady);

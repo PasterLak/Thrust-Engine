@@ -75,6 +75,8 @@ pub struct Material {
     pub base: usize,
     pub ior: f32,
     pub scatter: f32,
+    pub coat: f32,
+    pub sheen: f32,
     pub rooms: Range<usize>,
 }
 
@@ -96,6 +98,8 @@ impl Default for Material {
             base: 0,
             ior: 1.5,
             scatter: 0.0014,
+            coat: 0.0,
+            sheen: 0.0,
             rooms: 0..0,
         }
     }

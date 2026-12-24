@@ -49,6 +49,12 @@ Every view provides jitter, unjittered matrices for the current and previous fra
 - The path tracer is the ground truth used to judge every approximation.
 - Each effect has a ray budget and a raster fallback.
 
+## Material layers
+`Material::coat` lays clear lacquer over any surface: a smooth mirror of 4 % that grows at the edge, takes its light from the base and gets the reflection ray. `Material::sheen` adds the soft edge light of velvet, half tinted by the surface. A material has one of them, sheen wins.
+- Both live in the bits of the metal channel, no image is added. They show on seen surfaces and in the path tracer, reflections and bounces see the base.
+- Leaves, water, glass, skin, windows and snow take no layer.
+- `cargo run --release -p thrust-render --example layers -- --validation` fails when layers add more than 1.0 to the mean difference to the path tracer.
+
 ## Environment maps
 `Backdrop::load` reads a Radiance `.hdr` panorama, `Renderer::set_backdrop` puts it in place of sky, clouds, stars and moon, `turn_backdrop` rotates and dims it. Rays that miss, ambient light, fog and the path tracer all read it through `skyRadiance`.
 - The panorama is folded into a square octahedral map of the whole sphere, half as wide and at most 2048, with mips, 4 bytes for each texel: 21 MB at 2048, 5 MB at 1024.

@@ -43,6 +43,8 @@ struct Material {
     uint base;
     float ior;
     float scatter;
+    float coat;
+    float sheen;
 };
 
 struct Light {
@@ -500,6 +502,8 @@ struct Push {
 [[vk::push_constant]] ConstantBuffer<Push> push;
 
 static const uint NO_TEXTURE = 0xffffffff;
+static const float COAT_KIND = 2.0 / 255.0;
+static const float SHEEN_KIND = 5.0 / 255.0;
 static const float WINDOW_KIND = 0.2;
 static const float SNOW_KIND = 0.15;
 static const float GLASS_KIND = 0.05;
@@ -525,6 +529,7 @@ static const uint FLAG_WAX = 131072;
 static const uint FLAG_BIRCH = 262144;
 static const uint FLAG_SKIN = 1u << 19;
 static const uint FLAG_LIGHT = 1u << 20;
+static const uint FLAG_LAYERED = 1u << 21;
 static const uint FLAG_GLASS = 1u << 30;
 static const uint FLAG_GLOW = 1u << 24;
 static const uint FLAG_INK = 1u << 25;

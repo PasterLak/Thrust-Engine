@@ -1,3 +1,4 @@
+#include "layers.slang"
 #include "lens_common.slang"
 #include "panes.slang"
 #include "lights.slang"
@@ -54,6 +55,15 @@ float3 sunLight(Frame* frame, Surface surface, float3 direction, bool foliage, f
     return frame->lightColor * visible * (base * nl + shape * fresnel * gloss + sparks);
 }
 
+float3 layerSun(Frame* frame, Surface surface, float3 direction, float coat, float3 fuzz, inout Random random) {
+    float3 key = frame->lightDirection;
+    if (dot(surface.normal, key) <= 0.0) return float3(0.0);
+    float3 origin = offsetOrigin(surface.position, surface.normal, 1.0);
+    float visible = sunVisibility(frame, origin, coneDirection(key, frame->lightAngle, random.next2()), 900.0, random) * cloudShadow(frame, surface.position);
+    float3 soft = fuzz * (saturate(dot(surface.shading, key)) * sheenShape(surface.shading, -direction, key));
+    return frame->lightColor * visible * (coat * coatShine(surface.shading, -direction, key) + soft);
+}
+
 float2 evenPoint(uint index, float2 seed) {
     return frac(seed + float2(float(index & 4095u)) * float2(0.7548777, 0.5698403));
 }
@@ -108,6 +118,9 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
         bool foliage = (surface.flags & FLAG_LEAFY) != 0;
         float3 f0 = lerp(float3(surface.water ? 0.022 : (surface.flags & FLAG_SKIN) != 0 ? SKIN_MIRROR : 0.04), surface.albedo, surface.metal);
         bool skin = hit.valid && (surface.flags & FLAG_SKIN) != 0 && surface.snow < 0.5 && bounce < 3;
+        float over = 0.0;
+        float fuzzShare = 0.0;
+        float3 fuzz = float3(0.0);
         Surface leaving = surface;
         float3 scattered = float3(1.0);
         if (skin) {
@@ -123,9 +136,16 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
             float3 start = offsetOrigin(leaving.position, leaving.normal, 1.0);
             found += scattered * sampleLamps(frame, leaving.position, leaving.shading, false, start, random);
         } else if (hit.valid) {
-            found += sunLight(frame, surface, direction, foliage, f0, random);
+            Layers layers = {};
+            if ((surface.flags & FLAG_LAYERED) != 0) layers = layersOf(frame->materials[frame->geometries[hit.geometry].material]);
+            float facing = saturate(-dot(surface.shading, direction));
+            over = coatShare(layers.coat, facing);
+            fuzz = sheenTint(layers.sheen, surface.albedo);
+            fuzzShare = sheenShare(facing) * max(fuzz.r, max(fuzz.g, fuzz.b));
+            found += sunLight(frame, surface, direction, foliage, f0, random) * ((1.0 - over) * (1.0 - fuzzShare));
+            if (layers.coat + layers.sheen > 0.0) found += layerSun(frame, surface, direction, layers.coat, fuzz, random);
             float3 start = offsetOrigin(surface.position, surface.normal, 1.0);
-            found += surface.albedo * (1.0 - surface.metal) * sampleLamps(frame, surface.position, surface.shading, foliage, start, random);
+            found += surface.albedo * ((1.0 - surface.metal) * (1.0 - over) * (1.0 - fuzzShare)) * sampleLamps(frame, surface.position, surface.shading, foliage, start, random);
         }
         found *= kept;
         if (bounce > 0) found *= min(1.0, limit / max(luminance(found), 1e-6));
@@ -136,8 +156,14 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
         float3 base = surface.albedo * (1.0 - surface.metal);
         float chance = foliage ? 0.0 : clamp(luminance(scale) / max(luminance(scale) + luminance(base), 1e-4), 0.08, 0.95);
         float side = 1.0;
-        mirrored = random.next() < chance;
-        if (mirrored) {
+        float upper = over > 0.0 ? clamp(over / (over + luminance(scale) + luminance(base)), 0.1, 0.9) : 0.0;
+        bool onCoat = upper > 0.0 && random.next() < upper;
+        if (upper > 0.0) kept *= onCoat ? over / upper : (1.0 - over) / (1.0 - upper);
+        mirrored = onCoat || random.next() < chance;
+        if (onCoat) {
+            direction = reflect(direction, roughNormal(surface.shading, COAT_ROUGHNESS, random.next2()));
+            if (dot(direction, surface.normal) < 0.01) direction = normalize(direction + surface.normal * (0.01 - dot(direction, surface.normal)));
+        } else if (mirrored) {
             float3 facet = surface.roughness > 0.03 ? roughNormal(surface.shading, surface.roughness, random.next2()) : surface.shading;
             direction = reflect(direction, facet);
             kept *= scale / chance;
@@ -148,8 +174,10 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
             float2 u = random.next2();
             if (bounce == 0) u = evenPoint(frame->samples, seed);
             if (skin) surface = leaving;
+            float3 view = -direction;
             direction = cosineDirection(surface.shading * side, u);
             if (dot(direction, surface.normal) * side <= 0.0) direction = reflect(direction, surface.normal);
+            if (fuzzShare > 0.0) base = base * (1.0 - fuzzShare) + fuzz * sheenShape(surface.shading, view, direction);
             kept *= (skin ? scattered : base) / (1.0 - chance);
             spread = 0.02;
         }

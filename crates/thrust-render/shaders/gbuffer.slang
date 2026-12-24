@@ -1,3 +1,4 @@
+#include "layers.slang"
 #include "scene.slang"
 #include "clusters.slang"
 #include "skin_light.slang"
@@ -90,6 +91,11 @@ void main(uint3 id: SV_DispatchThreadID) {
         kind = SKIN_KIND;
         applySkin(frame, surface, hit, distance * spread / max(abs(dot(surface.normal, direction)), 0.15), true);
         surface.metal = packScatter(frame->materials[drawn.material].scatter * length(hit.toWorld[0].xyz));
+    }
+    if ((surface.flags & FLAG_LAYERED) != 0 && kind == 0.0) {
+        Layers layers = layersOf(frame->materials[frame->geometries[hit.geometry].material]);
+        kind = layers.sheen > 0.0 ? SHEEN_KIND : COAT_KIND;
+        surface.metal = packLayers(surface.metal, layers);
     }
     bool lit = (surface.flags & (FLAG_GLOW | FLAG_PORTAL)) != 0;
     if (STUDIO && (lit || (surface.flags & FLAG_PIT) != 0)) {
