@@ -1,3 +1,5 @@
+use crate::{GAMEPADS, Gamepad, GamepadState};
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(usize)]
 pub enum Key {
@@ -39,6 +41,8 @@ const KEY_COUNT: usize = Key::Capture as usize + 1;
 pub struct Input {
     held: [bool; KEY_COUNT],
     pressed: [bool; KEY_COUNT],
+    gamepads: [Option<Gamepad>; GAMEPADS],
+    gamepad_last: bool,
     pub look: [f32; 2],
     pub cursor: [f32; 2],
     pub scroll: f32,
@@ -62,16 +66,61 @@ impl Input {
         let slot = key as usize;
         self.pressed[slot] |= down && !self.held[slot];
         self.held[slot] = down;
+        self.gamepad_last &= !down;
+    }
+
+    pub fn gamepad(&self, slot: usize) -> Option<&Gamepad> {
+        self.gamepads.get(slot)?.as_ref()
+    }
+
+    pub fn any_gamepad(&self) -> Gamepad {
+        let mut joined = Gamepad::default();
+        for gamepad in self.gamepads.iter().flatten() {
+            joined.join(gamepad);
+        }
+        joined
+    }
+
+    pub fn uses_gamepad(&self) -> bool {
+        self.gamepad_last && self.gamepads.iter().any(Option::is_some)
+    }
+
+    pub fn set_gamepad(&mut self, slot: usize, state: Option<GamepadState>) {
+        let Some(place) = self.gamepads.get_mut(slot) else {
+            return;
+        };
+        let Some(state) = state else {
+            *place = None;
+            return;
+        };
+        let connected = place.is_none();
+        let gamepad = place.get_or_insert_default();
+        gamepad.update(state);
+        self.gamepad_last |= connected || gamepad.active();
     }
 
     pub(crate) fn end_frame(&mut self) {
         self.pressed = [false; KEY_COUNT];
+        self.gamepads.iter_mut().flatten().for_each(Gamepad::end_frame);
         self.look = [0.0; 2];
         self.scroll = 0.0;
     }
 
+    pub(crate) fn mute_gamepad(&mut self, slot: usize, state: Option<GamepadState>) {
+        if let Some(place) = self.gamepads.get_mut(slot) {
+            *place = state.map(|state| {
+                let mut gamepad = Gamepad::default();
+                gamepad.mute(state);
+                gamepad
+            });
+        }
+    }
+
     pub(crate) fn release_all(&mut self) {
         self.held = [false; KEY_COUNT];
+        for gamepad in self.gamepads.iter_mut().flatten() {
+            *gamepad = Gamepad::default();
+        }
         self.end_frame();
     }
 }
@@ -79,6 +128,7 @@ impl Input {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Button;
 
     #[test]
     fn press_is_reported_once_and_hold_persists() {
@@ -90,5 +140,36 @@ mod tests {
         assert!(!input.pressed(Key::Up) && input.held(Key::Up));
         input.release_all();
         assert!(!input.held(Key::Up));
+    }
+
+    #[test]
+    fn gamepads_are_joined_and_leave() {
+        let mut input = Input::default();
+        let mut steer = GamepadState::default();
+        steer.left = [-1.0, 0.0];
+        input.set_gamepad(0, Some(steer));
+        input.set_gamepad(2, Some(GamepadState::default().with(Button::South)));
+        let all = input.any_gamepad();
+        assert!(all.pressed(Button::South) && all.left() == [-1.0, 0.0]);
+        input.end_frame();
+        let all = input.any_gamepad();
+        assert!(!all.pressed(Button::South) && all.held(Button::South));
+        input.set_gamepad(0, None);
+        assert!(input.gamepad(0).is_none() && input.any_gamepad().left() == [0.0; 2]);
+    }
+
+    #[test]
+    fn the_last_used_device_is_known() {
+        let mut input = Input::default();
+        assert!(!input.uses_gamepad());
+        input.set_gamepad(0, Some(GamepadState::default()));
+        assert!(input.uses_gamepad());
+        input.set(Key::Up, true);
+        input.set_gamepad(0, Some(GamepadState::default()));
+        assert!(!input.uses_gamepad());
+        input.set_gamepad(0, Some(GamepadState::default().with(Button::Start)));
+        assert!(input.uses_gamepad());
+        input.set_gamepad(0, None);
+        assert!(!input.uses_gamepad());
     }
 }

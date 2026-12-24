@@ -1,3 +1,4 @@
+mod gamepad;
 #[cfg(feature = "gl")]
 mod gl;
 mod headset;
@@ -5,6 +6,7 @@ mod input;
 mod message;
 mod window;
 
+pub use gamepad::{Button, GAMEPADS, Gamepad, GamepadState};
 #[cfg(feature = "gl")]
 pub use gl::{GlConfig, GlContext, GlFlavor};
 pub use headset::headset_runtime;
