@@ -2,12 +2,14 @@
 
 mod hands;
 mod headset;
+mod joints;
 mod runtime;
 mod session;
 mod simulated;
 
 pub use hands::{Hand, Side};
 pub use headset::Headset;
+pub use joints::{JOINTS, Joints, grip_of_palm, palm_of_grip};
 pub use session::{Frame, Phase, Session};
 pub use simulated::SimulatedHead;
 

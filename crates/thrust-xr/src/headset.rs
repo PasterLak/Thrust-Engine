@@ -38,6 +38,9 @@ impl Headset {
         extensions.khr_vulkan_enable2 = true;
         extensions.khr_visibility_mask = offered.khr_visibility_mask;
         extensions.fb_display_refresh_rate = offered.fb_display_refresh_rate;
+        extensions.ext_hand_tracking = offered.ext_hand_tracking;
+        extensions.ext_hand_tracking_data_source =
+            offered.ext_hand_tracking && offered.ext_hand_tracking_data_source;
         let info = xr::ApplicationInfo {
             application_name: application,
             application_version: 0,

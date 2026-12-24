@@ -3,7 +3,7 @@ use crate::{Head, Headset, eye, failed};
 use openxr as xr;
 use std::mem::MaybeUninit;
 use thrust_core::math::Vec2;
-use thrust_core::{Error, Result};
+use thrust_core::{Error, Pose, Result};
 use thrust_gpu::{Gpu, GpuConfig, HostImage};
 
 const STEREO: xr::ViewConfigurationType = xr::ViewConfigurationType::PRIMARY_STEREO;
@@ -88,7 +88,7 @@ impl Session {
             .map(|image| [0, 1].map(|layer| unsafe { HostImage::new(image, layer, headset.eye_size) }))
             .collect();
         Ok(Self {
-            hands: Hands::new(&headset.instance, &raw)?,
+            hands: Hands::new(&headset, &raw)?,
             space: floor(&raw).map_err(failed("floor"))?,
             images,
             swapchain,
@@ -129,6 +129,10 @@ impl Session {
             .filter_map(corner)
             .map(|corner| Vec2::new(corner.x, corner.y))
             .collect())
+    }
+
+    pub fn sees_hands(&self) -> bool {
+        self.hands.sees_hands()
     }
 
     pub fn rates(&self) -> Result<Vec<f32>> {
@@ -217,7 +221,12 @@ impl Session {
             self.skip(display)?;
             return Ok(None);
         };
-        let hands = self.hands.read(&self.raw, &self.space, display)?;
+        let eyes = [eye(&views[0]), eye(&views[1])];
+        let face = Pose {
+            position: (eyes[0].pose.position + eyes[1].pose.position) * 0.5,
+            rotation: eyes[0].pose.rotation,
+        };
+        let hands = self.hands.read(&self.raw, &self.space, display, face)?;
         let index = self.swapchain.acquire_image().map_err(failed("acquire image"))?;
         self.swapchain
             .wait_image(xr::Duration::INFINITE)
@@ -230,7 +239,7 @@ impl Session {
         let head = Head {
             time: seconds(self.first).unwrap_or(0.0),
             delta: seconds(self.last).unwrap_or(period).clamp(0.0, LONGEST_STEP),
-            eyes: [eye(&views[0]), eye(&views[1])],
+            eyes,
             hands,
         };
         self.first.get_or_insert(display);
