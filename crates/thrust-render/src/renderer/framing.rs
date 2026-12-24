@@ -153,7 +153,9 @@ impl Renderer {
             particle_kinds: 0,
             particle_bursts: 0,
             particle_count: 0,
-            spare: 0,
+            decal_node_count: scene.decals.node_count(),
+            decals: gpu.address(scene.decals.buffer)?,
+            decal_nodes: gpu.address(scene.decals.nodes)?,
             guides: scene.guides.address(gpu)?,
             raster: match self.clusters() {
                 Some(clusters) => gpu.address(clusters.work)?,

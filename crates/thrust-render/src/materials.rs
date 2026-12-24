@@ -1,0 +1,42 @@
+use crate::scene::{Material, MaterialFlags};
+use thrust_core::bytemuck::{Pod, Zeroable};
+
+pub(crate) const NO_TEXTURE: u32 = u32::MAX;
+
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+pub(crate) struct MaterialRecord {
+    pub textures: [u32; 4],
+    pub color: [f32; 3],
+    pub emissive: f32,
+    pub roughness: f32,
+    pub metal: f32,
+    pub uv_scale: f32,
+    pub flags: u32,
+    pub verge: f32,
+    pub base: u32,
+    pub ior: f32,
+    pub padding: u32,
+}
+
+impl MaterialRecord {
+    pub fn new(material: &Material) -> Self {
+        Self {
+            textures: [NO_TEXTURE; 4],
+            color: material.color,
+            emissive: material.emissive,
+            roughness: material.roughness,
+            metal: material.metal,
+            uv_scale: material.uv_scale,
+            flags: material.flags.0,
+            verge: material.verge,
+            base: if material.flags.contains(MaterialFlags::WINDOW) {
+                (material.rooms.start | material.rooms.len() << 16) as u32
+            } else {
+                material.base as u32
+            },
+            ior: material.ior.max(1.0),
+            padding: 0,
+        }
+    }
+}

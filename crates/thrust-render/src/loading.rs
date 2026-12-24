@@ -1,4 +1,5 @@
 use crate::clusters::{ClusterBuffers, ClusterList, MeshClusters, cluster_meshes};
+use crate::decals::Decals;
 use crate::guides::{GuideList, Guides, matrix_rows};
 use crate::lamps::Lamps;
 use crate::live::{Live, LiveBuffers};
@@ -19,6 +20,7 @@ pub(crate) struct Scene {
     pub textures: TextureStreamer,
     pub lamps: Lamps,
     pub particles: Particles,
+    pub decals: Decals,
     pub rooms: BufferId,
     pub room_light: BufferId,
     pub room_count: u32,
@@ -286,6 +288,7 @@ impl Scene {
             geometries,
             lamps,
             particles: Particles::new(gpu, &desc.particles)?,
+            decals: Decals::new(gpu, desc)?,
             instances,
             animated,
             previous: gpu.create_buffer(count * TRANSFORM_BYTES, BufferKind::Device)?,

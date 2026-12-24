@@ -1,5 +1,7 @@
 #include "lights.slang"
 #include "volumes.slang"
+#include "fogging.slang"
+#include "glass_common.slang"
 
 float3 environmentScale(float3 f0, float roughness, float facing) {
     float4 r = roughness * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
@@ -20,20 +22,6 @@ float3 keySpecular(float3 normal, float3 view, float3 light, float3 f0, float ro
     float visibility = 0.25 / max(lerp(2.0 * nl * nv, nl + nv, a) * 0.5, 1e-3);
     float3 fresnel = f0 + (1.0 - f0) * pow(1.0 - saturate(dot(view, h)), 5.0);
     return min(distribution * visibility * nl, 60.0) * fresnel;
-}
-
-float3 applyFog(Frame* frame, float3 color, float3 direction, float distance) {
-    if (STUDIO) return color;
-    float density = 0.00012 + frame->mist * 0.00035 + frame->rain * 0.0022 + frame->snowfall * 0.0026;
-    float amount = 1.0 - exp(-distance * density);
-    float3 bent = normalize(float3(direction.x, max(direction.y, 0.03) + 0.05, direction.z));
-    return lerp(color, skyRadiance(frame, bent, 4.0), amount);
-}
-
-float3 applyVolume(Frame* frame, float3 color, float2 uv, float distance) {
-    if ((frame->features & USE_VOLUME) == 0) return color;
-    float4 fog = sampleFog(frame->fogSum, uv, fogSlice(distance) - 1.0);
-    return color * fog.a + fog.rgb;
 }
 
 bool reconstructs(Frame* frame) {
@@ -82,6 +70,11 @@ void main(uint3 id: SV_DispatchThreadID) {
     float3 normal = decodeOct(normals.zw);
     float4 packed = images[frame->albedo][id.xy];
     float4 material = images[frame->material][id.xy];
+    if (abs(material.z - GLASS_KIND) < 0.02) {
+        writeGuides(frame, id.xy, float3(0.5), float3(0.0), shading, packed.a, UNREACHED);
+        images[frame->hdr][id.xy] = float4(0.0, 0.0, 0.0, 1.0);
+        return;
+    }
     float4 light = images[push.source][id.xy];
     float3 albedo = packed.rgb * packed.rgb;
     float roughness = packed.a;
@@ -151,19 +144,21 @@ void main(uint3 id: SV_DispatchThreadID) {
     float sharp = gathered ? 1.0 - smoothstep(0.34, 0.52, roughness) : 1.0 - smoothstep(0.16, 0.34, roughness);
     if (sharp > 0.0 && !foliage && ((frame->features & USE_REFLECTIONS) != 0 || water)) {
         float3 origin = offsetOrigin(position, normal, distance);
-        Hit hit = traceClosest(frame, origin, mirror, 500.0, visibleMask(frame), 0.0015 + roughness * 0.05);
+        float3 clear = float3(1.0);
+        float past;
+        Hit hit = traceClear(frame, origin, mirror, 500.0, visibleMask(frame), 0.0015 + roughness * 0.05, clear, past);
         float3 traced;
         if (hit.valid) {
-            reach = hit.distance;
+            reach = hit.distance + past;
             noting = ((id.x + frame->index * 5u) & 3) == 0 && ((id.y + (frame->index >> 2) * 3u) & 3) == 0;
             Surface surface = resolveSurface(frame, hit, origin, mirror, 0.0015 + roughness * 0.05, true);
             bool known;
             traced = shadeSecondary(frame, surface, cachedIndirect(frame, surface, known));
             Random lampNoise = Random(id.xy, frame->index, 41);
             traced += secondLamps(frame, surface, surface.shading, 1.0, lampNoise);
-            traced = applyFog(frame, traced, mirror, hit.distance);
+            traced = clear * applyFog(frame, traced, mirror, reach);
         } else {
-            traced = celestial(frame, mirror, false);
+            traced = clear * celestial(frame, mirror, false);
         }
         reflected = lerp(reflected, traced, sharp);
     }

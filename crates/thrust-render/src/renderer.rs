@@ -340,6 +340,7 @@ impl Renderer {
             scene.textures.prepare(gpu)?;
             scene.guides.upload(gpu)?;
             scene.lamps.prepare();
+            scene.decals.prepare();
             scene.particles.prepare(gpu, view.delta)?;
             if let Some(live) = &mut scene.live {
                 live.upload(gpu)?;
@@ -375,6 +376,7 @@ impl Renderer {
         commands.update_pool()?;
         if let Some(scene) = &mut self.scene {
             scene.lamps.upload(&mut commands)?;
+            scene.decals.upload(&mut commands)?;
             scene.textures.record(&mut commands)?;
         }
         self.graph.execute(&mut commands, |commands, name, work| {

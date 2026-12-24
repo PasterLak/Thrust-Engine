@@ -58,8 +58,8 @@ Blocks ordinary games:
 - [x] X.7 | 004 | Light grid or light tree in place of the loop over all lamps | 1000 lights cost close to 10 in a benchmark
 - [x] X.8 | 004 | Emissive meshes sampled as light sources | A glowing mesh lights a room like the path tracer
 - [x] X.9 | 004, 013 | GPU particles: sparks, debris, magic, tracers | A fixed pool of 100 000 particles, no allocation per frame
-- [ ] X.10 | 004 | General transparent material: glass with refraction, tint and roughness | Matches the path tracer within the error threshold
-- [ ] X.11 | 004 | Decals: bullet holes, dirt, blood, signs | Visible in primary rays and reflections, fixed limit
+- [x] X.10 | 004 | General transparent material: glass with refraction, tint and roughness | Matches the path tracer within the error threshold
+- [x] X.11 | 004 | Decals: bullet holes, dirt, blood, signs | Visible in primary rays and reflections, fixed limit
 
 Widens the range of projects:
 - [ ] X.12 | 004 | Material layers: clearcoat, anisotropy, sheen | Unused layers cost nothing

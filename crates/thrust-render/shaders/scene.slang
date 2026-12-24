@@ -1,6 +1,7 @@
 #ifndef THRUST_SCENE
 #define THRUST_SCENE
 #include "terrain.slang"
+#include "decals.slang"
 #include "studio.slang"
 
 static const uint MASK_ALL = 7;
@@ -335,6 +336,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
 Surface resolveSurface(Frame* frame, Hit hit, float3 origin, float3 direction, float spread, bool detailed) {
     Surface surface = resolveMaterial(frame, hit, origin, direction, spread, detailed);
     if ((surface.flags & FLAG_WINDOW) != 0) glimpseRoom(frame, surface, paneAt(frame, hit));
+    if (frame->decalNodeCount > 0) applyDecals(frame, hit.instance, surface, hit.distance * spread, detailed);
     return surface;
 }
 

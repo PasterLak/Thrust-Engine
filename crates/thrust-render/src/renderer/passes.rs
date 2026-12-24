@@ -295,6 +295,22 @@ impl Renderer {
         if self.reconstructing() {
             compose.writes(Usage::Compute, &images(f.guides));
         }
+        if self.scene.as_ref().is_some_and(|scene| scene.textures.glassy()) {
+            declaring
+                .tracing("glass", Shader::Glass, push, size)
+                .reads(
+                    Usage::Compute,
+                    &images([
+                        depth,
+                        f.material,
+                        t.fog_sum,
+                        t.depth[before],
+                        t.light_history[before],
+                    ]),
+                )
+                .reads(Usage::Compute, &[exposure])
+                .writes(Usage::Compute, &[image(f.hdr)]);
+        }
         self.declare_particles(declaring, data, push);
         self.declare_upscaling(declaring, data, push);
         self.declare_paths(declaring, push, resolved);

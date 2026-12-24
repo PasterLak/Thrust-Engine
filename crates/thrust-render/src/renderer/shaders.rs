@@ -39,9 +39,10 @@ pub(super) enum Shader {
     Skin,
     ParticleSpawn,
     ParticleStep,
+    Glass,
 }
 
-const COMPUTE: [&str; 31] = [
+const COMPUTE: [&str; 32] = [
     "sky_map",
     "gbuffer",
     "lighting",
@@ -73,6 +74,7 @@ const COMPUTE: [&str; 31] = [
     "skin",
     "particle_spawn",
     "particle_step",
+    "glass",
 ];
 const DRAWING: [(&str, Stage); 4] = [
     ("cluster_mesh", Stage::Mesh),

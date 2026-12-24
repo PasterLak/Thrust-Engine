@@ -96,6 +96,7 @@ fn same_picture(stage: &mut Stage) -> Result<()> {
         parts: 1,
         materials: 1,
         lamps: 0,
+        decals: 0,
         megabytes: 4,
         upload_megabytes: 2,
     };
@@ -136,6 +137,7 @@ fn churn(stage: &mut Stage) -> Result<()> {
         parts: MESH_LIFE + 4,
         materials: 0,
         lamps: 0,
+        decals: 0,
         megabytes: 24,
         upload_megabytes: 4,
     };

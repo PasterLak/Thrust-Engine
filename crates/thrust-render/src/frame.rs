@@ -123,7 +123,9 @@ pub(crate) struct FrameData {
     pub particle_kinds: u64,
     pub particle_bursts: u64,
     pub particle_count: u32,
-    pub spare: u32,
+    pub decal_node_count: u32,
+    pub decals: u64,
+    pub decal_nodes: u64,
     pub studio: StudioData,
 }
 

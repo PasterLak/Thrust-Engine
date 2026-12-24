@@ -1,9 +1,11 @@
 #include "lens_common.slang"
 #include "panes.slang"
 #include "lights.slang"
+#include "glass_common.slang"
 #include "volumes.slang"
 
 static const int LONGEST_PATH = 7;
+static const int MOST_PATH_PANES = 12;
 
 float3 lobeScale(float3 f0, float roughness, float facing) {
     float4 r = roughness * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
@@ -61,15 +63,32 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
     float limit = 14.0 / max(frame->exposure[0], 1e-3);
     bool mirrored = true;
     float distance = FOG_FAR;
+    float nearest = -1.0;
     float3 first = direction;
+    int crossings = 0;
     for (int bounce = 0; bounce < LONGEST_PATH; bounce++) {
         Hit hit = traceClosest(frame, origin, direction, FAR, bounce == 0 ? visibleMask(frame) : MASK_ALL & ~4u, spread);
+        if (crossings < MOST_PATH_PANES && isGlass(frame, hit)) {
+            if (bounce == 0 && crossings == 0) nearest = hit.distance;
+            crossings++;
+            Crossing crossing = crossingAt(frame, hit, origin, direction);
+            float3 facet = glassFacet(crossing, direction, random.next2());
+            if (random.next() < glassMirror(crossing, direction, facet)) {
+                direction = mirrorAt(crossing, direction, facet, origin);
+            } else {
+                direction = passAt(crossing, direction, facet, origin);
+                kept *= crossing.tint;
+            }
+            bounce--;
+            continue;
+        }
         float3 found = float3(0.0);
         Surface surface = {};
         if (!hit.valid) {
             found = mirrored ? celestial(frame, direction, bounce == 0) : skyRadiance(frame, direction, 3.0);
         } else {
             surface = resolveMaterial(frame, hit, origin, direction, spread, bounce < 2);
+            if (frame->decalNodeCount > 0) applyDecals(frame, hit.instance, surface, hit.distance * spread, bounce < 2);
             if ((surface.flags & FLAG_WINDOW) != 0) {
                 Pane pane = paneAt(frame, hit);
                 if (pane.count > 0 && bounce < 3) {
@@ -83,7 +102,7 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
             if (surface.water && (surface.flags & FLAG_SEA) != 0) lookBelow(frame, surface, direction, spread);
             if (mirrored || (surface.flags & (FLAG_LAMP | FLAG_LIGHT)) == 0) found = surface.emission;
         }
-        if (bounce == 0) distance = hit.valid ? hit.distance : FAR;
+        if (bounce == 0) distance = nearest >= 0.0 ? nearest : hit.valid ? hit.distance : FAR;
         bool foliage = (surface.flags & FLAG_LEAFY) != 0;
         float3 f0 = lerp(float3(surface.water ? 0.022 : 0.04), surface.albedo, surface.metal);
         if (hit.valid) {

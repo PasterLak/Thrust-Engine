@@ -1,4 +1,5 @@
 use super::Renderer;
+use crate::decals::Decal;
 use crate::lamps::Lamp;
 use crate::live::{Live, limit};
 use crate::loading::Scene;
@@ -69,11 +70,24 @@ impl Renderer {
     }
 
     pub fn burst(&mut self, burst: &Burst) -> Result<()> {
-        self.inhabited()?.particles.burst(burst)
+        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
+        scene.particles.burst(burst)
     }
 
     pub fn set_particle_kind(&mut self, kind: usize, look: &ParticleKind) -> Result<()> {
         self.inhabited()?.particles.set_kind(kind, look)
+    }
+
+    pub fn set_decal(&mut self, decal: usize, opacity: f32) -> Result<()> {
+        self.inhabited()?.decals.set(decal, opacity)
+    }
+
+    pub fn add_decal(&mut self, decal: &Decal) -> Result<usize> {
+        self.inhabited()?.decals.add(decal)
+    }
+
+    pub fn remove_decal(&mut self, decal: usize) -> Result<()> {
+        self.inhabited()?.decals.remove(decal)
     }
 
     pub fn add_lamp(&mut self, lamp: &Lamp) -> Result<usize> {

@@ -1,13 +1,11 @@
-mod tree;
-
 use crate::live::{Slots, limit, unknown};
 use crate::scene::{Material, MaterialFlags, Motion, SceneDesc, SceneMesh};
+use crate::tree::{Bounds, LampNode, Tree};
 use thrust_asset::{Mesh, PROFILE_COLUMNS, PROFILE_ROWS, encode_normal};
 use thrust_core::bytemuck::{self, Pod, Zeroable};
 use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, Commands, Gpu};
-use tree::{Bounds, LampNode, Tree};
 
 const NIGHT: u32 = 1;
 const SPOT: u32 = 2;

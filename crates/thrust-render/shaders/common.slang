@@ -40,6 +40,8 @@ struct Material {
     uint flags;
     float verge;
     uint base;
+    float ior;
+    uint padding;
 };
 
 struct Light {
@@ -96,6 +98,14 @@ struct Burst {
     uint first;
     uint count;
     uint capacity;
+};
+
+struct Decal {
+    float4 rows[3];
+    uint material;
+    float opacity;
+    uint axis;
+    uint side;
 };
 
 struct LampNode {
@@ -413,7 +423,9 @@ struct Frame {
     ParticleKind* particleKinds;
     Burst* particleBursts;
     uint particleCount;
-    uint spare;
+    uint decalNodeCount;
+    Decal* decals;
+    LampNode* decalNodes;
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;
@@ -447,6 +459,7 @@ struct Push {
 static const uint NO_TEXTURE = 0xffffffff;
 static const float WINDOW_KIND = 0.2;
 static const float SNOW_KIND = 0.15;
+static const float GLASS_KIND = 0.05;
 static const uint FLAG_FOLIAGE = 1;
 static const uint FLAG_WET = 2;
 static const uint FLAG_WINDOW = 4;
@@ -467,6 +480,7 @@ static const uint FLAG_TARMAC = 65536;
 static const uint FLAG_WAX = 131072;
 static const uint FLAG_BIRCH = 262144;
 static const uint FLAG_LIGHT = 1u << 20;
+static const uint FLAG_GLASS = 1u << 30;
 static const uint FLAG_GLOW = 1u << 24;
 static const uint FLAG_INK = 1u << 25;
 static const uint FLAG_PIT = 1u << 26;
