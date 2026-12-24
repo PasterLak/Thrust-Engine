@@ -1,5 +1,5 @@
 use crate::live::{Slots, limit, unknown};
-use crate::scene::{Material, MaterialFlags, Motion, SceneDesc, SceneMesh};
+use crate::scene::{Lamp, Material, MaterialFlags, Motion, SceneDesc, SceneMesh};
 use crate::tree::{Bounds, LampNode, Tree};
 use thrust_asset::{Mesh, PROFILE_COLUMNS, PROFILE_ROWS, encode_normal};
 use thrust_core::bytemuck::{self, Pod, Zeroable};
@@ -17,49 +17,9 @@ const BULB: f32 = 0.08;
 const FAINT: f32 = 0.004;
 pub(crate) const MAX_LAMPS: usize = 4096;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Spot {
-    pub direction: Vec3,
-    pub up: Vec3,
-    pub inner: f32,
-    pub outer: f32,
-    pub cookie: Option<usize>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Panel {
-    pub direction: Vec3,
-    pub up: Vec3,
-    pub size: [f32; 2],
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Lamp {
-    pub position: Vec3,
-    pub radius: f32,
-    pub color: Vec3,
-    pub clearance: f32,
-    pub bulb: f32,
-    pub spot: Option<Spot>,
-    pub panel: Option<Panel>,
-    pub profile: Option<usize>,
-    pub night_only: bool,
-}
-
-impl Default for Lamp {
-    fn default() -> Self {
-        Self {
-            position: Vec3::ZERO,
-            radius: 10.0,
-            color: Vec3::ZERO,
-            clearance: 0.05,
-            bulb: 0.03,
-            spot: None,
-            panel: None,
-            profile: None,
-            night_only: false,
-        }
-    }
+trait Shining {
+    fn record(&self) -> LampRecord;
+    fn bounds(&self) -> Option<Bounds>;
 }
 
 #[derive(Clone, Copy, Pod, Zeroable, PartialEq, Debug)]
@@ -126,7 +86,7 @@ fn axes(direction: Vec3, up: Vec3) -> [Vec3; 2] {
     [direction, side.cross(direction)]
 }
 
-impl Lamp {
+impl Shining for Lamp {
     fn record(&self) -> LampRecord {
         let night = if self.night_only { NIGHT } else { 0 };
         let mut record = LampRecord {

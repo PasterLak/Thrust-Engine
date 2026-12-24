@@ -1,4 +1,5 @@
 mod cluster;
+mod etc2;
 mod light_profile;
 mod mesh;
 mod model;
@@ -20,4 +21,7 @@ pub use rig::{
 };
 pub use simplify::simplify_surface;
 pub use store::AssetStore;
-pub use texture::{Texture, TextureJob, TextureKind, decode_heights, load_texture, load_textures};
+pub use texture::{
+    Texture, TextureCoding, TextureJob, TextureKind, decode_heights, load_texture, load_texture_as,
+    load_textures,
+};

@@ -1,20 +1,13 @@
 use crate::live::{Slots, limit, unknown};
-use crate::scene::SceneDesc;
+use crate::scene::{Decal, SceneDesc};
 use crate::tree::{Bounds, LampNode, Tree};
 use thrust_asset::encode_normal;
 use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable, cast_slice};
-use thrust_core::math::{Affine3A, Vec3, Vec3A};
+use thrust_core::math::{Vec3, Vec3A};
 use thrust_gpu::{BufferId, Commands, Gpu};
 
 pub(crate) const MAX_DECALS: usize = 1024;
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Decal {
-    pub transform: Affine3A,
-    pub material: usize,
-    pub opacity: f32,
-}
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -55,17 +48,15 @@ impl DecalRecord {
     }
 }
 
-impl Decal {
-    fn bounds(&self) -> Option<Bounds> {
-        let matrix = self.transform.matrix3;
-        let reach = (matrix.x_axis.abs() + matrix.y_axis.abs() + matrix.z_axis.abs()) * 0.5;
-        let center = self.transform.translation;
-        let sound = matrix.determinant().abs() > 1e-12 && center.is_finite() && reach.is_finite();
-        sound.then(|| Bounds {
-            low: Vec3::from(center - reach),
-            high: Vec3::from(center + reach),
-        })
-    }
+fn bounds(decal: &Decal) -> Option<Bounds> {
+    let matrix = decal.transform.matrix3;
+    let reach = (matrix.x_axis.abs() + matrix.y_axis.abs() + matrix.z_axis.abs()) * 0.5;
+    let center = decal.transform.translation;
+    let sound = matrix.determinant().abs() > 1e-12 && center.is_finite() && reach.is_finite();
+    sound.then(|| Bounds {
+        low: Vec3::from(center - reach),
+        high: Vec3::from(center + reach),
+    })
 }
 
 impl Decals {
@@ -96,7 +87,7 @@ impl Decals {
 
     fn write(&mut self, index: usize, decal: &Decal) {
         self.records[index] = DecalRecord::new(decal);
-        self.places[index] = decal.bounds();
+        self.places[index] = bounds(decal);
         self.show(index);
     }
 
@@ -157,7 +148,7 @@ impl Decals {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use thrust_core::math::{Quat, vec3};
+    use thrust_core::math::{Affine3A, Quat, vec3};
 
     #[test]
     fn the_box_of_a_turned_decal_holds_its_corners() {
@@ -171,13 +162,13 @@ mod tests {
             material: 0,
             opacity: 1.0,
         };
-        let bounds = decal.bounds().unwrap();
+        let found = bounds(&decal).unwrap();
         let record = DecalRecord::new(&decal);
         for corner in 0..8 {
             let sign = |bit: u32| if corner >> bit & 1 == 0 { -0.499 } else { 0.499 };
             let local = vec3(sign(0), sign(1), sign(2));
             let place = transform.transform_point3(local);
-            assert!(place.cmpge(bounds.low).all() && place.cmple(bounds.high).all());
+            assert!(place.cmpge(found.low).all() && place.cmple(found.high).all());
             for (axis, row) in record.rows.iter().enumerate() {
                 let back = place.dot(vec3(row[0], row[1], row[2])) + row[3];
                 assert!((back - local[axis]).abs() < 1e-4);
@@ -187,6 +178,6 @@ mod tests {
             transform: Affine3A::from_scale(vec3(1.0, 1.0, 0.0)),
             ..decal
         };
-        assert!(flat.bounds().is_none());
+        assert!(bounds(&flat).is_none());
     }
 }

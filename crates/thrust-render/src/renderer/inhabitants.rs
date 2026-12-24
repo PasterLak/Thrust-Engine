@@ -1,9 +1,9 @@
 use super::Renderer;
-use crate::decals::Decal;
-use crate::lamps::Lamp;
 use crate::live::{Live, limit};
 use crate::loading::Scene;
-use crate::particles::{Burst, ParticleKind};
+use crate::scene::Decal;
+use crate::scene::Lamp;
+use crate::scene::{Burst, ParticleKind};
 use crate::scene::{Instance, Material, Motion, SceneMesh};
 use thrust_core::{Error, Result};
 use thrust_gpu::Gpu;
