@@ -10,9 +10,10 @@ use thrust_asset::{Mesh, save_png};
 use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Eye, Fov, Pose, Result};
 use thrust_gpu::{BufferId, BufferKind};
-use thrust_render::{Eyes, Instance, Material, Motion, SceneDesc, SceneMesh, View, Visibility};
+use thrust_render::{Eyes, Instance, Material, Motion, SceneDesc, SceneMesh, Settings, View, Visibility};
 
 const EYE_DISTANCE: f32 = 0.064;
+const FULL_RATE_ANGLE: f32 = 0.4;
 const LEFT: Fov = Fov {
     left: -1.376,
     right: 1.0,
@@ -189,6 +190,9 @@ impl Theatre {
     fn check(&mut self) -> Result<()> {
         let both = self.pictures(&[0, 1])?;
         let single = [self.pictures(&[0])?.remove(0), self.pictures(&[1])?.remove(0)];
+        self.foveate(Some(FULL_RATE_ANGLE))?;
+        let foveated = self.pictures(&[0, 1])?.remove(0);
+        self.foveate(None)?;
         let everywhere = vec![true; both[0].len() / 4];
         let same = [0, 1].map(|eye| difference(&both[eye], &single[eye], &everywhere));
         let again = self.pictures(&[0])?.remove(0);
@@ -197,6 +201,26 @@ impl Theatre {
         println!(
             "mean difference to a single view: left {:.3}, right {:.3}, noise {noise:.3}, between the eyes {apart:.3}",
             same[0], same[1]
+        );
+        let ([x, y], [width, height]) = (LEFT.center(), LEFT.half());
+        let inside: Vec<_> = (0..everywhere.len())
+            .map(|index| {
+                let (column, row) = (index % SIZE[0] as usize, index / SIZE[0] as usize);
+                let across = (column as f32 / SIZE[0] as f32 * 2.0 - 1.0) * width + x;
+                let along = (1.0 - row as f32 / SIZE[1] as f32 * 2.0) * height + y;
+                across.hypot(along) < FULL_RATE_ANGLE.tan() * 0.9
+            })
+            .collect();
+        let outside: Vec<_> = inside.iter().map(|inside| !inside).collect();
+        let foveal = [&inside, &outside].map(|area| {
+            [
+                difference(&single[0], &foveated, area),
+                difference(&single[0], &again, area),
+            ]
+        });
+        println!(
+            "foveated lighting: difference in the centre {:.3} (noise {:.3}), outside {:.3} (noise {:.3})",
+            foveal[0][0], foveal[0][1], foveal[1][0], foveal[1][1]
         );
         let mut wide = Vec::with_capacity(both[0].len() * 2);
         let row = SIZE[0] as usize * 4;
@@ -242,6 +266,14 @@ impl Theatre {
             return Err(Error::new("stereo.eyes", "an eye shows a wrong picture"));
         }
         Ok(())
+    }
+
+    fn foveate(&mut self, foveation: Option<f32>) -> Result<()> {
+        let settings = Settings {
+            foveation,
+            ..self.stage.renderer.settings()
+        };
+        self.stage.renderer.apply(&mut self.stage.gpu, settings)
     }
 
     fn measure(&mut self, label: &str, chosen: &[usize]) -> Result<f32> {
@@ -308,6 +340,9 @@ fn main() -> Result<()> {
         theatre.monitor()?;
         let one = theatre.measure("one eye", &[0])?;
         let two = theatre.measure("two eyes", &[0, 1])?;
+        theatre.foveate(Some(FULL_RATE_ANGLE))?;
+        let foveated = theatre.measure("two eyes, foveated lighting", &[0, 1])?;
+        println!("foveated lighting saves {:.2} ms", two - foveated);
         println!("two eyes cost {:.2} times one", two / one);
     } else {
         theatre.check()?;

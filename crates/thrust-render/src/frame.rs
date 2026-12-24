@@ -118,6 +118,8 @@ pub(crate) struct FrameData {
     pub axis: Vec3,
     pub view: u32,
     pub ahead: Vec2,
+    pub fovea: f32,
+    pub spare: [u32; 3],
     pub studio: StudioData,
 }
 

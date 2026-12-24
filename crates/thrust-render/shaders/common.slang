@@ -343,6 +343,8 @@ struct Frame {
     float3 axis;
     uint view;
     float2 ahead;
+    float fovea;
+    uint spare[3];
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;

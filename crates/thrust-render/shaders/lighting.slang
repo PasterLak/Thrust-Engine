@@ -1,3 +1,4 @@
+#include "foveation.slang"
 #include "resample.slang"
 #include "lamps.slang"
 
@@ -132,12 +133,13 @@ float contactOcclusion(Frame* frame, uint2 pixel, float3 position, float3 normal
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
-void main(uint3 id: SV_DispatchThreadID) {
+void main(uint3 thread: SV_DispatchThreadID) {
     Frame* frame = push.frame;
-    if (any(id.xy >= frame->size)) return;
+    uint3 id = thread;
+    if (!takePixel(frame, id.xy)) return;
     float distance = images[frame->depth][id.xy].r;
     if (distance >= FAR) {
-        images[frame->light][id.xy] = float4(0.0);
+        keepLight(frame, id.xy, float4(0.0));
         if ((frame->features & USE_RESAMPLING) != 0) frame->reservoirs[id.y * frame->size.x + id.x] = {};
         return;
     }
@@ -174,5 +176,5 @@ void main(uint3 id: SV_DispatchThreadID) {
     if (any(isnan(indirect)) || any(isinf(indirect))) indirect = skyAmbient(frame, shading) * 0.4;
     float limit = 5.0 / max(frame->exposure[0], 1e-3);
     indirect *= min(1.0, limit / max(luminance(indirect), 1e-6));
-    images[frame->light][id.xy] = float4(indirect, visible);
+    keepLight(frame, id.xy, float4(indirect, visible));
 }

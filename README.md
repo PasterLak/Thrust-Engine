@@ -98,6 +98,7 @@ NVIDIA libraries are not part of this repository. Without them the engine uses i
 | **Assets** | glTF models, texture compression, mesh simplification and a disk cache |
 | **Audio** | Low-latency output, WAV clips and procedural sound |
 | **Hot reload** | Edited project code and shaders go live in a running program and the world keeps its state. A shipped build links everything statically |
+| **VR** | Two eyes in one frame that share all world updates, at 1.6 to 1.7 times the cost of one, with optional foveated lighting. The OpenXR session with poses, controllers and haptics is written, but not yet tested with a headset |
 | **Agent tooling** | An AI agent or a test reads, changes, steps, saves, replays and compares a running project through seven MCP tools |
 
 ## Performance
@@ -157,6 +158,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-reload` | Reloads project code while it runs, development only |
 | `thrust-agent` | Observe, control, save and replay a project |
 | `thrust-render` | Ray-traced renderer, shaders, settings |
+| `thrust-xr` | Headsets through OpenXR: session, eyes, controllers, and a simulated head for tests |
 | `thrust-graph` | Render graph: pass order, barriers and shared memory |
 | `thrust-physics` | Rigid bodies and cloth, headless |
 | `thrust-animation` | Skeleton poses: clips, blending and matrices, headless |
@@ -185,7 +187,9 @@ The full design is in [`specs/`](specs/INDEX.md), and the reasons behind it are 
 - [x] Hot reload of project code and shaders
 - [x] Linux: builds, passes tests and opens windows
 - [ ] Linux on real GPUs
-- [ ] Multiplayer and VR
+- [x] Stereo rendering for VR
+- [ ] VR tested in a headset
+- [ ] Multiplayer
 
 Milestones and their exit checks are in [`plan/ROADMAP.md`](plan/ROADMAP.md).
 

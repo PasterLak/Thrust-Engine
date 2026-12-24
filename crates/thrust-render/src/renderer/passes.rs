@@ -229,6 +229,16 @@ impl Renderer {
                 .reads(Usage::Compute, &[Resource::Buffer(reservoirs.buffers[before])])
                 .writes(Usage::Compute, &[Resource::Buffer(reservoirs.buffers[now])]);
         }
+        if data.fovea > 0.0 {
+            let push = PushData { step_size: 2, ..push };
+            let blocks = data.size.map(|side| side.div_ceil(16));
+            declaring
+                .tracing("lighting", Shader::Lighting, push, blocks)
+                .reads(Usage::Compute, &images([depth, normals, f.material, f.motion]))
+                .reads(Usage::Compute, &old)
+                .reads(Usage::Compute, &[exposure])
+                .writes(Usage::Compute, &[image(f.light)]);
+        }
         declaring
             .tracing("fog", Shader::Fog, push, FOG_SIZE.map(|side| side / 8))
             .reads(Usage::Compute, &old)
