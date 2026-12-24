@@ -1,9 +1,9 @@
 use super::Renderer;
-use super::passes::Pass;
+use super::passes::{Declaring, image, images};
+use super::shaders::Shader;
 use crate::frame::{FrameData, PushData};
 use thrust_core::Result;
-use thrust_core::bytemuck::bytes_of;
-use thrust_gpu::{BufferId, BufferKind, Commands, Dispatch, Gpu, ImageId, Resource};
+use thrust_gpu::{BufferId, BufferKind, Gpu, ImageId, Resource, Usage};
 
 const PIXEL_BYTES: u64 = 16;
 const SHUTTER_SECONDS: f32 = 1.0 / 60.0;
@@ -58,9 +58,6 @@ impl Renderer {
             let pixels = u64::from(self.output[0]) * u64::from(self.output[1]);
             paths.buffer = Some(gpu.create_buffer(pixels * PIXEL_BYTES, BufferKind::Device)?);
         }
-        if self.settings.motion_blur > 0.0 || self.settings.depth_of_field > 0.0 {
-            self.targets.ensure_lens(gpu, self.output)?;
-        }
         Ok(())
     }
 
@@ -82,75 +79,57 @@ impl Renderer {
             data.samples = self.paths.samples;
             data.accumulated = gpu.address(buffer)?;
         }
-        if let Some([picture, tiles]) = self.targets.lens.filter(|_| lens_active(data)) {
-            data.picture = picture.slot();
-            data.lens_tiles = tiles.slot();
+        if lens_active(data) {
+            data.picture = self.targets.frame.lens.slot();
+            data.lens_tiles = self.targets.frame.lens_tiles.slot();
         }
         Ok(())
     }
 
-    pub(super) fn record_paths(
-        &self,
-        commands: &mut Commands<'_>,
-        plain: &PushData,
-        resolved: ImageId,
-    ) -> Result<()> {
+    pub(super) fn declare_paths(&self, declaring: &mut Declaring<'_>, push: PushData, resolved: ImageId) {
         let Some(sums) = self.paths.buffer.map(Resource::Buffer) else {
-            return Ok(());
+            return;
         };
-        commands.dispatch(&Dispatch {
-            name: PATH_PASS,
-            pipeline: self.pipelines[22],
-            push: bytes_of(plain),
-            groups: self.output.map(|side| side.div_ceil(8)),
-            reads: &[
-                Resource::Image(self.targets.sky),
-                Resource::Image(self.targets.shelter),
-                Resource::Image(self.targets.fog_sum),
-                Resource::Buffer(self.exposure),
-            ],
-            writes: &[sums],
-        })?;
-        commands.dispatch(&Dispatch {
-            name: PATH_PASS,
-            pipeline: self.pipelines[25],
-            push: bytes_of(plain),
-            groups: self.output.map(|side| side.div_ceil(8)),
-            reads: &[sums],
-            writes: &[Resource::Image(resolved)],
-        })
+        let groups = self.output.map(|side| side.div_ceil(8));
+        declaring
+            .tracing(PATH_PASS, Shader::Path, push, groups)
+            .reads(
+                Usage::Compute,
+                &[image(self.targets.fog_sum), Resource::Buffer(self.exposure)],
+            )
+            .writes(Usage::Compute, &[sums]);
+        declaring
+            .compute(PATH_PASS, Shader::PathFilter, push, groups)
+            .reads(Usage::Compute, &[sums])
+            .writes(Usage::Compute, &[image(resolved)]);
     }
 
-    pub(super) fn record_lens(
+    pub(super) fn declare_lens(
         &self,
-        commands: &mut Commands<'_>,
+        declaring: &mut Declaring<'_>,
         data: &FrameData,
-        plain: &PushData,
+        push: PushData,
         [depth, resolved]: [ImageId; 2],
-    ) -> Result<ImageId> {
-        let Some([picture, tiles]) = self.targets.lens.filter(|_| lens_active(data)) else {
-            return Ok(resolved);
-        };
-        commands.dispatch(&Dispatch {
-            name: "lens",
-            pipeline: self.pipelines[23],
-            push: bytes_of(plain),
-            groups: data.size.map(|side| side.div_ceil(128)),
-            reads: &[Resource::Image(depth), Resource::Image(self.targets.motion)],
-            writes: &[Resource::Image(tiles), Resource::Buffer(self.exposure)],
-        })?;
-        self.dispatch(
-            commands,
-            &Pass {
-                name: "lens",
-                shader: 24,
-                groups: self.output.map(|side| side.div_ceil(8)),
-                push: *plain,
-                reads: &[depth, self.targets.motion, tiles, resolved],
-                writes: &[picture],
-            },
-        )?;
-        Ok(picture)
+    ) -> ImageId {
+        if !lens_active(data) {
+            return resolved;
+        }
+        let frame = &self.targets.frame;
+        let (picture, tiles) = (frame.lens, image(frame.lens_tiles));
+        let exposure = Resource::Buffer(self.exposure);
+        let seen = images([depth, frame.motion]);
+        let size = data.size.map(|side| side.div_ceil(128));
+        declaring
+            .compute("lens", Shader::LensTiles, push, size)
+            .reads(Usage::Compute, &seen)
+            .writes(Usage::Compute, &[tiles, exposure]);
+        let output = self.output.map(|side| side.div_ceil(8));
+        declaring
+            .compute("lens", Shader::Lens, push, output)
+            .reads(Usage::Compute, &seen)
+            .reads(Usage::Compute, &[tiles, image(resolved), exposure])
+            .writes(Usage::Compute, &[image(picture)]);
+        picture
     }
 }
 

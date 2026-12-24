@@ -1,0 +1,187 @@
+use super::Renderer;
+#[cfg(all(feature = "dlss", windows))]
+use super::projection::view_matrices;
+use super::shaders::Shader;
+use crate::clusters::ClusterBuffers;
+use crate::frame::{FrameData, PushData};
+use thrust_core::Result;
+use thrust_core::bytemuck::bytes_of;
+use thrust_gpu::{BlasId, Commands, Dispatch, Groups, ImageId, MeshDraw, Raster};
+
+#[derive(Clone, Copy)]
+pub(super) enum Work {
+    Dispatch {
+        shader: Shader,
+        push: PushData,
+        groups: Groups,
+    },
+    ClearRaster,
+    Draw {
+        push: PushData,
+    },
+    Deform {
+        push: PushData,
+    },
+    Mips(ImageId),
+    SeaMips,
+    Refit,
+    RefitOne(BlasId),
+    Rebuild(BlasId),
+    BuildScene,
+    Dlss,
+    Neural,
+}
+
+impl Renderer {
+    pub(super) fn record(
+        &self,
+        commands: &mut Commands<'_>,
+        name: &'static str,
+        work: &Work,
+        data: &FrameData,
+    ) -> Result<()> {
+        match work {
+            Work::Dispatch { shader, push, groups } => commands.dispatch(&Dispatch {
+                name,
+                pipeline: self.pipelines.compute(*shader),
+                push: bytes_of(push),
+                groups: *groups,
+            }),
+            Work::ClearRaster => match self.clusters() {
+                Some(clusters) => {
+                    commands.clear_buffer(clusters.work, ClusterBuffers::closeness())?;
+                    commands.write_buffer(clusters.work, clusters.head())
+                }
+                None => Ok(()),
+            },
+            Work::Draw { push } => self.draw(commands, name, push, data),
+            Work::Deform { push } => self.deform(commands, name, push),
+            Work::Mips(image) => {
+                commands.generate_mips(name, *image);
+                Ok(())
+            }
+            Work::SeaMips => {
+                for image in self.targets.sea.iter().flat_map(|sea| sea.waves) {
+                    commands.generate_mips(name, image);
+                }
+                Ok(())
+            }
+            Work::Refit => {
+                if let Some(scene) = &self.scene {
+                    commands.refit_blas(name, &scene.flexible);
+                }
+                Ok(())
+            }
+            Work::RefitOne(shape) => {
+                commands.refit_blas(name, &[*shape]);
+                Ok(())
+            }
+            Work::Rebuild(shape) => {
+                commands.rebuild_blas(name, *shape);
+                Ok(())
+            }
+            Work::BuildScene => {
+                commands.build_tlas(name);
+                Ok(())
+            }
+            Work::Dlss => self.run_dlss(commands, data),
+            Work::Neural => self.run_neural(commands, data),
+        }
+    }
+
+    fn draw(
+        &self,
+        commands: &mut Commands<'_>,
+        name: &'static str,
+        push: &PushData,
+        data: &FrameData,
+    ) -> Result<()> {
+        let (Some(clusters), Some(pipelines)) = (self.clusters(), self.pipelines.clusters) else {
+            return Ok(());
+        };
+        let offsets = ClusterBuffers::draws(push.source);
+        let draws: [_; 2] = std::array::from_fn(|list| MeshDraw {
+            pipeline: pipelines[list],
+            arguments_offset: offsets[list],
+        });
+        commands.raster(&Raster {
+            name,
+            color: self.targets.frame.visibility,
+            depth: self.targets.frame.drawn_depth,
+            size: data.size,
+            clear: push.source == 0,
+            push: bytes_of(push),
+            arguments: clusters.work,
+            draws: &draws,
+        })
+    }
+
+    fn deform(&self, commands: &mut Commands<'_>, name: &'static str, push: &PushData) -> Result<()> {
+        let groups = self.scene.iter().flat_map(|scene| &scene.deform_groups);
+        for (index, groups) in groups.enumerate().filter(|(_, groups)| **groups > 0) {
+            let push = PushData {
+                source: index as u32,
+                target: commands.frame_slot() as u32,
+                ..*push
+            };
+            commands.dispatch(&Dispatch {
+                name,
+                pipeline: self.pipelines.compute(Shader::Deform),
+                push: bytes_of(&push),
+                groups: Groups::Count([*groups, 1]),
+            })?;
+        }
+        Ok(())
+    }
+
+    #[cfg(all(feature = "dlss", windows))]
+    fn run_neural(&self, commands: &mut Commands<'_>, data: &FrameData) -> Result<()> {
+        let [color, motion, output] = self.targets.frame.neural;
+        commands.neural(&thrust_gpu::NeuralInputs {
+            color,
+            motion,
+            output,
+            size: data.neural_size,
+            strength: self.settings.neural_strength,
+            style: self.settings.neural_style,
+            reset: data.reset != 0,
+        })
+    }
+
+    #[cfg(not(all(feature = "dlss", windows)))]
+    fn run_neural(&self, _: &mut Commands<'_>, _: &FrameData) -> Result<()> {
+        Ok(())
+    }
+
+    #[cfg(all(feature = "dlss", windows))]
+    fn run_dlss(&self, commands: &mut Commands<'_>, data: &FrameData) -> Result<()> {
+        let targets = &self.targets;
+        let [diffuse, specular, normals, hit_distance] = targets.frame.guides;
+        commands.dlss(&thrust_gpu::DlssInputs {
+            color: targets.frame.hdr,
+            depth: targets.frame.upscaler_depth,
+            motion: targets.frame.motion,
+            output: targets.resolved[(self.index & 1) as usize],
+            size: data.size,
+            jitter: [-data.jitter.x, -data.jitter.y],
+            milliseconds: data.delta * 1000.0,
+            reset: data.reset != 0,
+            guides: self.reconstructing().then(|| {
+                let [world_to_view, view_to_clip] = view_matrices(data);
+                thrust_gpu::DlssGuides {
+                    diffuse,
+                    specular,
+                    normals,
+                    hit_distance,
+                    world_to_view,
+                    view_to_clip,
+                }
+            }),
+        })
+    }
+
+    #[cfg(not(all(feature = "dlss", windows)))]
+    fn run_dlss(&self, _: &mut Commands<'_>, _: &FrameData) -> Result<()> {
+        Ok(())
+    }
+}

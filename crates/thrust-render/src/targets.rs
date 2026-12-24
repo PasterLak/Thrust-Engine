@@ -1,5 +1,6 @@
 use thrust_core::Result;
 use thrust_gpu::{Format, Gpu, ImageDesc, ImageId};
+use thrust_graph::Graph;
 
 pub(crate) struct Targets {
     pub depth: [ImageId; 2],
@@ -7,13 +8,7 @@ pub(crate) struct Targets {
     pub moments: [ImageId; 2],
     pub light_history: [ImageId; 2],
     pub resolved: [ImageId; 2],
-    pub albedo: ImageId,
-    pub material: ImageId,
-    pub motion: ImageId,
-    pub light: ImageId,
-    pub filter_a: ImageId,
-    pub filter_b: ImageId,
-    pub hdr: ImageId,
+    pub frame: FrameImages,
     pub sky: ImageId,
     pub cloud_noise: ImageId,
     pub shelter: ImageId,
@@ -21,12 +16,25 @@ pub(crate) struct Targets {
     pub fog_sum: ImageId,
     pub screen: ImageId,
     pub resolved_mips: u32,
-    pub upscaler_depth: Option<ImageId>,
-    pub neural: Option<[ImageId; 3]>,
-    pub guides: Option<[ImageId; 4]>,
     pub sea: Option<Sea>,
-    pub lens: Option<[ImageId; 2]>,
     pub wide_screen: Option<ImageId>,
+}
+
+pub(crate) struct FrameImages {
+    pub albedo: ImageId,
+    pub material: ImageId,
+    pub motion: ImageId,
+    pub light: ImageId,
+    pub filter_a: ImageId,
+    pub filter_b: ImageId,
+    pub hdr: ImageId,
+    pub visibility: ImageId,
+    pub drawn_depth: ImageId,
+    pub upscaler_depth: ImageId,
+    pub neural: [ImageId; 3],
+    pub guides: [ImageId; 4],
+    pub lens: ImageId,
+    pub lens_tiles: ImageId,
 }
 
 #[derive(Clone, Copy)]
@@ -36,6 +44,7 @@ pub(crate) struct Sea {
 }
 
 const LENS_TILE: u32 = 16;
+const RESOLVED_MIPS: u32 = 8;
 const SEA_SIZE: u32 = 256;
 const SKY_SIZE: u32 = 1536;
 const NOISE_SIZE: u32 = 528;
@@ -43,86 +52,85 @@ const SHELTER_SIZE: u32 = 1024;
 pub(crate) const FOG_SIZE: [u32; 2] = [1024, 432];
 
 impl Targets {
-    pub fn new(gpu: &mut Gpu, [width, height]: [u32; 2]) -> Result<Self> {
-        let resolved_mips = 8;
-        let mut image = |format, mips| {
+    pub fn new<W>(gpu: &mut Gpu, graph: &mut Graph<W>, size: [u32; 2]) -> Result<Self> {
+        let hdr = Format::Rgba16Float;
+        let mut kept = |format| target(gpu, size, format);
+        let depth = [kept(Format::R32Float)?, kept(Format::R32Float)?];
+        let normals = [kept(Format::Rgba16Snorm)?, kept(Format::Rgba16Snorm)?];
+        let moments = [kept(hdr)?, kept(hdr)?];
+        let light_history = [kept(hdr)?, kept(hdr)?];
+        let screen = kept(Format::Rgba8Unorm)?;
+        let mut resolved = || {
             gpu.create_target(ImageDesc {
-                width,
-                height,
-                mips,
-                format,
+                width: size[0],
+                height: size[1],
+                mips: RESOLVED_MIPS,
+                format: hdr,
             })
         };
-        let mut single = |format| image(format, 1);
-        let hdr = Format::Rgba16Float;
+        let resolved = [resolved()?, resolved()?];
+        let mut brief = |[width, height]: [u32; 2], format| {
+            let desc = ImageDesc {
+                width,
+                height,
+                mips: 1,
+                format,
+            };
+            graph.create(gpu, desc)
+        };
+        let unorm = Format::Rgba8Unorm;
+        let frame = FrameImages {
+            albedo: brief(size, unorm)?,
+            material: brief(size, unorm)?,
+            motion: brief(size, Format::Rg16Float)?,
+            light: brief(size, hdr)?,
+            filter_a: brief(size, hdr)?,
+            filter_b: brief(size, hdr)?,
+            hdr: brief(size, hdr)?,
+            visibility: brief(size, Format::R32Uint)?,
+            drawn_depth: brief(size, Format::Depth32Float)?,
+            upscaler_depth: brief(size, Format::R32Float)?,
+            neural: [
+                brief(size, unorm)?,
+                brief(size, Format::Rg16Float)?,
+                brief(size, unorm)?,
+            ],
+            guides: [
+                brief(size, unorm)?,
+                brief(size, unorm)?,
+                brief(size, hdr)?,
+                brief(size, Format::R32Float)?,
+            ],
+            lens: brief(size, hdr)?,
+            lens_tiles: brief(lens_tiles(size), hdr)?,
+        };
         Ok(Self {
-            depth: [single(Format::R32Float)?, single(Format::R32Float)?],
-            normals: [single(Format::Rgba16Snorm)?, single(Format::Rgba16Snorm)?],
-            moments: [single(hdr)?, single(hdr)?],
-            light_history: [single(hdr)?, single(hdr)?],
-            albedo: single(Format::Rgba8Unorm)?,
-            material: single(Format::Rgba8Unorm)?,
-            motion: single(Format::Rg16Float)?,
-            light: single(hdr)?,
-            filter_a: single(hdr)?,
-            filter_b: single(hdr)?,
-            hdr: single(hdr)?,
-            screen: single(Format::Rgba8Unorm)?,
-            resolved: [image(hdr, resolved_mips)?, image(hdr, resolved_mips)?],
+            depth,
+            normals,
+            moments,
+            light_history,
+            resolved,
+            frame,
+            screen,
             sky: gpu.create_image(ImageDesc {
                 width: SKY_SIZE,
                 height: SKY_SIZE,
                 mips: 10,
                 format: hdr,
             })?,
-            cloud_noise: fixed(gpu, [NOISE_SIZE; 2], Format::Rgba8Unorm)?,
+            cloud_noise: fixed(gpu, [NOISE_SIZE; 2], unorm)?,
             shelter: fixed(gpu, [SHELTER_SIZE; 2], Format::R32Float)?,
             fog: [fixed(gpu, FOG_SIZE, hdr)?, fixed(gpu, FOG_SIZE, hdr)?],
             fog_sum: fixed(gpu, FOG_SIZE, hdr)?,
-            resolved_mips,
-            upscaler_depth: None,
-            neural: None,
-            guides: None,
+            resolved_mips: RESOLVED_MIPS,
             sea: None,
-            lens: None,
             wide_screen: None,
         })
-    }
-
-    #[cfg(all(feature = "dlss", windows))]
-    pub fn ensure_upscaler_depth(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
-        if self.upscaler_depth.is_none() {
-            self.upscaler_depth = Some(target(gpu, size, Format::R32Float)?);
-        }
-        Ok(())
-    }
-
-    #[cfg(all(feature = "dlss", windows))]
-    pub fn ensure_neural(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
-        if self.neural.is_none() {
-            self.neural = Some([
-                target(gpu, size, Format::Rgba8Unorm)?,
-                target(gpu, size, Format::Rg16Float)?,
-                target(gpu, size, Format::Rgba8Unorm)?,
-            ]);
-        }
-        Ok(())
     }
 
     pub fn ensure_wide_screen(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
         if self.wide_screen.is_none() {
             self.wide_screen = Some(target(gpu, size, Format::Rgba16Float)?);
-        }
-        Ok(())
-    }
-
-    pub fn ensure_lens(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
-        if self.lens.is_none() {
-            let tiles = size.map(|side| side.div_ceil(LENS_TILE));
-            self.lens = Some([
-                target(gpu, size, Format::Rgba16Float)?,
-                target(gpu, tiles, Format::Rgba16Float)?,
-            ]);
         }
         Ok(())
     }
@@ -147,20 +155,7 @@ impl Targets {
         Ok(())
     }
 
-    #[cfg(all(feature = "dlss", windows))]
-    pub fn ensure_guides(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
-        if self.guides.is_none() {
-            self.guides = Some([
-                target(gpu, size, Format::Rgba8Unorm)?,
-                target(gpu, size, Format::Rgba8Unorm)?,
-                target(gpu, size, Format::Rgba16Float)?,
-                target(gpu, size, Format::R32Float)?,
-            ]);
-        }
-        Ok(())
-    }
-
-    pub fn resize(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
+    pub fn resize<W>(&mut self, gpu: &mut Gpu, graph: &mut Graph<W>, size: [u32; 2]) -> Result<()> {
         let pairs = [
             self.depth,
             self.normals,
@@ -168,30 +163,28 @@ impl Targets {
             self.light_history,
             self.resolved,
         ];
-        let singles = [
-            self.albedo,
-            self.material,
-            self.motion,
-            self.light,
-            self.filter_a,
-            self.filter_b,
-            self.hdr,
-            self.screen,
-        ];
-        let optional = self
-            .upscaler_depth
-            .into_iter()
-            .chain(self.neural.into_iter().flatten())
-            .chain(self.guides.into_iter().flatten())
-            .chain(self.wide_screen);
-        if let Some([blurred, tiles]) = self.lens {
-            gpu.resize_target(blurred, size)?;
-            gpu.resize_target(tiles, size.map(|side| side.div_ceil(LENS_TILE)))?;
-        }
-        for id in pairs.into_iter().flatten().chain(singles).chain(optional) {
+        let single = [self.screen].into_iter().chain(self.wide_screen);
+        for id in pairs.into_iter().flatten().chain(single) {
             gpu.resize_target(id, size)?;
         }
-        Ok(())
+        let frame = &self.frame;
+        let brief = [
+            frame.albedo,
+            frame.material,
+            frame.motion,
+            frame.light,
+            frame.filter_a,
+            frame.filter_b,
+            frame.hdr,
+            frame.visibility,
+            frame.drawn_depth,
+            frame.upscaler_depth,
+            frame.lens,
+        ];
+        for id in brief.into_iter().chain(frame.neural).chain(frame.guides) {
+            graph.resize(gpu, id, size)?;
+        }
+        graph.resize(gpu, frame.lens_tiles, lens_tiles(size))
     }
 
     pub fn noise_groups(&self) -> [u32; 2] {
@@ -205,6 +198,10 @@ impl Targets {
     pub fn shelter_groups(&self, complete: bool) -> [u32; 2] {
         [SHELTER_SIZE / if complete { 8 } else { 64 }; 2]
     }
+}
+
+fn lens_tiles(size: [u32; 2]) -> [u32; 2] {
+    size.map(|side| side.div_ceil(LENS_TILE))
 }
 
 fn target(gpu: &mut Gpu, [width, height]: [u32; 2], format: Format) -> Result<ImageId> {

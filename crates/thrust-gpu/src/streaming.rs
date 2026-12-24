@@ -156,11 +156,17 @@ impl Commands<'_> {
                 copy_regions(device, raw, image, source, upload.offset);
             }
         });
-        self.accel_barrier();
+        self.full_barrier();
         Ok(())
     }
 
     pub fn update_buffer(&mut self, target: BufferId, bytes: &[u8]) -> Result<()> {
+        self.write_buffer(target, bytes)?;
+        self.full_barrier();
+        Ok(())
+    }
+
+    pub fn write_buffer(&mut self, target: BufferId, bytes: &[u8]) -> Result<()> {
         let buffer = self.gpu.buffer(target)?;
         if bytes.len() as u64 > buffer.size || !bytes.len().is_multiple_of(4) {
             return Err(Error::new("gpu.update", "range is out of bounds or not aligned"));
@@ -174,7 +180,20 @@ impl Commands<'_> {
                     .cmd_update_buffer(self.raw, buffer.raw, offset, part);
             }
         }
-        self.accel_barrier();
+        Ok(())
+    }
+
+    pub fn clear_buffer(&mut self, target: BufferId, [offset, bytes]: [u64; 2]) -> Result<()> {
+        let buffer = self.gpu.buffer(target)?;
+        if offset + bytes > buffer.size || !(offset | bytes).is_multiple_of(4) || bytes == 0 {
+            return Err(Error::new("gpu.clear", "range is out of bounds or not aligned"));
+        }
+        unsafe {
+            self.gpu
+                .context
+                .device
+                .cmd_fill_buffer(self.raw, buffer.raw, offset, bytes, 0);
+        }
         Ok(())
     }
 
@@ -182,12 +201,12 @@ impl Commands<'_> {
         let (from, to) = (self.gpu.buffer(source)?, self.gpu.buffer(target)?);
         let copy = [vk::BufferCopy::default().size(from.size.min(to.size))];
         let (from, to) = (from.raw, to.raw);
-        self.accel_barrier();
+        self.full_barrier();
         unsafe {
             let device = &self.gpu.context.device;
             device.cmd_copy_buffer(self.raw, from, to, &copy);
         }
-        self.accel_barrier();
+        self.full_barrier();
         let host = [vk::MemoryBarrier2::default()
             .src_stage_mask(vk::PipelineStageFlags2::ALL_TRANSFER)
             .src_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
@@ -198,7 +217,7 @@ impl Commands<'_> {
             device.cmd_fill_buffer(self.raw, from, 0, vk::WHOLE_SIZE, refill);
             device.cmd_pipeline_barrier2(self.raw, &vk::DependencyInfo::default().memory_barriers(&host));
         }
-        self.accel_barrier();
+        self.full_barrier();
         Ok(())
     }
 }

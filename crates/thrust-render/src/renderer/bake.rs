@@ -1,11 +1,13 @@
-use super::{Renderer, View, shader_compiler};
+use super::shaders::shader_compiler;
+use super::{Renderer, View};
 use crate::frame::PushData;
 use crate::loading::{ROOM_GRID, ROOM_WORDS};
 use crate::sun::Environment;
 use thrust_core::bytemuck::{self, bytes_of};
 use thrust_core::math::Vec3;
 use thrust_core::{Error, Result};
-use thrust_gpu::{BufferKind, Dispatch, Gpu, Resource};
+use thrust_gpu::{BufferKind, Dispatch, Gpu, Groups};
+use thrust_shader::Stage;
 
 const STRIDE: usize = 12;
 
@@ -22,11 +24,13 @@ impl Renderer {
             .as_ref()
             .ok_or_else(|| Error::new("render.no_scene", "load a scene first"))?;
         let rooms = scene.room_count;
-        let pipeline = gpu.create_pipelines(&shader_compiler()?.compile_all(&["bake"])?, &[])?[0];
+        let pipeline =
+            gpu.create_pipelines(&shader_compiler()?.compile_all(&[("bake", Stage::Compute)])?, &[])?[0];
         let bytes = ROOM_WORDS * 16;
         let sums = gpu.create_buffer(bytes as u64, BufferKind::Readback)?;
         let mut data = self.frame_data(gpu, view, environment)?;
         data.bake = gpu.address(sums)?;
+        data.raster = 0;
         let mut result = Vec::with_capacity(rooms as usize * ROOM_WORDS);
         for room in 0..rooms {
             gpu.wait_idle()?;
@@ -47,12 +51,10 @@ impl Renderer {
                     name: "bake",
                     pipeline,
                     push: bytes_of(&push),
-                    groups: [
+                    groups: Groups::Count([
                         (ROOM_GRID[0] * ROOM_GRID[2]).div_ceil(8) as u32,
                         ROOM_GRID[1].div_ceil(8) as u32,
-                    ],
-                    reads: &[],
-                    writes: &[Resource::Buffer(sums)],
+                    ]),
                 })?;
                 commands.submit()?;
             }

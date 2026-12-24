@@ -69,6 +69,11 @@ All pictures are 1080p captures of ThrustVillage, the engine's demo scene. The o
 - Windows that open into **real geometry**, not a flat picture
 - Texture streaming within a fixed memory budget
 
+### ⚙️ Frame
+- **Render graph** that orders passes, places barriers and lets short-lived images share memory
+- **GPU-driven raster** with mesh shaders and two-phase occlusion culling for large triangles, while rays find the dense rest. It switches itself on at high internal resolution, where it is faster. The image matches full ray tracing except for single edge pixels
+- Works without mesh shaders too: every primary ray is then traced
+
 ### 🎞️ Image
 - Built-in temporal upscaler with dynamic resolution
 - Optional **NVIDIA DLSS** Super Resolution, DLAA and **Ray Reconstruction**, switchable at run time (Windows only)
@@ -96,10 +101,10 @@ ThrustVillage on an **RTX 3060 Ti**, 1920x1080 output, default settings, DLSS of
 
 | Time of day | Median frame | 99th percentile | Slowest frame |
 |---|---:|---:|---:|
-| Morning | 11.8 ms | 14.1 ms | 14.2 ms |
-| Noon | 11.7 ms | 15.1 ms | 15.6 ms |
-| Sunset | 11.6 ms | 13.6 ms | 13.9 ms |
-| Night | 11.6 ms | 13.9 ms | 14.8 ms |
+| Morning | 11.4 ms | 13.6 ms | 14.1 ms |
+| Noon | 11.3 ms | 13.7 ms | 14.5 ms |
+| Sunset | 11.2 ms | 14.4 ms | 15.7 ms |
+| Night | 11.4 ms | 13.7 ms | 14.0 ms |
 
 The scene holds about 56 000 instances and 1.4 billion instanced triangles, and uses about 1.3 GB of VRAM. Dynamic resolution aims for 12.5 ms, so rays are traced at roughly 850x480 here and upscaled to 1080p. The gallery uses the Ultra preset at full resolution, which takes about 18 to 40 ms a frame.
 
@@ -146,6 +151,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-mcp` | Program that offers a running project as MCP tools |
 | `thrust-agent` | Observe, control, save and replay a project |
 | `thrust-render` | Ray-traced renderer, shaders, settings |
+| `thrust-graph` | Render graph: pass order, barriers and shared memory |
 | `thrust-physics` | Rigid bodies and cloth, headless |
 | `thrust-asset` | Models, textures, simplification, cache |
 | `thrust-gpu` | The only crate that touches Vulkan |
@@ -167,7 +173,7 @@ The full design is in [`specs/`](specs/INDEX.md), and the reasons behind it are 
 - [x] DLSS Super Resolution and Ray Reconstruction
 - [x] Physics, cloth, audio and spatial queries
 - [x] ECS and job system
-- [ ] Render graph and GPU-driven raster path
+- [x] Render graph and GPU-driven raster path
 - [x] Agent tooling: observe and control a running project
 - [ ] Hot reload of project code
 - [x] Linux: builds, passes tests and opens windows

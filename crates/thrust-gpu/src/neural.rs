@@ -1,4 +1,4 @@
-use crate::commands::{Commands, Resource};
+use crate::commands::Commands;
 use crate::device::Gpu;
 use crate::dlss::{self, ImageResource, SUCCESS, Status, wide};
 use crate::resources::ImageId;
@@ -192,7 +192,6 @@ impl Gpu {
 impl Commands<'_> {
     pub fn neural(&mut self, inputs: &NeuralInputs) -> Result<()> {
         let sources = [inputs.color, inputs.motion];
-        self.synchronize(&sources.map(Resource::Image), &[Resource::Image(inputs.output)]);
         let gpu = &*self.gpu;
         let Some(neural) = &gpu.neural else {
             return Err(Error::new("gpu.neural", "not started"));

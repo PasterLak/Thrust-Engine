@@ -8,7 +8,7 @@ impl Renderer {
         if output == self.output || output.contains(&0) {
             return Ok(());
         }
-        self.targets.resize(gpu, output)?;
+        self.targets.resize(gpu, &mut self.graph, output)?;
         self.forget_paths(gpu)?;
         self.output = output;
         self.previous = None;

@@ -143,6 +143,49 @@ struct Reservoir {
     float lampWeight;
 };
 
+struct Cluster {
+    float3 center;
+    float radius;
+    uint geometry;
+    uint firstTriangle;
+    uint firstWord;
+    uint counts;
+};
+
+struct MeshRecord {
+    float3 center;
+    float radius;
+    uint firstCluster;
+    uint clusterCount;
+    uint triangles;
+    uint drips;
+};
+
+struct ClusterRef {
+    uint instance;
+    uint cluster;
+};
+
+struct RasterHead {
+    uint firstGroups[3];
+    uint secondGroups[3];
+    uint draws[12];
+    uint candidateCount;
+    uint waitingCount;
+    uint drawn[2];
+    uint drawnBefore[2];
+    uint limit;
+    uint fineCount;
+    Cluster* clusters;
+    MeshRecord* meshes;
+    uint* words;
+    ClusterRef* candidates;
+    ClusterRef* waiting;
+    ClusterRef* visible;
+    float* pyramid;
+    uint* closeness;
+};
+
 struct Frame {
     float4 viewProjection[4];
     float4 previousViewProjection[4];
@@ -244,6 +287,9 @@ struct Frame {
     float4* accumulated;
     Tracks* tracks;
     GuideRecord* guides;
+    RasterHead* raster;
+    uint visibility;
+    uint drawnDepth;
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;

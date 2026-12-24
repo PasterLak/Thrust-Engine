@@ -1,4 +1,5 @@
 mod canvas;
+mod clusters;
 mod frame;
 mod guides;
 mod loading;

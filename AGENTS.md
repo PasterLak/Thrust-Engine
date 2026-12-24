@@ -29,6 +29,7 @@ Core purpose: extreme optimization. Lowest possible CPU time, GPU time and memor
 - `main` always passes `check.sh` and `test.sh`. Never commit unfinished work to it.
 - When several agents work at once, each one uses its own branch and folder: `bash tools/worktree.sh add <name>` creates both next to the repository.
 - Rebase on `main` before merging, run the checks again, then merge. Never force-push `main` or discard changes you did not make.
+- Every program that uses the GPU runs through `bash tools/gpu.sh`, from any worktree or project. `share` is for pictures, tests and validation, and several run at once. `measure` is for timings and runs alone. Build first, keep a turn under a minute, and do not hold a turn while compiling.
 - Never commit build output, caches, SDKs, downloaded assets, logs or secrets. `.gitignore` covers the known ones.
 
 ## Token economy

@@ -236,7 +236,6 @@ impl Commands<'_> {
         if ids.is_empty() {
             return;
         }
-        self.accel_barrier();
         let gpu = &*self.gpu;
         gpu.frames[gpu.frame].time(&gpu.context.device, self.raw, name, |raw| {
             for (accel, refit) in ids.iter().map(|id| &gpu.accels[id.0 as usize]) {
@@ -255,11 +254,9 @@ impl Commands<'_> {
                 }
             }
         });
-        self.accel_barrier();
     }
 
     pub fn rebuild_blas(&mut self, name: &'static str, id: BlasId) {
-        self.accel_barrier();
         let gpu = &*self.gpu;
         if let (accel, Some(refit)) = &gpu.accels[id.0 as usize] {
             let info = build_info(BLAS, refit_flags(), &refit.geometries)
@@ -273,11 +270,9 @@ impl Commands<'_> {
                     .cmd_build_acceleration_structures(raw, &[info], &[&refit.ranges]);
             });
         }
-        self.accel_barrier();
     }
 
     pub fn build_tlas(&mut self, name: &'static str) {
-        self.accel_barrier();
         let gpu = &*self.gpu;
         let Some((accel, rebuild)) = &gpu.tlas else { return };
         let info = build_info(TLAS, TRACED, &rebuild.geometries)
@@ -290,6 +285,5 @@ impl Commands<'_> {
                 .accel
                 .cmd_build_acceleration_structures(raw, &[info], &[&rebuild.ranges]);
         });
-        self.accel_barrier();
     }
 }

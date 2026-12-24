@@ -9,15 +9,22 @@ use thrust_core::{Error, Result};
 pub enum Resource {
     Image(ImageId),
     Buffer(BufferId),
+    Vertices,
+    Shapes,
+    Scene,
+}
+
+#[derive(Clone, Copy)]
+pub enum Groups {
+    Count([u32; 2]),
+    Indirect(BufferId, u64),
 }
 
 pub struct Dispatch<'a> {
     pub name: &'static str,
     pub pipeline: PipelineId,
     pub push: &'a [u8],
-    pub groups: [u32; 2],
-    pub reads: &'a [Resource],
-    pub writes: &'a [Resource],
+    pub groups: Groups,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -29,7 +36,6 @@ pub struct PassTiming {
 pub struct Commands<'a> {
     pub(crate) gpu: &'a mut Gpu,
     pub(crate) raw: vk::CommandBuffer,
-    unsynchronized: Vec<Resource>,
 }
 
 impl Gpu {
@@ -79,13 +85,9 @@ impl Gpu {
                 .begin_command_buffer(raw, &begin)
                 .map_err(failed("begin commands"))?;
         }
-        let commands = Commands {
-            gpu: self,
-            raw,
-            unsynchronized: Vec::with_capacity(32),
-        };
+        let commands = Commands { gpu: self, raw };
         commands.bind_resources();
-        commands.memory_barrier();
+        commands.full_barrier();
         Ok(commands)
     }
 }
@@ -119,15 +121,17 @@ impl Commands<'_> {
     }
 
     pub(crate) fn bind_resources(&self) {
-        let (compute, gpu) = (vk::PipelineBindPoint::COMPUTE, &self.gpu);
-        let device = &gpu.context.device;
-        unsafe { device.cmd_bind_descriptor_sets(self.raw, compute, gpu.layout, 0, &[gpu.set], &[]) };
+        let gpu = &self.gpu;
+        let points = [vk::PipelineBindPoint::COMPUTE, vk::PipelineBindPoint::GRAPHICS];
+        let count = 1 + usize::from(gpu.context.mesh.is_some());
+        for point in &points[..count] {
+            let device = &gpu.context.device;
+            unsafe { device.cmd_bind_descriptor_sets(self.raw, *point, gpu.layout, 0, &[gpu.set], &[]) };
+        }
     }
 
-    fn memory_barrier(&self) {
-        let stages = vk::PipelineStageFlags2::COMPUTE_SHADER
-            | vk::PipelineStageFlags2::ALL_TRANSFER
-            | vk::PipelineStageFlags2::ACCELERATION_STRUCTURE_BUILD_KHR;
+    pub(crate) fn full_barrier(&self) {
+        let stages = vk::PipelineStageFlags2::ALL_COMMANDS;
         let access = vk::AccessFlags2::MEMORY_WRITE | vk::AccessFlags2::MEMORY_READ;
         let barrier = [vk::MemoryBarrier2::default()
             .src_stage_mask(stages)
@@ -136,24 +140,6 @@ impl Commands<'_> {
             .dst_access_mask(access)];
         let info = vk::DependencyInfo::default().memory_barriers(&barrier);
         unsafe { self.gpu.context.device.cmd_pipeline_barrier2(self.raw, &info) };
-    }
-
-    pub(crate) fn synchronize(&mut self, reads: &[Resource], writes: &[Resource]) {
-        if reads
-            .iter()
-            .chain(writes)
-            .any(|used| self.unsynchronized.contains(used))
-        {
-            self.memory_barrier();
-            self.unsynchronized.clear();
-        }
-        self.unsynchronized.extend_from_slice(reads);
-        self.unsynchronized.extend_from_slice(writes);
-    }
-
-    pub(crate) fn accel_barrier(&mut self) {
-        self.memory_barrier();
-        self.unsynchronized.clear();
     }
 
     pub(crate) fn timed(&self, name: &'static str, record: impl FnOnce(&ash::Device, vk::CommandBuffer)) {
@@ -168,18 +154,24 @@ impl Commands<'_> {
                 format!("{}: {} bytes", pass.name, pass.push.len()),
             ));
         }
-        self.synchronize(pass.reads, pass.writes);
+        let stages = self.gpu.context.shader_stages();
+        let indirect = match pass.groups {
+            Groups::Count(_) => vk::Buffer::null(),
+            Groups::Indirect(buffer, _) => self.gpu.buffer(buffer)?.raw,
+        };
         let (pipeline, layout) = (self.gpu.pipelines[pass.pipeline.0 as usize], self.gpu.layout);
         self.timed(pass.name, |device, raw| unsafe {
             device.cmd_bind_pipeline(raw, vk::PipelineBindPoint::COMPUTE, pipeline);
-            device.cmd_push_constants(raw, layout, vk::ShaderStageFlags::COMPUTE, 0, pass.push);
-            device.cmd_dispatch(raw, pass.groups[0], pass.groups[1], 1);
+            device.cmd_push_constants(raw, layout, stages, 0, pass.push);
+            match pass.groups {
+                Groups::Count([x, y]) => device.cmd_dispatch(raw, x, y, 1),
+                Groups::Indirect(_, offset) => device.cmd_dispatch_indirect(raw, indirect, offset),
+            }
         });
         Ok(())
     }
 
     pub fn generate_mips(&mut self, name: &'static str, image: ImageId) {
-        self.synchronize(&[], &[Resource::Image(image)]);
         let (raw_image, desc) = {
             let image = &self.gpu.images[image.0 as usize];
             (image.raw, image.desc)
@@ -220,7 +212,7 @@ impl Commands<'_> {
     }
 
     pub fn copy_to_buffer(&mut self, image: ImageId, buffer: BufferId) -> Result<()> {
-        self.synchronize(&[Resource::Image(image)], &[Resource::Buffer(buffer)]);
+        self.full_barrier();
         let source = &self.gpu.images[image.0 as usize];
         let target = self.gpu.buffer(buffer)?.raw;
         let extent = vk::Extent3D {
@@ -260,7 +252,7 @@ impl Commands<'_> {
         Ok(())
     }
 
-    pub fn submit_and_present(mut self, source: ImageId, size: [u32; 2]) -> Result<()> {
+    pub fn submit_and_present(self, source: ImageId, size: [u32; 2]) -> Result<()> {
         if size.contains(&0) {
             return self.submit();
         }
@@ -272,7 +264,7 @@ impl Commands<'_> {
             index = self.gpu.acquire(acquired)?;
         }
         let Some(index) = index else { return self.submit() };
-        self.synchronize(&[Resource::Image(source)], &[]);
+        self.full_barrier();
         let Some(swapchain) = &self.gpu.swapchain else {
             return self.submit();
         };

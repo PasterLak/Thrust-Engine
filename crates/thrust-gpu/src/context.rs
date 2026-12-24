@@ -22,6 +22,7 @@ pub(crate) struct Context {
     pub queue: vk::Queue,
     pub family: u32,
     pub accel: khr::acceleration_structure::Device,
+    pub mesh: Option<ext::mesh_shader::Device>,
     pub surface_loader: khr::surface::Instance,
     pub surface: vk::SurfaceKHR,
     pub name: String,
@@ -83,9 +84,16 @@ impl Context {
             None => vk::SurfaceKHR::null(),
         };
         let (physical, family) = select_device(&instance, &surface_loader, surface)?;
-        let device = create_device(&instance, physical, family, surface != vk::SurfaceKHR::null())?;
+        let meshes = has_mesh_shaders(&instance, physical)?;
+        let wanted = Wanted {
+            present: surface != vk::SurfaceKHR::null(),
+            prioritized: false,
+            meshes,
+        };
+        let device = create_device(&instance, physical, family, wanted)?;
         let queue = unsafe { device.get_device_queue(family, 0) };
         let accel = khr::acceleration_structure::Device::new(&instance, &device);
+        let mesh = meshes.then(|| ext::mesh_shader::Device::new(&instance, &device));
         let mut accel_properties = vk::PhysicalDeviceAccelerationStructurePropertiesKHR::default();
         let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut accel_properties);
         unsafe { instance.get_physical_device_properties2(physical, &mut properties) };
@@ -106,11 +114,20 @@ impl Context {
             queue,
             family,
             accel,
+            mesh,
             surface_loader,
             surface,
             messenger,
             _window: window.map(|window| Box::new(window.clone()) as Box<dyn Any>),
         })
+    }
+
+    pub fn shader_stages(&self) -> vk::ShaderStageFlags {
+        if self.mesh.is_some() {
+            vk::ShaderStageFlags::COMPUTE | vk::ShaderStageFlags::MESH_EXT | vk::ShaderStageFlags::FRAGMENT
+        } else {
+            vk::ShaderStageFlags::COMPUTE
+        }
     }
 }
 
@@ -255,6 +272,23 @@ fn has_dlss(instance: &ash::Instance, physical: vk::PhysicalDevice) -> Result<bo
     Ok(true)
 }
 
+#[derive(Clone, Copy)]
+struct Wanted {
+    present: bool,
+    prioritized: bool,
+    meshes: bool,
+}
+
+fn has_mesh_shaders(instance: &ash::Instance, physical: vk::PhysicalDevice) -> Result<bool> {
+    if !has_extension(instance, physical, ext::mesh_shader::NAME)? {
+        return Ok(false);
+    }
+    let mut mesh = vk::PhysicalDeviceMeshShaderFeaturesEXT::default();
+    let mut features = vk::PhysicalDeviceFeatures2::default().push_next(&mut mesh);
+    unsafe { instance.get_physical_device_features2(physical, &mut features) };
+    Ok(mesh.mesh_shader == vk::TRUE)
+}
+
 fn has_ray_query(instance: &ash::Instance, physical: vk::PhysicalDevice) -> Result<bool> {
     Ok(has_extension(instance, physical, khr::ray_query::NAME)?
         && has_extension(instance, physical, khr::acceleration_structure::NAME)?)
@@ -272,22 +306,33 @@ fn create_device(
     instance: &ash::Instance,
     physical: vk::PhysicalDevice,
     family: u32,
-    present: bool,
+    wanted: Wanted,
 ) -> Result<ash::Device> {
     if has_extension(instance, physical, khr::global_priority::NAME)?
-        && let Ok(device) = try_create_device(instance, physical, family, present, true)
+        && let Ok(device) = try_create_device(
+            instance,
+            physical,
+            family,
+            Wanted {
+                prioritized: true,
+                ..wanted
+            },
+        )
     {
         return Ok(device);
     }
-    try_create_device(instance, physical, family, present, false).map_err(failed("create device"))
+    try_create_device(instance, physical, family, wanted).map_err(failed("create device"))
 }
 
 fn try_create_device(
     instance: &ash::Instance,
     physical: vk::PhysicalDevice,
     family: u32,
-    present: bool,
-    prioritized: bool,
+    Wanted {
+        present,
+        prioritized,
+        meshes,
+    }: Wanted,
 ) -> std::result::Result<ash::Device, vk::Result> {
     let priorities = [1.0];
     let mut global = vk::DeviceQueueGlobalPriorityCreateInfoKHR::default()
@@ -310,6 +355,9 @@ fn try_create_device(
     if prioritized {
         extensions.push(khr::global_priority::NAME.as_ptr());
     }
+    if meshes {
+        extensions.push(ext::mesh_shader::NAME.as_ptr());
+    }
     #[cfg(all(feature = "dlss", windows))]
     if has_dlss(instance, physical).unwrap_or(false) {
         extensions.extend(crate::dlss::EXTENSIONS.map(CStr::as_ptr));
@@ -321,7 +369,8 @@ fn try_create_device(
         .shader_int16(true)
         .shader_sampled_image_array_dynamic_indexing(true)
         .sampler_anisotropy(true)
-        .texture_compression_bc(true);
+        .texture_compression_bc(true)
+        .geometry_shader(meshes);
     let mut vulkan12 = vk::PhysicalDeviceVulkan12Features::default()
         .buffer_device_address(true)
         .descriptor_indexing(true)
@@ -335,11 +384,13 @@ fn try_create_device(
         .host_query_reset(true);
     let mut vulkan13 = vk::PhysicalDeviceVulkan13Features::default()
         .synchronization2(true)
+        .dynamic_rendering(true)
         .maintenance4(true);
     let mut accel =
         vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default().acceleration_structure(true);
     let mut ray_query = vk::PhysicalDeviceRayQueryFeaturesKHR::default().ray_query(true);
-    let info = vk::DeviceCreateInfo::default()
+    let mut mesh = vk::PhysicalDeviceMeshShaderFeaturesEXT::default().mesh_shader(true);
+    let mut info = vk::DeviceCreateInfo::default()
         .queue_create_infos(&queues)
         .enabled_extension_names(&extensions)
         .enabled_features(&features)
@@ -347,5 +398,8 @@ fn try_create_device(
         .push_next(&mut vulkan13)
         .push_next(&mut accel)
         .push_next(&mut ray_query);
+    if meshes {
+        info = info.push_next(&mut mesh);
+    }
     unsafe { instance.create_device(physical, &info, None) }
 }

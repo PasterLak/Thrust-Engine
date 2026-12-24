@@ -1,4 +1,4 @@
-#include "common.slang"
+#include "clusters.slang"
 
 void pose(Frame* frame, InstanceRecord record, float time, out float4 rows[3]) {
     rows = record.rows;
@@ -80,6 +80,53 @@ void park(inout AnimatedInstance output, uint index) {
     output.rows[2] = float4(0.0, 0.0, 0.01, float(index >> 7));
 }
 
+uint primaryMask(Frame* frame) {
+    return frame->rain > 0.05 ? 7 : 3;
+}
+
+bool sendToRaster(Frame* frame, uint index, AnimatedInstance instance, MeshRecord mesh) {
+    static const float PIXELS_PER_TRIANGLE = 3.0;
+    static const float COARSE_PIXELS = 8.0;
+    if (mesh.clusterCount == 0 || (mesh.drips != 0 && frame->rain > 0.0)) return false;
+    float3 center = place(instance.rows, mesh.center);
+    float radius = mesh.radius * stretch(instance.rows);
+    float distance = length(center - frame->eye);
+    float across = radius / max(distance, 1e-3) * float(frame->size.y) / frame->tanY * 0.5;
+    float density = distance > radius ? PI * across * across / float(mesh.triangles) : FAR;
+    if (density < PIXELS_PER_TRIANGLE) return false;
+    RasterHead* head = frame->raster;
+    uint first;
+    if (density < COARSE_PIXELS) {
+        InterlockedAdd(head->fineCount, mesh.clusterCount, first);
+        if (first + mesh.clusterCount > head->limit / 2) return false;
+    }
+    InterlockedAdd(head->candidateCount, mesh.clusterCount, first);
+    if (first >= head->limit) return false;
+    uint end = min(first + mesh.clusterCount, head->limit);
+    bool fits = first + mesh.clusterCount <= head->limit;
+    for (uint i = first; i < end; i++) {
+        head->candidates[i].instance = fits ? index : NO_INSTANCE;
+        head->candidates[i].cluster = mesh.firstCluster + i - first;
+    }
+    InterlockedMax(head->firstGroups[0], (end + 63) / 64);
+    return fits;
+}
+
+void choosePath(Frame* frame, uint index, inout AnimatedInstance instance, MeshRecord mesh, bool trampled) {
+    if (frame->raster == nullptr || ((instance.packed >> 24) & primaryMask(frame)) == 0) return;
+    float3 center = place(instance.rows, mesh.center);
+    float radius = mesh.radius * stretch(instance.rows) * (trampled ? 1.5 : 1.0);
+    if (outsideView(frame, center, radius)) return;
+    if (!trampled && sendToRaster(frame, index, instance, mesh)) return;
+    markTraced(frame, center, radius);
+    instance.packed |= TRACED_BIT;
+}
+
+MeshRecord meshOf(Frame* frame, uint packed) {
+    if (frame->raster == nullptr) return {};
+    return frame->raster->meshes[packed & 0xffffff];
+}
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void main(uint3 id: SV_DispatchThreadID) {
@@ -93,6 +140,7 @@ void main(uint3 id: SV_DispatchThreadID) {
         output.packed = (record.packed & 0xffffff) | (guide.mask << 24);
         output.flags = 1u << 24;
         output.blas = record.blas;
+        choosePath(frame, id.x, output, meshOf(frame, record.packed), false);
         park(output, id.x);
         frame->animated[id.x] = output;
         for (int row = 0; row < 3; row++) frame->previousTransforms[id.x * 3 + row] = guide.before[row];
@@ -103,6 +151,7 @@ void main(uint3 id: SV_DispatchThreadID) {
         output.packed = record.packed;
         output.flags = 1u << 24;
         output.blas = record.blas;
+        choosePath(frame, id.x, output, meshOf(frame, record.packed), false);
         park(output, id.x);
         frame->animated[id.x] = output;
         float4 earlier[3];
@@ -114,14 +163,17 @@ void main(uint3 id: SV_DispatchThreadID) {
     output.packed = record.kind == 4 && !detailVisible(record, frame->eye.xz) ? record.packed & 0xffffff : record.packed;
     output.flags = 1u << 24;
     output.blas = record.blas;
+    bool trampled = false;
     if (record.kind == 1 && record.motion.y > 0.0 && frame->tracks != nullptr) {
         for (uint i = 0; i < TRAMPLE_SLOTS; i++) {
             TrampleSlot slot = frame->tracks->slots[i];
             if (slot.instance != id.x) continue;
             output.packed = (output.packed & 0xff000000) | slot.geometry;
             output.blas = slot.blas;
+            trampled = true;
         }
     }
+    choosePath(frame, id.x, output, meshOf(frame, record.packed), trampled);
     park(output, id.x);
     frame->animated[id.x] = output;
     float4 before[3];

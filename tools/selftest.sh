@@ -38,6 +38,24 @@ expect "unknown spec" 1 bash tools/spec.sh zzz
 expect "unknown task" 1 bash tools/task.sh show M99.99
 expect "next task" 0 bash tools/task.sh next
 
+export THRUST_GPU_QUEUE="$work/queue"
+if [[ -f "$HOME/.claude/tools/gpu.sh" ]]; then
+cat >"$work/turn.sh" <<'SOURCE'
+set -e
+mkdir "$1/busy"
+sleep 0.5
+rmdir "$1/busy"
+SOURCE
+bash tools/gpu.sh measure bash "$work/turn.sh" "$work" 2>/dev/null &
+first=$!
+expect "gpu turns do not overlap" 0 bash tools/gpu.sh measure bash "$work/turn.sh" "$work"
+expect "gpu first turn" 0 wait "$first"
+expect "gpu limit" 124 bash tools/gpu.sh share --limit 1 sleep 20
+fi
+expect "gpu passes the exit code" 7 bash tools/gpu.sh share bash -c "exit 7"
+expect "gpu usage" 1 bash tools/gpu.sh play
+expect "gpu queue is empty" 0 test -z "$(bash tools/gpu.sh list)"
+
 for script in tools/*.sh; do
   expect "syntax of $script" 0 bash -n "$script"
   expect "$script is registered" 0 grep -q "^$(basename "$script")" tools/index.tsv

@@ -7,14 +7,32 @@ A GPU-driven renderer in which ray tracing and upscaling are designed in from th
 Instances, materials, meshes and lights live in persistent GPU buffers. The CPU sends only changes. The scene layout is shared by raster and ray tracing.
 
 ## Raster path
-1. Compute culling of instances, then of meshlets.
-2. Two-phase occlusion culling against a depth pyramid.
-3. Indirect draws, or mesh shaders where available.
-4. A visibility buffer, with materials resolved in compute.
-5. Clustered lighting.
-6. Transparent pass, temporal resolve, post-processing.
+`Settings::raster` finds the primary surface with mesh shaders and leaves the rest to rays. Both see the same triangles at the same pixel centres, so only single pixels at triangle edges depend on the split.
 
-Start with a depth prepass and G-buffer in M4. Move to the visibility buffer when a benchmark shows a gain.
+1. `animate` moves every instance and drops those outside the view. An instance goes to raster when its triangles cover at least 3 pixels on average and the cluster budget has room. Instances below 8 pixels a triangle may use only half of the budget, so grass cannot push out terrain and houses. All others keep a mask bit that only primary rays test. The budget can therefore fill up without a hole in the image.
+2. Clusters of at most 64 vertices and 124 triangles are tested against the view and the depth pyramid of the last frame. Hidden ones wait in a second list.
+3. Visible clusters are drawn into a visibility buffer of 32 bits (cluster slot and triangle), opaque ones first.
+4. The pyramid is built, the waiting clusters are tested again, and those that became visible are drawn.
+5. Every traced instance marks the nearest distance it can have on a coarse screen grid. `gbuffer` traces a primary ray only where that distance is in front of the drawn depth, no further than that depth, takes the nearer hit and resolves its material in compute.
+
+Raster cost grows with triangles and ray cost with pixels, so each gets what it is good at. Below 1 million internal pixels rays alone are faster, so the renderer skips raster there by itself. The limit is interpolated between the two sizes below. Measured on an RTX 3060 Ti in ThrustVillage, all passes of a frame:
+
+| Internal size | Raster and rays | Rays alone |
+|---|---:|---:|
+| 1920x1080 | 38.60 ms | 38.91 ms |
+| 864x486 | 10.94 ms | 10.79 ms |
+
+The gain is small because grass and trees fill most of the view and stay on the ray path. 100 000 instances at 2560x1440 (`cargo run --release -p thrust-render --example crowd`) take 1.18 ms for primary visibility against 1.21 ms.
+
+No level of detail is needed: dense distant meshes are traced.
+
+- Clusters are built while a scene loads. The index buffer is reordered so a cluster is a range of triangles, shared with ray tracing.
+- Deforming meshes, trampled grass and sieved studio materials are always traced, and so are meshes with dripping water while it rains.
+- The grid needs a sphere that holds the moving mesh: 3 times the rest radius for deforming meshes, 1.5 times for trampled grass. A mesh that deforms further would lose pixels.
+- Without mesh shaders the setting has no effect and every primary ray is traced.
+- Both faces of a triangle are visible, as in ray tracing, so there is no cone or back-face culling.
+
+Clustered lighting and a raster-only path for GPUs without ray query are not built.
 
 ## Contract for temporal techniques
 Every view provides jitter, unjittered matrices for the current and previous frames, motion vectors for all moving geometry, linear depth, exposure and a reset flag. Render and output resolution are always separate values. `Renderer::resize` changes the output size at run time, with the GPU idle. This contract exists from M4, because adding it later means touching every material.

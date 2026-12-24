@@ -1,136 +1,242 @@
-#[cfg(all(feature = "dlss", windows))]
-use super::projection::view_matrices;
-use super::{MAX_PASS_IMAGES, Renderer};
+use super::Renderer;
+use super::record::Work;
+use super::shaders::Shader;
 use crate::frame::{FrameData, PushData};
 use crate::targets::{FOG_SIZE, Sea};
 use crate::tracks::Tracks;
-use thrust_core::Result;
-use thrust_core::bytemuck::{self, Zeroable, bytes_of};
-use thrust_gpu::{Commands, Dispatch, ImageId, Resource};
+use thrust_core::bytemuck::Zeroable;
+use thrust_gpu::{Groups, ImageId, Resource, Usage};
+use thrust_graph::{Graph, PassBuilder};
 
-pub(super) struct Pass<'a> {
-    pub name: &'static str,
-    pub shader: usize,
-    pub groups: [u32; 2],
-    pub push: PushData,
-    pub reads: &'a [ImageId],
-    pub writes: &'a [ImageId],
+pub(super) fn plain(frame: u64) -> PushData {
+    PushData {
+        frame,
+        ..PushData::zeroed()
+    }
+}
+
+pub(super) fn image(id: ImageId) -> Resource {
+    Resource::Image(id)
+}
+
+pub(super) fn images<const N: usize>(ids: [ImageId; N]) -> [Resource; N] {
+    ids.map(Resource::Image)
+}
+
+pub(super) struct Declaring<'a> {
+    pub graph: &'a mut Graph<Work>,
+    pub world: [Resource; 10],
+}
+
+impl Declaring<'_> {
+    pub fn compute(
+        &mut self,
+        name: &'static str,
+        shader: Shader,
+        push: PushData,
+        groups: [u32; 2],
+    ) -> PassBuilder<'_, Work> {
+        let groups = Groups::Count(groups);
+        self.graph.pass(name, Work::Dispatch { shader, push, groups })
+    }
+
+    pub fn tracing(
+        &mut self,
+        name: &'static str,
+        shader: Shader,
+        push: PushData,
+        groups: [u32; 2],
+    ) -> PassBuilder<'_, Work> {
+        let world = self.world;
+        self.compute(name, shader, push, groups)
+            .reads(Usage::Compute, &world)
+    }
 }
 
 impl Renderer {
-    pub(super) fn record(&self, commands: &mut Commands<'_>, data: &FrameData, frame: u64) -> Result<()> {
-        let t = &self.targets;
-        let (now, before) = ((self.index & 1) as usize, (self.index & 1 ^ 1) as usize);
-        let internal = data.size.map(|side| side.div_ceil(8));
-        let output = self.output.map(|side| side.div_ceil(8));
-        let plain = PushData {
-            frame,
-            ..PushData::zeroed()
+    pub(super) fn declare(&mut self, data: &FrameData, frame: u64) {
+        let mut graph = std::mem::take(&mut self.graph);
+        graph.begin();
+        self.declare_scene(&mut graph, data, frame);
+        self.declare_raster(&mut graph, frame);
+        let targets = &self.targets;
+        let waves = targets.sea.map_or([targets.shelter; 3], |sea| sea.waves);
+        let [animated, previous] = self.scene.as_ref().map_or([Resource::Scene; 2], |scene| {
+            [scene.animated, scene.previous].map(Resource::Buffer)
+        });
+        let mut declaring = Declaring {
+            graph: &mut graph,
+            world: [
+                Resource::Scene,
+                Resource::Shapes,
+                Resource::Vertices,
+                animated,
+                previous,
+                image(targets.sky),
+                image(targets.shelter),
+                image(waves[0]),
+                image(waves[1]),
+                image(waves[2]),
+            ],
         };
+        self.declare_surroundings(&mut declaring, data, frame);
+        self.declare_surface(&mut declaring, data, frame);
+        let light = self.declare_light(&mut declaring, data, frame);
+        self.declare_output(&mut declaring, data, frame, light);
+        self.graph = graph;
+    }
+
+    fn declare_scene(&self, graph: &mut Graph<Work>, data: &FrameData, frame: u64) {
+        let Some(scene) = &self.scene else { return };
+        let push = plain(frame);
+        let animated = Resource::Buffer(scene.animated);
+        let places = [animated, Resource::Buffer(scene.previous)];
+        let run = |shader, push, groups: u32| Work::Dispatch {
+            shader,
+            push,
+            groups: Groups::Count([groups, 1]),
+        };
+        if let Some(pending) = scene.tracks.as_ref().and_then(Tracks::pending) {
+            let push = PushData {
+                source: pending.slot,
+                ..push
+            };
+            graph
+                .pass("trample", run(Shader::Trample, push, pending.groups))
+                .writes(Usage::Compute, &[Resource::Vertices]);
+            let (name, work) = if pending.fresh {
+                ("trample_build", Work::Rebuild(pending.blas))
+            } else {
+                ("trample_refit", Work::RefitOne(pending.blas))
+            };
+            graph
+                .pass(name, work)
+                .reads(Usage::Build, &[Resource::Vertices])
+                .writes(Usage::Build, &[Resource::Shapes]);
+        }
+        let mut written = [animated, places[1], animated];
+        if let Some(clusters) = self.clusters() {
+            written[2] = Resource::Buffer(clusters.work);
+            graph
+                .pass("clear", Work::ClearRaster)
+                .writes(Usage::Transfer, &written[2..]);
+        }
+        let groups = data.instance_count.div_ceil(64);
+        graph
+            .pass("animate", run(Shader::Animate, push, groups))
+            .writes(Usage::Compute, &written);
+        if !scene.flexible.is_empty() {
+            graph
+                .pass("deform", Work::Deform { push })
+                .writes(Usage::Compute, &[Resource::Vertices]);
+            graph
+                .pass("refit", Work::Refit)
+                .reads(Usage::Build, &[Resource::Vertices])
+                .writes(Usage::Build, &[Resource::Shapes]);
+        }
+        graph
+            .pass("tlas", Work::BuildScene)
+            .reads(Usage::Build, &[animated, Resource::Shapes])
+            .writes(Usage::Build, &[Resource::Scene]);
+    }
+
+    fn declare_surroundings(&self, declaring: &mut Declaring<'_>, data: &FrameData, frame: u64) {
+        let (t, push, complete) = (&self.targets, plain(frame), data.reset != 0);
+        if let Some(sea) = &t.sea {
+            declare_sea(declaring, sea, push);
+        }
+        declaring
+            .compute("shelter", Shader::Shelter, push, t.shelter_groups(complete))
+            .reads(
+                Usage::Compute,
+                &[Resource::Scene, Resource::Shapes, Resource::Vertices],
+            )
+            .writes(Usage::Compute, &[image(t.shelter)]);
+        if complete {
+            declaring
+                .compute("cloud_noise", Shader::CloudNoise, push, t.noise_groups())
+                .writes(Usage::Compute, &[image(t.cloud_noise)]);
+        }
+        declaring
+            .compute("sky", Shader::SkyMap, push, t.sky_groups(complete))
+            .reads(Usage::Compute, &[image(t.cloud_noise)])
+            .writes(Usage::Compute, &[image(t.sky)]);
+        declaring
+            .graph
+            .pass("sky_mips", Work::Mips(t.sky))
+            .writes(Usage::Transfer, &[image(t.sky)]);
+    }
+
+    fn declare_surface(&self, declaring: &mut Declaring<'_>, data: &FrameData, frame: u64) {
+        let (t, f, push) = (&self.targets, &self.targets.frame, plain(frame));
+        let (now, before) = self.history();
+        let size = data.size.map(|side| side.div_ceil(8));
+        let old = images([t.depth[before], t.light_history[before]]);
+        let mut gbuffer = declaring
+            .tracing("gbuffer", Shader::Gbuffer, push, size)
+            .reads(Usage::Compute, &old);
+        if let Some(clusters) = self.clusters() {
+            gbuffer = gbuffer.reads(
+                Usage::Compute,
+                &[Resource::Buffer(clusters.work), image(f.visibility)],
+            );
+        }
+        gbuffer.writes(
+            Usage::Compute,
+            &images([t.depth[now], t.normals[now], f.albedo, f.material, f.motion]),
+        );
+        declaring
+            .tracing("windows", Shader::Windows, push, size)
+            .reads(Usage::Compute, &old)
+            .reads(Usage::Compute, &[image(t.depth[now])])
+            .writes(Usage::Compute, &images([t.normals[now], f.albedo, f.material]));
+    }
+
+    fn declare_light(&self, declaring: &mut Declaring<'_>, data: &FrameData, frame: u64) -> ImageId {
+        let (t, f, push) = (&self.targets, &self.targets.frame, plain(frame));
+        let (now, before) = self.history();
+        let size = data.size.map(|side| side.div_ceil(8));
         let (depth, normals, history) = (t.depth[now], t.normals[now], t.light_history[now]);
-        let old = [
+        let old = images([
             t.depth[before],
             t.normals[before],
-            t.moments[before],
             t.light_history[before],
-        ];
-        self.animate(commands, &plain, data.instance_count)?;
-        if let Some(sea) = &t.sea {
-            self.sea(commands, &plain, sea)?;
+            t.moments[before],
+        ]);
+        let exposure = Resource::Buffer(self.exposure);
+        let lighting = declaring
+            .tracing("lighting", Shader::Lighting, push, size)
+            .reads(Usage::Compute, &images([depth, normals, f.material, f.motion]))
+            .reads(Usage::Compute, &old)
+            .reads(Usage::Compute, &[exposure])
+            .writes(Usage::Compute, &[image(f.light)]);
+        if let Some(reservoirs) = &self.reservoirs {
+            lighting
+                .reads(Usage::Compute, &[Resource::Buffer(reservoirs.buffers[before])])
+                .writes(Usage::Compute, &[Resource::Buffer(reservoirs.buffers[now])]);
         }
-        let complete = data.reset != 0;
-        let mut waves = [t.shelter; 4];
-        if let Some(sea) = &t.sea {
-            waves[1..].copy_from_slice(&sea.waves);
-        }
-        let mut run = |pass: Pass<'_>| self.dispatch(commands, &pass);
-        run(Pass {
-            name: "shelter",
-            shader: 11,
-            groups: t.shelter_groups(complete),
-            push: plain,
-            reads: &[],
-            writes: &[t.shelter],
-        })?;
-        if complete {
-            run(Pass {
-                name: "cloud_noise",
-                shader: 17,
-                groups: t.noise_groups(),
-                push: plain,
-                reads: &[],
-                writes: &[t.cloud_noise],
-            })?;
-        }
-        run(Pass {
-            name: "sky",
-            shader: 0,
-            groups: t.sky_groups(complete),
-            push: plain,
-            reads: &[t.cloud_noise],
-            writes: &[t.sky],
-        })?;
-        run(Pass {
-            name: "gbuffer",
-            shader: 1,
-            groups: internal,
-            push: plain,
-            reads: &waves,
-            writes: &[depth, normals, t.albedo, t.material, t.motion],
-        })?;
-        run(Pass {
-            name: "windows",
-            shader: 18,
-            groups: internal,
-            push: plain,
-            reads: &[depth, t.sky, t.shelter],
-            writes: &[normals, t.albedo, t.material],
-        })?;
-        commands.generate_mips("sky_mips", t.sky);
-        let mut run = |pass: Pass<'_>| self.dispatch(commands, &pass);
-        run(Pass {
-            name: "lighting",
-            shader: 2,
-            groups: internal,
-            push: plain,
-            reads: &[
-                depth, normals, t.material, t.motion, t.sky, t.shelter, old[0], old[1], old[3],
-            ],
-            writes: &[t.light],
-        })?;
-        run(Pass {
-            name: "fog",
-            shader: 12,
-            groups: FOG_SIZE.map(|side| side / 8),
-            push: plain,
-            reads: &[t.sky, t.fog[before]],
-            writes: &[t.fog[now]],
-        })?;
-        run(Pass {
-            name: "fog_sum",
-            shader: 13,
-            groups: [16, 9],
-            push: plain,
-            reads: &[t.fog[now]],
-            writes: &[t.fog_sum],
-        })?;
-        run(Pass {
-            name: "temporal",
-            shader: 3,
-            groups: internal,
-            push: plain,
-            reads: &[depth, normals, t.motion, t.light, old[0], old[1], old[2], old[3]],
-            writes: &[t.filter_a, t.moments[now]],
-        })?;
+        declaring
+            .tracing("fog", Shader::Fog, push, FOG_SIZE.map(|side| side / 8))
+            .reads(Usage::Compute, &old)
+            .reads(Usage::Compute, &[image(t.fog[before])])
+            .writes(Usage::Compute, &[image(t.fog[now])]);
+        declaring
+            .compute("fog_sum", Shader::FogSum, push, [16, 9])
+            .reads(Usage::Compute, &[image(t.fog[now])])
+            .writes(Usage::Compute, &[image(t.fog_sum)]);
+        declaring
+            .compute("temporal", Shader::Temporal, push, size)
+            .reads(Usage::Compute, &images([depth, normals, f.motion, f.light]))
+            .reads(Usage::Compute, &old)
+            .writes(Usage::Compute, &images([f.filter_a, t.moments[now]]));
         let chain = [
-            (t.filter_a, history, 1, 0),
-            (history, t.filter_b, 2, 1),
-            (t.filter_b, t.filter_a, 4, 1),
-            (t.filter_a, t.filter_b, 8, 0),
-            (t.filter_b, t.filter_a, 16, 0),
+            (f.filter_a, history, 1, 0),
+            (history, f.filter_b, 2, 1),
+            (f.filter_b, f.filter_a, 4, 1),
+            (f.filter_a, f.filter_b, 8, 0),
+            (f.filter_b, f.filter_a, 16, 0),
         ];
-        let guides = t.guides.filter(|_| self.reconstructing());
-        let steps = if guides.is_some() { 1 } else { chain.len() };
+        let steps = if self.reconstructing() { 1 } else { chain.len() };
         for (source, target, step_size, filter_shadow) in chain.into_iter().take(steps) {
             let push = PushData {
                 frame,
@@ -139,286 +245,154 @@ impl Renderer {
                 step_size,
                 filter_shadow,
             };
-            let reads = &[depth, normals, t.moments[now], source];
-            run(Pass {
-                name: "filter",
-                shader: 4,
-                groups: internal,
-                push,
-                reads,
-                writes: &[target],
-            })?;
+            declaring
+                .compute("filter", Shader::Filter, push, size)
+                .reads(Usage::Compute, &images([depth, normals, t.moments[now], source]))
+                .writes(Usage::Compute, &[image(target)]);
         }
-        let light = if guides.is_some() { t.light } else { t.filter_a };
+        if self.reconstructing() {
+            f.light
+        } else {
+            f.filter_a
+        }
+    }
+
+    fn declare_output(&self, declaring: &mut Declaring<'_>, data: &FrameData, frame: u64, light: ImageId) {
+        let (t, f, push) = (&self.targets, &self.targets.frame, plain(frame));
+        let (now, before) = self.history();
+        let size = data.size.map(|side| side.div_ceil(8));
+        let (depth, normals, resolved) = (t.depth[now], t.normals[now], t.resolved[now]);
+        let exposure = Resource::Buffer(self.exposure);
         let lit = PushData {
             source: light.slot(),
-            ..plain
+            ..push
         };
-        let mut composed = [t.hdr; 5];
-        if let Some(guides) = guides {
-            composed[1..].copy_from_slice(&guides);
+        let compose = declaring
+            .tracing("compose", Shader::Compose, lit, size)
+            .reads(
+                Usage::Compute,
+                &images([
+                    depth,
+                    normals,
+                    f.albedo,
+                    f.material,
+                    light,
+                    t.fog_sum,
+                    t.depth[before],
+                    t.light_history[before],
+                ]),
+            )
+            .writes(Usage::Compute, &[image(f.hdr)]);
+        if self.reconstructing() {
+            compose.writes(Usage::Compute, &images(f.guides));
         }
-        run(Pass {
-            name: "compose",
-            shader: 5,
-            groups: internal,
-            push: lit,
-            reads: &[
-                depth, normals, t.albedo, t.material, light, t.sky, t.shelter, t.fog_sum, old[0], old[3],
-            ],
-            writes: &composed[..if guides.is_some() { 5 } else { 1 }],
-        })?;
-        match (self.dlss_size, t.upscaler_depth) {
-            (Some(_), Some(target)) => {
-                let push = PushData {
-                    target: target.slot(),
-                    ..plain
-                };
-                run(Pass {
-                    name: "dlss_inputs",
-                    shader: 14,
-                    groups: internal,
-                    push,
-                    reads: &[depth],
-                    writes: &[target],
-                })?;
-                self.run_dlss(commands, data, target, now)?;
-            }
-            _ => run(Pass {
-                name: "upscale",
-                shader: 6,
-                groups: output,
-                push: plain,
-                reads: &[t.hdr, depth, t.depth[before], t.motion, t.resolved[before]],
-                writes: &[t.resolved[now]],
-            })?,
+        self.declare_upscaling(declaring, data, push);
+        self.declare_paths(declaring, push, resolved);
+        declaring
+            .graph
+            .pass("bloom_mips", Work::Mips(resolved))
+            .writes(Usage::Transfer, &[image(resolved)]);
+        declaring
+            .compute("exposure", Shader::Exposure, push, [1, 1])
+            .reads(Usage::Compute, &images([resolved, depth]))
+            .writes(Usage::Compute, &[exposure]);
+        let picture = self.declare_lens(declaring, data, push, [depth, resolved]);
+        let output = self.output.map(|side| side.div_ceil(8));
+        let post = declaring
+            .compute("post", Shader::Post, lit, output)
+            .reads(
+                Usage::Compute,
+                &images([resolved, picture, depth, normals, t.shelter, t.sky]),
+            )
+            .reads(Usage::Compute, &[exposure])
+            .writes(Usage::Compute, &[image(self.screen())]);
+        if data.debug != 0 {
+            post.reads(Usage::Compute, &images([light, f.light]));
         }
-        self.record_paths(commands, &plain, t.resolved[now])?;
-        commands.generate_mips("bloom_mips", t.resolved[now]);
-        let exposure = Resource::Buffer(self.exposure);
-        commands.dispatch(&Dispatch {
-            name: "exposure",
-            pipeline: self.pipelines[7],
-            push: bytes_of(&plain),
-            groups: [1, 1],
-            reads: &[Resource::Image(t.resolved[now]), Resource::Image(t.depth[now])],
-            writes: &[exposure],
-        })?;
-        let picture = self.record_lens(commands, data, &plain, [t.depth[now], t.resolved[now]])?;
-        commands.dispatch(&Dispatch {
-            name: "post",
-            pipeline: self.pipelines[8],
-            push: bytes_of(&lit),
-            groups: output,
-            reads: &[
-                Resource::Image(t.resolved[now]),
-                Resource::Image(picture),
-                Resource::Image(t.depth[now]),
-                Resource::Image(t.normals[now]),
-                Resource::Image(t.shelter),
-                Resource::Image(t.sky),
-                exposure,
-            ],
-            writes: &[Resource::Image(self.screen())],
-        })?;
-        match (self.neural_size, t.neural) {
-            (Some(size), Some(images)) => self.run_neural(commands, data, size, images, plain),
-            _ => Ok(()),
+        if self.neural_size.is_some() {
+            self.declare_neural(declaring, data, push);
         }
     }
 
-    #[cfg(all(feature = "dlss", windows))]
-    fn run_neural(
-        &self,
-        commands: &mut Commands<'_>,
-        data: &FrameData,
-        size: [u32; 2],
-        [color, motion, output]: [ImageId; 3],
-        push: PushData,
-    ) -> Result<()> {
-        let screen = Resource::Image(self.screen());
-        let [color_image, motion_image, output_image] = [color, motion, output].map(Resource::Image);
-        commands.dispatch(&Dispatch {
-            name: "neural_inputs",
-            pipeline: self.pipelines[15],
-            push: bytes_of(&push),
-            groups: size.map(|extent| extent.div_ceil(8)),
-            reads: &[screen, Resource::Image(self.targets.motion)],
-            writes: &[color_image, motion_image],
-        })?;
-        commands.neural(&thrust_gpu::NeuralInputs {
-            color,
-            motion,
-            output,
-            size,
-            strength: self.settings.neural_strength,
-            style: self.settings.neural_style,
-            reset: data.reset != 0,
-        })?;
-        commands.dispatch(&Dispatch {
-            name: "neural_resolve",
-            pipeline: self.pipelines[16],
-            push: bytes_of(&push),
-            groups: self.output.map(|extent| extent.div_ceil(8)),
-            reads: &[color_image, output_image],
-            writes: &[screen],
-        })
-    }
-
-    #[cfg(not(all(feature = "dlss", windows)))]
-    fn run_neural(
-        &self,
-        _: &mut Commands<'_>,
-        _: &FrameData,
-        _: [u32; 2],
-        _: [ImageId; 3],
-        _: PushData,
-    ) -> Result<()> {
-        Ok(())
-    }
-
-    #[cfg(all(feature = "dlss", windows))]
-    fn run_dlss(
-        &self,
-        commands: &mut Commands<'_>,
-        data: &FrameData,
-        depth: ImageId,
-        now: usize,
-    ) -> Result<()> {
-        commands.dlss(&thrust_gpu::DlssInputs {
-            color: self.targets.hdr,
-            depth,
-            motion: self.targets.motion,
-            output: self.targets.resolved[now],
-            size: data.size,
-            jitter: [-data.jitter.x, -data.jitter.y],
-            milliseconds: data.delta * 1000.0,
-            reset: data.reset != 0,
-            guides: self.targets.guides.filter(|_| self.reconstructing()).map(
-                |[diffuse, specular, normals, hit_distance]| {
-                    let [world_to_view, view_to_clip] = view_matrices(data);
-                    thrust_gpu::DlssGuides {
-                        diffuse,
-                        specular,
-                        normals,
-                        hit_distance,
-                        world_to_view,
-                        view_to_clip,
-                    }
-                },
-            ),
-        })
-    }
-
-    #[cfg(not(all(feature = "dlss", windows)))]
-    fn run_dlss(&self, _: &mut Commands<'_>, _: &FrameData, _: ImageId, _: usize) -> Result<()> {
-        Ok(())
-    }
-
-    fn sea(&self, commands: &mut Commands<'_>, plain: &PushData, sea: &Sea) -> Result<()> {
-        for step_size in [0, 1] {
-            self.dispatch(
-                commands,
-                &Pass {
-                    name: "sea",
-                    shader: 19,
-                    groups: [256, 3],
-                    push: PushData { step_size, ..*plain },
-                    reads: &[],
-                    writes: &sea.work,
-                },
-            )?;
+    fn declare_upscaling(&self, declaring: &mut Declaring<'_>, data: &FrameData, push: PushData) {
+        let (t, f) = (&self.targets, &self.targets.frame);
+        let (now, before) = self.history();
+        let resolved = image(t.resolved[now]);
+        if self.dlss_size.is_none() {
+            let output = self.output.map(|side| side.div_ceil(8));
+            let old = images([t.depth[before], t.resolved[before]]);
+            declaring
+                .compute("upscale", Shader::Upscale, push, output)
+                .reads(Usage::Compute, &images([f.hdr, t.depth[now], f.motion]))
+                .reads(Usage::Compute, &old)
+                .reads(Usage::Compute, &[Resource::Buffer(self.exposure)])
+                .writes(Usage::Compute, &[resolved]);
+            return;
         }
-        self.dispatch(
-            commands,
-            &Pass {
-                name: "sea",
-                shader: 20,
-                groups: [32, 96],
-                push: *plain,
-                reads: &sea.work,
-                writes: &sea.waves,
-            },
-        )?;
-        for image in sea.waves {
-            commands.generate_mips("sea_mips", image);
-        }
-        Ok(())
-    }
-
-    fn animate(&self, commands: &mut Commands<'_>, plain: &PushData, instances: u32) -> Result<()> {
-        let Some(scene) = &self.scene else { return Ok(()) };
-        let (animated, previous) = (Resource::Buffer(scene.animated), Resource::Buffer(scene.previous));
-        let run = |commands: &mut Commands<'_>,
-                   name,
-                   shader: usize,
-                   push: &PushData,
-                   groups,
-                   writes: &[Resource]| {
-            commands.dispatch(&Dispatch {
-                name,
-                pipeline: self.pipelines[shader],
-                push: bytes_of(push),
-                groups: [groups, 1],
-                reads: &[],
-                writes,
-            })
+        let push = PushData {
+            target: f.upscaler_depth.slot(),
+            ..push
         };
-        if let Some(pending) = scene.tracks.as_ref().and_then(Tracks::pending) {
-            let push = PushData {
-                source: pending.slot,
-                ..*plain
-            };
-            run(commands, "trample", 21, &push, pending.groups, &[])?;
-            if pending.fresh {
-                commands.rebuild_blas("trample_build", pending.blas);
-            } else {
-                commands.refit_blas("trample_refit", &[pending.blas]);
-            }
+        let size = data.size.map(|side| side.div_ceil(8));
+        declaring
+            .compute("dlss_inputs", Shader::DlssInputs, push, size)
+            .reads(Usage::Compute, &[image(t.depth[now])])
+            .writes(Usage::Compute, &[image(f.upscaler_depth)]);
+        let dlss = declaring
+            .graph
+            .pass("dlss", Work::Dlss)
+            .reads(Usage::Compute, &images([f.hdr, f.upscaler_depth, f.motion]))
+            .writes(Usage::Compute, &[resolved])
+            .writes(Usage::Transfer, &[resolved]);
+        if self.reconstructing() {
+            dlss.reads(Usage::Compute, &images(f.guides));
         }
-        run(
-            commands,
-            "animate",
-            9,
-            plain,
-            instances.div_ceil(64),
-            &[animated, previous],
-        )?;
-        for (index, groups) in scene
-            .deform_groups
-            .iter()
-            .enumerate()
-            .filter(|(_, groups)| **groups > 0)
-        {
-            let push = PushData {
-                source: index as u32,
-                target: commands.frame_slot() as u32,
-                ..*plain
-            };
-            run(commands, "deform", 10, &push, *groups, &[])?;
-        }
-        commands.refit_blas("refit", &scene.flexible);
-        commands.build_tlas("tlas");
-        Ok(())
     }
 
-    pub(super) fn dispatch(&self, commands: &mut Commands<'_>, pass: &Pass<'_>) -> Result<()> {
-        let fill = |ids: &[ImageId], slots: &mut [Resource; MAX_PASS_IMAGES]| {
-            for (slot, id) in slots.iter_mut().zip(ids) {
-                *slot = Resource::Image(*id);
-            }
-            ids.len()
-        };
-        let mut reads = [Resource::Image(self.screen()); MAX_PASS_IMAGES];
-        let mut writes = reads;
-        let (read_count, write_count) = (fill(pass.reads, &mut reads), fill(pass.writes, &mut writes));
-        commands.dispatch(&Dispatch {
-            name: pass.name,
-            pipeline: self.pipelines[pass.shader],
-            push: bytemuck::bytes_of(&pass.push),
-            groups: pass.groups,
-            reads: &reads[..read_count],
-            writes: &writes[..write_count],
-        })
+    fn declare_neural(&self, declaring: &mut Declaring<'_>, data: &FrameData, push: PushData) {
+        let screen = image(self.screen());
+        let [color, motion, output] = images(self.targets.frame.neural);
+        let groups = |size: [u32; 2]| size.map(|side| side.div_ceil(8));
+        declaring
+            .compute(
+                "neural_inputs",
+                Shader::NeuralInputs,
+                push,
+                groups(data.neural_size),
+            )
+            .reads(Usage::Compute, &[screen, image(self.targets.frame.motion)])
+            .writes(Usage::Compute, &[color, motion]);
+        declaring
+            .graph
+            .pass("neural", Work::Neural)
+            .reads(Usage::Compute, &[color, motion])
+            .writes(Usage::Compute, &[output])
+            .writes(Usage::Transfer, &[output]);
+        declaring
+            .compute("neural_resolve", Shader::NeuralResolve, push, groups(self.output))
+            .reads(Usage::Compute, &[color, output])
+            .writes(Usage::Compute, &[screen]);
     }
+
+    fn history(&self) -> (usize, usize) {
+        ((self.index & 1) as usize, (self.index & 1 ^ 1) as usize)
+    }
+}
+
+fn declare_sea(declaring: &mut Declaring<'_>, sea: &Sea, push: PushData) {
+    let (work, waves) = (images(sea.work), images(sea.waves));
+    for step_size in [0, 1] {
+        let push = PushData { step_size, ..push };
+        declaring
+            .compute("sea", Shader::SeaTransform, push, [256, 3])
+            .writes(Usage::Compute, &work);
+    }
+    declaring
+        .compute("sea", Shader::SeaWaves, push, [32, 96])
+        .reads(Usage::Compute, &work)
+        .writes(Usage::Compute, &waves);
+    declaring
+        .graph
+        .pass("sea_mips", Work::SeaMips)
+        .writes(Usage::Transfer, &waves);
 }

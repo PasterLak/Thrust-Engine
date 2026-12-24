@@ -9,6 +9,23 @@ pub struct Compiler {
     cache: PathBuf,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Stage {
+    Compute,
+    Mesh,
+    Fragment,
+}
+
+impl Stage {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Compute => "compute",
+            Self::Mesh => "mesh",
+            Self::Fragment => "fragment",
+        }
+    }
+}
+
 const OPTIONS: &[&str] = &[
     "-target",
     "spirv",
@@ -16,8 +33,6 @@ const OPTIONS: &[&str] = &[
     "spirv_1_5",
     "-entry",
     "main",
-    "-stage",
-    "compute",
     "-O2",
     "-fvk-use-scalar-layout",
     "-default-image-format-unknown",
@@ -54,11 +69,11 @@ impl Compiler {
         })
     }
 
-    pub fn compile(&self, name: &str) -> Result<Vec<u32>> {
-        let hash = hash_sources(&self.sources, name)?;
+    pub fn compile(&self, name: &str, stage: Stage) -> Result<Vec<u32>> {
+        let hash = hash_sources(&self.sources, name, stage)?;
         let output = self.cache.join(format!("{name}-{hash:016x}.spv"));
         if !output.is_file() {
-            self.invoke(name, &output)?;
+            self.invoke(name, stage, &output)?;
         }
         let bytes = fs::read(&output).map_err(Error::wrap("shader.read", output.display()))?;
         Ok(bytes
@@ -69,11 +84,11 @@ impl Compiler {
             .collect())
     }
 
-    pub fn compile_all(&self, names: &[&str]) -> Result<Vec<Vec<u32>>> {
+    pub fn compile_all(&self, shaders: &[(&str, Stage)]) -> Result<Vec<Vec<u32>>> {
         thread::scope(|scope| {
-            let jobs: Vec<_> = names
+            let jobs: Vec<_> = shaders
                 .iter()
-                .map(|name| scope.spawn(|| self.compile(name)))
+                .map(|(name, stage)| scope.spawn(|| self.compile(name, *stage)))
                 .collect();
             jobs.into_iter()
                 .map(|job| {
@@ -84,12 +99,13 @@ impl Compiler {
         })
     }
 
-    fn invoke(&self, name: &str, output: &Path) -> Result<()> {
+    fn invoke(&self, name: &str, stage: Stage, output: &Path) -> Result<()> {
         let source = self.sources.join(format!("{name}.slang"));
         let partial = output.with_extension("partial.spv");
         let result = Command::new(&self.slangc)
             .arg(&source)
             .args(OPTIONS)
+            .args(["-stage", stage.name()])
             .arg("-I")
             .arg(&self.sources)
             .arg("-o")
@@ -112,8 +128,8 @@ fn includes(text: &str) -> impl Iterator<Item = &str> {
         .filter_map(|rest| rest.split('"').nth(1))
 }
 
-fn hash_sources(folder: &Path, name: &str) -> Result<u64> {
-    let mut hash = Fnv::default();
+fn hash_sources(folder: &Path, name: &str, stage: Stage) -> Result<u64> {
+    let mut hash = Fnv::default().write(stage.name().as_bytes());
     for option in OPTIONS {
         hash = hash.write(option.as_bytes());
     }
@@ -158,9 +174,9 @@ mod tests {
         write("a.slang", "#include \"shared.slang\"\n");
         write("b.slang", "float x;\n");
         write("shared.slang", "#include \"a.slang\"\nfloat y;\n");
-        let before = ["a", "b"].map(|name| hash_sources(&folder, name).unwrap());
+        let before = ["a", "b"].map(|name| hash_sources(&folder, name, Stage::Compute).unwrap());
         write("shared.slang", "float z;\n");
-        let after = ["a", "b"].map(|name| hash_sources(&folder, name).unwrap());
+        let after = ["a", "b"].map(|name| hash_sources(&folder, name, Stage::Compute).unwrap());
         assert_ne!(before[0], after[0]);
         assert_eq!(before[1], after[1]);
         fs::remove_dir_all(&folder).unwrap();

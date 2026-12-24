@@ -1,4 +1,4 @@
-use crate::commands::{Commands, Resource};
+use crate::commands::Commands;
 use crate::context::Context;
 use crate::device::Gpu;
 use crate::resources::{ImageId, color_range};
@@ -417,10 +417,6 @@ impl Commands<'_> {
             count = MAX_SOURCES;
         }
         let used = &sources[..count];
-        self.synchronize(
-            &sources.map(Resource::Image)[..count],
-            &[Resource::Image(inputs.output)],
-        );
         let gpu = &*self.gpu;
         let Some(dlss) = &gpu.dlss else {
             return Err(Error::new("gpu.dlss", "not started"));

@@ -105,6 +105,9 @@ pub(crate) struct FrameData {
     pub accumulated: u64,
     pub tracks: u64,
     pub guides: u64,
+    pub raster: u64,
+    pub visibility: u32,
+    pub drawn_depth: u32,
     pub studio: StudioData,
 }
 

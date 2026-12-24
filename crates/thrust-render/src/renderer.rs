@@ -3,7 +3,10 @@ mod effects;
 mod framing;
 mod passes;
 mod projection;
+mod raster;
+mod record;
 mod reservoirs;
+mod shaders;
 mod surface;
 mod vendor;
 
@@ -18,46 +21,18 @@ use crate::targets::Targets;
 use crate::tracks::{Footprint, Splash};
 use effects::{PATH_PASS, PathTracer};
 
+use record::Work;
 use reservoirs::Reservoirs;
-use std::path::PathBuf;
+use shaders::Pipelines;
 use std::sync::Arc;
 use std::time::Instant;
 use thrust_asset::{AssetStore, Vertex};
 use thrust_core::bytemuck::{self, bytes_of};
 use thrust_core::math::{Affine3A, Vec3};
 use thrust_core::{Error, Result};
-use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, ImageId, PassTiming, PipelineId};
-use thrust_shader::Compiler;
+use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, ImageId, PassTiming};
+use thrust_graph::Graph;
 
-const PASSES: [&str; 26] = [
-    "sky_map",
-    "gbuffer",
-    "lighting",
-    "temporal",
-    "filter",
-    "compose",
-    "upscale",
-    "exposure",
-    "post",
-    "animate",
-    "deform",
-    "shelter",
-    "fog",
-    "fog_sum",
-    "dlss_inputs",
-    "neural_inputs",
-    "neural_resolve",
-    "cloud_noise",
-    "windows",
-    "sea_transform",
-    "sea_waves",
-    "trample",
-    "path",
-    "lens_tiles",
-    "lens",
-    "path_filter",
-];
-const MAX_PASS_IMAGES: usize = 12;
 const LIGHT_LIMIT: usize = 64;
 const FRAME_COPIES: usize = 2;
 
@@ -87,7 +62,8 @@ pub struct FrameStats<'a> {
 }
 
 pub struct Renderer {
-    pipelines: Vec<PipelineId>,
+    pipelines: Pipelines,
+    graph: Graph<Work>,
     targets: Targets,
     constants: [BufferId; FRAME_COPIES],
     exposure: BufferId,
@@ -132,14 +108,13 @@ impl Renderer {
         store: &AssetStore,
         studio: Option<Studio>,
     ) -> Result<Self> {
-        let pipelines = gpu.create_pipelines(
-            &load_shaders(store)?,
-            &[u32::from(studio.is_some()), u32::from(cfg!(not(windows)))],
-        )?;
+        let pipelines = Pipelines::new(gpu, store, studio.is_some())?;
+        let mut graph = Graph::default();
         let size = size_of::<FrameData>() as u64;
         Ok(Self {
             pipelines,
-            targets: Targets::new(gpu, config.output)?,
+            targets: Targets::new(gpu, &mut graph, config.output)?,
+            graph,
             constants: [
                 gpu.create_buffer(size, BufferKind::Upload)?,
                 gpu.create_buffer(size, BufferKind::Upload)?,
@@ -177,7 +152,7 @@ impl Renderer {
         desc: &SceneDesc,
         store: &Arc<AssetStore>,
     ) -> Result<SceneStats> {
-        let scene = Scene::new(gpu, desc, store)?;
+        let scene = Scene::new(gpu, desc, store, self.studio.is_some())?;
         let stats = scene.stats;
         if desc
             .materials
@@ -259,11 +234,18 @@ impl Renderer {
         }
     }
 
+    pub fn describe_graph(&self) -> String {
+        self.graph.describe()
+    }
+
     pub fn settings(&self) -> Settings {
         self.settings
     }
 
     pub fn apply(&mut self, gpu: &mut Gpu, settings: Settings) -> Result<()> {
+        if settings != self.settings {
+            self.graph.forget();
+        }
         let wide = settings.paper_white.is_some() != self.settings.paper_white.is_some();
         self.apply_upscaling(gpu, settings)?;
         if wide && !self.switch_range(gpu)? {
@@ -357,11 +339,15 @@ impl Renderer {
             )?;
         }
         let address = gpu.address(constants)?;
+        self.declare(&data, address);
+        self.graph.prepare(gpu)?;
         let mut commands = gpu.begin_frame()?;
         if let Some(scene) = &mut self.scene {
             scene.textures.record(&mut commands)?;
         }
-        self.record(&mut commands, &data, address)?;
+        self.graph.execute(&mut commands, |commands, name, work| {
+            self.record(commands, name, work, &data)
+        })?;
         if let Some(scene) = &mut self.scene {
             scene.textures.collect(&mut commands)?;
         }
@@ -373,22 +359,4 @@ impl Renderer {
         self.index = self.index.wrapping_add(1);
         Ok(commands)
     }
-}
-
-fn shader_compiler() -> Result<Compiler> {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    Compiler::new(&root.join("../.."), &root.join("shaders"))
-}
-
-fn load_shaders(store: &AssetStore) -> Result<Vec<Vec<u32>>> {
-    let name = |pass: &str| format!("shaders/{pass}");
-    if store.is_pack() {
-        let load = |pass: &&str| Ok(bytemuck::pod_collect_to_vec(&store.embedded(&name(pass))?));
-        return PASSES.iter().map(load).collect();
-    }
-    let shaders = shader_compiler()?.compile_all(&PASSES)?;
-    for (pass, code) in PASSES.iter().zip(&shaders) {
-        store.embed(&name(pass), bytemuck::cast_slice(code).to_vec());
-    }
-    Ok(shaders)
 }

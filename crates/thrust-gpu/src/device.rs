@@ -1,7 +1,7 @@
 use crate::accel::{Accel, Refit};
 use crate::context::{Context, SharedWindow, validation_messages};
 use crate::failed;
-use crate::memory::Memory;
+use crate::memory::{Memory, Slice};
 use crate::resources::{Buffer, BufferId, BufferKind, Image, ImageDesc, ImageId};
 use crate::streaming::StreamPool;
 use crate::swapchain::Swapchain;
@@ -23,6 +23,7 @@ pub struct GpuConfig {
 #[derive(Clone, Debug)]
 pub struct GpuCaps {
     pub name: String,
+    pub mesh_shaders: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -59,6 +60,7 @@ pub struct Gpu {
     pub(crate) transfer_pool: vk::CommandPool,
     pub(crate) memory: Memory,
     pub(crate) stream: StreamPool,
+    pub(crate) heaps: Vec<Option<Slice>>,
     pub(crate) context: Context,
 }
 
@@ -73,10 +75,10 @@ impl Gpu {
         for (sampler, anisotropy) in samplers[2..].iter_mut().zip(ANISOTROPIES) {
             *sampler = create_sampler(&context, repeat, anisotropy)?;
         }
-        let set_layout = create_set_layout(device, &samplers)?;
+        let set_layout = create_set_layout(&context, &samplers)?;
         let (descriptor_pool, set) = create_set(device, set_layout)?;
         let push = [vk::PushConstantRange::default()
-            .stage_flags(vk::ShaderStageFlags::COMPUTE)
+            .stage_flags(context.shader_stages())
             .size(PUSH_BYTES)];
         let set_layouts = [set_layout];
         let layout_info = vk::PipelineLayoutCreateInfo::default()
@@ -110,6 +112,7 @@ impl Gpu {
             transfer_pool,
             memory: Memory::new(&context),
             stream: StreamPool::default(),
+            heaps: Vec::new(),
             context,
         })
     }
@@ -117,6 +120,7 @@ impl Gpu {
     pub fn caps(&self) -> GpuCaps {
         GpuCaps {
             name: self.context.name.clone(),
+            mesh_shaders: self.context.mesh.is_some(),
         }
     }
 
@@ -216,7 +220,9 @@ impl Gpu {
                 format!("more than {MAX_IMAGES} images"),
             ));
         }
-        self.bind_image(id, &image);
+        if image.view != vk::ImageView::null() {
+            self.bind_image(id, &image);
+        }
         match self.images.get_mut(id.0 as usize) {
             Some(place) => *place = image,
             None => self.images.push(image),
@@ -349,13 +355,14 @@ fn create_sampler(context: &Context, mode: vk::SamplerAddressMode, anisotropy: f
     unsafe { context.device.create_sampler(&info, None) }.map_err(failed("create sampler"))
 }
 
-fn create_set_layout(device: &ash::Device, samplers: &[vk::Sampler]) -> Result<vk::DescriptorSetLayout> {
+fn create_set_layout(context: &Context, samplers: &[vk::Sampler]) -> Result<vk::DescriptorSetLayout> {
+    let device = &context.device;
     let binding = |index, kind, count| {
         vk::DescriptorSetLayoutBinding::default()
             .binding(index)
             .descriptor_type(kind)
             .descriptor_count(count)
-            .stage_flags(vk::ShaderStageFlags::COMPUTE)
+            .stage_flags(context.shader_stages())
     };
     let bindings = [
         binding(0, vk::DescriptorType::SAMPLED_IMAGE, MAX_IMAGES),

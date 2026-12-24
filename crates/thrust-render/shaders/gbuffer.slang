@@ -1,4 +1,41 @@
 #include "scene.slang"
+#include "clusters.slang"
+
+Hit drawnHit(Frame* frame, uint2 pixel, float3 direction) {
+    Hit hit = {};
+    uint id = identifiers[frame->visibility].Load(int3(pixel, 0));
+    if (id == 0) return hit;
+    RasterHead* head = frame->raster;
+    ClusterRef found = head->visible[(id - 1) >> 7];
+    Cluster cluster = head->clusters[found.cluster];
+    AnimatedInstance instance = frame->animated[found.instance];
+    hit.geometry = cluster.geometry & CLUSTER_GEOMETRY;
+    hit.primitive = cluster.firstTriangle + ((id - 1) & 127);
+    hit.instance = found.instance;
+    hit.toWorld = float3x4(instance.rows[0], instance.rows[1], instance.rows[2]);
+    Triangle triangle = Triangle(frame->geometries[hit.geometry], hit.primitive);
+    float3 a = place(instance.rows, triangle.a.position) - frame->eye;
+    float3 ab = mul(float3x3(hit.toWorld), triangle.b.position - triangle.a.position);
+    float3 ac = mul(float3x3(hit.toWorld), triangle.c.position - triangle.a.position);
+    float3 p = cross(direction, ac);
+    float inverse = 1.0 / dot(ab, p);
+    float3 q = cross(-a, ab);
+    float2 b = saturate(float2(-dot(a, p), dot(direction, q)) * inverse);
+    b /= max(b.x + b.y, 1.0);
+    hit.barycentrics = b;
+    hit.distance = dot(ac, q) * inverse;
+    hit.valid = hit.distance > 0.0 && hit.distance < FAR;
+    hit.local = triangle.a.position * (1.0 - b.x - b.y) + triangle.b.position * b.x + triangle.c.position * b.y;
+    return hit;
+}
+
+Hit primaryHit(Frame* frame, uint2 pixel, float3 direction, float spread) {
+    if (frame->raster == nullptr) return traceClosest(frame, frame->eye, direction, FAR, visibleMask(frame), spread);
+    Hit drawn = drawnHit(frame, pixel, direction);
+    if (!mayTrace(frame, pixel, drawn.valid ? drawn.distance : FAR)) return drawn;
+    Hit traced = traceClosest(frame, frame->eye, direction, drawn.valid ? drawn.distance : FAR, TRACED_BIT >> 24, spread);
+    return traced.valid ? traced : drawn;
+}
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -8,7 +45,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float2 uv = pixelUv(frame, id.xy);
     float3 direction = primaryDirection(frame, uv);
     float spread = 2.0 * frame->tanY / float(frame->size.y);
-    Hit hit = traceClosest(frame, frame->eye, direction, FAR, visibleMask(frame), spread);
+    Hit hit = primaryHit(frame, id.xy, direction, spread);
     float distance = hit.valid ? hit.distance : FAR;
     float3 position = frame->eye + direction * distance;
     float3 earlier = position;

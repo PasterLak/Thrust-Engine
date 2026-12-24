@@ -1,41 +1,45 @@
 # 003 Render graph
 
 ## Goal
-Passes declare what they read and write. The graph decides order, barriers, memory reuse and queues.
+Passes declare what they read and write. The graph decides order, barriers and memory reuse.
 
 ## Declaration
-```rust
-let depth = graph.image("depth", ImageDesc::depth(view.size));
-graph
-    .raster("gbuffer")
-    .depth(depth)
-    .color(albedo)
-    .read(instances)
-    .run(move |cmd| cmd.draw_indirect_count(&draws));
-```
-Passes capture plain data and handles. They cannot reach the world, so they record in parallel.
+`thrust-graph` holds `Graph<W>`. `W` is the project's own plain work type, so building a frame allocates nothing and the compiler is tested without a GPU.
 
-A graph is built for a list of views. One view is only the common case.
+```rust
+graph.begin();
+graph.pass("gbuffer", Work::Dispatch(gbuffer)).reads(Usage::Compute, &[sky]).writes(Usage::Compute, &[albedo]);
+graph.prepare(gpu)?;
+let mut commands = gpu.begin_frame()?;
+graph.execute(&mut commands, |commands, name, work| record(commands, name, work))?;
+```
+
+- A resource is an image, a buffer, or one of three groups the GPU layer owns: `Vertices` of deforming meshes, `Shapes` (bottom-level structures) and `Scene` (top-level structure).
+- A usage is `Compute`, `Shade`, `Target`, `Build`, `Transfer` or `Indirect`. It selects stages and access.
+- Every resource a shader reaches must be declared, also through the bindless table or an address. Validation cannot see a missing declaration. The texture feedback buffer is the only exception: it takes atomic minima from any pass and is copied after the graph.
+- A pass that reads a transient image before anything wrote it is an error.
 
 ## Compilation
-1. Remove passes whose outputs are never used.
-2. Order passes to reduce barriers and to widen async compute overlap.
-3. Compute lifetimes and alias transient memory.
-4. Generate synchronization2 barriers and queue transfers.
-5. Record on workers and submit in batches.
+1. Remove passes that only write transient images nobody reads.
+2. Put every pass into the earliest level its inputs allow. Passes of one level overlap on the GPU, and one barrier separates two levels.
+3. Compute the levels in which each transient image lives.
+4. Merge the stages of a level into one synchronization2 memory barrier. The first use of a transient image discards its old content.
 
-A plan is cached under a hash of the graph structure. An unchanged structure skips steps 1 to 4.
+A plan is kept together with the structure it was compiled from, and an equal structure reuses it. Resources are numbered by first use, so swapping history images does not change the structure. The eight last used plans are kept.
+
+## Transient memory
+`Graph::create` makes an image whose content lives for one frame. All of them share one heap, and two images may overlap when their levels never do. Conflicts of all plans add up, so a pass that comes and goes settles after its first frames. A new placement waits for the GPU, which happens only after a change of size, settings or passes. An image that no plan used has no memory.
 
 ## History
-Temporal resources are declared with a history length. The graph rotates them and reports a reset on resize or camera cut.
-
-## Extension
-Plugins add passes at named stages: `geometry`, `lighting`, `transparent`, `upscale`, `post`, `present`. A plugin can also replace a stage's producer by writing the same declared output.
+Images that live longer than a frame belong to the caller, which swaps two of them by frame index.
 
 ## Introspection
-The graph can be dumped as JSON: passes, resources, barriers, aliasing, timings. Any resource can be captured by name.
+`Graph::describe` writes JSON: levels, passes, usages in every barrier, and the place of every transient image.
+
+## Not built yet
+Asynchronous compute, recording on several threads, plugin stages. They need no change of declarations.
 
 ## Acceptance
-- A unit-testable compiler that needs no GPU.
-- No hand-written barrier outside the graph executor.
-- A cached 50-pass graph meets the CPU budget in spec 009.
+- A unit-tested compiler that needs no GPU.
+- Barriers between passes come only from the graph. The GPU layer adds its own around uploads, mip chains and presentation. Vendor passes (DLSS, neural) write their output with compute and transfer commands, so they declare both.
+- A cached 50-pass graph meets the CPU budget in spec 009: 0.7 us median, 42 us when a plan is built (`cargo run --release -p thrust-graph --example measure`).

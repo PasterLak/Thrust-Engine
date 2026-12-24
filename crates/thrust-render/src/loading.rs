@@ -1,3 +1,4 @@
+use crate::clusters::{ClusterBuffers, ClusterList, MeshClusters, cluster_meshes};
 use crate::guides::{GuideList, Guides, matrix_rows};
 use crate::scene::{Material, MaterialFlags, Motion, SceneDesc, SceneMesh, SceneStats, Visibility};
 use crate::streaming::TextureStreamer;
@@ -27,6 +28,7 @@ pub(crate) struct Scene {
     pub poses: Vec<Pose>,
     pub guides: Guides,
     pub tracks: Option<Tracks>,
+    pub clusters: Option<ClusterBuffers>,
     pub stats: SceneStats,
 }
 
@@ -95,6 +97,7 @@ struct Geometry {
     deforms: Vec<DeformRecord>,
     flexible: Vec<BlasId>,
     parts: Vec<Vec<BlasGeometry>>,
+    clusters: ClusterList,
 }
 
 pub(crate) const ROOM_GRID: [usize; 3] = [32, 18, 28];
@@ -103,15 +106,23 @@ const TLAS_INSTANCE_BYTES: u64 = 64;
 const TRANSFORM_BYTES: u64 = 48;
 
 impl Scene {
-    pub fn new(gpu: &mut Gpu, desc: &SceneDesc, store: &Arc<AssetStore>) -> Result<Self> {
+    pub fn new(gpu: &mut Gpu, desc: &SceneDesc, store: &Arc<AssetStore>, studio: bool) -> Result<Self> {
+        let clusters = if gpu.caps().mesh_shaders {
+            cluster_meshes(desc, studio)?
+        } else {
+            vec![Vec::new(); desc.meshes.len()]
+        };
         let mut uploader = gpu.uploader()?;
         let textures = TextureStreamer::new(gpu, &mut uploader, &desc.materials, store)?;
         let mut geometry = Geometry::default();
         let mut first_records = Vec::with_capacity(desc.meshes.len());
-        for (index, mesh) in desc.meshes.iter().enumerate() {
-            first_records.push(geometry.records.len() as u32);
-            geometry.upload(gpu, &mut uploader, index, mesh, &desc.materials)?;
+        for (index, (mesh, clusters)) in desc.meshes.iter().zip(&clusters).enumerate() {
+            let first = geometry.records.len() as u32;
+            first_records.push(first);
+            geometry.clusters.add(mesh, &desc.materials, clusters, first);
+            geometry.upload(gpu, &mut uploader, index, mesh, &desc.materials, clusters)?;
         }
+        drop(clusters);
         uploader.finish(gpu)?;
         let blases = geometry.build(gpu, &desc.meshes)?;
         let counts: Vec<_> = desc.meshes.iter().map(triangles).collect();
@@ -220,6 +231,7 @@ impl Scene {
             Some(Tracks::new(gpu, lawns, &grass, first)?)
         };
         Ok(Self {
+            clusters: std::mem::take(&mut geometry.clusters).upload(gpu, geometry.records.len())?,
             tracks,
             room_light: gpu.create_buffer_with(bytemuck::cast_slice(room_light))?,
             room_count: desc.rooms.len() as u32,
@@ -270,6 +282,7 @@ impl Geometry {
         index: usize,
         mesh: &SceneMesh,
         materials: &[Material],
+        clusters: &MeshClusters,
     ) -> Result<()> {
         if mesh.parts.is_empty() {
             return Err(Error::new("render.empty_mesh", "a mesh needs at least one part"));
@@ -280,9 +293,10 @@ impl Geometry {
         };
         let earlier: Vec<_> = mesh.parts.iter().map(|(_, part)| positions(part)).collect();
         let mut slices: Vec<&[u8]> = Vec::with_capacity(mesh.parts.len() * 3);
-        for ((_, part), earlier) in mesh.parts.iter().zip(&earlier) {
+        for (order, ((_, part), earlier)) in mesh.parts.iter().zip(&earlier).enumerate() {
+            let indices = clusters.get(order).map_or(&part.indices, |built| &built.indices);
             slices.push(bytemuck::cast_slice(&part.vertices));
-            slices.push(bytemuck::cast_slice(&part.indices));
+            slices.push(bytemuck::cast_slice(indices));
             slices.push(bytemuck::cast_slice(earlier));
         }
         let buffer = uploader.buffer(gpu, &slices)?;

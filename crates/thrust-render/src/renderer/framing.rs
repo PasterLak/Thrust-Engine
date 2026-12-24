@@ -3,7 +3,6 @@ use super::{Renderer, View};
 use crate::frame::FrameData;
 use crate::studio::StudioData;
 use crate::sun::Environment;
-use crate::targets::Targets;
 use thrust_core::bytemuck::Zeroable;
 use thrust_core::math::{Vec2, Vec3};
 use thrust_core::{Error, Result};
@@ -22,11 +21,8 @@ impl Renderer {
             Some(reservoirs) => reservoirs.addresses(gpu, now)?,
             None => [0; 2],
         };
-        let neural = targets_neural(&self.targets);
-        let guides = self
-            .targets
-            .guides
-            .map_or([0; 4], |images| images.map(ImageId::slot));
+        let neural = self.targets.frame.neural.map(ImageId::slot);
+        let guides = self.targets.frame.guides.map(ImageId::slot);
         let overlay = self.overlay.filter(|_| self.overlay_visible);
         let aspect = self.output[0] as f32 / self.output[1] as f32;
         let tan_y = (view.vertical_fov * 0.5).tan();
@@ -83,17 +79,17 @@ impl Renderer {
             previous_depth: targets.depth[before].slot(),
             normals: targets.normals[now].slot(),
             previous_normals: targets.normals[before].slot(),
-            albedo: targets.albedo.slot(),
-            material: targets.material.slot(),
-            motion: targets.motion.slot(),
-            light: targets.light.slot(),
+            albedo: targets.frame.albedo.slot(),
+            material: targets.frame.material.slot(),
+            motion: targets.frame.motion.slot(),
+            light: targets.frame.light.slot(),
             light_history: targets.light_history[before].slot(),
             next_light_history: targets.light_history[now].slot(),
             moments: targets.moments[now].slot(),
             previous_moments: targets.moments[before].slot(),
-            filter_a: targets.filter_a.slot(),
-            filter_b: targets.filter_b.slot(),
-            hdr: targets.hdr.slot(),
+            filter_a: targets.frame.filter_a.slot(),
+            filter_b: targets.frame.filter_b.slot(),
+            hdr: targets.frame.hdr.slot(),
             resolved: targets.resolved[now].slot(),
             previous_resolved: targets.resolved[before].slot(),
             sky: targets.sky.slot(),
@@ -147,6 +143,12 @@ impl Renderer {
                 None => 0,
             },
             guides: scene.guides.address(gpu)?,
+            raster: match self.clusters() {
+                Some(clusters) => gpu.address(clusters.work)?,
+                None => 0,
+            },
+            visibility: targets.frame.visibility.slot(),
+            drawn_depth: targets.frame.drawn_depth.slot(),
             studio: StudioData::zeroed(),
         };
         if let Some(studio) = &self.studio {
@@ -163,8 +165,4 @@ impl Renderer {
         }
         Ok(data)
     }
-}
-
-fn targets_neural(targets: &Targets) -> [u32; 3] {
-    targets.neural.map_or([0; 3], |images| images.map(ImageId::slot))
 }

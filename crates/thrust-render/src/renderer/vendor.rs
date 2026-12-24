@@ -20,7 +20,6 @@ impl Renderer {
             .output
             .map(|extent| (extent as f32 * scale / 8.0).round() as u32 * 8);
         let size = [size[0].min(self.output[0]), size[1].min(self.output[1])];
-        self.targets.ensure_neural(gpu, self.output)?;
         gpu.configure_neural(&beside.unwrap_or_else(|| sdk.join("neural")), size)?;
         self.neural_size = Some(size);
         Ok(())
@@ -42,10 +41,8 @@ impl Renderer {
             Upscaler::DlssPerformance => DlssMode::Performance,
         };
         gpu.start_dlss(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../third_party/sdk/dlss/bin"))?;
-        self.targets.ensure_upscaler_depth(gpu, self.output)?;
         let mut outcome = Ok(());
         if self.settings.ray_reconstruction {
-            self.targets.ensure_guides(gpu, self.output)?;
             match gpu.configure_dlss(mode, self.output, true) {
                 Ok(size) => self.dlss_size = Some(size),
                 Err(error) => {

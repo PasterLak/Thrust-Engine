@@ -24,8 +24,8 @@ Format: choice, reason, cost, and what would reverse it. Versions were checked o
 | D17 | Optional cross-platform determinism | Needed for lockstep and rollback | Own math functions, no fused multiply-add in simulation | Measured cost is too high, then fixed-point for lockstep projects |
 | D18 | Profiles are plugin sets | Different genres without forks | Interfaces must be general | - |
 | D19 | Vendor features detected by trial, with an experimental state | Unlisted GPUs may still work | Extra start-up test | Vendor licence forbids it |
-| D20 | Vertical slice first: the ThrustVillage demo, in its own folder, before M0 to M7 are complete | Owner's request, proves ray tracing and the frame budget early | `thrust-render` has a fixed pass order until the render graph exists | M4 replaces it |
-| D21 | Primary visibility by ray query in compute, no raster pass yet | One path for all rays, simple code | Needs a ray tracing GPU | M4 adds GPU-driven raster |
+| D20 | Vertical slice first: the ThrustVillage demo, in its own folder, before M0 to M7 are complete | Owner's request, proves ray tracing and the frame budget early | The order of milestones | - |
+| D21 | Primary visibility by ray query in compute | One path for all rays, simple code | Needs a ray tracing GPU | Replaced by D41 where mesh shaders exist |
 | D22 | Dependencies in use: `ash`, `ash-window`, `raw-window-handle`, `winit`, `glam`, `bytemuck` | Vulkan, window and math without own bindings | Version updates | Measured cost |
 | D23 | Asset dependencies: `gltf`, `image`, `texpresso`, `meshopt`, `zstd` | Import, block compression, simplification, packs | `meshopt` and `zstd` build C or C++ code | A cook-only crate separates them |
 | D24 | Release packs: one zstd file with cooked assets and SPIR-V | Players need no SDK, sources or compiler | Players cannot edit assets | - |
@@ -45,6 +45,8 @@ Format: choice, reason, cost, and what would reverse it. Versions were checked o
 | D38 | MCP bridge written by hand, no `rmcp` | Three methods over standard input, no async runtime | Protocol changes are followed by hand | Resources or streaming are needed |
 | D39 | Agent protocol only over a loopback socket | Projects print to standard output, and a running project can be attached | A token file | - |
 | D40 | `winit` with X11 and Wayland on Linux, DLSS only on Windows | Both desktops without a second window layer. The Linux DLSS SDK is separate | ALSA headers at build time | DLSS on Linux is wanted |
+| D41 | Primary visibility split per instance: mesh shaders draw meshes with large triangles, rays find the dense rest | Same triangles in both, no level of detail and no popping, raster cost bounded by pixels | Two paths to keep equal | A cluster hierarchy with levels of detail is measured faster |
+| D42 | Graph passes carry a plain work value instead of a closure | No allocation per frame, compiler tested without a GPU | One `match` in the renderer | Plugins need their own passes |
 
 ## Candidates to confirm when first needed
 `gpu-allocator` for GPU memory, `winit` for windows (0.31 is still beta, so compare the stable release and direct Win32), `glam` for math, `meshopt` for meshlets, `gltf` for import, `tracy-client` for profiling, `rapier3d` for physics, `openxr` for VR.

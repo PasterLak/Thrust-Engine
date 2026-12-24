@@ -2146,6 +2146,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "thrust-graph"
+version = "0.1.0"
+dependencies = [
+ "thrust-core",
+ "thrust-gpu",
+]
+
+[[package]]
 name = "thrust-jobs"
 version = "0.1.0"
 dependencies = [
@@ -2203,6 +2211,8 @@ dependencies = [
  "thrust-asset",
  "thrust-core",
  "thrust-gpu",
+ "thrust-graph",
+ "thrust-platform",
  "thrust-shader",
 ]
 

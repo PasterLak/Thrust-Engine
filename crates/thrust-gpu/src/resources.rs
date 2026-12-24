@@ -37,6 +37,8 @@ pub enum Format {
     Bc3Srgb,
     Bc4Unorm,
     Bc5Unorm,
+    Depth32Float,
+    R32Uint,
 }
 
 impl Format {
@@ -52,6 +54,8 @@ impl Format {
             Self::Bc3Srgb => vk::Format::BC3_SRGB_BLOCK,
             Self::Bc4Unorm => vk::Format::BC4_UNORM_BLOCK,
             Self::Bc5Unorm => vk::Format::BC5_UNORM_BLOCK,
+            Self::Depth32Float => vk::Format::D32_SFLOAT,
+            Self::R32Uint => vk::Format::R32_UINT,
         }
     }
 
@@ -62,6 +66,17 @@ impl Format {
         )
     }
 
+    fn aspect(self) -> vk::ImageAspectFlags {
+        match self {
+            Self::Depth32Float => vk::ImageAspectFlags::DEPTH,
+            _ => vk::ImageAspectFlags::COLOR,
+        }
+    }
+
+    fn storage(self) -> bool {
+        !self.compressed() && self != Self::Depth32Float
+    }
+
     pub fn mip_bytes(self, width: u32, height: u32) -> usize {
         let blocks = width.div_ceil(4) as usize * height.div_ceil(4) as usize;
         let texels = width as usize * height as usize;
@@ -69,7 +84,9 @@ impl Format {
             Self::Bc1Srgb | Self::Bc1Unorm | Self::Bc4Unorm => blocks * 8,
             Self::Bc3Srgb | Self::Bc5Unorm => blocks * 16,
             Self::Rgba16Float | Self::Rgba16Snorm => texels * 8,
-            Self::Rg16Float | Self::R32Float | Self::Rgba8Unorm => texels * 4,
+            Self::Rg16Float | Self::R32Float | Self::Rgba8Unorm | Self::Depth32Float | Self::R32Uint => {
+                texels * 4
+            }
         }
     }
 }
@@ -132,6 +149,7 @@ impl Buffer {
             BufferKind::AccelStorage => base | vk::BufferUsageFlags::ACCELERATION_STRUCTURE_STORAGE_KHR,
             _ => {
                 base | vk::BufferUsageFlags::STORAGE_BUFFER
+                    | vk::BufferUsageFlags::INDIRECT_BUFFER
                     | vk::BufferUsageFlags::ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_KHR
             }
         };
@@ -217,7 +235,14 @@ impl Image {
         }
     }
 
-    fn bind(
+    pub fn whole(&self) -> vk::ImageSubresourceRange {
+        vk::ImageSubresourceRange {
+            aspect_mask: self.desc.format.aspect(),
+            ..color_range(0, self.desc.mips)
+        }
+    }
+
+    pub fn bind(
         context: &Context,
         raw: vk::Image,
         desc: ImageDesc,
@@ -227,10 +252,10 @@ impl Image {
         unsafe { context.device.bind_image_memory(raw, slice.memory, slice.offset) }
             .map_err(failed("bind image"))?;
         let view = create_view(context, raw, desc.format, desc.mips)?;
-        let storage_view = if desc.format.compressed() {
-            vk::ImageView::null()
-        } else {
+        let storage_view = if desc.format.storage() {
             create_view(context, raw, desc.format, 1)?
+        } else {
+            vk::ImageView::null()
         };
         Ok(Self {
             raw,
@@ -251,10 +276,15 @@ impl Image {
     }
 }
 
-fn create_raw(context: &Context, desc: ImageDesc) -> Result<vk::Image> {
+pub(crate) fn create_raw(context: &Context, desc: ImageDesc) -> Result<vk::Image> {
     let mut usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST;
-    if !desc.format.compressed() {
+    if desc.format.storage() {
         usage |= vk::ImageUsageFlags::STORAGE | vk::ImageUsageFlags::TRANSFER_SRC;
+    }
+    match desc.format {
+        Format::Depth32Float => usage |= vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
+        Format::R32Uint => usage |= vk::ImageUsageFlags::COLOR_ATTACHMENT,
+        _ => {}
     }
     let info = vk::ImageCreateInfo::default()
         .image_type(vk::ImageType::TYPE_2D)
@@ -276,7 +306,10 @@ fn create_view(context: &Context, image: vk::Image, format: Format, mips: u32) -
         .image(image)
         .view_type(vk::ImageViewType::TYPE_2D)
         .format(format.raw())
-        .subresource_range(color_range(0, mips));
+        .subresource_range(vk::ImageSubresourceRange {
+            aspect_mask: format.aspect(),
+            ..color_range(0, mips)
+        });
     unsafe { context.device.create_image_view(&info, None) }.map_err(failed("create view"))
 }
 
