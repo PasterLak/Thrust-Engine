@@ -17,13 +17,18 @@ A feature of the raster renderers is written once, in `thrust-raster`, and works
 `shaders/*.glsl` are GLSL that is also valid Metal inside a struct:
 - Blocks are written `BLOCK(Name) { .. } NAMED(name);`, a `vec3` in them is `PACKED`. Their fields are read as `frame.x`, `surface.x`, `lamps.x`.
 - Textures are read only through functions of the backend: `albedoTexel`, `armTexel`, `normalTexel`, `skyTexel`, `shadowTexel`, `cellTexel`, `sourceTexel`, `instanceTexel`, `boneTexel`, `morphTexel`. They hide that the vertical axis differs. `pixel` counts from the lower left corner.
-- Variants are the constants `SKINNED`, `CUTOUT`, `NORMAL_MAP`, `CASCADES`, `SHADOW_TAPS`, `LAMP_LAYERS`, `STUDIO`, `VEIL`, used with `if`, not `#ifdef`.
+- Variants are the constants `SKINNED`, `CUTOUT`, `NORMAL_MAP`, `LAYERED`, `CASCADES`, `SHADOW_TAPS`, `LAMP_LAYERS`, `STUDIO`, `VEIL`, used with `if`, not `#ifdef`.
 - No `inout`, no struct constructors, no `const` globals, `ramp` for `smoothstep`, `saturate` for a clamp to 0 and 1. A `PACKED` field goes into a `vec3` before it is changed.
+
+## Material layers
+`Material::coat`, `sheen` and `brushed` look like in `thrust-render` (`004-rendering.md`), with the same formulas in `layers.glsl`. A material has one of them, sheen before coat before brushed. Leaves, water, windows, glass and skin take none, and snow hides them. Reflections are those of the sky and of the plain ground, 6 samples across the grooves. Lamps give no highlights, as on every other surface here.
+They are a shader variant (`Look::layered`), so scenes without them pay nothing. As a branch in the common shader they cost 1.7 % of the GPU time on Intel UHD 630.
 
 ## Adding a feature
 1. A formula: change the shared shader. A new file goes into `shaders.rs` and into the lists in `programs.rs` and `pipelines.rs`.
 2. A pass over the scene: a new `Step` in `passes.rs`. Each backend says in `set_step` and `of` which state and shaders it uses.
-3. A setting: a field of `Quality`, read in `thrust-raster`.
+3. A costly part that few materials use: a flag in `Look`, which numbers the variants for both backends, and a constant in both dialects.
+4. A setting: a field of `Quality`, read in `thrust-raster`.
 
 ## Passes
 `Renderer::render` calls the backend in this order: `begin_drawing`, for each shadow cascade that is due `begin_target`, `set_step`, draws, `end_target`, then the scene with the steps `Early`, `Solid`, `Sky`, `Water`, `Veil`, then `end_drawing`.
@@ -38,7 +43,7 @@ The studio of `022-opengl.md` and `show_overlay` exist only in `thrust-gl`. `thr
 It lowers only the cost of pixels. A scene that is limited by its vertices needs a shorter `shadow_distance` or fewer cascades.
 
 ## Acceptance
-- `metal_compare`: mean difference below 1 of 255 between both renderers.
+- `metal_compare`: mean difference below 1 of 255 between both renderers, also for balls with material layers, which must differ from plain ones.
 - `every_shader_is_valid_for_desktop_and_embedded` passes with `glslangValidator`.
 - `far_cascades_rest_until_the_view_leaves_them`, and the tests of `ScaleController`.
 - `moving` and `metal_moving`: no heap allocation in 300 frames.

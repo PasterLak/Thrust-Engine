@@ -67,6 +67,9 @@ BLOCK(Surface) {
     float uvScale;
     float cutoff;
     uint flags;
+    float coat;
+    float sheen;
+    float brushed;
 } NAMED(surface);
 
 BLOCK(Lamps) {

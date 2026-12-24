@@ -20,7 +20,7 @@ pub struct SurfaceData {
     uv_scale: f32,
     cutoff: f32,
     flags: u32,
-    padding: [u32; 3],
+    layers: [f32; 3],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -30,6 +30,30 @@ pub struct Look {
     pub skinned: bool,
     pub cutout: bool,
     pub bumpy: bool,
+    pub layered: bool,
+}
+
+impl Look {
+    pub const COUNT: usize = 16;
+    pub const DEPTH_COUNT: usize = 4;
+
+    pub fn numbered(index: usize) -> Self {
+        Self {
+            water: false,
+            veil: false,
+            cutout: index & 1 != 0,
+            skinned: index & 2 != 0,
+            bumpy: index & 4 != 0,
+            layered: index & 8 != 0,
+        }
+    }
+
+    pub fn index(self) -> usize {
+        [self.cutout, self.skinned, self.bumpy, self.layered]
+            .iter()
+            .rev()
+            .fold(0, |sum, flag| sum * 2 + usize::from(*flag))
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -68,6 +92,27 @@ pub(crate) struct Materials<B: Backend> {
     studio: bool,
     pub texture_bytes: usize,
     pub texture_side: u32,
+}
+
+fn layers(material: &Material) -> [f32; 3] {
+    let bare = [
+        MaterialFlags::FOLIAGE,
+        MaterialFlags::GRASS,
+        MaterialFlags::NEEDLES,
+        MaterialFlags::WINDOW,
+        MaterialFlags::SEA,
+        MaterialFlags::GLASS,
+        MaterialFlags::SKIN,
+    ];
+    if bare.into_iter().any(|flag| material.flags.contains(flag)) {
+        [0.0; 3]
+    } else if material.sheen > 0.0 {
+        [0.0, material.sheen.min(1.0), 0.0]
+    } else if material.coat > 0.0 {
+        [material.coat.min(1.0), 0.0, 0.0]
+    } else {
+        [0.0, 0.0, material.brushed.clamp(-1.0, 1.0)]
+    }
 }
 
 fn jobs(material: &Material, bumpy: bool) -> [Option<TextureJob>; 3] {
@@ -192,7 +237,7 @@ impl<B: Backend> Materials<B> {
             uv_scale: material.uv_scale,
             cutoff: 0.5,
             flags: material.flags.0,
-            padding: [0; 3],
+            layers: layers(material),
         };
         device.write_buffer(&self.surfaces, index * self.stride, bytemuck::bytes_of(&data))?;
         let has = |flag| self.studio && material.flags.contains(flag);
@@ -204,6 +249,7 @@ impl<B: Backend> Materials<B> {
                 skinned: false,
                 cutout: material.cutout && textures[0].is_some() || has(MaterialFlags::SHELL),
                 bumpy: textures[2].is_some(),
+                layered: data.layers != [0.0; 3],
             },
             hidden: material.flags.contains(MaterialFlags::DRIP),
         });
@@ -257,6 +303,30 @@ impl<B: Backend> Materials<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn looks_keep_their_numbers() {
+        for index in 0..Look::COUNT {
+            assert_eq!(Look::numbered(index).index(), index);
+        }
+    }
+
+    #[test]
+    fn a_material_has_one_layer_and_leaves_have_none() {
+        let mut material = Material {
+            coat: 2.0,
+            sheen: 0.5,
+            brushed: -3.0,
+            ..Material::default()
+        };
+        assert_eq!(layers(&material), [0.0, 0.5, 0.0]);
+        material.sheen = 0.0;
+        assert_eq!(layers(&material), [1.0, 0.0, 0.0]);
+        material.coat = 0.0;
+        assert_eq!(layers(&material), [0.0, 0.0, -1.0]);
+        material.flags = MaterialFlags::FOLIAGE;
+        assert_eq!(layers(&material), [0.0; 3]);
+    }
 
     #[test]
     fn the_budget_halves_the_side_until_textures_fit() {

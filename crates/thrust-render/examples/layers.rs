@@ -37,7 +37,7 @@ fn ball(rings: u32, bumps: f32) -> Mesh {
 }
 
 fn spot(material: usize) -> Vec3 {
-    vec3(material as f32 * 2.2 - 6.6, 1.0, 0.0)
+    vec3(material as f32 * 2.2 - 8.8, 1.0, 0.0)
 }
 
 fn underside(stage: &Stage, center: Vec3) -> Vec<bool> {
@@ -85,6 +85,11 @@ fn scene(layered: bool) -> SceneDesc {
         sheen: amount,
         ..colored(color, 1.0)
     };
+    let brushed = |color, roughness, along| Material {
+        metal: 1.0,
+        brushed: along * amount,
+        ..colored(color, roughness)
+    };
     let materials = vec![
         colored([0.45; 3], 0.9),
         coat([0.6, 0.03, 0.02], 0.6, 0.0),
@@ -92,6 +97,8 @@ fn scene(layered: bool) -> SceneDesc {
         coat([0.3, 0.14, 0.05], 0.7, 0.0),
         sheen([0.25, 0.01, 0.04]),
         sheen([0.03, 0.05, 0.2]),
+        brushed([0.75, 0.75, 0.78], 0.45, 0.85),
+        brushed([0.8, 0.5, 0.25], 0.4, -0.85),
     ];
     let mut meshes = vec![floor(0, 60.0)];
     let mut instances = vec![place(0, Vec3::ZERO)];
@@ -109,7 +116,7 @@ fn scene(layered: bool) -> SceneDesc {
 
 fn main() -> Result<()> {
     let mut stage = Stage::new("layers")?;
-    stage.eye = vec3(0.0, 2.4, 9.0);
+    stage.eye = vec3(0.0, 2.4, 10.5);
     let mut apart = [0.0; 2];
     let mut pictures = Vec::new();
     for (index, name) in ["plain", "layered"].into_iter().enumerate() {
@@ -148,7 +155,7 @@ fn main() -> Result<()> {
     if apart[1] - apart[0] > LIMIT || shown < 0.5 {
         return Err(Error::new(
             "layers.picture",
-            "coat or sheen differ from the path tracer",
+            "coat, sheen or grooves differ from the path tracer",
         ));
     }
     stage.finish()

@@ -50,6 +50,8 @@ vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 ori
     if (!(STUDIO && leafy) && dot(smoothNormal, view) < 0.0) smoothNormal = -smoothNormal;
     vec3 normal = smoothNormal;
     if (NORMAL_MAP) normal = bend(smoothNormal, worldPosition, uv);
+    vec3 along = vec3(0.0);
+    if (LAYERED && surface.brushed != 0.0) along = groovesAlong(normal, worldPosition, surfaceUv);
     vec3 arm = armTexel(uv);
     if (CUTOUT && base.a < 0.5) discard;
     vec3 albedo = surface.tint * base.rgb;
@@ -101,14 +103,32 @@ vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 ori
         color = albedo * (1.0 - metal) * (direct * saturate(facing) + indirect * occlusion);
     }
     vec3 f0 = mix(vec3(0.04), albedo, metal);
-    if (!leafy) color += keySpecular(normal, view, frame.light, f0, roughness) * direct;
-    vec3 mirrored = reflect(-view, normal);
-    vec3 scale = environmentScale(f0, roughness, saturate(dot(normal, view)));
+    float nv = saturate(dot(normal, view));
+    float bare = 1.0 - cover;
+    if (LAYERED && surface.sheen > 0.0) {
+        vec3 tint = sheenTint(albedo) * bare;
+        float share = sheenShare(nv);
+        color *= 1.0 - max(tint.r, max(tint.g, tint.b)) * share;
+        color += tint * (direct * saturate(facing) * sheenShape(normal, view, frame.light) + indirect * occlusion * share);
+    }
     vec3 ground = vec3(0.10, 0.11, 0.07) * (frame.lightColor * max(frame.light.y, 0.0) + frame.ambient[0].rgb);
-    vec3 around = skyRadiance(vec3(mirrored.x, max(mirrored.y, 0.0), mirrored.z), roughness * 5.0);
-    if (STUDIO && leafy) around = vec3(0.0);
-    if (!STUDIO) around = mix(around, ground, ramp(0.0, 0.15 + roughness, -mirrored.y));
-    color += around * scale * occlusion;
+    vec3 mirrored = reflect(-view, normal);
+    vec3 reflected = vec3(0.0);
+    if (LAYERED && surface.brushed != 0.0) {
+        vec2 widths = groovedWidths(roughness, abs(surface.brushed) * 0.95 * bare);
+        color += groovedSpecular(normal, along, view, frame.light, f0, widths) * direct;
+        reflected = groovedAround(normal, along, view, widths, ground);
+        roughness = sqrt(widths.y);
+    } else {
+        if (!leafy) color += keySpecular(normal, view, frame.light, f0, roughness) * direct;
+        if (!(STUDIO && leafy)) reflected = around(mirrored, roughness, ground);
+    }
+    color += reflected * environmentScale(f0, roughness, nv) * occlusion;
+    if (LAYERED && surface.coat > 0.0) {
+        float over = coatShare(nv) * bare;
+        color = color * (1.0 - over) + keySpecular(normal, view, frame.light, vec3(0.04), 0.05) * direct * (surface.coat * bare);
+        color += around(mirrored, 0.05, ground) * (over * occlusion);
+    }
     if ((surface.flags & GLOW) != 0u) color = albedo * surface.emissive;
     if ((surface.flags & LAMP) != 0u) color += vec3(1.0, 0.68, 0.36) * surface.emissive * frame.night;
     if (STUDIO) return finishStudio(addHaze(color, worldPosition.y), -view, away);

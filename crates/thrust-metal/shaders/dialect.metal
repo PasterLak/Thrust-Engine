@@ -26,6 +26,7 @@ constant bool NORMAL_MAP [[function_constant(2)]];
 constant int CASCADES [[function_constant(3)]];
 constant int SHADOW_TAPS [[function_constant(4)]];
 constant int LAMP_LAYERS [[function_constant(5)]];
+constant bool LAYERED [[function_constant(6)]];
 constant bool STUDIO = false;
 constant bool VEIL = false;
 

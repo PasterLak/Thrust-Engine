@@ -5,6 +5,8 @@
 #include "skin_light.slang"
 #include "layers.slang"
 
+static const int GROOVE_TAPS = 6;
+
 float3 environmentScale(float3 f0, float roughness, float facing) {
     float4 r = roughness * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
     float a = min(r.x * r.x, exp2(-9.28 * facing)) * r.x + r.y;
@@ -88,7 +90,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float3 normal = decodeOct(normals.zw);
     float4 packed = images[frame->albedo][id.xy];
     float4 material = images[frame->material][id.xy];
-    if (abs(material.z - GLASS_KIND) < 0.02) {
+    if (abs(material.z - GLASS_KIND) < 0.005) {
         writeGuides(frame, id.xy, float3(0.5), float3(0.0), shading, packed.a, UNREACHED);
         images[frame->hdr][id.xy] = float4(0.0, 0.0, 0.0, 1.0);
         return;
@@ -98,6 +100,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float roughness = packed.a;
     bool skin = isSkin(material.z);
     Layers layers = {};
+    Grooves grooves = {};
     float metal = skin ? 0.0 : material.x;
     if (abs(material.z - COAT_KIND) < 0.005) {
         float2 parts = unpackCoat(material.x);
@@ -106,6 +109,9 @@ void main(uint3 id: SV_DispatchThreadID) {
     } else if (abs(material.z - SHEEN_KIND) < 0.005) {
         metal = 0.0;
         layers.sheen = material.x;
+    } else if (abs(material.z - BRUSHED_METAL_KIND) < 0.005 || abs(material.z - BRUSHED_KIND) < 0.005) {
+        metal = material.z < 0.05 ? 1.0 : 0.0;
+        grooves = unpackGrooves(shading, material.x);
     }
     float glow = material.y * material.y * 16.0;
     bool water = material.z > 0.75;
@@ -164,7 +170,12 @@ void main(uint3 id: SV_DispatchThreadID) {
         color *= 1.0 - max(tint.r, max(tint.g, tint.b)) * share;
         color += tint * (frame->lightColor * light.a * facing * sheenShape(shading, view, key) + light.rgb * material.w * share);
     }
-    if (!foliage) color += keySpecular(shading, view, key, f0, roughness) * frame->lightColor * light.a;
+    if (grooves.strength > 0.0) {
+        float3 fresnel = f0 + (1.0 - f0) * pow(1.0 - saturate(dot(view, normalize(view + key))), 5.0);
+        color += groovedShine(grooves, shading, view, key, roughness) * fresnel * frame->lightColor * light.a;
+    } else if (!foliage) {
+        color += keySpecular(shading, view, key, f0, roughness) * frame->lightColor * light.a;
+    }
     if (layers.coat > 0.0) color = color * (1.0 - over) + layers.coat * coatShine(shading, view, key) * frame->lightColor * light.a;
     if (!STUDIO && abs(material.z - SNOW_KIND) < 0.02 && light.a > 0.0) {
         color += snowGlitter(frame, position, shading, view, distance * pixelCone(frame, distance, frame->size.y)) * frame->lightColor * light.a;
@@ -174,14 +185,32 @@ void main(uint3 id: SV_DispatchThreadID) {
     float3 facet = shading;
     if (gathered && !water && roughness > 0.08 && layers.coat <= 0.0) {
         Random random = Random(id.xy, frame->index, 5);
-        facet = glossyNormal(shading, roughness, random.next2());
+        facet = grooves.strength > 0.0 ? groovedNormal(grooves, shading, roughness, random.next2()) : glossyNormal(shading, roughness, random.next2());
     }
     float3 mirror = reflect(direction, facet);
     if (dot(mirror, normal) < 0.01) mirror = normalize(mirror + normal * (0.01 - dot(mirror, normal)));
     float openness = saturate(luminance(light.rgb) / max(luminance(skyAmbient(frame, shading)), 1e-5));
-    float3 above = skyRadiance(frame, mirror, 2.0 + roughness * 5.0);
+    float3 ground = STUDIO ? float3(0.0) : groundLight(frame, shading, surroundings);
+    float3 above = float3(0.0);
+    float low = 0.0;
+    if (grooves.strength > 0.0 && !gathered) {
+        float2 widths = groovedWidths(roughness, grooves.strength);
+        float narrow = sqrt(widths.x);
+        [loop]
+        for (int i = 0; i < GROOVE_TAPS; i++) {
+            float place = ((float(i) + dither) / float(GROOVE_TAPS) * 2.0 - 1.0) * 0.96;
+            float3 bent = normalize(shading + grooves.across * (widths.y * place / sqrt(1.0 - place * place)));
+            float3 toward = reflect(direction, bent);
+            above += skyRadiance(frame, toward, 2.0 + narrow * 5.0) * (1.0 / float(GROOVE_TAPS));
+            low += groundShare(shading, toward, narrow) * (1.0 / float(GROOVE_TAPS));
+        }
+        roughness = sqrt(widths.y);
+    } else {
+        above = skyRadiance(frame, mirror, 2.0 + roughness * 5.0);
+        low = groundShare(shading, mirror, roughness);
+    }
     float3 reflected = (frame->steadyLamps > 0 ? light.rgb * min(1.0, luminance(above) / max(luminance(light.rgb), 1e-6)) : above * min(openness, 1.0)) * material.w;
-    if (!STUDIO) reflected = lerp(reflected, groundLight(frame, shading, surroundings) * material.w, groundShare(shading, mirror, roughness));
+    if (!STUDIO) reflected = lerp(reflected, ground * material.w, low);
     float sharp = gathered ? 1.0 - smoothstep(0.34, 0.52, roughness) : 1.0 - smoothstep(0.16, 0.34, roughness);
     float3 coated = reflected;
     float glossy = layers.coat > 0.0 ? COAT_ROUGHNESS : roughness;

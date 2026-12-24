@@ -33,6 +33,7 @@ impl Step {
     fn look(self, look: Look) -> Look {
         Look {
             bumpy: look.bumpy && !self.depth_only(),
+            layered: look.layered && !self.depth_only(),
             ..look
         }
     }

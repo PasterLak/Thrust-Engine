@@ -6,6 +6,7 @@ mod frame;
 mod guides;
 mod hidden;
 mod lamps;
+mod letters;
 mod lines;
 mod live;
 mod loading;
@@ -15,6 +16,7 @@ mod renderer;
 mod residency;
 mod resolution;
 mod settings;
+mod sheet;
 mod skins;
 mod streaming;
 mod studio;
@@ -34,6 +36,7 @@ pub use scene::{
     SceneStats, Skin, SkinPart, Spot, Studio, View, Visibility,
 };
 pub use settings::{PictureFilter, Settings, Upscaler};
+pub use sheet::{MAX_MARKS, Shape, Sheet, Sprite, Style};
 pub use skins::Actor;
 pub use sun::Environment;
 pub use tracks::{Footprint, Presser, Splash};

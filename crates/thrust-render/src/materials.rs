@@ -21,6 +21,7 @@ pub(crate) struct MaterialRecord {
     pub scatter: f32,
     pub coat: f32,
     pub sheen: f32,
+    pub brushed: f32,
 }
 
 impl MaterialRecord {
@@ -33,7 +34,7 @@ impl MaterialRecord {
             metal: material.metal,
             uv_scale: material.uv_scale,
             flags: material.flags.0
-                | if material.coat > 0.0 || material.sheen > 0.0 {
+                | if material.coat > 0.0 || material.sheen > 0.0 || material.brushed != 0.0 {
                     LAYERED
                 } else {
                     0
@@ -48,6 +49,7 @@ impl MaterialRecord {
             scatter: material.scatter,
             coat: material.coat.clamp(0.0, 1.0),
             sheen: material.sheen.clamp(0.0, 1.0),
+            brushed: material.brushed.clamp(-1.0, 1.0),
         }
     }
 }

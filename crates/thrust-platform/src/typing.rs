@@ -2,6 +2,7 @@ use winit::event::{ElementState, KeyEvent, Modifiers as WindowModifiers};
 use winit::keyboard::{KeyCode, PhysicalKey};
 
 pub(crate) const MOST_TYPED: usize = 64;
+const MAC: bool = cfg!(target_os = "macos");
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Modifiers {
@@ -40,7 +41,7 @@ impl From<&WindowModifiers> for Modifiers {
     fn from(modifiers: &WindowModifiers) -> Self {
         let state = modifiers.state();
         Self {
-            control: state.control_key(),
+            control: state.control_key() || MAC && state.super_key(),
             shift: state.shift_key(),
             alt: state.alt_key(),
         }
@@ -119,17 +120,28 @@ pub(crate) fn strokes(event: &KeyEvent, modifiers: Modifiers, mut put: impl FnMu
         PhysicalKey::Code(code) => Some(code),
         PhysicalKey::Unidentified(_) => None,
     };
-    translate(code, event.text.as_deref(), modifiers, |typed| {
+    translate(code, event.text.as_deref(), modifiers, MAC, |typed| {
         put(Stroke { typed, modifiers });
     });
 }
 
-fn translate(code: Option<KeyCode>, text: Option<&str>, modifiers: Modifiers, mut put: impl FnMut(Typed)) {
+fn translate(
+    code: Option<KeyCode>,
+    text: Option<&str>,
+    modifiers: Modifiers,
+    mac: bool,
+    mut put: impl FnMut(Typed),
+) {
     if let Some(typed) = code.and_then(special) {
         put(typed);
         return;
     }
-    if modifiers.control != modifiers.alt {
+    let shortcut = if mac {
+        modifiers.control
+    } else {
+        modifiers.control != modifiers.alt
+    };
+    if shortcut {
         if let Some(letter) = code.and_then(letter) {
             put(Typed::Shortcut(letter));
         }
@@ -144,10 +156,29 @@ fn translate(code: Option<KeyCode>, text: Option<&str>, modifiers: Modifiers, mu
 mod tests {
     use super::*;
 
-    fn typed(code: KeyCode, text: &str, modifiers: Modifiers) -> Vec<Typed> {
+    fn typed_on(mac: bool, code: KeyCode, text: &str, modifiers: Modifiers) -> Vec<Typed> {
         let mut output = Vec::new();
-        translate(Some(code), Some(text), modifiers, |typed| output.push(typed));
+        translate(Some(code), Some(text), modifiers, mac, |typed| output.push(typed));
         output
+    }
+
+    fn typed(code: KeyCode, text: &str, modifiers: Modifiers) -> Vec<Typed> {
+        typed_on(false, code, text, modifiers)
+    }
+
+    #[test]
+    fn option_writes_letters_on_a_mac() {
+        let option = Modifiers {
+            alt: true,
+            ..Modifiers::default()
+        };
+        let both = Modifiers {
+            control: true,
+            ..option
+        };
+        assert_eq!(typed_on(true, KeyCode::KeyL, "@", option), [Typed::Text('@')]);
+        assert_eq!(typed_on(true, KeyCode::KeyL, "@", both), [Typed::Shortcut('l')]);
+        assert_eq!(typed(KeyCode::KeyL, "l", option), [Typed::Shortcut('l')]);
     }
 
     #[test]
