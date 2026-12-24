@@ -1,4 +1,4 @@
-#include "gather.slang"
+#include "kept_light.slang"
 #include "volumes.slang"
 #include "fogging.slang"
 #include "glass_common.slang"
@@ -160,9 +160,9 @@ void main(uint3 id: SV_DispatchThreadID) {
             Random lampNoise = Random(id.xy, frame->index, 41);
             bool indoors = frame->steadyLamps > 0;
             float3 around = cachedIndirect(frame, surface, known);
-            if (indoors && !known) around = bounceLight(frame, surface, lampNoise, known);
+            if (indoors && !known) around = frame->keptLight != nullptr ? keptLight(frame, surface, lampNoise) : bounceLight(frame, surface, lampNoise, known);
             traced = shadeSecondary(frame, surface, around);
-            if (!indoors || !known) traced += secondLamps(frame, surface, surface.shading, 1.0, lampNoise);
+            if (!indoors || !known) traced += indoors ? seenLamps(frame, surface, surface.shading, lampNoise) : secondLamps(frame, surface, surface.shading, 1.0, lampNoise);
             traced = clear * applyFog(frame, traced, mirror, reach);
         } else {
             traced = clear * celestial(frame, mirror, false);

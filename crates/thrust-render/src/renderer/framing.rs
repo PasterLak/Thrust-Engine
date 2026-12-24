@@ -180,7 +180,10 @@ impl Renderer {
             decals: gpu.address(scene.decals.buffer)?,
             decal_nodes: gpu.address(scene.decals.nodes)?,
             boards: 0,
-            unused: [0; 2],
+            kept_light: match scene.kept_light {
+                Some(cells) => gpu.address(cells)?,
+                None => 0,
+            },
             guides: scene.guides.address(gpu)?,
             raster: match self.clusters() {
                 Some(clusters) => gpu.address(clusters.work)?,

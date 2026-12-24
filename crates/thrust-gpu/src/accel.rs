@@ -244,6 +244,16 @@ impl Gpu {
     }
 }
 
+unsafe fn build_one(
+    accel: &ash::khr::acceleration_structure::Device,
+    commands: vk::CommandBuffer,
+    info: &vk::AccelerationStructureBuildGeometryInfoKHR<'_>,
+    ranges: &[vk::AccelerationStructureBuildRangeInfoKHR],
+) {
+    let first = ranges.as_ptr();
+    unsafe { (accel.fp().cmd_build_acceleration_structures_khr)(commands, 1, info, &first) };
+}
+
 impl Commands<'_> {
     pub fn refit_blas(&mut self, name: &'static str, ids: &[BlasId]) {
         if ids.is_empty() {
@@ -261,9 +271,7 @@ impl Commands<'_> {
                         device_address: refit.scratch.address,
                     });
                 unsafe {
-                    gpu.context
-                        .accel
-                        .cmd_build_acceleration_structures(raw, &[info], &[&refit.ranges]);
+                    build_one(&gpu.context.accel, raw, &info, &refit.ranges);
                 }
             }
         });
@@ -278,9 +286,7 @@ impl Commands<'_> {
                     device_address: refit.scratch.address,
                 });
             gpu.frames[gpu.frame].time(&gpu.context.device, self.raw, name, |raw| unsafe {
-                gpu.context
-                    .accel
-                    .cmd_build_acceleration_structures(raw, &[info], &[&refit.ranges]);
+                build_one(&gpu.context.accel, raw, &info, &refit.ranges);
             });
         }
     }
@@ -296,9 +302,7 @@ impl Commands<'_> {
                 device_address: rebuild.scratch.address,
             });
         gpu.frames[gpu.frame].time(&gpu.context.device, self.raw, name, |raw| unsafe {
-            gpu.context
-                .accel
-                .cmd_build_acceleration_structures(raw, &[info], &[&ranges]);
+            build_one(&gpu.context.accel, raw, &info, &ranges);
         });
     }
 }

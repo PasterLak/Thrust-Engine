@@ -18,6 +18,13 @@ Many local lights of every usual kind, lit by day and by night, for a cost that 
 ## Light in rooms
 In scenes with a lamp that shines by day, the last bounce tests whether it sees the sky, and rough surfaces do not reflect more sky than the light that reaches them, in the color of that light. A surface found in the light of the last frame already holds its lamps, so they are not added again. Other scenes keep the cheaper guess.
 
+## Kept light
+Surfaces seen only in a mirror or through glass have no light from the last frame. In scenes with lamps their bounced light is kept in the world, so it neither flickers nor differs between two eyes.
+- A cell is 0.25 m wide up to 8 m from the eye and doubles with each doubling of the distance, one for each of six directions. A place reads the four cells around it and blends them.
+- A cell holds a running mean of 48 samples. Until a place has 32 it takes one more on each visit, later one visit in ten does. A sample is one bounce that reads the kept light where it lands, so further bounces follow by themselves.
+- 65 536 cells of 16 bytes, 1 MB, made with a scene that has lamps. A cell nobody renewed for 600 frames may be taken. Two writers of a cell may lose a sample, never more.
+- Such surfaces take up to three lamps with a shadow ray each, so the panel of the next room, hidden by a wall, does not make them flicker.
+
 ## Limits
 - 4096 lamps and shining meshes together, 64 bytes each and 64 for the tree.
 - Shining meshes must be scaled evenly for their brightness to be exact. They and panels do not light the fog.

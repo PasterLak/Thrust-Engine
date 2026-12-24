@@ -23,6 +23,7 @@ pub(crate) struct Scene {
     pub decals: Decals,
     pub rooms: BufferId,
     pub room_light: BufferId,
+    pub kept_light: Option<BufferId>,
     pub room_count: u32,
     pub instances: BufferId,
     pub animated: BufferId,
@@ -39,6 +40,8 @@ pub(crate) struct Scene {
     pub clusters: Option<ClusterBuffers>,
     pub stats: SceneStats,
 }
+
+const KEPT_LIGHT_BYTES: usize = 65_536 * 16;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -285,6 +288,11 @@ impl Scene {
             live,
             tracks,
             room_light: gpu.create_buffer_with(bytemuck::cast_slice(room_light))?,
+            kept_light: if desc.lamps.is_empty() {
+                None
+            } else {
+                Some(gpu.create_buffer_with(&vec![0; KEPT_LIGHT_BYTES])?)
+            },
             room_count: desc.rooms.len() as u32,
             rooms: gpu.create_buffer_with(bytemuck::cast_slice(&rooms))?,
             geometries,

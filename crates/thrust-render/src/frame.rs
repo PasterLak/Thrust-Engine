@@ -134,7 +134,7 @@ pub(crate) struct FrameData {
     pub decals: u64,
     pub decal_nodes: u64,
     pub boards: u64,
-    pub unused: [u32; 2],
+    pub kept_light: u64,
     pub studio: StudioData,
 }
 

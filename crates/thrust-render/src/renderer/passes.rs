@@ -304,6 +304,11 @@ impl Renderer {
             source: light.slot(),
             ..push
         };
+        let kept = self
+            .scene
+            .as_ref()
+            .and_then(|scene| scene.kept_light)
+            .map(Resource::Buffer);
         let compose = declaring
             .tracing("compose", Shader::Compose, lit, size)
             .reads(
@@ -319,7 +324,8 @@ impl Renderer {
                     t.light_history[before],
                 ]),
             )
-            .writes(Usage::Compute, &[image(f.hdr)]);
+            .writes(Usage::Compute, &[image(f.hdr)])
+            .writes(Usage::Compute, kept.as_slice());
         if self.reconstructing() {
             compose.writes(Usage::Compute, &images(f.guides));
         }
@@ -337,7 +343,8 @@ impl Renderer {
                     ]),
                 )
                 .reads(Usage::Compute, &[exposure])
-                .writes(Usage::Compute, &[image(f.hdr)]);
+                .writes(Usage::Compute, &[image(f.hdr)])
+                .writes(Usage::Compute, kept.as_slice());
         }
         self.declare_particles(declaring, data, push);
         self.declare_upscaling(declaring, data, push);

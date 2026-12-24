@@ -1,5 +1,5 @@
 #include "glass_common.slang"
-#include "gather.slang"
+#include "kept_light.slang"
 #include "volumes.slang"
 #include "fogging.slang"
 
@@ -40,9 +40,11 @@ float3 seenLight(Frame* frame, Hit hit, float3 origin, float3 direction, float t
     bool known;
     float3 light = cachedIndirect(frame, surface, known);
     float3 start = offsetOrigin(surface.position, surface.normal, 1.0);
-    if (!known) light = softLight(frame, start, surface.normal, surface.shading, rays, random);
+    bool indoors = frame->steadyLamps > 0 && frame->keptLight != nullptr;
+    if (!known && indoors) light = keptLight(frame, surface, random);
+    if (!known && !indoors) light = softLight(frame, start, surface.normal, surface.shading, rays, random);
     light = shadeSecondary(frame, surface, light);
-    if (!known) light += secondLamps(frame, surface, surface.shading, 1.0, random);
+    if (!known) light += indoors ? seenLamps(frame, surface, surface.shading, random) : secondLamps(frame, surface, surface.shading, 1.0, random);
     return applyFog(frame, light, direction, travelled + hit.distance);
 }
 
@@ -68,7 +70,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     if (isGlass(frame, hit)) {
         Crossing entry = crossingAt(frame, hit, origin, first);
         uint mask = MASK_ALL & ~4u;
-        int branches = entry.roughness > 0.1 ? 1 + FROSTED : 2;
+        int branches = entry.roughness > 0.1 ? 1 + (rays == 1 ? FROSTED / 2 : FROSTED) : 2;
         [loop]
         for (int branch = 0; branch < branches; branch++) {
             float3 facet = glassFacet(entry, first, random.next2());

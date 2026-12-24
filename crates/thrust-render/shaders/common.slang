@@ -119,6 +119,12 @@ struct Board {
     uint spare[2];
 };
 
+struct LightCell {
+    uint key;
+    uint stamp;
+    uint2 light;
+}
+
 struct LampNode {
     float3 low;
     uint next;
@@ -456,7 +462,7 @@ struct Frame {
     Decal* decals;
     LampNode* decalNodes;
     Board* boards;
-    uint unused[2];
+    LightCell* keptLight;
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;
