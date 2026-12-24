@@ -59,13 +59,24 @@ void applySkin(Frame* frame, inout Surface surface, Hit hit, float cone, bool de
     float3 worldAlong = mul(toWorld, record.vertices[corners[1]].position - a2);
     float3 worldAcross = mul(toWorld, record.vertices[corners[2]].position - a2);
     float scale = length(toWorld[0]);
-    float folds = material.verge;
+    float3 normal = cross(along, across);
+    if (dot(normal, normal) < 1e-20) return;
+    float3 u = normalize(along);
+    float3 v = normalize(cross(normal, along));
+    float across1 = dot(across, u);
+    float across2 = dot(across, v);
+    float perAlong = 1.0 / length(along);
+    float foldA = record.vertices[corners[0]].uv.y;
+    float slopeU = (record.vertices[corners[1]].uv.y - foldA) * perAlong;
+    float slopeV = (record.vertices[corners[2]].uv.y - foldA - slopeU * across1) / across2;
+    float slopeSquare = slopeU * slopeU + slopeV * slopeV;
+    float folds = material.verge * (1.0 - smoothstep(1.7, 4.0, slopeSquare));
     Triangle drawn = Triangle(record, primitive);
     float2 marks = drawn.a.uv * weights.x + drawn.b.uv * weights.y + drawn.c.uv * weights.z;
     SkinSpot spot = { a + along * weights.y + across * weights.z, marks.x, marks.y };
 
     float broad = skinNoise(frame, spot.place, 0.07) * 0.6 + skinNoise(frame, spot.place + 0.21, 0.018) * 0.4;
-    float flush = saturate(folds > 0.0 ? spot.flush * folds : 0.0);
+    float flush = saturate(material.verge > 0.0 ? spot.flush * material.verge : 0.0);
     float blood = saturate(flush * 1.0 + (broad - 0.5) * 0.9 + 0.22);
     float3 color = surface.albedo * lerp(float3(0.98, 1.03, 1.0), float3(1.08, 0.76, 0.72), blood);
     float tan = smoothstep(0.72, 0.92, valueNoise3(spot.place * 620.0 + 3.0)) * smoothstep(0.45, 0.75, valueNoise3(spot.place * 95.0 + 11.0));
@@ -82,20 +93,9 @@ void applySkin(Frame* frame, inout Surface surface, Hit hit, float cone, bool de
 
     float fine = saturate(1.5 - pixel / 0.0006);
     surface.albedo *= lerp(1.0, 0.86 + 0.22 * skinCells(frame, spot.place), fine);
-    float3 normal = cross(along, across);
-    if (dot(normal, normal) < 1e-20) return;
-    float3 u = normalize(along);
-    float3 v = normalize(cross(normal, along));
-    float across1 = dot(across, u);
-    float across2 = dot(across, v);
-    float3 worldU = worldAlong / length(along);
+    float3 worldU = worldAlong * perAlong;
     float3 worldV = (worldAcross - worldU * across1) / across2;
     float step = clamp(pixel * 0.7, 0.00008, 0.0006);
-    float perAlong = 1.0 / length(along);
-    Vertex* now = record.vertices;
-    float foldA = now[corners[0]].uv.y;
-    float slopeU = (now[corners[1]].uv.y - foldA) * perAlong;
-    float slopeV = (now[corners[2]].uv.y - foldA - slopeU * across1) / across2;
     float heights[3];
     [loop]
     for (int i = 0; i < 3; i++) {
