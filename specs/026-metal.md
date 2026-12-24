@@ -1,0 +1,55 @@
+# 026 Metal renderer
+
+## Goal
+The scenes of the OpenGL renderer run on Macs through Metal, faster than through Apple's frozen OpenGL 4.1, with the same picture and the same memory limits.
+
+## Layers
+| Crate | Role |
+|---|---|
+| `thrust-raster` | Everything both raster renderers share on the CPU: culling, instance lists, cascades, lamps, sky, meshes, materials, actors and `Renderer<B: Backend>`. No GPU API |
+| `thrust-gl`, `thrust-metal` | One `Backend` each: buffers, textures, targets, shaders and the passes of a frame. `Renderer` is an alias for the shared one with that backend |
+| `thrust-platform`, feature `metal` | `MetalSurface`: a `CAMetalLayer` in the view of a window. The rest of Metal is inside `thrust-metal` |
+
+`Backend` is a compile-time parameter, so no call goes through a table. `thrust-metal` compiles to an empty crate outside macOS. Its Metal types stay inside.
+
+A program picks one: `MetalContext::for_window(window, MetalConfig::default())` or `MetalContext::offscreen(..)`, then `Renderer::new(context, &config)`. All other calls equal `thrust-gl`.
+
+## Frame
+- One command buffer: uploads, shadow cascades, the lit pass with sky and water, scaling to the output. The drawable is taken last, in `present`, so the window is held for the shortest time.
+- At most two earlier frames are in flight. `begin_frame` waits for the third.
+- Buffers written every frame are shared and have one copy per frame in flight. All others are private and change through blits from staging chunks, which are used again when their frame is done. A blit has to be a multiple of 4 bytes, so 16 bit indices are filled up to whole words.
+- Reversed depth in the lit pass, ordinary depth in the shadows.
+- Vertices are pulled by index from buffers. Base vertex and base instance replace the attribute offsets of OpenGL.
+- On Apple GPUs multisampled colour and depth are memoryless. On Intel and AMD they are private textures.
+
+## Shaders
+`shaders/*.metal` are joined into one library and compiled at start, because the offline compiler is part of Xcode and not of every Mac. Function constants make the variants. The formulas repeat the GLSL ones, and `metal_compare` keeps both alike: change both.
+
+## Devices
+`MetalConfig::low_power` picks the GPU that is built into the processor. BC textures are used where the GPU has them, ETC2 on Apple GPUs without BC, else plain RGBA.
+
+## Cost
+MacBook Pro 16 (i7-9750H, Radeon Pro 5300M), 1280x720, desktop quality, 4 samples, medians. `whole` is the time from the first call to the finished GPU work. The OpenGL timer query on macOS reports more than the whole frame takes, so GPU times are given for Metal only.
+
+| Scene | Metal whole | Metal CPU | Metal GPU | OpenGL whole |
+|---|---:|---:|---:|---:|
+| `village` street | 7.1 ms | 1.8 ms | 4.9 ms | 8.2 ms |
+| `village` shore | 4.9 ms | 1.6 ms | 2.7 ms | 5.8 ms |
+| `village` mist | 7.6 ms | 1.8 ms | 5.3 ms | 9.1 ms |
+| `village` night | 7.9 ms | 1.9 ms | 5.7 ms | 10.1 ms |
+| 100 actors with 6144 triangles each | 4.2 ms | 0.4 ms | 3.4 ms | 5.9 ms |
+| 8000 instances, 1000 added and removed per frame | 5.0 ms | 0.9 ms | 3.8 ms | 6.3 ms |
+
+## Not tested
+Apple GPUs, a screen with another refresh rate than 60 Hz, moving a window between screens. What `thrust-gl` leaves out of a scene is left out here too (`022-opengl.md`).
+
+## Errors
+`metal.context`, `metal.shader`, `metal.memory`, `metal.call`, `metal.limit` (a texture format was asked for that the GPU lacks), `metal.picture`, `metal.surface`, and the shared `raster.scene`, `raster.memory`, `raster.limit` and `render.room`.
+
+## Acceptance
+Run with `MTL_DEBUG_LAYER=1`, which turns on Metal's own validation.
+- `cargo tree -p thrust-metal -e normal` contains neither `glow` nor `ash`.
+- `metal_village` renders with both GPUs (`--low-power`) and both qualities (`--phone`) without a problem.
+- `metal_compare` finds a mean difference below 1 of 255 to `thrust-gl`, over tiles of 16 pixels. Measured: 0.3 to 0.5.
+- `metal_moving` passes the checks of `moving`: memory is constant and frames allocate nothing.
+- `metal_window 3300` runs for a minute with constant memory.

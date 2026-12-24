@@ -18,7 +18,7 @@ pub struct Eyes<'a> {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct Camera {
+pub(crate) struct Camera {
     pub eye: Vec3,
     pub right: Vec3,
     pub up: Vec3,

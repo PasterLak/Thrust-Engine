@@ -59,6 +59,10 @@ void main(uint3 id: SV_DispatchThreadID) {
     if (any(id.xy >= frame->outputSize)) return;
     float exposure = frame->exposure[0];
     float2 uv = (float2(id.xy) + 0.5) / float2(frame->outputSize);
+    if (isHidden(frame, uv)) {
+        images[frame->resolved][id.xy] = float4(0.0);
+        return;
+    }
     float2 position = uv * float2(frame->size) - frame->jitter;
     int2 center = int2(floor(position));
     float ratio = float(frame->outputSize.x) / float(frame->size.x);
@@ -101,7 +105,8 @@ void main(uint3 id: SV_DispatchThreadID) {
     float3 result = weightSum > 1e-4 ? current : mean;
     float samples = 1.0;
     if (frame->reset == 0 && all(previousUv > 0.0) && all(previousUv < 1.0)) {
-        float4 stored = sampleHistory(frame, previousUv);
+        bool aside = isAside(frame, uv);
+        float4 stored = aside ? textures[frame->previousResolved].SampleLevel(samplers[1], previousUv, 0.0) : sampleHistory(frame, previousUv);
         float3 history = toYcocg(toWorking(stored.rgb, exposure));
         float speed = length(motion * float2(frame->outputSize));
         float width = lerp(1.7, 1.0, saturate(speed * 0.1));

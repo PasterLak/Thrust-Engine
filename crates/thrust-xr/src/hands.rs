@@ -1,6 +1,9 @@
-use crate::{failed, pose};
+use crate::joints::{Joints, bare_hand};
+use crate::{Headset, failed, pose};
 use openxr as xr;
 use thrust_core::{Pose, Result};
+
+type Source = xr::HandTrackingDataSourceEXT;
 
 const TOUCH: &str = "/interaction_profiles/oculus/touch_controller";
 const INDEX: &str = "/interaction_profiles/valve/index_controller";
@@ -23,6 +26,14 @@ pub struct Hand {
     pub secondary: bool,
     pub stick_pressed: bool,
     pub menu: bool,
+    pub joints: Option<Joints>,
+    pub bare: bool,
+}
+
+struct Tracker {
+    raw: xr::HandTracker,
+    tells_source: bool,
+    aim: Option<Pose>,
 }
 
 pub(crate) struct Hands {
@@ -37,14 +48,22 @@ pub(crate) struct Hands {
     stick_pressed: xr::Action<bool>,
     menu: xr::Action<bool>,
     haptic: xr::Action<xr::Haptic>,
+    simple: xr::Path,
+    trackers: [Option<Tracker>; 2],
 }
 
 impl Hands {
-    pub fn new(instance: &xr::Instance, session: &xr::Session<xr::Vulkan>) -> Result<Self> {
-        Self::create(instance, session).map_err(failed("controllers"))
+    pub fn new(headset: &Headset, session: &xr::Session<xr::Vulkan>) -> Result<Self> {
+        Self::create(headset, session).map_err(failed("controllers"))
     }
 
-    fn create(instance: &xr::Instance, session: &xr::Session<xr::Vulkan>) -> xr::Result<Self> {
+    fn create(headset: &Headset, session: &xr::Session<xr::Vulkan>) -> xr::Result<Self> {
+        let instance = &headset.instance;
+        let sees = instance.supports_hand_tracking(headset.system).unwrap_or(false);
+        let trackers = [xr::Hand::LEFT, xr::Hand::RIGHT].map(|hand| {
+            sees.then(|| Tracker::new(instance, session, hand))
+                .and_then(xr::Result::ok)
+        });
         let set = instance.create_action_set("hands", "Hands", 0)?;
         let sides = [
             instance.string_to_path(xr::USER_HAND_LEFT)?,
@@ -67,6 +86,8 @@ impl Hands {
             stick_pressed: set.create_action("stick_pressed", "Press stick", &sides)?,
             menu: set.create_action("menu", "Menu", &sides)?,
             haptic: set.create_action("haptic", "Vibration", &sides)?,
+            simple: instance.string_to_path(SIMPLE)?,
+            trackers,
             sides,
             set,
         };
@@ -128,20 +149,51 @@ impl Hands {
         }
     }
 
+    pub fn sees_hands(&self) -> bool {
+        self.trackers.iter().any(Option::is_some)
+    }
+
     pub fn read(
-        &self,
+        &mut self,
         session: &xr::Session<xr::Vulkan>,
         base: &xr::Space,
         time: xr::Time,
+        head: Pose,
     ) -> Result<[Hand; 2]> {
         session
             .sync_actions(&[xr::ActiveActionSet::new(&self.set)])
             .map_err(failed("read controllers"))?;
-        let read = |side| {
-            self.hand(session, base, time, side)
-                .map_err(failed("read a controller"))
-        };
-        Ok([read(0)?, read(1)?])
+        let mut hands = [Hand::default(); 2];
+        for (index, side) in [Side::Left, Side::Right].into_iter().enumerate() {
+            let held = self
+                .hand(session, base, time, index)
+                .map_err(failed("read a controller"))?;
+            hands[index] = held;
+            let Some(tracker) = &mut self.trackers[index] else {
+                continue;
+            };
+            let found = tracker.find(base, time).map_err(failed("read a hand"))?;
+            let Some((joints, source)) = found else {
+                tracker.aim = None;
+                continue;
+            };
+            let bare = match source {
+                Some(source) => source == Source::UNOBSTRUCTED,
+                None => {
+                    held.grip.is_none()
+                        || session
+                            .current_interaction_profile(self.sides[index])
+                            .is_ok_and(|profile| profile == self.simple)
+                }
+            };
+            if bare {
+                hands[index] = tracker.steady(bare_hand(joints, side, head));
+            } else {
+                tracker.aim = None;
+                hands[index].joints = Some(joints);
+            }
+        }
+        Ok(hands)
     }
 
     fn hand(
@@ -165,6 +217,8 @@ impl Hands {
             secondary: pressed(&self.secondary)?,
             stick_pressed: pressed(&self.stick_pressed)?,
             menu: pressed(&self.menu)?,
+            joints: None,
+            bare: false,
         })
     }
 
@@ -185,8 +239,55 @@ impl Hands {
     }
 }
 
+impl Tracker {
+    fn new(instance: &xr::Instance, session: &xr::Session<xr::Vulkan>, hand: xr::Hand) -> xr::Result<Self> {
+        let sources = [Source::UNOBSTRUCTED, Source::CONTROLLER];
+        if instance.exts().ext_hand_tracking_data_source.is_some()
+            && let Ok(raw) = session.create_hand_tracker_with_data_sources(hand, &sources)
+        {
+            return Ok(Self {
+                raw,
+                tells_source: true,
+                aim: None,
+            });
+        }
+        Ok(Self {
+            raw: session.create_hand_tracker(hand)?,
+            tells_source: false,
+            aim: None,
+        })
+    }
+
+    fn find(&self, base: &xr::Space, time: xr::Time) -> xr::Result<Option<(Joints, Option<Source>)>> {
+        let found = if self.tells_source {
+            base.locate_hand_joints_with_data_source(&self.raw, time)?
+                .map(|(joints, source)| (joints, Some(source)))
+        } else {
+            base.locate_hand_joints(&self.raw, time)?
+                .map(|joints| (joints, None))
+        };
+        Ok(found.and_then(|(joints, source)| {
+            let known = joints.iter().all(|joint| is_known(joint.location_flags));
+            known.then(|| (joints.map(|joint| pose(joint.pose)), source))
+        }))
+    }
+
+    fn steady(&mut self, mut hand: Hand) -> Hand {
+        if let (Some(aim), Some(last)) = (&mut hand.aim, self.aim) {
+            let turned = last.rotation.angle_between(aim.rotation);
+            let share = (0.15 + turned * 8.0).min(1.0);
+            aim.rotation = last.rotation.slerp(aim.rotation, share);
+        }
+        self.aim = hand.aim;
+        hand
+    }
+}
+
+fn is_known(flags: xr::SpaceLocationFlags) -> bool {
+    flags.contains(xr::SpaceLocationFlags::POSITION_VALID | xr::SpaceLocationFlags::ORIENTATION_VALID)
+}
+
 fn locate(space: &xr::Space, base: &xr::Space, time: xr::Time) -> xr::Result<Option<Pose>> {
     let found = space.locate(base, time)?;
-    let needed = xr::SpaceLocationFlags::POSITION_VALID | xr::SpaceLocationFlags::ORIENTATION_VALID;
-    Ok(found.location_flags.contains(needed).then(|| pose(found.pose)))
+    Ok(is_known(found.location_flags).then(|| pose(found.pose)))
 }

@@ -1,0 +1,212 @@
+use crate::backend::{Backend, BufferKind, BufferUse, Filter, Pixels, TextureLayout};
+use crate::cascades::{Cascade, Eye};
+use crate::lamps::{CELLS, LampData, slices};
+use crate::materials::SurfaceData;
+use crate::meshes::Batch;
+use crate::scene::Scene;
+use crate::sky::SkyLight;
+use thrust_core::Result;
+use thrust_core::bytemuck::{Pod, Zeroable};
+use thrust_core::math::{Mat4, Vec2, Vec3};
+use thrust_scene::{Environment, Sky, View};
+
+pub const CASCADES: usize = 4;
+pub const NEAR: f32 = 0.1;
+pub const FAR: f32 = 6000.0;
+
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+pub struct FrameData {
+    view_projection: Mat4,
+    cascades: [Mat4; CASCADES],
+    ambient: [[f32; 4]; 4],
+    splits: [f32; CASCADES],
+    cascade_texels: [f32; CASCADES],
+    eye: Vec3,
+    time: f32,
+    right: Vec3,
+    tan_x: f32,
+    up: Vec3,
+    tan_y: f32,
+    forward: Vec3,
+    exposure: f32,
+    light: Vec3,
+    night: f32,
+    light_color: Vec3,
+    cloud_cover: f32,
+    sun: Vec3,
+    snow: f32,
+    moon: Vec3,
+    wetness: f32,
+    wind_heading: [f32; 2],
+    wind: f32,
+    mist: f32,
+    size: Vec2,
+    cell_scale: f32,
+    cell_bias: f32,
+    rain: f32,
+    snowfall: f32,
+    shadow_texel: f32,
+    padding: f32,
+}
+
+pub(crate) struct FrameCopy<B: Backend> {
+    pub frame: B::Buffer,
+    pub lamps: B::Buffer,
+    pub cells: B::Texture,
+}
+
+pub struct Frame<'a, B: Backend> {
+    pub(crate) scene: &'a Scene<B>,
+    pub(crate) copy: &'a FrameCopy<B>,
+    pub(crate) sky: &'a B::Texture,
+    pub(crate) index: usize,
+    pub(crate) lit: usize,
+}
+
+pub(crate) struct FrameInput<'a, B: Backend> {
+    pub view: &'a View,
+    pub environment: &'a Environment,
+    pub sky: &'a Sky,
+    pub light: &'a SkyLight<B>,
+    pub eye: &'a Eye,
+    pub cascades: &'a [Option<Cascade>; CASCADES],
+    pub exposure: f32,
+    pub size: [u32; 2],
+    pub shadow_side: u32,
+}
+
+impl FrameData {
+    pub(crate) fn new<B: Backend>(input: &FrameInput<B>) -> Self {
+        let (eye, sky, environment) = (input.eye, input.sky, input.environment);
+        let mut data = Self::zeroed();
+        for (index, cascade) in input.cascades.iter().enumerate() {
+            if let Some(cascade) = cascade {
+                data.cascades[index] = cascade.matrix;
+                data.splits[index] = cascade.end;
+                data.cascade_texels[index] = cascade.texel;
+            }
+        }
+        let covered = environment.rain.max(environment.snowfall * 0.8);
+        let [cell_scale, cell_bias] = slices();
+        Self {
+            view_projection: eye.matrix(NEAR, FAR),
+            ambient: input.light.ambient.map(|color| color.extend(0.0).to_array()),
+            eye: eye.place,
+            time: input.view.time,
+            right: eye.right,
+            tan_x: eye.tan[0],
+            up: eye.up,
+            tan_y: eye.tan[1],
+            forward: eye.forward,
+            exposure: input.exposure,
+            light: sky.light,
+            night: sky.night,
+            light_color: sky.light_color,
+            cloud_cover: environment.cloud_cover + (0.97 - environment.cloud_cover) * covered,
+            sun: sky.sun,
+            snow: environment.snow,
+            moon: sky.moon,
+            wetness: environment.wetness,
+            wind_heading: environment.wind_heading,
+            wind: environment.wind,
+            mist: environment.mist,
+            size: Vec2::new(input.size[0] as f32, input.size[1] as f32),
+            cell_scale,
+            cell_bias,
+            rain: environment.rain,
+            snowfall: environment.snowfall,
+            shadow_texel: 1.0 / input.shadow_side as f32,
+            ..data
+        }
+    }
+}
+
+impl<'a, B: Backend> Frame<'a, B> {
+    pub fn lit_cascades(&self) -> usize {
+        self.lit
+    }
+
+    pub fn frame(&self) -> &'a B::Buffer {
+        &self.copy.frame
+    }
+
+    pub fn lamps(&self) -> &'a B::Buffer {
+        &self.copy.lamps
+    }
+
+    pub fn cells(&self) -> &'a B::Texture {
+        &self.copy.cells
+    }
+
+    pub fn sky(&self) -> &'a B::Texture {
+        self.sky
+    }
+
+    pub fn instances(&self) -> &'a B::Texture {
+        self.scene.world.map()
+    }
+
+    pub fn bones_and_morphs(&self) -> [&'a B::Texture; 2] {
+        self.scene.actors.maps()
+    }
+
+    pub fn visible(&self) -> &'a B::Buffer {
+        &self.scene.visible[self.index]
+    }
+
+    pub fn vertices(&self) -> &'a B::Buffer {
+        &self.scene.meshes.vertices
+    }
+
+    pub fn indices(&self) -> &'a B::Buffer {
+        &self.scene.meshes.indices
+    }
+
+    pub fn influences(&self) -> &'a B::Buffer {
+        &self.scene.meshes.influences
+    }
+
+    pub fn surface(&self, material: u32) -> (&'a B::Buffer, usize, usize) {
+        let materials = &self.scene.materials;
+        let offset = material as usize * materials.stride;
+        (&materials.surfaces, offset, size_of::<SurfaceData>())
+    }
+
+    pub fn textures(&self, material: u32) -> [&'a B::Texture; 3] {
+        self.scene.materials.textures(material as usize)
+    }
+
+    pub fn batches(&self, view: usize, water: bool) -> impl Iterator<Item = Batch<'a>> + use<'a, B> {
+        let scene = self.scene;
+        let parts = scene.meshes.parts.iter();
+        parts
+            .filter(move |part| part.look.water == water && part.indices > 0)
+            .filter_map(move |part| {
+                let [start, count] = scene.world.group(view, part.mesh as usize);
+                (count > 0).then_some(Batch { part, start, count })
+            })
+    }
+}
+
+impl<B: Backend> FrameCopy<B> {
+    pub fn new(device: &B, lamp_layers: u32) -> Result<Self> {
+        let size = [(CELLS[0] * CELLS[2]) as u32, CELLS[1] as u32 * lamp_layers];
+        let cells = TextureLayout::plain(Pixels::Cells, size, Filter::Exact, None);
+        Ok(Self {
+            frame: device.buffer(BufferKind::Uniforms, size_of::<FrameData>(), BufferUse::PerFrame)?,
+            lamps: device.buffer(BufferKind::Uniforms, size_of::<LampData>(), BufferUse::PerFrame)?,
+            cells: device.texture(cells)?,
+        })
+    }
+
+    pub fn delete(self, device: &B) {
+        device.delete_buffer(self.frame);
+        device.delete_buffer(self.lamps);
+        device.delete_texture(self.cells);
+    }
+
+    pub fn bytes(&self) -> usize {
+        B::buffer_bytes(&self.frame) + B::buffer_bytes(&self.lamps) + B::texture_bytes(&self.cells)
+    }
+}

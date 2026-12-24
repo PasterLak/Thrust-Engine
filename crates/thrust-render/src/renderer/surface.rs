@@ -1,9 +1,27 @@
 use super::Renderer;
 use crate::canvas::Canvas;
+use crate::scene::Board;
+use thrust_core::math::Vec2;
 use thrust_core::{Result, bytemuck};
 use thrust_gpu::{BufferKind, Gpu};
 
 impl Renderer {
+    pub fn set_target(&mut self, milliseconds: f32) {
+        self.scaler.set_target(milliseconds);
+    }
+
+    pub fn paint_board(&mut self, gpu: &mut Gpu, index: usize, canvas: &Canvas) -> Result<()> {
+        self.boards.paint(gpu, index, canvas)
+    }
+
+    pub fn place_board(&mut self, index: usize, board: Option<Board>) -> Result<()> {
+        self.boards.place(index, board)
+    }
+
+    pub fn hide_corners(&mut self, gpu: &mut Gpu, eye: usize, outline: &[Vec2]) -> Result<()> {
+        self.hidden.set(gpu, eye.min(1), outline)
+    }
+
     pub fn resize(&mut self, gpu: &mut Gpu, output: [u32; 2]) -> Result<()> {
         if output == self.output || output.contains(&0) {
             return Ok(());

@@ -55,6 +55,7 @@ struct Emitter {
     center: Vec3,
     reach: f32,
     area: f32,
+    hidden: bool,
 }
 
 pub(crate) struct Lamps {
@@ -226,6 +227,7 @@ impl Lamps {
                     center,
                     reach,
                     area,
+                    hidden: false,
                 };
                 let (record, bound) = emitter.record(
                     emitters.len(),
@@ -344,10 +346,11 @@ impl Lamps {
 
     pub fn follow(&mut self, instance: usize, transform: Option<&Affine3A>) {
         for index in 0..self.emitters.len() {
-            let emitter = &self.emitters[index];
-            if emitter.instance != instance {
+            if self.emitters[index].instance != instance {
                 continue;
             }
+            self.emitters[index].hidden = transform.is_none();
+            let emitter = &self.emitters[index];
             let place = self.first_emitter + index;
             match transform {
                 Some(transform) => {
@@ -370,10 +373,17 @@ impl Lamps {
                 continue;
             }
             let place = self.first_emitter + index;
-            let mut record = self.records[place];
-            record.color = shine(look).to_array();
-            let bounds = self.bounds[place];
+            let (record, bounds) = recolored(self.records[place], shine(look), self.emitters[index].hidden);
             self.write(place, record, bounds);
+        }
+    }
+
+    pub fn forget(&mut self, instance: usize) {
+        self.follow(instance, None);
+        for emitter in &mut self.emitters {
+            if emitter.instance == instance {
+                (emitter.instance, emitter.material) = (usize::MAX, usize::MAX);
+            }
         }
     }
 
@@ -402,6 +412,22 @@ impl Lamps {
     }
 }
 
+fn glow(color: Vec3, center: Vec3, [reach, area]: [f32; 2]) -> (f32, Option<Bounds>) {
+    let power = color.max_element() * area;
+    let radius = (power / FAINT).sqrt().max(reach * 2.0);
+    (radius, (power > 0.0).then(|| Bounds::ball(center, radius)))
+}
+
+fn recolored(mut record: LampRecord, color: Vec3, hidden: bool) -> (LampRecord, Option<Bounds>) {
+    record.color = color.to_array();
+    if hidden {
+        return (record, None);
+    }
+    let (radius, bounds) = glow(color, record.position.into(), record.shape);
+    record.radius = radius;
+    (record, bounds)
+}
+
 impl Emitter {
     fn record(&self, index: usize, color: Vec3, transform: &Affine3A) -> (LampRecord, Option<Bounds>) {
         let stretch = vec3(
@@ -412,8 +438,7 @@ impl Emitter {
         let scale = stretch.max_element();
         let (center, reach) = (transform.transform_point3(self.center), self.reach * scale);
         let area = self.area * scale * scale;
-        let power = color.max_element() * area;
-        let radius = (power / FAINT).sqrt().max(reach * 2.0);
+        let (radius, bounds) = glow(color, center, [reach, area]);
         let record = LampRecord {
             position: center.to_array(),
             radius,
@@ -424,7 +449,7 @@ impl Emitter {
             profile: NOTHING,
             ..LampRecord::zeroed()
         };
-        (record, (power > 0.0).then(|| Bounds::ball(center, radius)))
+        (record, bounds)
     }
 }
 
@@ -441,6 +466,23 @@ mod tests {
             ..lamp
         };
         assert!(lit.bounds().is_some());
+    }
+
+    #[test]
+    fn a_dark_material_can_be_lit_again() {
+        let emitter = Emitter {
+            instance: 0,
+            material: 0,
+            center: Vec3::ZERO,
+            reach: 0.5,
+            area: 2.0,
+            hidden: false,
+        };
+        let (dark, _) = emitter.record(0, Vec3::ZERO, &Affine3A::IDENTITY);
+        let bright = emitter.record(0, Vec3::ONE, &Affine3A::IDENTITY);
+        assert_eq!(recolored(dark, Vec3::ONE, false), bright);
+        assert!(bright.1.is_some() && recolored(dark, Vec3::ONE, true).1.is_none());
+        assert_eq!(recolored(bright.0, Vec3::ZERO, false), (dark, None));
     }
 
     #[test]

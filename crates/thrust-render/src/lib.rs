@@ -1,8 +1,10 @@
+mod boards;
 mod canvas;
 mod clusters;
 mod decals;
 mod frame;
 mod guides;
+mod hidden;
 mod lamps;
 mod live;
 mod loading;
@@ -26,9 +28,9 @@ use thrust_scene as sun;
 pub use canvas::Canvas;
 pub use renderer::{Eyes, FrameStats, Renderer, RendererConfig};
 pub use scene::{
-    Burst, Decal, Impact, Instance, Lamp, LightSource, Material, MaterialFlags, Motion, Panel, ParticleKind,
-    ParticleRoom, ParticleShape, Room, SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Spot,
-    View, Visibility,
+    Board, Burst, Decal, Impact, Instance, Lamp, LightSource, Material, MaterialFlags, Motion, Panel,
+    ParticleKind, ParticleRoom, ParticleShape, Room, SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin,
+    SkinPart, Spot, View, Visibility,
 };
 pub use settings::{PictureFilter, Settings, Upscaler};
 pub use skins::Actor;

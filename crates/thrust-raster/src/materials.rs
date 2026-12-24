@@ -1,0 +1,247 @@
+use crate::backend::{Backend, BufferKind, BufferUse, Filter, Pixels, TextureLayout};
+use crate::quality::Quality;
+use std::collections::HashMap;
+use thrust_asset::{AssetStore, TextureCoding, TextureJob, TextureKind, load_texture_as};
+use thrust_core::bytemuck::{self, Pod, Zeroable};
+use thrust_core::{Error, Result, parallel};
+use thrust_scene::{Material, MaterialFlags};
+
+const BATCH: usize = 8;
+const GLANCE: u32 = 16;
+const LEAST_SIDE: u32 = 64;
+
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+pub struct SurfaceData {
+    tint: [f32; 3],
+    emissive: f32,
+    roughness: f32,
+    metal: f32,
+    uv_scale: f32,
+    cutoff: f32,
+    flags: u32,
+    padding: [u32; 3],
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct Look {
+    pub water: bool,
+    pub skinned: bool,
+    pub cutout: bool,
+    pub bumpy: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Entry {
+    textures: [Option<usize>; 3],
+    look: Look,
+    hidden: bool,
+}
+
+pub(crate) struct Materials<B: Backend> {
+    entries: Vec<Option<Entry>>,
+    known: HashMap<TextureJob, usize>,
+    textures: Vec<B::Texture>,
+    white: B::Texture,
+    flat: B::Texture,
+    pub surfaces: B::Buffer,
+    pub stride: usize,
+    bumpy: bool,
+    pub texture_bytes: usize,
+    pub texture_side: u32,
+}
+
+fn jobs(material: &Material, bumpy: bool) -> [Option<TextureJob>; 3] {
+    let color = if material.cutout {
+        TextureKind::ColorCutout
+    } else {
+        TextureKind::Color
+    };
+    let normal = material.normal.as_ref().filter(|_| bumpy);
+    let job = |path: Option<&String>, kind| {
+        path.map(|path| TextureJob {
+            path: path.clone(),
+            kind,
+        })
+    };
+    [
+        job(material.albedo.as_ref(), color),
+        job(material.arm.as_ref(), TextureKind::Data),
+        job(normal, TextureKind::Normal),
+    ]
+}
+
+fn largest_side(sources: &[([u32; 2], TextureKind)], coding: TextureCoding, side: u32, budget: usize) -> u32 {
+    let mut limit = side;
+    while limit > LEAST_SIDE {
+        let bytes = sources.iter().map(|(size, kind)| {
+            let shift = (0..16).find(|shift| (size[0] >> shift).max(size[1] >> shift) <= limit);
+            let size = size.map(|side| (side >> shift.unwrap_or(0)).max(4));
+            coding.mip_bytes(*kind, size) * 4 / 3
+        });
+        if bytes.sum::<usize>() <= budget {
+            break;
+        }
+        limit /= 2;
+    }
+    limit
+}
+
+impl<B: Backend> Materials<B> {
+    pub fn new(
+        device: &B,
+        materials: &[Material],
+        room: usize,
+        store: &AssetStore,
+        quality: &Quality,
+    ) -> Result<Self> {
+        let coding = device.limits().coding;
+        let mut known = HashMap::new();
+        let mut wanted = Vec::new();
+        for job in materials
+            .iter()
+            .flat_map(|material| jobs(material, quality.normal_maps))
+            .flatten()
+        {
+            known.entry(job).or_insert_with_key(|job: &TextureJob| {
+                wanted.push(job.clone());
+                wanted.len() - 1
+            });
+        }
+        let glances = parallel::map(&wanted, |job| {
+            load_texture_as(job, store, GLANCE, coding).map(|texture| (texture.source, job.kind))
+        })?;
+        let budget = (quality.texture_megabytes as usize) << 20;
+        let side = largest_side(&glances, coding, quality.texture_side, budget);
+        let mut textures = Vec::with_capacity(wanted.len());
+        for batch in wanted.chunks(BATCH) {
+            let loaded = parallel::map(batch, |job| load_texture_as(job, store, side, coding))?;
+            for (job, texture) in batch.iter().zip(loaded) {
+                textures.push(device.texture(TextureLayout {
+                    levels: texture.mips,
+                    anisotropy: quality.anisotropy,
+                    ..TextureLayout::plain(
+                        Pixels::Material(coding, job.kind),
+                        texture.size,
+                        Filter::Repeating,
+                        Some(&texture.data),
+                    )
+                })?);
+            }
+        }
+        let single = |color: [u8; 4]| {
+            let layout = TextureLayout::plain(Pixels::Rgba8, [1, 1], Filter::Smooth, Some(&color));
+            device.texture(layout)
+        };
+        let stride = size_of::<SurfaceData>().next_multiple_of(device.limits().uniform_alignment);
+        let count = materials.len() + room;
+        let mut output = Self {
+            entries: vec![None; count],
+            known,
+            texture_bytes: textures.iter().map(B::texture_bytes).sum(),
+            textures,
+            white: single([255; 4])?,
+            flat: single([128, 128, 255, 255])?,
+            surfaces: device.buffer(BufferKind::Uniforms, count * stride, BufferUse::Patched)?,
+            stride,
+            bumpy: quality.normal_maps,
+            texture_side: side,
+        };
+        for (index, material) in materials.iter().enumerate() {
+            output.set(device, index, material)?;
+        }
+        Ok(output)
+    }
+
+    pub fn set(&mut self, device: &B, index: usize, material: &Material) -> Result<()> {
+        let mut textures = [None; 3];
+        for (slot, job) in textures.iter_mut().zip(jobs(material, self.bumpy)) {
+            if let Some(job) = job {
+                let place = self.known.get(&job).ok_or_else(|| {
+                    let text = format!("the loaded scene does not know the texture {}", job.path);
+                    Error::new("raster.scene", text)
+                })?;
+                *slot = Some(*place);
+            }
+        }
+        let data = SurfaceData {
+            tint: material.color,
+            emissive: material.emissive,
+            roughness: material.roughness,
+            metal: material.metal,
+            uv_scale: material.uv_scale,
+            cutoff: 0.5,
+            flags: material.flags.0,
+            padding: [0; 3],
+        };
+        device.write_buffer(&self.surfaces, index * self.stride, bytemuck::bytes_of(&data))?;
+        self.entries[index] = Some(Entry {
+            textures,
+            look: Look {
+                water: material.flags.contains(MaterialFlags::SEA),
+                skinned: false,
+                cutout: material.cutout && textures[0].is_some(),
+                bumpy: textures[2].is_some(),
+            },
+            hidden: material.flags.contains(MaterialFlags::DRIP),
+        });
+        Ok(())
+    }
+
+    pub fn clear(&mut self, index: usize) {
+        self.entries[index] = None;
+    }
+
+    pub fn look(&self, index: usize, skinned: bool) -> Option<Look> {
+        let entry = self.entries.get(index).copied().flatten()?;
+        (!entry.hidden).then_some(Look {
+            skinned,
+            ..entry.look
+        })
+    }
+
+    pub fn exists(&self, index: usize) -> bool {
+        self.entries.get(index).is_some_and(Option::is_some)
+    }
+
+    pub fn textures(&self, index: usize) -> [&B::Texture; 3] {
+        let chosen = self.entries[index].map_or([None; 3], |entry| entry.textures);
+        let texture = |slot: usize, missing| chosen[slot].map_or(missing, |slot| &self.textures[slot]);
+        [
+            texture(0, &self.white),
+            texture(1, &self.white),
+            texture(2, &self.flat),
+        ]
+    }
+
+    pub fn texture_count(&self) -> usize {
+        self.textures.len()
+    }
+
+    pub fn buffer_bytes(&self) -> usize {
+        B::buffer_bytes(&self.surfaces)
+    }
+
+    pub fn delete(self, device: &B) {
+        for texture in self.textures {
+            device.delete_texture(texture);
+        }
+        device.delete_texture(self.white);
+        device.delete_texture(self.flat);
+        device.delete_buffer(self.surfaces);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_budget_halves_the_side_until_textures_fit() {
+        let sources = [([1024, 1024], TextureKind::Color); 4];
+        let side = |megabytes: usize| largest_side(&sources, TextureCoding::Bc, 2048, megabytes << 20);
+        assert_eq!(side(8), 2048);
+        assert_eq!(side(1), 512);
+        assert_eq!(side(0), LEAST_SIDE);
+    }
+}

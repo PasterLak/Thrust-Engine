@@ -136,9 +136,10 @@ float3 northernLights(Frame* frame, float3 direction, float time) {
 void main(uint3 id: SV_DispatchThreadID) {
     Frame* frame = push.frame;
     if (STUDIO) return;
-    uint slot = frame->index & 15;
-    uint2 pixel = frame->reset != 0 ? id.xy : id.xy * 4 + uint2(slot & 3, slot >> 2);
-    float time = frame->time - float(slot) * frame->delta;
+    uint halves = push.filterShadow;
+    uint slot = (frame->index >> halves) & 15;
+    uint2 pixel = frame->reset != 0 ? id.xy : uint2(id.x, id.y + push.stepSize) * 4 + uint2(slot & 3, slot >> 2);
+    float time = frame->time - float(slot << halves) * frame->delta;
     uint2 size;
     images[frame->sky].GetDimensions(size.x, size.y);
     float3 direction = decodeSky((float2(pixel) + 0.5) / float2(size));

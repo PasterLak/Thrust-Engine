@@ -1,7 +1,8 @@
 use super::{Device, SAMPLERS, Target, Unit};
-use crate::texture::{Filter, Texture, TextureLayout};
+use crate::texture::{Texture, form};
 use glow::HasContext;
 use thrust_core::{Error, Result};
+use thrust_raster::backend::{Filter, TextureLayout};
 
 impl Device {
     pub fn texture(&self, layout: TextureLayout) -> Result<Texture> {
@@ -40,7 +41,7 @@ impl Device {
             let most = self.can.anisotropy.min(layout.anisotropy);
             unsafe { gl.tex_parameter_f32(target, glow::TEXTURE_MAX_ANISOTROPY_EXT, most) };
         }
-        let form = layout.pixels.form();
+        let form = form(layout.pixels);
         for level in 0..layout.levels {
             let [width, height] = layout.size.map(|side| (side >> level).max(1) as i32);
             let start = layout.pixels.bytes_before(layout.size, level);
@@ -100,7 +101,7 @@ impl Device {
             }
         }
         self.check("texture")?;
-        let bytes = layout.pixels.bytes_before(layout.size, layout.levels) * layout.layers.max(1) as usize;
+        let bytes = layout.bytes();
         Ok(Texture {
             raw,
             target,
@@ -117,7 +118,7 @@ impl Device {
         [x, y, width, height]: [usize; 4],
         bytes: &[u8],
     ) -> Result<()> {
-        let form = texture.pixels.form();
+        let form = form(texture.pixels);
         let most = texture.size.map(|side| (side >> level).max(1) as usize);
         let wanted = texture.pixels.level_bytes([width as u32, height as u32], 0);
         if x + width > most[0] || y + height > most[1] || bytes.len() != wanted || form.compressed {

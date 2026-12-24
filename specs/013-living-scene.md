@@ -47,7 +47,7 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - `Motion::Blanket` shows a mesh of piled snow and raises it with the cover, `Motion::Wilt` shrinks plants under it, `Motion::Shed` drops leaves tree by tree.
 
 ## Volumes
-- `Renderer::set_volumes` takes the `VolumeEmitter`s of the moment: smoke, steam, dust, fire. A kind is only numbers, never engine code: where it starts, direction, reach, radius, spread, speed, how far the wind carries it (`drift`) and a `VolumeMedium` with colour, density, glow and `flame`. The default is chimney smoke.
+- `Renderer::set_volumes` takes the `VolumeEmitter`s of the moment: smoke, steam, dust, fire. A kind is only numbers, never engine code: where it starts, direction, reach, radius, spread, speed, how far the wind carries it (`drift`) and a `VolumeMedium` with colour, density, glow and `flame`. `puffs` from 0 to 1 breaks a steady plume into single clouds. `seed` also varies how a plume leans and swings, so neighbours never move alike. The default is chimney smoke.
 - `volumes.slang` marches each plume near the ray, lit by sun and sky. Glow fades towards the end of the reach and lights only the plume itself: a fire also needs a `LightSource`. `flame` above 0 replaces smoke with tongues that thin out upwards and shift from yellow to red, over a bed of coals. It scales their light, so a fire can die down.
 - Rain and snowfall haze has a height of 320 m and covers the sky too, so far mountains fade into it without an outline.
 - The CPU drops emitters outside the view or further than 200 radii and sorts the rest, nearest first. The GPU gets at most 64 (14 KB for both frame copies) and stops once nothing behind shows through. A frame allocates nothing, an empty list costs nothing. ThrustVillage at 1920x1080 on an RTX 3060 Ti: the compose pass fell from 1.90 to 1.52 ms against the earlier loop over every chimney of the scene, with the same picture.
@@ -93,7 +93,8 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - Only small, light things are dynamic. Heavy objects stay fixed.
 - `Motion::Guided` marks an instance placed by the CPU, `Renderer::guide` moves it or hides it with `None`. Until the first call it stays at its scene transform.
 - The lowest bit of the depth value marks pixels of guided instances in motion. The upscaler drops history where such a pixel was in the last frame and is gone now, so nothing trails behind.
-- Water lies at height 0. `BodyDesc::buoyancy` above 1 floats.
+- `RigidBodies::surround` sets the height of the water, or none, and the highest speed of a body. `BodyDesc::buoyancy` above 1 floats.
+- `hold` drives a body to a wanted pose by velocity, so a held thing pushes others and stops at walls. `release` lets it go with a velocity and a spin. `aim` and `nearest` find what to take, `push` moves one of the capsules made by `add_pusher`.
 
 ## Footsteps
 - `Clip` reads 16-bit WAV, `Playhead` plays it at any pace. The demo mixes two CC0 recordings per step by surface and wetness, and does not repeat a recording twice in a row where a surface has several. Gravel and mud have one each and vary only in pitch, tone and level.

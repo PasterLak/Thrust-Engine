@@ -27,11 +27,8 @@ impl Headset {
                 format!("no OpenXR runtime answers, start or install one: {result}"),
             )
         };
-        if !entry
-            .enumerate_extensions()
-            .map_err(no_runtime)?
-            .khr_vulkan_enable2
-        {
+        let offered = entry.enumerate_extensions().map_err(no_runtime)?;
+        if !offered.khr_vulkan_enable2 {
             return Err(Error::new(
                 "xr.vulkan",
                 "the OpenXR runtime does not offer XR_KHR_vulkan_enable2",
@@ -39,6 +36,11 @@ impl Headset {
         }
         let mut extensions = xr::ExtensionSet::default();
         extensions.khr_vulkan_enable2 = true;
+        extensions.khr_visibility_mask = offered.khr_visibility_mask;
+        extensions.fb_display_refresh_rate = offered.fb_display_refresh_rate;
+        extensions.ext_hand_tracking = offered.ext_hand_tracking;
+        extensions.ext_hand_tracking_data_source =
+            offered.ext_hand_tracking && offered.ext_hand_tracking_data_source;
         let info = xr::ApplicationInfo {
             application_name: application,
             application_version: 0,

@@ -12,7 +12,9 @@ mod shaders;
 mod surface;
 mod vendor;
 
+use crate::boards::Boards;
 use crate::frame::FrameData;
+use crate::hidden::Hidden;
 use crate::loading::Scene;
 use crate::resolution::ResolutionScaler;
 use crate::scene::{MaterialFlags, SceneDesc, SceneStats, View};
@@ -24,7 +26,7 @@ use crate::targets::Targets;
 use crate::tracks::{Footprint, Presser, Splash};
 use crate::volumes::{VolumeEmitter, Volumes};
 use effects::{PATH_PASS, PathTracer};
-use eyes::{Camera, Moment, SecondEye, first_exposure};
+use eyes::{Moment, SecondEye, first_exposure};
 
 use record::Work;
 use reservoirs::Reservoirs;
@@ -41,7 +43,10 @@ use thrust_graph::Graph;
 const LIGHT_LIMIT: usize = 64;
 const FRAME_COPIES: usize = 2;
 
+pub(crate) use eyes::Camera;
 pub use eyes::Eyes;
+#[cfg(test)]
+pub(crate) use projection::projection;
 
 pub struct RendererConfig {
     pub output: [u32; 2],
@@ -86,6 +91,8 @@ pub struct Renderer {
     studio: Option<Studio>,
     second: Option<SecondEye>,
     headset: bool,
+    boards: Boards,
+    hidden: Hidden,
 }
 
 impl Renderer {
@@ -146,6 +153,8 @@ impl Renderer {
             studio,
             second: None,
             headset: false,
+            boards: Boards::new(gpu)?,
+            hidden: Hidden::default(),
         })
     }
 
@@ -394,6 +403,7 @@ impl Renderer {
             scene.decals.upload(&mut commands)?;
             scene.textures.record(&mut commands)?;
         }
+        self.boards.upload(&mut commands)?;
         self.graph.execute(&mut commands, |commands, name, work| {
             self.record(commands, name, work, &frames[0])
         })?;
@@ -427,6 +437,12 @@ impl Renderer {
         }
         self.apply_effects(gpu, &mut data)?;
         self.volumes.apply(gpu, &mut data)?;
+        let eye = camera.order.saturating_sub(1) as usize;
+        self.boards.aim(eye, &data);
+        if !self.boards.is_empty(eye) {
+            data.boards = self.boards.write(gpu)?;
+        }
+        data.hidden = self.hidden.address(gpu, camera)?;
         let constants = self.constants[gpu.frame_slot()];
         gpu.write(constants, 0, bytes_of(&data))?;
         Ok((data, gpu.address(constants)?))

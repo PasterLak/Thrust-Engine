@@ -58,10 +58,15 @@ void main(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID, uint thread: S
     }
     if (any(id.xy >= frame->outputSize)) return;
     float2 uv = (float2(id.xy) + 0.5) / float2(frame->outputSize);
+    if (isHidden(frame, uv)) {
+        images[frame->screen][id.xy] = float4(0.0, 0.0, 0.0, 1.0);
+        return;
+    }
     int2 pixel = int2(id.xy);
     float3 color = loadColor(frame, pixel);
-    if ((frame->features & USE_EDGES) != 0) color = smoothEdges(frame, pixel, uv, color);
-    if (frame->sharpness > 0.0) {
+    bool aside = isAside(frame, uv);
+    if (!aside && (frame->features & USE_EDGES) != 0) color = smoothEdges(frame, pixel, uv, color);
+    if (!aside && frame->sharpness > 0.0) {
         float3 ring[4] = { loadColor(frame, pixel + int2(1, 0)), loadColor(frame, pixel - int2(1, 0)),
                            loadColor(frame, pixel + int2(0, 1)), loadColor(frame, pixel - int2(0, 1)) };
         color = sharpenContrast(frame, color, ring);

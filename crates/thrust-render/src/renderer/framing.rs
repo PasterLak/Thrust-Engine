@@ -161,7 +161,7 @@ impl Renderer {
                 _ => 0.0,
             },
             snow_material: scene.snow,
-            spare: [0; 2],
+            hidden: 0,
             ahead: Vec2::new(0.5 - x / tan_x * 0.5, 0.5 + y / tan_y * 0.5),
             shared_exposure: match &self.second {
                 Some(second) if camera.order == 2 => gpu.address(second.exposure)?,
@@ -179,6 +179,11 @@ impl Renderer {
             decal_node_count: scene.decals.node_count(),
             decals: gpu.address(scene.decals.buffer)?,
             decal_nodes: gpu.address(scene.decals.nodes)?,
+            boards: 0,
+            kept_light: match scene.kept_light {
+                Some(cells) => gpu.address(cells)?,
+                None => 0,
+            },
             guides: scene.guides.address(gpu)?,
             raster: match self.clusters() {
                 Some(clusters) => gpu.address(clusters.work)?,

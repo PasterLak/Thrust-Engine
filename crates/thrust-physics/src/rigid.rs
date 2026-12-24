@@ -5,6 +5,10 @@ use rapier3d::prelude::{
 };
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 
+mod holding;
+
+pub use holding::{Contact, Surroundings};
+
 const STEP: f32 = 1.0 / 120.0;
 const LONGEST_FRAME: f32 = 1.0 / 20.0;
 const HULL_DIRECTIONS: usize = 96;
@@ -46,6 +50,8 @@ struct Body {
     reach: f32,
     buoyancy: f32,
     moving: bool,
+    shape: SharedShape,
+    held: Option<(Quat, Vec3)>,
 }
 
 pub struct RigidBodies {
@@ -55,6 +61,8 @@ pub struct RigidBodies {
     walker_lift: f32,
     walker_from: Vec3,
     pending: f32,
+    surroundings: Surroundings,
+    pushers: Vec<holding::Pusher>,
 }
 
 impl Shape {
@@ -119,6 +127,8 @@ impl RigidBodies {
             walker_lift: walker_height * 0.5,
             walker_from: Vec3::Y * -500.0,
             pending: 0.0,
+            surroundings: Surroundings::default(),
+            pushers: Vec::new(),
         }
     }
 
@@ -173,6 +183,8 @@ impl RigidBodies {
             reach: shape.reach,
             buoyancy: desc.buoyancy,
             moving: false,
+            shape: shape.shape.clone(),
+            held: None,
         });
         self.bodies.len() - 1
     }
@@ -206,6 +218,8 @@ impl RigidBodies {
                 walker.set_next_kinematic_translation(vector(next));
             }
             self.walker_from = next;
+            self.move_pushers(step as f32 / steps as f32);
+            self.pull();
             self.float();
             self.world.step();
             for body in &mut self.bodies {
@@ -241,15 +255,18 @@ impl RigidBodies {
             let Some(state) = self.world.bodies.get_mut(body.handle) else {
                 continue;
             };
-            if state.is_sleeping() {
+            if state.is_sleeping() || body.held.is_some() {
                 continue;
             }
             let speed = state.linvel().length();
-            if speed > FASTEST {
-                let slower = state.linvel() * (FASTEST / speed);
+            if speed > self.surroundings.fastest {
+                let slower = state.linvel() * (self.surroundings.fastest / speed);
                 state.set_linvel(slower, false);
             }
-            let deep = ((body.reach - state.translation().y) / (2.0 * body.reach)).clamp(0.0, 1.0);
+            let Some(water) = self.surroundings.water else {
+                continue;
+            };
+            let deep = ((body.reach + water - state.translation().y) / (2.0 * body.reach)).clamp(0.0, 1.0);
             if deep > 0.0 {
                 let mass = state.mass();
                 let lift = vector(Vec3::Y * (9.81 * mass * body.buoyancy * deep * STEP));

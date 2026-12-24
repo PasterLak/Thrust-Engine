@@ -1,0 +1,138 @@
+use crate::quality::Quality;
+use crate::renderer::RendererConfig;
+use thrust_asset::{TextureCoding, TextureKind};
+use thrust_core::Result;
+
+pub use crate::frame::{CASCADES, FAR, Frame, FrameData, NEAR};
+pub use crate::lamps::{CELLS, LampData};
+pub use crate::materials::{Look, SurfaceData};
+pub use crate::meshes::{Batch, INDEX, INFLUENCE, Part, VERTEX};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum BufferKind {
+    Vertices,
+    Indices,
+    Uniforms,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum BufferUse {
+    Fixed,
+    Patched,
+    PerFrame,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Pixels {
+    Rgba8,
+    Coverage,
+    Rows,
+    Sky,
+    Cells,
+    Depth16,
+    Depth24,
+    Material(TextureCoding, TextureKind),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Filter {
+    Exact,
+    Smooth,
+    Repeating,
+    Compared,
+}
+
+pub struct TextureLayout<'a> {
+    pub pixels: Pixels,
+    pub size: [u32; 2],
+    pub layers: u32,
+    pub levels: u32,
+    pub filter: Filter,
+    pub anisotropy: f32,
+    pub data: Option<&'a [u8]>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Limits {
+    pub coding: TextureCoding,
+    pub largest_texture: u32,
+    pub uniform_alignment: usize,
+    pub samples: u32,
+}
+
+pub trait Backend: Sized {
+    type Context;
+    type Buffer;
+    type Texture;
+
+    fn new(context: Self::Context, config: &RendererConfig) -> Result<Self>;
+    fn limits(&self) -> Limits;
+    fn change_quality(&mut self, quality: &Quality) -> Result<()>;
+    fn resize(&mut self, output: [u32; 2], quality: &Quality) -> Result<()>;
+    fn output(&self) -> [u32; 2];
+    fn inner(&self) -> [u32; 2];
+    fn target_bytes(&self) -> usize;
+
+    fn buffer(&self, kind: BufferKind, size: usize, usage: BufferUse) -> Result<Self::Buffer>;
+    fn write_buffer(&self, buffer: &Self::Buffer, offset: usize, bytes: &[u8]) -> Result<()>;
+    fn delete_buffer(&self, buffer: Self::Buffer);
+    fn buffer_bytes(buffer: &Self::Buffer) -> usize;
+    fn texture(&self, layout: TextureLayout) -> Result<Self::Texture>;
+    fn write_texture(
+        &self,
+        texture: &Self::Texture,
+        level: u32,
+        place: [usize; 4],
+        bytes: &[u8],
+    ) -> Result<()>;
+    fn delete_texture(&self, texture: Self::Texture);
+    fn texture_bytes(texture: &Self::Texture) -> usize;
+
+    fn make_current(&self) -> Result<()>;
+    fn check(&self, what: &str) -> Result<()>;
+    fn begin_frame(&mut self) -> Result<()>;
+    fn draw(&mut self, frame: &Frame<Self>) -> Result<()>;
+    fn gpu_milliseconds(&self) -> Option<f32>;
+    fn present(&mut self) -> Result<()>;
+    fn read_picture(&self) -> Result<Vec<u8>>;
+    fn wait_idle(&self) -> Result<()>;
+    fn describe(&self) -> String;
+    fn problems(&self) -> u32;
+}
+
+impl Pixels {
+    pub fn level_bytes(self, size: [u32; 2], level: u32) -> usize {
+        let size = size.map(|side| (side >> level).max(1));
+        let texels = size[0] as usize * size[1] as usize;
+        match self {
+            Self::Rgba8 | Self::Cells | Self::Depth24 => texels * 4,
+            Self::Coverage => texels,
+            Self::Rows => texels * 16,
+            Self::Sky => texels * 12,
+            Self::Depth16 => texels * 2,
+            Self::Material(coding, kind) => coding.mip_bytes(kind, size),
+        }
+    }
+
+    pub fn bytes_before(self, size: [u32; 2], level: u32) -> usize {
+        (0..level).map(|level| self.level_bytes(size, level)).sum()
+    }
+}
+
+impl<'a> TextureLayout<'a> {
+    pub fn plain(pixels: Pixels, size: [u32; 2], filter: Filter, data: Option<&'a [u8]>) -> Self {
+        Self {
+            pixels,
+            size,
+            layers: 0,
+            levels: 1,
+            filter,
+            anisotropy: 1.0,
+            data,
+        }
+    }
+
+    pub fn bytes(&self) -> usize {
+        self.pixels.bytes_before(self.size, self.levels) * self.layers.max(1) as usize
+    }
+}

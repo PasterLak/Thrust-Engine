@@ -103,7 +103,9 @@ impl GlContext {
     ) -> Result<Self> {
         #[cfg(windows)]
         let preference = DisplayApiPreference::Wgl(Some(window));
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        let preference = DisplayApiPreference::Cgl;
+        #[cfg(not(any(windows, target_os = "macos")))]
         let preference = DisplayApiPreference::Egl;
         let display = unsafe { Display::new(display, preference) }.map_err(failed("display"))?;
         let (chosen, context) = create(&display, config, Some(window))?;
@@ -243,7 +245,52 @@ mod hidden {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod hidden {
+    use super::{GlConfig, GlContext, Owner, create, failed};
+    use glutin::context::{NotCurrentContext, PossiblyCurrentContext};
+    use glutin::display::{Display, DisplayApiPreference};
+    use objc2::MainThreadMarker;
+    use raw_window_handle::{AppKitDisplayHandle, RawDisplayHandle};
+    use thrust_core::{Error, Result};
+
+    pub struct Anchor;
+
+    pub fn context(config: GlConfig) -> Result<GlContext> {
+        if MainThreadMarker::new().is_none() {
+            return Err(Error::new(
+                "gl.context",
+                "macOS needs the main thread for a context",
+            ));
+        }
+        let system = RawDisplayHandle::AppKit(AppKitDisplayHandle::new());
+        let display =
+            unsafe { Display::new(system, DisplayApiPreference::Cgl) }.map_err(failed("display"))?;
+        let (_, context) = create(&display, config, None)?;
+        let context = match context {
+            NotCurrentContext::Cgl(context) => context.make_current_surfaceless(),
+        }
+        .map_err(failed("make current"))?;
+        Ok(GlContext {
+            surface: None,
+            context: PossiblyCurrentContext::Cgl(context),
+            display,
+            flavor: config.flavor,
+            size: [0; 2],
+            _owner: Owner::Hidden { _anchor: Anchor },
+        })
+    }
+
+    pub fn make_current(context: &PossiblyCurrentContext) -> Result<()> {
+        match context {
+            PossiblyCurrentContext::Cgl(context) => {
+                context.make_current_surfaceless().map_err(failed("make current"))
+            }
+        }
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 mod hidden {
     use super::{GlConfig, GlContext, Owner, create, failed};
     use glutin::api::egl::{device::Device, display::Display as EglDisplay};

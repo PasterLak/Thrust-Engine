@@ -3,10 +3,7 @@
 #include "common.slang"
 
 bool isCoarse(Frame* frame, uint2 pixel) {
-    if (frame->fovea == 0.0) return false;
-    float2 middle = float2(pixel & ~1u) + 1.0;
-    float2 away = (middle / float2(frame->size) - frame->ahead) * 2.0 * float2(frame->tanX, frame->tanY);
-    return dot(away, away) > frame->fovea * frame->fovea;
+    return isAside(frame, (float2(pixel & ~1u) + 1.0) / float2(frame->size));
 }
 
 bool isLit(Frame* frame, uint2 pixel) {

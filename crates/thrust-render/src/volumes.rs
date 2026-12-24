@@ -17,6 +17,7 @@ pub struct VolumeMedium {
     pub density: f32,
     pub glow: [f32; 3],
     pub flame: f32,
+    pub puffs: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -51,6 +52,7 @@ struct VolumeRecord {
     detail: f32,
     light_step: f32,
     flame: f32,
+    puffs: f32,
 }
 
 pub(crate) struct Volumes {
@@ -67,6 +69,7 @@ impl Default for VolumeMedium {
             density: 1.0,
             glow: [0.0; 3],
             flame: 0.0,
+            puffs: 0.0,
         }
     }
 }
@@ -116,6 +119,7 @@ fn record(emitter: &VolumeEmitter, wind: f32, heading: Vec2) -> VolumeRecord {
         detail: DETAIL_RADIUS / widest,
         light_step: widest * 0.256,
         flame: emitter.medium.flame,
+        puffs: emitter.medium.puffs,
     }
 }
 

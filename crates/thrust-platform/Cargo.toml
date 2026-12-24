@@ -8,12 +8,21 @@ publish.workspace = true
 [dependencies]
 thrust-core.workspace = true
 winit.workspace = true
-gilrs.workspace = true
 raw-window-handle.workspace = true
 glutin = { workspace = true, optional = true }
 
+[target.'cfg(windows)'.dependencies]
+gilrs.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { workspace = true, optional = true }
+objc2-app-kit = { workspace = true, optional = true }
+objc2-core-foundation = { workspace = true, optional = true }
+objc2-quartz-core = { workspace = true, optional = true }
+
 [features]
-gl = ["dep:glutin"]
+gl = ["dep:glutin", "dep:objc2"]
+metal = ["dep:objc2", "dep:objc2-app-kit", "dep:objc2-core-foundation", "dep:objc2-quartz-core"]
 
 [lints]
 workspace = true

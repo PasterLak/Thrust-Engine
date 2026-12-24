@@ -45,7 +45,10 @@ impl Renderer {
     }
 
     pub fn remove_instance(&mut self, instance: usize) -> Result<()> {
-        room(&mut self.inhabited()?.live)?.remove_instance(instance)
+        let scene = self.inhabited()?;
+        room(&mut scene.live)?.remove_instance(instance)?;
+        scene.lamps.forget(instance);
+        Ok(())
     }
 
     pub fn add_material(&mut self, material: &Material) -> Result<usize> {

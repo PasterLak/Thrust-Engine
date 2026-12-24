@@ -10,7 +10,7 @@
 ![Rust](https://img.shields.io/badge/Rust-2024_edition-F0401F?style=for-the-badge&logo=rust&logoColor=white)
 ![Vulkan](https://img.shields.io/badge/Vulkan-ray_queries-AC162C?style=for-the-badge&logo=vulkan&logoColor=white)
 ![Slang](https://img.shields.io/badge/Shaders-Slang-2F6BFF?style=for-the-badge)
-![Platform](https://img.shields.io/badge/Windows_%7C_Linux-x64-0B7BD1?style=for-the-badge)
+![Platform](https://img.shields.io/badge/Windows_%7C_Linux_%7C_macOS-x64-0B7BD1?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-MIT-3BA55D?style=for-the-badge)
 
 <img src="docs/media/hero.jpg" alt="A Norwegian village by a fjord at sunset, seen through spruce branches" width="100%">
@@ -100,9 +100,10 @@ NVIDIA libraries are not part of this repository. Without them the engine uses i
 | **Physics** | Rigid bodies on top of Rapier, buoyancy, a walking capsule and a deterministic cloth solver |
 | **Spatial queries** | BVH, dynamic tree and k-d tree for ray, range and frustum queries |
 | **Assets** | glTF models, texture compression, mesh simplification and a disk cache |
+| **Input** | Keyboard, mouse and up to four gamepads with hot plugging and vibration (evdev on Linux, XInput and `gilrs` on Windows, so PlayStation and Switch pads work too). One table per game state maps buttons to keys. |
 | **Audio** | Low-latency output, WAV clips and procedural sound |
 | **Hot reload** | Edited project code and shaders go live in a running program and the world keeps its state. A shipped build links everything statically |
-| **VR** | Two eyes in one frame that share all world updates, at 1.6 to 1.7 times the cost of one, with optional foveated lighting. The OpenXR session with poses, controllers and haptics is written, but not yet tested with a headset |
+| **VR** | Two eyes in one frame that share all world updates, at 1.6 to 1.7 times the cost of one, with optional foveation. Sharp windows and signs in the world, held and thrown bodies. The OpenXR session with poses, controllers and haptics starts on a Quest 3 over Link, a longer test while worn is still open. |
 | **Agent tooling** | An AI agent or a test reads, changes, steps, saves, replays and compares a running project through seven MCP tools |
 
 ## Performance
@@ -117,6 +118,14 @@ ThrustVillage on an **RTX 3060 Ti**, 1920x1080 output, default settings, DLSS of
 | Night | 11.4 ms | 13.7 ms | 14.0 ms |
 
 The scene holds about 56 000 instances and 1.4 billion instanced triangles, and uses about 1.3 GB of VRAM. Dynamic resolution aims for 12.5 ms, so rays are traced at roughly 850x480 here and upscaled to 1080p. The gallery uses the Ultra preset at full resolution, which takes about 18 to 40 ms a frame.
+
+The raster renderer on a **MacBook Pro 16** (i7-9750H, Radeon Pro 5300M), example `village` at 1280x720 with 4 samples, median time until the GPU is done:
+
+| View | Metal | OpenGL |
+|---|---:|---:|
+| Street | 7.1 ms | 8.2 ms |
+| Shore | 4.9 ms | 5.8 ms |
+| Night | 7.9 ms | 10.1 ms |
 
 ## Getting started
 
@@ -134,6 +143,12 @@ bash tools/setup-sdk.sh
 bash tools/doctor.sh
 bash tools/check.sh
 bash tools/test.sh
+```
+
+On a Mac only the raster renderers run, and they need nothing but Rust and the command line tools of Xcode:
+
+```bash
+cargo run --release -p thrust-metal --example metal_window
 ```
 
 `setup-sdk.sh` puts the Vulkan SDK with the Slang compiler into `third_party/`. `doctor.sh` lists anything that is still missing. The demo scene is a separate project and is not published yet.
@@ -163,7 +178,10 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-agent` | Observe, control, save and replay a project |
 | `thrust-render` | Ray-traced renderer, shaders, settings |
 | `thrust-xr` | Headsets through OpenXR: session, eyes, controllers, and a simulated head for tests |
-| `thrust-gl` | Simple raster renderer for OpenGL 3.3 and ES 3.0, takes the same scenes |
+| `thrust-gl` | Simple raster renderer for OpenGL 3.3 and ES 3.0, takes the same scenes. `Painter` draws rectangles and text for ordinary programs |
+| `thrust-metal` | The same raster renderer for Macs on Metal |
+| `thrust-raster` | CPU side of both raster renderers: culling, lamps, sky, meshes |
+| `thrust-gl-kit` | OpenGL 3.3 building blocks for games with their own shaders: buffers, bloom, vector text, automatic render scale |
 | `thrust-graph` | Render graph: pass order, barriers and shared memory |
 | `thrust-physics` | Rigid bodies and cloth, headless |
 | `thrust-animation` | Skeleton poses: clips, blending and matrices, headless |
@@ -173,7 +191,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-ngx-relay` | Small helper library for NVIDIA NGX |
 | `thrust-reflect` | Type data for reading, changing and saving components |
 | `thrust-shader` | Slang compilation and shader cache |
-| `thrust-platform` | Window, input, OpenGL contexts, default icon and other OS calls |
+| `thrust-platform` | Window, keyboard, mouse and gamepad input, OpenGL contexts, Metal layers, default icon and other OS calls |
 | `thrust-audio` | Sound output, clips and synthesis |
 | `thrust-ecs` | World, queries, commands and system schedule, headless |
 | `thrust-spatial` | Spatial data structures |
@@ -193,6 +211,8 @@ The full design is in [`specs/`](specs/INDEX.md), and the reasons behind it are 
 - [x] Hot reload of project code and shaders
 - [x] Linux: builds, passes tests and opens windows
 - [x] Second renderer for OpenGL 3.3 and ES 3.0, tested on one Windows PC
+- [x] Raster renderer on Metal, tested on one Intel Mac
+- [ ] Metal on Apple GPUs
 - [ ] OpenGL renderer on old PCs and phones
 - [ ] Linux on real GPUs
 - [x] Stereo rendering for VR

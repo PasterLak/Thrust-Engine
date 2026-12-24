@@ -45,7 +45,8 @@ void main(uint3 id: SV_DispatchThreadID) {
     float2 uv = pixelUv(frame, id.xy);
     float3 direction = primaryDirection(frame, uv);
     float spread = 2.0 * frame->tanY / float(frame->size.y);
-    Hit hit = primaryHit(frame, id.xy, direction, spread);
+    Hit hit = {};
+    if (!isHidden(frame, uv)) hit = primaryHit(frame, id.xy, direction, spread);
     float distance = hit.valid ? hit.distance : FAR;
     float3 position = frame->eye + direction * distance;
     float3 earlier = position;

@@ -1,17 +1,16 @@
 #include "glass_common.slang"
-#include "gather.slang"
+#include "kept_light.slang"
 #include "volumes.slang"
 #include "fogging.slang"
 
 static const int MOST_CROSSINGS = 8;
-static const int GATHERED = 3;
 static const int FROSTED = 4;
 
-float3 softLight(Frame* frame, float3 start, float3 normal, float3 shading, inout Random random) {
+float3 softLight(Frame* frame, float3 start, float3 normal, float3 shading, int rays, inout Random random) {
     float3 sum = float3(0.0);
     float limit = 4.0 / max(frame->exposure[0], 1e-3);
     [loop]
-    for (int i = 0; i < GATHERED; i++) {
+    for (int i = 0; i < rays; i++) {
         float3 direction = cosineDirection(shading, random.next2());
         if (dot(direction, normal) <= 0.0) direction = reflect(direction, normal);
         Hit hit = traceClosest(frame, start, direction, 150.0, MASK_CASTERS, 0.02);
@@ -25,24 +24,27 @@ float3 softLight(Frame* frame, float3 start, float3 normal, float3 shading, inou
                 float open = traceVisibility(frame, offsetOrigin(surface.position, surface.normal, 1.0), upward, 150.0);
                 indirect = skyRadiance(frame, upward, 5.0) * open;
             }
-            found = shadeSecondary(frame, surface, indirect) + secondLamps(frame, surface, surface.normal, 0.6, random);
+            found = shadeSecondary(frame, surface, indirect);
+            if (!known) found += secondLamps(frame, surface, surface.normal, 0.6, random);
         } else {
             found = skyRadiance(frame, direction, 3.0);
         }
-        sum += found * (min(1.0, limit / max(luminance(found), 1e-6)) / float(GATHERED));
+        sum += found * (min(1.0, limit / max(luminance(found), 1e-6)) / float(rays));
     }
     return sum;
 }
 
-float3 seenLight(Frame* frame, Hit hit, float3 origin, float3 direction, float travelled, float spread, inout Random random) {
+float3 seenLight(Frame* frame, Hit hit, float3 origin, float3 direction, float travelled, float spread, int rays, inout Random random) {
     if (!hit.valid) return celestial(frame, direction, true);
     Surface surface = resolveSurface(frame, hit, origin, direction, spread, true);
     bool known;
     float3 light = cachedIndirect(frame, surface, known);
     float3 start = offsetOrigin(surface.position, surface.normal, 1.0);
-    if (!known) light = softLight(frame, start, surface.normal, surface.shading, random);
+    bool indoors = frame->steadyLamps > 0 && frame->keptLight != nullptr;
+    if (!known && indoors) light = keptLight(frame, surface, random);
+    if (!known && !indoors) light = softLight(frame, start, surface.normal, surface.shading, rays, random);
     light = shadeSecondary(frame, surface, light);
-    if (!known) light += secondLamps(frame, surface, surface.shading, 1.0, random);
+    if (!known) light += indoors ? seenLamps(frame, surface, surface.shading, random) : secondLamps(frame, surface, surface.shading, 1.0, random);
     return applyFog(frame, light, direction, travelled + hit.distance);
 }
 
@@ -54,6 +56,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     if (abs(images[frame->material][id.xy].z - GLASS_KIND) > 0.02) return;
     Random random = Random(id.xy, frame->index, 53);
     float2 uv = pixelUv(frame, id.xy);
+    int rays = isAside(frame, uv) ? 1 : 3;
     float spread = 2.0 * frame->tanY / float(frame->size.y);
     float3 first = primaryDirection(frame, uv);
     float distance = images[frame->depth][id.xy].r;
@@ -67,7 +70,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     if (isGlass(frame, hit)) {
         Crossing entry = crossingAt(frame, hit, origin, first);
         uint mask = MASK_ALL & ~4u;
-        int branches = entry.roughness > 0.1 ? 1 + FROSTED : 2;
+        int branches = entry.roughness > 0.1 ? 1 + (rays == 1 ? FROSTED / 2 : FROSTED) : 2;
         [loop]
         for (int branch = 0; branch < branches; branch++) {
             float3 facet = glassFacet(entry, first, random.next2());
@@ -94,7 +97,7 @@ void main(uint3 id: SV_DispatchThreadID) {
                 }
             }
             if (max(kept.r, max(kept.g, kept.b)) > 0.002 && !isGlass(frame, seen)) {
-                color += kept * seenLight(frame, seen, start, direction, travelled, spread, random);
+                color += kept * seenLight(frame, seen, start, direction, travelled, spread, rays, random);
             }
         }
     }
