@@ -8,7 +8,7 @@ mod message;
 mod window;
 
 pub use font::system_font;
-pub use gamepad::{Button, GAMEPADS, Gamepad, GamepadState};
+pub use gamepad::{Button, GAMEPADS, Gamepad, GamepadState, Rumble};
 #[cfg(feature = "gl")]
 pub use gl::{GlConfig, GlContext, GlFlavor};
 pub use headset::headset_runtime;

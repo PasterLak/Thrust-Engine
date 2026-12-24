@@ -2277,6 +2277,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "thrust-gl-kit"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glow",
+ "thrust-core",
+ "thrust-platform",
+]
+
+[[package]]
 name = "thrust-gpu"
 version = "0.1.0"
 dependencies = [

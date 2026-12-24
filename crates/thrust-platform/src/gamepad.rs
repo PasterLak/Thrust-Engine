@@ -10,12 +10,16 @@ mod backend;
 
 pub(crate) use backend::Pads;
 
+use std::time::{Duration, Instant};
+
 pub const GAMEPADS: usize = 4;
 
 const STICK_REST: f32 = 0.2;
 const STICK_FULL: f32 = 0.95;
 const TRIGGER_REST: f32 = 0.06;
 const TRIGGER_PRESS: f32 = 0.35;
+const RUMBLE_STEPS: f32 = 15.0;
+const RUMBLE_REFRESH: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u32)]
@@ -94,6 +98,40 @@ fn settle(stick: [f32; 2]) -> [f32; 2] {
     }
     let reach = ((length - STICK_REST) / (STICK_FULL - STICK_REST)).min(1.0);
     stick.map(|value| value / length * reach)
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub struct Rumble {
+    pub strong: f32,
+    pub weak: f32,
+}
+
+impl Rumble {
+    fn levels(self) -> [u16; 2] {
+        let whole = f32::from(u16::MAX);
+        [self.strong, self.weak]
+            .map(|value| ((value.clamp(0.0, 1.0) * RUMBLE_STEPS).round() / RUMBLE_STEPS * whole) as u16)
+    }
+}
+
+#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
+#[derive(Default)]
+struct Motors {
+    levels: [u16; 2],
+    sent: Option<Instant>,
+}
+
+#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
+impl Motors {
+    fn change(&mut self, wanted: Rumble, now: Instant) -> Option<[u16; 2]> {
+        let levels = wanted.levels();
+        let old = self.sent.is_none_or(|sent| now - sent >= RUMBLE_REFRESH);
+        if levels == self.levels && (levels == [0; 2] || !old) {
+            return None;
+        }
+        (self.levels, self.sent) = (levels, Some(now));
+        Some(levels)
+    }
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -176,6 +214,23 @@ mod tests {
         assert!((x.hypot(y) - 1.0).abs() < 1e-5 && x == y);
         let [x, _] = settle([0.21, 0.0]);
         assert!(x > 0.0 && x < 0.05);
+    }
+
+    #[test]
+    fn motors_are_told_changes_and_reminded_while_they_run() {
+        let mut motors = Motors::default();
+        let start = Instant::now();
+        let at = |milliseconds| start + Duration::from_millis(milliseconds);
+        let half = Rumble {
+            strong: 2.0,
+            weak: 0.5,
+        };
+        assert_eq!(motors.change(Rumble::default(), at(0)), None);
+        assert_eq!(motors.change(half, at(0)), Some([65535, 34952]));
+        assert_eq!(motors.change(half, at(100)), None);
+        assert_eq!(motors.change(half, at(600)), Some([65535, 34952]));
+        assert_eq!(motors.change(Rumble::default(), at(610)), Some([0; 2]));
+        assert_eq!(motors.change(Rumble::default(), at(5000)), None);
     }
 
     #[test]

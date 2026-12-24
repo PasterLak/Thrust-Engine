@@ -1,4 +1,4 @@
-use super::{Button, GAMEPADS, GamepadState};
+use super::{Button, GAMEPADS, GamepadState, Motors, Rumble};
 use std::time::{Duration, Instant};
 
 const PROBE_PAUSE: Duration = Duration::from_millis(250);
@@ -34,6 +34,7 @@ struct Report {
 #[allow(unsafe_code)]
 unsafe extern "system" {
     fn XInputGetState(slot: u32, report: *mut Report) -> u32;
+    fn XInputSetState(slot: u32, speeds: *mut [u16; 2]) -> u32;
 }
 
 #[allow(unsafe_code)]
@@ -41,6 +42,11 @@ fn read(slot: usize) -> Option<GamepadState> {
     let mut report = Report::default();
     let code = unsafe { XInputGetState(slot as u32, &mut report) };
     (code == 0).then(|| translate(&report))
+}
+
+#[allow(unsafe_code)]
+fn shake(slot: usize, mut levels: [u16; 2]) {
+    unsafe { XInputSetState(slot as u32, &mut levels) };
 }
 
 fn translate(report: &Report) -> GamepadState {
@@ -62,6 +68,7 @@ pub(crate) struct Pads {
     connected: [bool; GAMEPADS],
     probed: usize,
     next_probe: Option<Instant>,
+    motors: [Motors; GAMEPADS],
 }
 
 impl Pads {
@@ -80,6 +87,24 @@ impl Pads {
             }
         }
         states
+    }
+
+    pub(crate) fn rumble(&mut self, slot: usize, wanted: Rumble) {
+        if !self.connected[slot] {
+            self.motors[slot] = Motors::default();
+        } else if let Some(levels) = self.motors[slot].change(wanted, Instant::now()) {
+            shake(slot, levels);
+        }
+    }
+}
+
+impl Drop for Pads {
+    fn drop(&mut self) {
+        for (slot, motors) in self.motors.iter().enumerate() {
+            if self.connected[slot] && motors.levels != [0; 2] {
+                shake(slot, [0; 2]);
+            }
+        }
     }
 }
 

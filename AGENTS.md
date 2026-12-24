@@ -9,7 +9,7 @@ Core purpose: extreme optimization. Lowest possible CPU time, GPU time and memor
 - No comments in code: no `//`, `///`, `//!`, `/* */`, and no `#` comments in scripts or TOML. Only shebangs are allowed. Use names, types and specs instead. `check.sh` enforces this.
 - Reasons for `unsafe` go in `specs/safety.md`, never in code.
 - Crates depend only on lower layers (`specs/001-architecture.md`).
-- No Vulkan types outside `thrust-gpu`, no OpenGL types outside `thrust-gl`. No OS calls outside `thrust-platform`.
+- No Vulkan types outside `thrust-gpu`, no OpenGL types outside `thrust-gl` and `thrust-gl-kit`. No OS calls outside `thrust-platform`.
 - No heap allocation per frame in steady state. No performance claim without a benchmark.
 - Use as little RAM and VRAM as possible. Every cache, pool and buffer has a fixed limit, an owner and a measured reason (`specs/009-quality.md`, Memory).
 - Simulation code never depends on window, GPU or audio. It must run headless (`specs/010-headless-and-networking.md`).

@@ -1,7 +1,7 @@
-use super::{Button, GAMEPADS, GamepadState};
+use super::{Button, GAMEPADS, GamepadState, Motors, Rumble};
 use std::ffi::{c_int, c_ulong};
 use std::fs::{self, File, OpenOptions};
-use std::io::{ErrorKind, Read};
+use std::io::{ErrorKind, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
@@ -22,9 +22,14 @@ const BATCH: usize = 32;
 const EV_SYN: u16 = 0;
 const EV_KEY: u16 = 1;
 const EV_ABS: u16 = 3;
+const EV_FF: u16 = 0x15;
 const SYN_DROPPED: u16 = 3;
 const KEY_BYTES: usize = 96;
 const BTN_SOUTH: u16 = 0x130;
+
+const FF_RUMBLE: u16 = 0x50;
+const EFFECT: usize = 40 + size_of::<usize>();
+const EFFECT_MILLISECONDS: u16 = 1000;
 
 const ABS_X: u16 = 0x00;
 const ABS_Y: u16 = 0x01;
@@ -71,12 +76,41 @@ const BUTTONS: [(u16, Button); 17] = [
 ];
 
 #[allow(unsafe_code)]
-fn query(file: &File, number: u8, answer: &mut [u8]) -> bool {
+fn control(file: &File, request: c_ulong, data: &mut [u8]) -> bool {
     unsafe extern "C" {
         fn ioctl(file: c_int, request: c_ulong, ...) -> c_int;
     }
-    let request = read_request(number, answer.len());
-    unsafe { ioctl(file.as_raw_fd(), request, answer.as_mut_ptr()) >= 0 }
+    unsafe { ioctl(file.as_raw_fd(), request, data.as_mut_ptr()) >= 0 }
+}
+
+fn query(file: &File, number: u8, answer: &mut [u8]) -> bool {
+    control(file, read_request(number, answer.len()), answer)
+}
+
+const fn effect_request() -> c_ulong {
+    (1 << 30) | ((EFFECT as c_ulong) << 16) | ((b'E' as c_ulong) << 8) | 0x80
+}
+
+fn effect(id: i16, [strong, weak]: [u16; 2]) -> [u8; EFFECT] {
+    let mut bytes = [0; EFFECT];
+    for (at, value) in [
+        (0, FF_RUMBLE),
+        (2, id as u16),
+        (10, EFFECT_MILLISECONDS),
+        (16, strong),
+        (18, weak),
+    ] {
+        bytes[at..at + 2].copy_from_slice(&value.to_ne_bytes());
+    }
+    bytes
+}
+
+fn play(id: i16, on: bool) -> [u8; EVENT] {
+    let mut bytes = [0; EVENT];
+    bytes[STAMP..STAMP + 2].copy_from_slice(&EV_FF.to_ne_bytes());
+    bytes[STAMP + 2..STAMP + 4].copy_from_slice(&id.to_ne_bytes());
+    bytes[STAMP + 4..].copy_from_slice(&i32::from(on).to_ne_bytes());
+    bytes
 }
 
 fn read_request(number: u8, size: usize) -> c_ulong {
@@ -239,6 +273,8 @@ struct Device {
     name: String,
     file: File,
     decoder: Decoder,
+    motors: Option<Motors>,
+    effect: i16,
 }
 
 enum Found {
@@ -255,19 +291,27 @@ impl Device {
         if !has_bit(&about("capabilities/key"), BTN_SOUTH) {
             return Found::Other;
         }
-        let file = OpenOptions::new()
-            .read(true)
-            .custom_flags(O_NONBLOCK | O_CLOEXEC)
-            .open(Path::new(DEVICES).join(name));
-        let Ok(file) = file else {
+        let open = |write: bool| {
+            OpenOptions::new()
+                .read(true)
+                .write(write)
+                .custom_flags(O_NONBLOCK | O_CLOEXEC)
+                .open(Path::new(DEVICES).join(name))
+                .ok()
+                .map(|file| (file, write))
+        };
+        let Some((file, writable)) = open(true).or_else(|| open(false)) else {
             return Found::Closed;
         };
+        let shakes = writable && has_bit(&about("capabilities/ff"), FF_RUMBLE);
         let vendor = u32::from_str_radix(about("id/vendor").trim(), 16).unwrap_or(0);
         let axes = about("capabilities/abs");
         let mut device = Self {
             name: name.to_owned(),
             file,
             decoder: Decoder::new(vendor, layout(|code| has_bit(&axes, code))),
+            motors: shakes.then(Motors::default),
+            effect: -1,
         };
         device.sync();
         device.decoder.tapped = GamepadState::default();
@@ -295,6 +339,23 @@ impl Device {
                 axis.code = None;
             }
         }
+    }
+
+    fn rumble(&mut self, wanted: Rumble) {
+        let Some(motors) = &mut self.motors else { return };
+        let Some(levels) = motors.change(wanted, Instant::now()) else {
+            return;
+        };
+        let on = levels != [0; 2];
+        if on {
+            let mut bytes = effect(self.effect, levels);
+            if !control(&self.file, effect_request(), &mut bytes) {
+                self.motors = None;
+                return;
+            }
+            self.effect = i16::from_ne_bytes([bytes[2], bytes[3]]);
+        }
+        let _ = self.file.write(&play(self.effect, on));
     }
 
     fn poll(&mut self) -> Option<GamepadState> {
@@ -345,6 +406,12 @@ impl Pads {
             }
         }
         states
+    }
+
+    pub(crate) fn rumble(&mut self, slot: usize, wanted: Rumble) {
+        if let Some(device) = &mut self.devices[slot] {
+            device.rumble(wanted);
+        }
     }
 
     fn look_for_changes(&mut self) {
