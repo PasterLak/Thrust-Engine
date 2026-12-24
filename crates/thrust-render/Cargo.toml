@@ -11,6 +11,7 @@ thrust-gpu.workspace = true
 thrust-graph.workspace = true
 thrust-shader.workspace = true
 thrust-asset.workspace = true
+thrust-scene.workspace = true
 bytemuck.workspace = true
 fontdue.workspace = true
 

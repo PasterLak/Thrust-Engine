@@ -4,7 +4,7 @@ use thrust_asset::{Influence, MorphDelta};
 use thrust_core::math::Affine3A;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
-pub struct MaterialFlags(pub(crate) u32);
+pub struct MaterialFlags(pub u32);
 
 impl MaterialFlags {
     pub const NONE: Self = Self(0);
@@ -35,7 +35,7 @@ impl MaterialFlags {
     pub const SHELL: Self = Self(1 << 28);
     pub const VEIL: Self = Self(1 << 29);
 
-    pub(crate) fn sieved(self) -> bool {
+    pub fn sieved(self) -> bool {
         self.0 & (Self::PORTAL.0 | Self::SHELL.0 | Self::VEIL.0) != 0
     }
 
@@ -92,7 +92,7 @@ impl Default for Material {
 }
 
 impl Material {
-    pub(crate) fn opaque(&self) -> bool {
+    pub fn opaque(&self) -> bool {
         !self.cutout && !self.flags.sieved() && !self.flags.contains(MaterialFlags::DRIP)
     }
 }
@@ -147,7 +147,7 @@ pub enum Motion {
 }
 
 impl Motion {
-    pub(crate) fn record(self) -> (u32, [f32; 4]) {
+    pub fn record(self) -> (u32, [f32; 4]) {
         match self {
             Self::Still => (0, [0.0; 4]),
             Self::Guided => (5, [0.0; 4]),
@@ -189,7 +189,7 @@ pub enum Visibility {
 }
 
 impl Visibility {
-    pub(crate) fn mask(self) -> u32 {
+    pub fn mask(self) -> u32 {
         match self {
             Self::Solid => 1,
             Self::Shadowless => 2,

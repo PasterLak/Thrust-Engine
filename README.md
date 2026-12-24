@@ -160,6 +160,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-graph` | Render graph: pass order, barriers and shared memory |
 | `thrust-physics` | Rigid bodies and cloth, headless |
 | `thrust-animation` | Skeleton poses: clips, blending and matrices, headless |
+| `thrust-scene` | Scene description, camera and weather, shared by the renderers |
 | `thrust-asset` | Models, animated rigs, textures, simplification, cache |
 | `thrust-gpu` | The only crate that touches Vulkan |
 | `thrust-ngx-relay` | Small helper library for NVIDIA NGX |

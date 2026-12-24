@@ -16,6 +16,7 @@ thrust-ecs = { path = "crates/thrust-ecs" }
 thrust-gpu = { path = "crates/thrust-gpu" }
 thrust-graph = { path = "crates/thrust-graph" }
 thrust-jobs = { path = "crates/thrust-jobs" }
+thrust-scene = { path = "crates/thrust-scene" }
 thrust-reflect = { path = "crates/thrust-reflect" }
 thrust-shader = { path = "crates/thrust-shader" }
 thrust-asset = { path = "crates/thrust-asset" }

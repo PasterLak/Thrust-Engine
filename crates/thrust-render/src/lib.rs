@@ -7,21 +7,22 @@ mod loading;
 mod renderer;
 mod residency;
 mod resolution;
-mod scene;
 mod settings;
 mod skins;
 mod streaming;
 mod studio;
-mod sun;
 mod targets;
 mod tracks;
 mod volumes;
 
+use thrust_scene as scene;
+use thrust_scene as sun;
+
 pub use canvas::Canvas;
-pub use renderer::{FrameStats, Renderer, RendererConfig, View};
+pub use renderer::{FrameStats, Renderer, RendererConfig};
 pub use scene::{
     Instance, LightSource, Material, MaterialFlags, Motion, Room, SceneDesc, SceneMesh, SceneRoom,
-    SceneStats, Skin, SkinPart, Visibility,
+    SceneStats, Skin, SkinPart, View, Visibility,
 };
 pub use settings::{PictureFilter, Settings, Upscaler};
 pub use skins::Actor;

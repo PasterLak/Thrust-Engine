@@ -14,7 +14,7 @@ mod vendor;
 use crate::frame::FrameData;
 use crate::loading::Scene;
 use crate::resolution::ResolutionScaler;
-use crate::scene::{MaterialFlags, SceneDesc, SceneStats};
+use crate::scene::{MaterialFlags, SceneDesc, SceneStats, View};
 use crate::settings::{Settings, Upscaler};
 use crate::skins::Actor;
 use crate::studio::Studio;
@@ -43,17 +43,6 @@ pub struct RendererConfig {
     pub output: [u32; 2],
     pub target_milliseconds: f32,
     pub fixed_scale: Option<f32>,
-}
-
-#[derive(Clone, Copy)]
-pub struct View {
-    pub eye: Vec3,
-    pub forward: Vec3,
-    pub vertical_fov: f32,
-    pub time: f32,
-    pub delta: f32,
-    pub reset: bool,
-    pub debug: u32,
 }
 
 pub struct FrameStats<'a> {
