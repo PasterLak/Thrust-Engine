@@ -49,3 +49,34 @@ Format: state, id, specs, work, acceptance. States: space open, `~` active, `x` 
 - [x] X.1 | 008 | Texture streaming: the GPU records the mip level each texture needs, a fixed-size pool loads and evicts mips | A scene with 8 GB of textures runs in a 2 GB pool without visible gaps
 - [ ] X.2 | 011, 013 | VR view through `thrust-xr` | ThrustVillage in stereo at the headset rate
 - [ ] X.3 | 013 | Cloth self-collision | A folded flag does not pass through itself
+
+## Graphics ideas, by priority
+Blocks ordinary games:
+- [ ] X.4 | 002, 004 | Dynamic scene: add and remove instances, meshes, materials and lights after `load_scene` | Spawning and removing 1000 instances a frame leaks nothing and does not stall
+- [ ] X.5 | 004 | Skeletal animation and morph targets on the GPU, with glTF import, structure refit and motion vectors | 100 animated characters within a measured budget, no ghosting
+- [ ] X.6 | 004 | Local lights: spot, area and IES lights, lit by day as well as at night | Each type matches the path tracer within the error threshold
+- [ ] X.7 | 004 | Light grid or light tree in place of the loop over all lamps | 1000 lights cost close to 10 in a benchmark
+- [ ] X.8 | 004 | Emissive meshes sampled as light sources | A glowing mesh lights a room like the path tracer
+- [ ] X.9 | 004, 013 | GPU particles: sparks, debris, magic, tracers | A fixed pool of 100 000 particles, no allocation per frame
+- [ ] X.10 | 004 | General transparent material: glass with refraction, tint and roughness | Matches the path tracer within the error threshold
+- [ ] X.11 | 004 | Decals: bullet holes, dirt, blood, signs | Visible in primary rays and reflections, fixed limit
+
+Widens the range of projects:
+- [ ] X.12 | 004 | Material layers: clearcoat, anisotropy, sheen | Unused layers cost nothing
+- [ ] X.13 | 004 | Subsurface scattering for skin | Matches the path tracer within the error threshold
+- [ ] X.14 | 004 | Hair and fur | A character with hair within a measured budget
+- [ ] X.15 | 002, 004 | Project-defined material shaders in place of scene-specific flags such as `TARMAC` and `BIRCH` | A sample adds a material without an engine change
+- [ ] X.16 | 011 | GPU sprites, 2D shapes, SDF text and UI drawing | 10 000 sprites in one benchmark, text sharp at any scale
+- [ ] X.17 | 006 | Debug lines and shapes | Costs nothing when unused
+- [ ] X.18 | 004 | Orthographic camera, split screen and render to texture | A sample shows two views and a minimap
+- [ ] X.19 | 004, 008 | HDRI environment maps | A loaded map lights the scene and shows in reflections
+- [ ] X.20 | 004 | Large worlds by origin shifting per view, open question Q5 | No jitter 100 km from the origin
+
+Performance and hardware reach:
+- [ ] X.21 | 002, 004 | Opacity micromaps for leaves and other cutouts | Measured in ThrustVillage, kept only if faster
+- [ ] X.22 | 002, 003 | Async compute, first for acceleration structure builds | Measured in ThrustVillage, kept only if faster
+- [ ] X.23 | 004 | Radiance cache as the cheap tier of global illumination | Faster than resampled tracing, error recorded against the path tracer
+- [ ] X.24 | 004 | FSR and XeSS upscaler providers | Switch at run time, missing library falls back
+- [ ] X.25 | 004 | Frame generation | Frame pacing and added latency measured
+- [ ] X.26 | 002 | Low-latency mode such as Reflex | Input latency measured before and after
+- [ ] X.27 | 004 | Raster-only path with clustered lighting for GPUs without ray query | ThrustVillage runs with ray query disabled
