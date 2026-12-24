@@ -1,4 +1,5 @@
 use crate::gamepad::Pads;
+use crate::typing::strokes;
 use crate::{GAMEPADS, Input, Key, Rumble};
 use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
 use std::sync::Arc;
@@ -304,7 +305,11 @@ impl<H: Host> ApplicationHandler for Runner<'_, H> {
                     ];
                 }
             }
+            WindowEvent::ModifiersChanged(modifiers) => self.input.modifiers = (&modifiers).into(),
             WindowEvent::KeyboardInput { event, .. } => {
+                let modifiers = self.input.modifiers;
+                let input = &mut self.input;
+                strokes(&event, modifiers, |stroke| input.stroke(stroke));
                 if let PhysicalKey::Code(code) = event.physical_key
                     && let Some(key) = map_key(code)
                 {
