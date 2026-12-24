@@ -67,7 +67,8 @@ impl Window {
 
     fn put_away(&self) -> bool {
         let window = &self.0.window;
-        cfg!(target_os = "macos") && (window.is_minimized() == Some(true) || window.is_visible() == Some(false))
+        cfg!(target_os = "macos")
+            && (window.is_minimized() == Some(true) || window.is_visible() == Some(false))
     }
 
     fn capture_cursor(&self, capture: bool) -> bool {
@@ -216,7 +217,9 @@ impl<H: Host> Runner<'_, H> {
         let sleep = match result {
             Ok(Flow::Wait) => Some(ControlFlow::Wait),
             Ok(Flow::WaitAtMost(time)) => Some(ControlFlow::wait_duration(time)),
-            Ok(Flow::Continue) if self.hidden || window.put_away() => Some(ControlFlow::wait_duration(HIDDEN_PAUSE)),
+            Ok(Flow::Continue) if self.hidden || window.put_away() => {
+                Some(ControlFlow::wait_duration(HIDDEN_PAUSE))
+            }
             _ => None,
         };
         self.waiting = sleep.is_some();
