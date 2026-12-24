@@ -25,6 +25,7 @@ struct GeometryRecord {
     uint* indices;
     uint material;
     uint earlier;
+    Vertex* rest;
 };
 
 struct Material {
@@ -41,7 +42,7 @@ struct Material {
     float verge;
     uint base;
     float ior;
-    uint padding;
+    float scatter;
 };
 
 struct Light {
@@ -497,6 +498,7 @@ static const uint NO_TEXTURE = 0xffffffff;
 static const float WINDOW_KIND = 0.2;
 static const float SNOW_KIND = 0.15;
 static const float GLASS_KIND = 0.05;
+static const float SKIN_KIND = 0.235;
 static const uint FLAG_FOLIAGE = 1;
 static const uint FLAG_WET = 2;
 static const uint FLAG_WINDOW = 4;
@@ -516,6 +518,7 @@ static const uint FLAG_CLOTH = 32768;
 static const uint FLAG_TARMAC = 65536;
 static const uint FLAG_WAX = 131072;
 static const uint FLAG_BIRCH = 262144;
+static const uint FLAG_SKIN = 1u << 19;
 static const uint FLAG_LIGHT = 1u << 20;
 static const uint FLAG_GLASS = 1u << 30;
 static const uint FLAG_GLOW = 1u << 24;

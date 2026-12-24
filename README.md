@@ -94,6 +94,7 @@ NVIDIA libraries are not part of this repository. Without them the engine uses i
 | **Lamps** | Point, spot with cookies, rectangle and IES profile lamps, by day and by night, and glowing meshes that light the scene. 1000 lamps cost 1.6 times the frame time of 10 |
 | **Particles** | Sparks, debris, magic and tracers on the GPU from a fixed pool. They bounce off the real scene, and an empty pool costs nothing |
 | **Glass** | Clear, tinted, frosted and solid glass that bends light, checked against the path tracer |
+| **Skin** | Light that spreads under the skin and shines red through thin parts, pores, lines and folds that bend with the body, checked against the path tracer |
 | **Decals** | Up to 1024 painted boxes with color, roughness and normals, visible in reflections too, added and removed at run time |
 | **Dynamic scene** | Meshes, materials, lamps and instances are added and removed while the program runs, inside a fixed memory limit and without a stall |
 | **Animation** | glTF skeletons, morph targets and clips. Poses are blended headless, vertices are deformed on the GPU, and a character at rest costs nothing |

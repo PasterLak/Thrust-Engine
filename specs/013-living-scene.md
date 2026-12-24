@@ -83,6 +83,15 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - Leaves let 32 % of sun rays through, so shade under trees is soft.
 - `MaterialFlags::WAX` glows from the inside below `Material::verge`, the height of the flame.
 
+## Skin
+- `MaterialFlags::SKIN` marks living skin, `Material::scatter` is how far red light spreads under it in metres (1.4 mm). Green reaches 0.4 of it, blue 0.22. Both follow the scale of the instance.
+- Diffuse light is gathered from 16 points of the screen around a pixel, spread by the normalized diffusion profile and weighted by the real distance between the surfaces (`skin_light.slang`). Reflections stay sharp. Below a fifth of a pixel nothing is gathered.
+- Light from behind passes thin parts: one ray finds the way through the body to the sun and one to a lamp, picked by its strength.
+- The path tracer walks at random inside the body with coefficients that give the same colour and spread. The `skin` example compares both and fails when skin adds more than 1.5 to the mean difference of a plain surface.
+- `skin_detail.slang` adds uneven blood, freckles, fine lines and grooves in rest space, so they bend with the body. It runs only for directly seen skin.
+- `Material::verge` below 0 leaves the skin smooth, as a nail. Above 0 it says that `uv.x` holds the flush (0 to 1) and `uv.y` the signed distance to the nearest fold in metres.
+- Skin seen in mirrors and through glass has its plain colour. The studio, OpenGL and Metal renderers ignore the flag.
+
 ## Rigid bodies
 - `RigidBodies` wraps `rapier3d` behind engine types: a terrain grid, fixed boxes, one walking capsule and dynamic balls or convex hulls. Headless, fixed substeps of 1/120 s, poses are interpolated.
 - Bodies start asleep and cost nothing until touched. `advance` reports only bodies that moved.

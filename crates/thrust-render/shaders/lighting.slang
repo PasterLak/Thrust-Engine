@@ -1,6 +1,7 @@
 #include "foveation.slang"
 #include "resample.slang"
 #include "gather.slang"
+#include "skin_light.slang"
 
 Bounce firstBounce(Frame* frame, float3 origin, float3 normal, float3 shading, inout Random random, out float weight) {
     float3 direction = cosineDirection(shading, random.next2());
@@ -113,6 +114,43 @@ float contactOcclusion(Frame* frame, uint2 pixel, float3 position, float3 normal
     return saturate(1.0 - sum * 2.6 / float(TAPS));
 }
 
+float3 throughSkin(Frame* frame, float3 position, float3 normal, float3 shading, float packed, inout Random random) {
+    float3 span = scatterSpan(packed);
+    float limit = span.r * 14.0;
+    float3 sum = float3(0.0);
+    float3 key = frame->lightDirection;
+    float behind = -dot(shading, key);
+    if (behind > 0.0) {
+        float3 direction = coneDirection(key, frame->lightAngle, random.next2());
+        float thick = skinDepth(frame, position, normal, direction, limit);
+        if (thick >= 0.0) {
+            float open = sunVisibility(frame, position + direction * (thick + 0.002), direction, 900.0, random) * cloudShadow(frame, position);
+            sum += frame->lightColor * passedShare(thick, span) * (behind * open);
+        }
+    }
+    float total = 0.0;
+    float chosenWeight = 0.0;
+    uint chosen = NO_LAMP;
+    float3 direction;
+    float distance;
+    uint node = 0;
+    for (uint lamp = nextLamp(frame, position, node); lamp != NO_LAMP; lamp = nextLamp(frame, position, node)) {
+        float weight = luminance(lampIrradiance(frame, lamp, position, -shading, false, direction, distance));
+        if (weight <= 0.0) continue;
+        total += weight;
+        if (random.next() * total < weight) {
+            chosen = lamp;
+            chosenWeight = weight;
+        }
+    }
+    if (chosenWeight <= 1e-6) return sum;
+    float3 value = lampSample(frame, chosen, position, position, -shading, false, random, direction, distance);
+    float thick = skinDepth(frame, position, normal, direction, min(limit, max(distance, 0.0)));
+    if (thick < 0.0) return sum;
+    float open = traceVisibility(frame, position + direction * (thick + 0.002), direction, max(distance - thick - 0.002, 0.0));
+    return sum + value * passedShare(thick, span) * (open * total / chosenWeight);
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void main(uint3 thread: SV_DispatchThreadID) {
@@ -155,6 +193,7 @@ void main(uint3 thread: SV_DispatchThreadID) {
     }
     if ((frame->features & USE_OCCLUSION) != 0) indirect *= contactOcclusion(frame, id.xy, position, shading, distance, random);
     indirect += lamps;
+    if (isSkin(material.z)) indirect += throughSkin(frame, position, normal, shading, material.x, random);
     if (any(isnan(indirect)) || any(isinf(indirect))) indirect = skyAmbient(frame, shading) * 0.4;
     float limit = 5.0 / max(frame->exposure[0], 1e-3);
     indirect *= min(1.0, limit / max(luminance(indirect), 1e-6));
