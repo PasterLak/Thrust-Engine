@@ -64,7 +64,7 @@ struct Plan<'a> {
     blended: bool,
 }
 
-fn failed(name: &str) -> impl FnOnce(Retained<NSError>) -> Error {
+pub(crate) fn failed(name: &str) -> impl FnOnce(Retained<NSError>) -> Error {
     move |error| {
         Error::new(
             "metal.shader",

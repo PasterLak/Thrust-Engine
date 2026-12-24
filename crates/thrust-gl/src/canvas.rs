@@ -1,0 +1,183 @@
+use crate::device::{Attribute, Buffer, Device, Format, Program, Unit};
+use crate::programs::paint_source;
+use crate::texture::Texture;
+use std::mem::size_of;
+use thrust_core::Result;
+use thrust_core::bytemuck::cast_slice;
+use thrust_platform::GlContext;
+use thrust_raster::backend::{BufferKind, BufferUse, Filter, Pixels, TextureLayout};
+use thrust_raster::{Canvas, Quad};
+
+const COPIES: usize = 3;
+const CORNERS: [u16; 6] = [0, 1, 2, 2, 1, 3];
+
+pub struct GlCanvas {
+    device: Device,
+    program: Program,
+    corners: Buffer,
+    buffers: Vec<Buffer>,
+    next: usize,
+    letters: Texture,
+    texel: f32,
+}
+
+impl GlCanvas {
+    fn draw(&mut self, size: [u32; 2], quads: &[Quad]) -> Result<()> {
+        let device = &self.device;
+        let buffer = &self.buffers[self.next];
+        self.next = (self.next + 1) % COPIES;
+        device.write_buffer(buffer, 0, cast_slice(quads))?;
+        device.depth_state(false, false, None);
+        device.blend(true);
+        device.use_program(&self.program);
+        let [width, height] = size.map(|side| 1.0 / side.max(1) as f32);
+        device.set_texel(&self.program, [width, height, self.texel]);
+        device.bind_texture(Unit::Source, &self.letters);
+        for (slot, format, offset) in [
+            (0, Format::Float, 0),
+            (1, Format::Unit16, 16),
+            (2, Format::Unit16, 24),
+        ] {
+            let attribute = Attribute {
+                slot,
+                count: 4,
+                format,
+                stride: size_of::<Quad>() as i32,
+                offset,
+                per_instance: true,
+            };
+            device.attribute(buffer, &attribute);
+        }
+        device.bind_indices(&self.corners);
+        device.draw_indexed(CORNERS.len() as u32, 0, false, quads.len() as u32);
+        Ok(())
+    }
+}
+
+impl Canvas for GlCanvas {
+    type Context = GlContext;
+
+    fn new(context: GlContext, letters: usize, quads: usize) -> Result<Self> {
+        let device = Device::new(context)?;
+        let source = paint_source(device.can.embedded);
+        let program = device.program(&source.name, &source.vertex, &source.fragment)?;
+        let corners = device.buffer(BufferKind::Indices, size_of_val(&CORNERS), BufferUse::Fixed)?;
+        device.write_buffer(&corners, 0, cast_slice(&CORNERS))?;
+        let bytes = quads * size_of::<Quad>();
+        let buffers = (0..COPIES)
+            .map(|_| device.buffer(BufferKind::Vertices, bytes, BufferUse::PerFrame))
+            .collect::<Result<_>>()?;
+        let blank = vec![0; letters * letters];
+        let size = [letters as u32; 2];
+        let layout = TextureLayout::plain(Pixels::Coverage, size, Filter::Exact, Some(&blank));
+        Ok(Self {
+            letters: device.texture(layout)?,
+            texel: 1.0 / letters as f32,
+            device,
+            program,
+            corners,
+            buffers,
+            next: 0,
+        })
+    }
+
+    fn write_letters(&self, place: [usize; 4], pixels: &[u8]) -> Result<()> {
+        self.device.write_texture(&self.letters, 0, place, pixels)
+    }
+
+    fn present(&mut self, size: [u32; 2], quads: &[Quad]) -> Result<()> {
+        self.device.make_current()?;
+        self.device.begin(None, size, true, false);
+        self.draw(size, quads)?;
+        self.device.present(size)
+    }
+
+    fn picture(&mut self, size: [u32; 2], quads: &[Quad]) -> Result<Vec<u8>> {
+        self.device.make_current()?;
+        let layout = TextureLayout::plain(Pixels::Rgba8, size, Filter::Smooth, None);
+        let color = self.device.texture(layout)?;
+        let target = self.device.picture_target(size, Some(&color), false, 1)?;
+        self.device.begin(Some(&target), size, true, false);
+        self.draw(size, quads)?;
+        let pixels = self.device.read_picture(&target, size);
+        self.device.delete_target(target);
+        self.device.delete_texture(color);
+        self.device.check("picture")?;
+        Ok(pixels)
+    }
+
+    fn describe(&self) -> String {
+        self.device.describe()
+    }
+
+    fn problems(&self) -> u32 {
+        self.device.problems()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::Painter;
+    use thrust_platform::{GlConfig, GlContext, GlFlavor, system_font};
+
+    fn painter(capacity: usize) -> Option<Painter> {
+        let config = GlConfig {
+            flavor: GlFlavor::Desktop,
+            debug: true,
+            vertical_sync: false,
+        };
+        let (Ok(context), Some(font)) = (GlContext::offscreen(config), system_font()) else {
+            println!("skipped, no OpenGL or no font");
+            return None;
+        };
+        Some(Painter::new(context, font, capacity).expect("painter"))
+    }
+
+    #[test]
+    fn rectangles_cover_their_pixels_in_order() {
+        let Some(mut painter) = painter(8) else { return };
+        painter.begin();
+        painter.rect([0.0, 0.0, 16.0, 8.0], [10, 20, 30, 255]);
+        painter.rect([2.0, 1.0, 3.0, 2.0], [200, 100, 50, 255]);
+        let pixels = painter.picture([16, 8]).expect("picture");
+        for y in 0..8 {
+            for x in 0..16 {
+                let inside = (2..5).contains(&x) && (1..3).contains(&y);
+                let wanted = if inside { [200, 100, 50] } else { [10, 20, 30] };
+                let start = (y * 16 + x) * 4;
+                assert_eq!(pixels[start..start + 3], wanted, "{x} {y}");
+            }
+        }
+        assert_eq!(painter.problems(), 0);
+    }
+
+    #[test]
+    fn long_lines_end_with_an_ellipsis_inside_the_limit() {
+        let Some(mut painter) = painter(64) else { return };
+        painter.begin();
+        let text = "Документы and more";
+        let whole = painter.width(text, 16).expect("width");
+        assert_eq!(
+            painter.text(text, [0.0; 2], 16, [255; 4], whole).expect("text"),
+            whole
+        );
+        painter.begin();
+        let short = painter.text(text, [0.0; 2], 16, [255; 4], 60.0).expect("text");
+        assert!(short > 40.0 && short <= 60.0, "{short}");
+        let pixels = painter.picture([128, 24]).expect("picture");
+        let lit =
+            |from: usize, to: usize| (0..24).any(|y| (from..to).any(|x| pixels[(y * 128 + x) * 4] > 100));
+        assert!(lit(0, 60) && !lit(62, 128));
+        assert_eq!(painter.problems(), 0);
+    }
+
+    #[test]
+    fn what_does_not_fit_is_counted() {
+        let Some(mut painter) = painter(2) else { return };
+        painter.begin();
+        for _ in 0..5 {
+            painter.rect([0.0, 0.0, 1.0, 1.0], [255; 4]);
+        }
+        assert_eq!(painter.lost(), 3);
+    }
+}

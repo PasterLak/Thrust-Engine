@@ -26,7 +26,7 @@ pub(crate) struct Glyphs {
 impl Glyphs {
     pub fn new(font: Vec<u8>) -> Result<Self> {
         Ok(Self {
-            font: FontVec::try_from_vec(font).map_err(Error::wrap("gl.font", "read font"))?,
+            font: FontVec::try_from_vec(font).map_err(Error::wrap("raster.font", "read font"))?,
             known: HashMap::with_capacity(512),
             pixels: Vec::new(),
             pen: [RESERVED, 0],

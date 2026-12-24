@@ -10,8 +10,6 @@ thrust-core.workspace = true
 thrust-asset.workspace = true
 thrust-raster.workspace = true
 thrust-platform = { workspace = true, features = ["gl"] }
-ab_glyph.workspace = true
-bytemuck.workspace = true
 glow.workspace = true
 
 [dev-dependencies]
