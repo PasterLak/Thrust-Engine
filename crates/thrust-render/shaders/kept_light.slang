@@ -9,7 +9,7 @@ static const uint KEPT_ENOUGH = 32;
 static const float KEPT_SAMPLES = 48.0;
 static const float KEPT_SIZE = 0.25;
 static const float KEPT_NEAR = 8.0;
-static const float KEPT_RENEWED = 0.1;
+static const float KEPT_RENEWED = 0.08;
 static const uint NO_CELL = 0xffffffff;
 
 struct KeptPlace {
@@ -123,7 +123,7 @@ float3 arrivingLight(Frame* frame, Surface surface, inout Random random) {
     return light * min(1.0, limit / max(luminance(light), 1e-6));
 }
 
-float3 seenLamps(Frame* frame, Surface surface, float3 normal, inout Random random) {
+float3 seenLamps(Frame* frame, Surface surface, float3 normal, uint rays, inout Random random) {
     float3 sum = float3(0.0);
     float3 total = float3(0.0);
     float3 weights = float3(0.0);
@@ -145,11 +145,11 @@ float3 seenLamps(Frame* frame, Surface surface, float3 normal, inout Random rand
             chosen[turn] = lamp;
             weights[turn] = weight;
         }
-        turn = (turn + 1) % 3;
+        turn = (turn + 1) % rays;
     }
     float3 origin = offsetOrigin(surface.position, surface.normal, 1.0);
     float least = 0.01 * (total.x + total.y + total.z);
-    for (uint i = 0; i < 3; i++) {
+    for (uint i = 0; i < rays; i++) {
         if (weights[i] <= 1e-6 || total[i] < least) continue;
         float3 value = lampSample(frame, chosen[i], surface.position, origin, normal, false, random, direction, distance);
         sum += value * (traceVisibility(frame, origin, direction, max(distance, 0.0)) * total[i] / weights[i]);
@@ -157,10 +157,15 @@ float3 seenLamps(Frame* frame, Surface surface, float3 normal, inout Random rand
     return surface.albedo * sum;
 }
 
-float3 keptLight(Frame* frame, Surface surface, inout Random random) {
+bool renewsLight(Frame* frame, uint2 pixel) {
+    Random random = Random(pixel / 8, frame->index, 61);
+    return random.next() < KEPT_RENEWED;
+}
+
+float3 keptLight(Frame* frame, Surface surface, bool renews, inout Random random) {
     KeptPlace place = KeptPlace(frame, surface.position, surface.normal, random.next());
     float4 kept = readLight(frame, place);
-    if (kept.a >= float(KEPT_ENOUGH) && random.next() > KEPT_RENEWED) return kept.rgb;
+    if (kept.a >= float(KEPT_ENOUGH) && !renews) return kept.rgb;
     float3 light = arrivingLight(frame, surface, random);
     uint corner = (random.next() < place.part.x ? 1 : 0) + (random.next() < place.part.y ? 2 : 0);
     addLight(frame, place.key(corner), light);

@@ -1,3 +1,4 @@
+mod backdrop;
 mod cluster;
 mod etc2;
 mod light_profile;
@@ -10,6 +11,7 @@ mod simplify;
 mod store;
 mod texture;
 
+pub use backdrop::{Backdrop, BackdropSun};
 pub use cluster::{Cluster, Clusters, bounding_sphere, build_clusters};
 pub use light_profile::{LightProfile, PROFILE_COLUMNS, PROFILE_ROWS};
 pub use mesh::{Mesh, Vertex, encode_normal};

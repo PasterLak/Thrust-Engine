@@ -1,4 +1,5 @@
 use super::Renderer;
+use super::drawn::sheet;
 #[cfg(all(feature = "dlss", windows))]
 use super::projection::view_matrices;
 use super::shaders::Shader;
@@ -6,7 +7,7 @@ use crate::clusters::ClusterBuffers;
 use crate::frame::{FrameData, PushData};
 use thrust_core::Result;
 use thrust_core::bytemuck::bytes_of;
-use thrust_gpu::{BlasId, Commands, Dispatch, Groups, ImageId, MeshDraw, Overlay, Raster};
+use thrust_gpu::{BlasId, Commands, Dispatch, Groups, ImageId, MeshDraw, Overlay, PipelineId, Raster};
 
 #[derive(Clone, Copy)]
 pub(super) enum Work {
@@ -31,6 +32,12 @@ pub(super) enum Work {
     },
     DrawParticles {
         push: PushData,
+    },
+    DrawLines {
+        push: PushData,
+        pipeline: PipelineId,
+        screen: ImageId,
+        groups: [u32; 2],
     },
     Mips(ImageId),
     SeaMips,
@@ -104,20 +111,28 @@ impl Renderer {
                 let (Some(pipeline), Some(scene)) = (self.pipelines.particles, &self.scene) else {
                     return Ok(());
                 };
-                let groups = scene.particles.groups();
                 commands.draw_over(&Overlay {
                     name,
                     color: self.targets.frame.hdr,
                     size: data.size,
                     push: bytes_of(push),
                     pipeline,
-                    groups: if groups > 256 {
-                        [256, groups.div_ceil(256)]
-                    } else {
-                        [groups, 1]
-                    },
+                    groups: sheet(scene.particles.groups()),
                 })
             }
+            Work::DrawLines {
+                push,
+                pipeline,
+                screen,
+                groups,
+            } => commands.draw_over(&Overlay {
+                name,
+                color: *screen,
+                size: self.output,
+                push: bytes_of(push),
+                pipeline: *pipeline,
+                groups: *groups,
+            }),
             Work::Mips(image) => {
                 commands.generate_mips(name, *image);
                 Ok(())

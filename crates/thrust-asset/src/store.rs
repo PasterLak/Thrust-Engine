@@ -55,6 +55,13 @@ impl AssetStore {
         }))
     }
 
+    pub fn side_file(&self, name: &str) -> PathBuf {
+        match &self.0 {
+            Source::Folder { cache, .. } => cache.join(name),
+            Source::Pack { path, .. } => path.with_file_name(name),
+        }
+    }
+
     pub fn is_pack(&self) -> bool {
         matches!(self.0, Source::Pack { .. })
     }

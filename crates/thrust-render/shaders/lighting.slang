@@ -12,10 +12,10 @@ Bounce firstBounce(Frame* frame, float3 origin, float3 normal, float3 shading, i
     bounce.position = direction;
     bounce.normal = -direction;
     if (hit.valid) {
-        Surface surface = struckSurface(frame, hit, origin, direction, 0.05);
+        Surface surface;
+        bounce.radiance = bouncedLight(frame, hit, origin, direction, random, surface);
         bounce.position = surface.position;
         bounce.normal = surface.normal;
-        bounce.radiance = struckLight(frame, surface, random);
     } else {
         bounce.radiance = skyRadiance(frame, direction, 3.0);
     }
@@ -30,20 +30,12 @@ bool shines(Frame* frame, uint lamp) {
     return (frame->lights[lamp].flags & LAMP_SHINING) != 0;
 }
 
-void resampledLight(Frame* frame, uint2 pixel, float distance, float3 position, float3 origin, float3 normal, float3 shading, bool foliage, uint rays, inout Random random, out float3 indirect, out float3 lamps) {
+void resampledLight(Frame* frame, uint2 pixel, float distance, float3 position, float3 origin, float3 normal, float3 shading, bool foliage, Bounce fresh, float total, uint rays, inout Random random, out float3 indirect, out float3 lamps) {
     Chosen chosen = {};
-    float total = 0.0;
     float lampTotal = 0.0;
     chosen.bounceKnown = true;
-    for (uint ray = 0; ray < rays; ray++) {
-        float weight;
-        Bounce bounce = firstBounce(frame, origin, normal, shading, random, weight);
-        total += weight;
-        if (ray == 0 || random.next() * total < weight) {
-            chosen.bounce = bounce;
-            chosen.target = bounceTarget(position, shading, bounce);
-        }
-    }
+    chosen.bounce = fresh;
+    chosen.target = bounceTarget(position, shading, fresh);
     chosen.count = float(rays);
 
     chosen.lamp = 0xffffffff;
@@ -182,13 +174,23 @@ void main(uint3 thread: SV_DispatchThreadID) {
     uint rays = (frame->features & USE_MORE_RAYS) != 0 ? 2 : 1;
     float3 indirect = float3(0.0);
     float3 lamps = float3(0.0);
+    Bounce fresh = {};
+    float3 gathered = float3(0.0);
+    float total = 0.0;
+    for (uint ray = 0; ray < (STUDIO ? 0 : rays); ray++) {
+        float weight;
+        Bounce bounce = firstBounce(frame, origin, normal, shading, random, weight);
+        gathered += bounce.radiance / float(rays);
+        total += weight;
+        if (ray == 0 || random.next() * total < weight) fresh = bounce;
+    }
     if (STUDIO) {
         indirect = skyRadiance(frame, shading, 3.0);
         lamps = sampleLamps(frame, position, shading, foliage, origin, random);
     } else if ((frame->features & USE_RESAMPLING) != 0) {
-        resampledLight(frame, id.xy, distance, position, origin, normal, shading, foliage, rays, random, indirect, lamps);
+        resampledLight(frame, id.xy, distance, position, origin, normal, shading, foliage, fresh, total, rays, random, indirect, lamps);
     } else {
-        for (uint ray = 0; ray < rays; ray++) indirect += gather(frame, origin, normal, shading, random) / float(rays);
+        indirect = gathered;
         lamps = sampleLamps(frame, position, shading, foliage, origin, random);
     }
     if ((frame->features & USE_OCCLUSION) != 0) indirect *= contactOcclusion(frame, id.xy, position, shading, distance, random);

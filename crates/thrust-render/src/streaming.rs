@@ -414,6 +414,12 @@ impl TextureStreamer {
         Ok(())
     }
 
+    pub fn drop_all(&mut self, gpu: &mut Gpu) {
+        for index in 0..self.textures.len() {
+            self.drop_sharp(gpu, index);
+        }
+    }
+
     fn drop_sharp(&mut self, gpu: &mut Gpu, index: usize) {
         if let Some((image, _)) = self.textures[index].sharp.take() {
             gpu.retire_image(image);

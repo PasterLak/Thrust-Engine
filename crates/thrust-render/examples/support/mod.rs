@@ -74,6 +74,10 @@ impl Stage {
         Ok(())
     }
 
+    pub fn rewind(&mut self) {
+        self.frame = 0;
+    }
+
     pub fn draw(&mut self, timing: Option<&mut Timing>) -> Result<()> {
         self.step(false, timing)
     }

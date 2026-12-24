@@ -17,10 +17,11 @@ Meshes, materials and instances come and go while a scene runs, with a fixed mem
 ## Limits
 - Added meshes are always traced, never drawn by the raster path, and their structures are not compacted.
 - Flexible and skinned meshes belong to the loaded scene. Keep hidden actors ready (`guide(instance, None)`), a resting one costs no frame time.
-- `load_scene` does not free the memory of the scene before it.
+- `load_scene` first gives back everything of the scene before it, so two scenes are never in memory together. After a failed load there is no scene. `unload_scene` does the same without a new scene.
+- What is created between `Gpu::open_scope` and `close_scope` lies in memory blocks of its own and is freed at once with `release_scope`. Only one scope is open at a time.
 
 ## Cost
 RTX 3060 Ti and i7-12700K, 1000 instances added and 1000 removed every frame, 8000 alive, a new mesh every 10 frames: 0.19 ms of CPU time for the whole frame, 0.44 ms in the slowest one, 0.012 ms of GPU time for copies and 0.034 ms for builds.
 
 ## Acceptance
-`cargo run --release -p thrust-render --example spawning -- --validation`: a spawned scene looks like the same scene loaded at once, memory stays constant under churn, no validation messages.
+`cargo run --release -p thrust-render --example spawning -- --validation`: a spawned scene looks like the same scene loaded at once, memory stays constant under churn and over 20 loads, no validation messages.

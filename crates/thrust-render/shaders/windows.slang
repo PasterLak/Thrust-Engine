@@ -17,8 +17,9 @@ void main(uint3 id: SV_DispatchThreadID) {
     surface.shading = surface.normal;
     Pane pane = paneAt(frame, hit);
     if (pane.count == 0) return;
-    noting = ((id.x + frame->index * 5u) & 3) == 0 && ((id.y + (frame->index >> 2) * 3u) & 3) == 0;
+    startNotes(frame, id.xy);
     shadeWindow(frame, surface, pane, direction, distance, spread);
+    sendNote(frame, id.xy);
     float glow = max(max(surface.emission.r, max(surface.emission.g, surface.emission.b)), 1e-4);
     images[frame->normals][id.xy] = float4(encodeOct(surface.shading), encodeOct(surface.normal));
     images[frame->albedo][id.xy] = float4(sqrt(saturate(surface.emission / glow)), 0.04);

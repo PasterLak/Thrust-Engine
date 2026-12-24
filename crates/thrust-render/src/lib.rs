@@ -1,3 +1,4 @@
+mod backdrops;
 mod boards;
 mod canvas;
 mod clusters;
@@ -6,6 +7,7 @@ mod frame;
 mod guides;
 mod hidden;
 mod lamps;
+mod lines;
 mod live;
 mod loading;
 mod materials;
@@ -26,6 +28,7 @@ use thrust_scene as scene;
 use thrust_scene as sun;
 
 pub use canvas::Canvas;
+pub use lines::{Lines, MAX_LINES};
 pub use renderer::{Eyes, FrameStats, Renderer, RendererConfig};
 pub use scene::{
     Board, Burst, Decal, Impact, Instance, Lamp, LightSource, Material, MaterialFlags, Motion, Panel,

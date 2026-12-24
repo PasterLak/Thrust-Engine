@@ -4,10 +4,12 @@ use crate::failed;
 use crate::memory::{Memory, Slice};
 use crate::pool::Pool;
 use crate::resources::{Buffer, BufferId, BufferKind, Image, ImageDesc, ImageId};
+use crate::scope::Scopes;
 use crate::streaming::StreamPool;
 use crate::swapchain::Swapchain;
 use ash::vk;
 use std::cell::RefCell;
+use std::path::PathBuf;
 use thrust_core::{Error, Result, parallel};
 
 pub(crate) const MAX_IMAGES: u32 = 2048;
@@ -43,7 +45,8 @@ pub struct Gpu {
     pub(crate) buffers: Vec<Option<Buffer>>,
     pub(crate) images: Vec<Image>,
     pub(crate) pipelines: Vec<vk::Pipeline>,
-    pub(crate) accels: Vec<(Accel, Option<Refit>)>,
+    pub(crate) accels: Vec<Option<(Accel, Option<Refit>)>>,
+    pub(crate) scopes: Scopes,
     pub(crate) tlas: Option<(Accel, Refit)>,
     #[cfg(all(feature = "dlss", windows))]
     pub(crate) dlss: Option<crate::dlss::Dlss>,
@@ -65,6 +68,7 @@ pub struct Gpu {
     pub(crate) heaps: Vec<Option<Slice>>,
     pub(crate) pipeline_cache: vk::PipelineCache,
     pub(crate) saved_cache: usize,
+    pub(crate) cache_file: Option<PathBuf>,
     pub(crate) context: Context,
 }
 
@@ -102,6 +106,7 @@ impl Gpu {
             images: Vec::new(),
             pipelines: Vec::new(),
             accels: Vec::new(),
+            scopes: Scopes::default(),
             tlas: None,
             #[cfg(all(feature = "dlss", windows))]
             dlss: None,
@@ -123,6 +128,7 @@ impl Gpu {
             heaps: Vec::new(),
             pipeline_cache: vk::PipelineCache::null(),
             saved_cache: 0,
+            cache_file: None,
             context,
         })
     }
@@ -145,12 +151,15 @@ impl Gpu {
     pub fn create_buffer(&mut self, size: u64, kind: BufferKind) -> Result<BufferId> {
         let buffer = Buffer::new(&self.context, &mut self.memory, size, kind)?;
         self.buffers.push(Some(buffer));
-        Ok(BufferId(self.buffers.len() as u32 - 1))
+        let id = BufferId(self.buffers.len() as u32 - 1);
+        self.scopes.note_buffer(id);
+        Ok(id)
     }
 
     pub(crate) fn buffer(&self, id: BufferId) -> Result<&Buffer> {
-        self.buffers[id.0 as usize]
-            .as_ref()
+        self.buffers
+            .get(id.0 as usize)
+            .and_then(Option::as_ref)
             .ok_or_else(|| Error::new("gpu.stale_buffer", format!("{id:?}")))
     }
 
@@ -196,7 +205,7 @@ impl Gpu {
     pub fn create_image(&mut self, desc: ImageDesc) -> Result<ImageId> {
         let image = Image::new(&self.context, &mut self.memory, desc)?;
         self.initialize_layout(image.raw, desc.mips)?;
-        self.add_image(image, None)
+        self.add_scoped_image(image)
     }
 
     pub fn create_target(&mut self, desc: ImageDesc) -> Result<ImageId> {
@@ -220,6 +229,13 @@ impl Gpu {
         let image = Image::target(&self.context, &mut self.memory, desc)?;
         self.initialize_layout(image.raw, desc.mips)?;
         self.add_image(image, Some(id)).map(|_| ())
+    }
+
+    pub(crate) fn add_scoped_image(&mut self, image: Image) -> Result<ImageId> {
+        let slot = self.stream.vacant_slot();
+        let id = self.add_image(image, slot)?;
+        self.scopes.note_image(id);
+        Ok(id)
     }
 
     pub(crate) fn add_image(&mut self, image: Image, slot: Option<ImageId>) -> Result<ImageId> {
@@ -340,7 +356,7 @@ impl Drop for Gpu {
             swapchain.destroy(&self.context);
         }
         let tlas = self.tlas.take().map(|(accel, rebuild)| (accel, Some(rebuild)));
-        for (accel, refit) in self.accels.drain(..).chain(tlas) {
+        for (accel, refit) in self.accels.drain(..).flatten().chain(tlas) {
             accel.destroy(&self.context, &mut self.memory);
             if let Some(refit) = refit {
                 refit.destroy(&self.context, &mut self.memory);

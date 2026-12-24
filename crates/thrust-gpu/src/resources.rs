@@ -39,6 +39,7 @@ pub enum Format {
     Bc5Unorm,
     Depth32Float,
     R32Uint,
+    Rgb9e5,
 }
 
 impl Format {
@@ -56,6 +57,7 @@ impl Format {
             Self::Bc5Unorm => vk::Format::BC5_UNORM_BLOCK,
             Self::Depth32Float => vk::Format::D32_SFLOAT,
             Self::R32Uint => vk::Format::R32_UINT,
+            Self::Rgb9e5 => vk::Format::E5B9G9R9_UFLOAT_PACK32,
         }
     }
 
@@ -74,7 +76,7 @@ impl Format {
     }
 
     fn storage(self) -> bool {
-        !self.compressed() && self != Self::Depth32Float
+        !self.compressed() && !matches!(self, Self::Depth32Float | Self::Rgb9e5)
     }
 
     pub fn mip_bytes(self, width: u32, height: u32) -> usize {
@@ -84,9 +86,12 @@ impl Format {
             Self::Bc1Srgb | Self::Bc1Unorm | Self::Bc4Unorm => blocks * 8,
             Self::Bc3Srgb | Self::Bc5Unorm => blocks * 16,
             Self::Rgba16Float | Self::Rgba16Snorm => texels * 8,
-            Self::Rg16Float | Self::R32Float | Self::Rgba8Unorm | Self::Depth32Float | Self::R32Uint => {
-                texels * 4
-            }
+            Self::Rg16Float
+            | Self::R32Float
+            | Self::Rgba8Unorm
+            | Self::Depth32Float
+            | Self::R32Uint
+            | Self::Rgb9e5 => texels * 4,
         }
     }
 }
@@ -283,7 +288,9 @@ pub(crate) fn create_raw(context: &Context, desc: ImageDesc) -> Result<vk::Image
     }
     match desc.format {
         Format::Depth32Float => usage |= vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
-        Format::R32Uint | Format::Rgba16Float => usage |= vk::ImageUsageFlags::COLOR_ATTACHMENT,
+        Format::R32Uint | Format::Rgba16Float | Format::Rgba8Unorm => {
+            usage |= vk::ImageUsageFlags::COLOR_ATTACHMENT
+        }
         _ => {}
     }
     let info = vk::ImageCreateInfo::default()

@@ -3,7 +3,7 @@
 ## Glass
 - A material with `MaterialFlags::GLASS` lets light through. `color` (times the albedo texture) is what remains of white light after going in and out, `roughness` frosts it, `ior` bends it. An `ior` of 1.0 makes a thin pane: one sheet of triangles that does not bend but still mirrors like glass.
 - Solid glass is a closed mesh with normals that point outwards. Put glass on `Shadowless` instances, otherwise it casts a full shadow and blocks bounced light.
-- A pass of its own runs only when the scene has glass and only does work at pixels that show it. It follows one mirrored and one bent path, each through up to 8 surfaces, and shades what they meet with shadows, lamps and one soft bounce.
+- A pass of its own runs only when the scene has glass and only does work at pixels that show it. It follows one mirrored and one bent path, each through up to 8 surfaces, and shades what they meet with shadows, lamps and one soft bounce. Paths that carry little light get fewer shadow rays. Kept light is renewed in whole 8x8 tiles, 8 % of them each frame: single random pixels make nearly every group of the GPU wait for the slow branch. In the glass room of ThrustVrLab this took the pass from 3.0 to 1.7 ms with two eyes at 928x1024.
 - Reflections on other surfaces see through glass without bending. The path tracer handles it exactly.
 
 ## Decals

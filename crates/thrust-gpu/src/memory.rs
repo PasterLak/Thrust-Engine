@@ -20,12 +20,14 @@ struct Block {
     size: u64,
     used: u64,
     dedicated: bool,
+    owner: u32,
     mapped: *mut u8,
 }
 
 pub(crate) struct Memory {
     properties: vk::PhysicalDeviceMemoryProperties,
     blocks: Vec<Block>,
+    pub owner: u32,
 }
 
 impl Memory {
@@ -38,6 +40,7 @@ impl Memory {
         Self {
             properties,
             blocks: Vec::new(),
+            owner: 0,
         }
     }
 
@@ -55,6 +58,7 @@ impl Memory {
             for block in &mut self.blocks {
                 let start = block.used.next_multiple_of(needs.alignment);
                 if !block.dedicated
+                    && block.owner == self.owner
                     && block.memory_type == memory_type
                     && block.linear == linear
                     && start + needs.size <= block.size
@@ -68,6 +72,7 @@ impl Memory {
         let mut block = self.create_block(context, memory_type, linear, size, flags)?;
         block.used = needs.size;
         block.dedicated = dedicated;
+        block.owner = if transient { 0 } else { self.owner };
         let slice = block.slice(0);
         self.blocks.push(block);
         Ok(slice)
@@ -80,6 +85,16 @@ impl Memory {
             let block = self.blocks.swap_remove(index);
             unsafe { context.device.free_memory(block.memory, None) };
         }
+    }
+
+    pub fn release_owner(&mut self, context: &Context, owner: u32) {
+        self.blocks.retain(|block| {
+            let kept = block.owner != owner;
+            if !kept {
+                unsafe { context.device.free_memory(block.memory, None) };
+            }
+            kept
+        });
     }
 
     pub fn reserved_bytes(&self) -> u64 {
@@ -136,6 +151,7 @@ impl Memory {
             size,
             used: 0,
             dedicated: false,
+            owner: 0,
             mapped,
         })
     }

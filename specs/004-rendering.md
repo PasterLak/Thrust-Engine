@@ -49,6 +49,13 @@ Every view provides jitter, unjittered matrices for the current and previous fra
 - The path tracer is the ground truth used to judge every approximation.
 - Each effect has a ray budget and a raster fallback.
 
+## Environment maps
+`Backdrop::load` reads a Radiance `.hdr` panorama, `Renderer::set_backdrop` puts it in place of sky, clouds, stars and moon, `turn_backdrop` rotates and dims it. Rays that miss, ambient light, fog and the path tracer all read it through `skyRadiance`.
+- The panorama is folded into a square octahedral map of the whole sphere, half as wide and at most 2048, with mips, 4 bytes for each texel: 21 MB at 2048, 5 MB at 1024.
+- A bright spot of up to 0.05 radians around the brightest texel that gives a tenth of the other light becomes the sun: it is cut out of the map and returned as `BackdropSun`, so it is sampled like any sun and does not cause sparkles.
+- The sky passes do not run. Weather that belongs to the ground, such as rain and snow, still works.
+- `cargo run --release -p thrust-render --example backdrop -- --validation [file.hdr]` compares with the path tracer.
+
 ## Reservoir resampling
 `Settings::resampling` reuses the bounce and lamp samples of the last frame and of three neighbours (24 bytes a pixel, two buffers, freed when off). Reservoirs are stored before the final visibility ray, storing them after it darkens the image.
 
@@ -56,6 +63,7 @@ Every view provides jitter, unjittered matrices for the current and previous fra
 `Renderer::trace_paths(true)` adds one path a pixel each frame at output resolution, up to seven segments, with the real lens blur. A moved camera starts over. The sum (16 bytes a pixel: colour and squared brightness) is freed when it stops. `path_filter.slang` averages neighbours whose 3x3 surroundings differ by no more than the measured noise, so detail stays and the filter fades out as samples add up. It reuses surface shading, room light and fog from the real-time path.
 
 ## Lens and display
+- Bloom adds five mips of the finished light, each enlarged with a cubic B-spline (four bilinear samples), so the halo of a small bright source is round.
 - `Settings::motion_blur` and `depth_of_field` share one gather pass after upscaling, steered by the fastest motion and widest blur of 16 pixel tiles. Focus follows the image centre, or `Renderer::focus_at`. Off costs nothing.
 - `Settings::paper_white` selects scRGB output at that many nits. `apply` returns an error and stays in SDR when the surface has no such format.
 

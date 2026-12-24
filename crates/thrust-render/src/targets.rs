@@ -46,7 +46,7 @@ pub(crate) struct Sea {
 const LENS_TILE: u32 = 16;
 const RESOLVED_MIPS: u32 = 8;
 const SEA_SIZE: u32 = 256;
-const SKY_SIZE: u32 = 1536;
+pub const SKY_SIZE: u32 = 1536;
 const NOISE_SIZE: u32 = 528;
 const SHELTER_SIZE: u32 = 1024;
 pub(crate) const FOG_SIZE: [u32; 2] = [1024, 432];

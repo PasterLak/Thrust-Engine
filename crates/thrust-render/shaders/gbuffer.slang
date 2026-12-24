@@ -76,11 +76,9 @@ void main(uint3 id: SV_DispatchThreadID) {
         images[frame->material][id.xy] = float4(0.0);
         return;
     }
-    noting = ((id.x + frame->index * 5u) & 3) == 0 && ((id.y + (frame->index >> 2) * 3u) & 3) == 0;
-    Surface surface = resolveSurface(frame, hit, frame->eye, direction, spread, true);
-    if (surface.water && (surface.flags & FLAG_SEA) != 0) {
-        lookBelow(frame, surface, direction, spread);
-    }
+    startNotes(frame, id.xy);
+    Surface surface = resolveSeen(frame, hit, frame->eye, direction, spread);
+    sendNote(frame, id.xy);
     float glow = max(surface.emission.r, max(surface.emission.g, surface.emission.b));
     glow = glow > 0.002 ? glow : 0.0;
     if (glow > 0.0) surface.albedo = surface.emission / glow;

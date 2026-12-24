@@ -159,15 +159,16 @@ void main(uint3 id: SV_DispatchThreadID) {
         float3 traced;
         if (hit.valid) {
             reach = hit.distance + past;
-            noting = ((id.x + frame->index * 5u) & 3) == 0 && ((id.y + (frame->index >> 2) * 3u) & 3) == 0;
+            startNotes(frame, id.xy);
             Surface surface = resolveSurface(frame, hit, origin, mirror, 0.0015 + roughness * 0.05, true);
+            sendNote(frame, id.xy);
             bool known;
             Random lampNoise = Random(id.xy, frame->index, 41);
             bool indoors = frame->steadyLamps > 0;
             float3 around = cachedIndirect(frame, surface, known);
-            if (indoors && !known) around = frame->keptLight != nullptr ? keptLight(frame, surface, lampNoise) : bounceLight(frame, surface, lampNoise, known);
+            if (indoors && !known) around = frame->keptLight != nullptr ? keptLight(frame, surface, renewsLight(frame, id.xy), lampNoise) : bounceLight(frame, surface, lampNoise, known);
             traced = shadeSecondary(frame, surface, around);
-            if (!indoors || !known) traced += indoors ? seenLamps(frame, surface, surface.shading, lampNoise) : secondLamps(frame, surface, surface.shading, 1.0, lampNoise);
+            if (!indoors || !known) traced += indoors ? seenLamps(frame, surface, surface.shading, 3, lampNoise) : secondLamps(frame, surface, surface.shading, 1.0, lampNoise);
             traced = clear * applyFog(frame, traced, mirror, reach);
         } else {
             traced = clear * celestial(frame, mirror, false);

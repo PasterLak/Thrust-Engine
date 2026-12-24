@@ -78,17 +78,32 @@ const COMPUTE: [&str; 33] = [
     "glass",
     "boards",
 ];
-const DRAWING: [(&str, Stage); 4] = [
+const DRAWING: [(&str, Stage); 6] = [
     ("cluster_mesh", Stage::Mesh),
     ("cluster_fragment", Stage::Fragment),
     ("particle_mesh", Stage::Mesh),
     ("particle_fragment", Stage::Fragment),
+    ("line_mesh", Stage::Mesh),
+    ("line_fragment", Stage::Fragment),
 ];
+
+pub(super) const PIPELINE_FILE: &str = "pipelines.bin";
+const LINE_CODES: usize = 4;
+
+const ON_DEMAND: [Shader; 2] = [Shader::Path, Shader::PathFilter];
+
+#[derive(Default)]
+struct LinePipeline {
+    codes: Vec<Vec<u32>>,
+    made: Option<(PipelineId, Format)>,
+}
 
 pub(super) struct Pipelines {
     compute: Vec<PipelineId>,
+    asleep: Vec<(usize, Vec<u32>)>,
     pub clusters: Option<[PipelineId; 2]>,
     pub particles: Option<PipelineId>,
+    lines: LinePipeline,
     constants: [u32; 2],
 }
 
@@ -97,6 +112,7 @@ fn drawing<'a>(codes: &'a [Vec<u32>], constants: &'a [u32; 3]) -> MeshPipeline<'
         mesh: &codes[0],
         fragment: &codes[1],
         color: Format::R32Uint,
+        keeps_alpha: false,
         depth: Some(Format::Depth32Float),
         constants,
     }
@@ -107,17 +123,67 @@ fn floating<'a>(codes: &'a [Vec<u32>], constants: &'a [u32; 2]) -> MeshPipeline<
         mesh: &codes[2],
         fragment: &codes[3],
         color: Format::Rgba16Float,
+        keeps_alpha: false,
         depth: None,
         constants,
     }
 }
 
+pub(super) fn keep_pipelines(gpu: &mut Gpu) {
+    let _ = gpu.keep_pipelines();
+}
+
+impl LinePipeline {
+    fn desc<'a>(&'a self, color: Format, constants: &'a [u32; 2]) -> MeshPipeline<'a> {
+        MeshPipeline {
+            mesh: &self.codes[0],
+            fragment: &self.codes[1],
+            color,
+            keeps_alpha: true,
+            depth: None,
+            constants,
+        }
+    }
+}
+
 impl Pipelines {
+    pub fn lines(&self) -> Option<PipelineId> {
+        self.lines.made.map(|(id, _)| id)
+    }
+
+    pub fn wake_lines(&mut self, gpu: &mut Gpu, color: Format) -> Result<()> {
+        let desc = self.lines.desc(color, &self.constants);
+        let id = match self.lines.made {
+            Some((_, made)) if made == color => return Ok(()),
+            Some((id, _)) => {
+                gpu.replace_mesh_pipeline(id, &desc)?;
+                id
+            }
+            None => gpu.create_mesh_pipeline(&desc)?,
+        };
+        self.lines.made = Some((id, color));
+        keep_pipelines(gpu);
+        Ok(())
+    }
+
     pub fn new(gpu: &mut Gpu, store: &AssetStore, studio: bool) -> Result<Self> {
         let mut shaders = load(store)?;
-        let codes = shaders.split_off(COMPUTE.len());
+        let mut codes = shaders.split_off(COMPUTE.len());
+        let lines = LinePipeline {
+            codes: codes.split_off(LINE_CODES),
+            made: None,
+        };
         let constants = [u32::from(studio), u32::from(cfg!(not(windows)))];
-        let compute = gpu.create_pipelines(&shaders, &constants)?;
+        let asleep: Vec<_> = ON_DEMAND
+            .iter()
+            .map(|shader| *shader as usize)
+            .map(|index| (index, std::mem::take(&mut shaders[index])))
+            .collect();
+        shaders.retain(|code| !code.is_empty());
+        let mut compute = gpu.create_pipelines(&shaders, &constants)?;
+        for (index, _) in &asleep {
+            compute.insert(*index, compute[0]);
+        }
         let supported = gpu.caps().mesh_shaders;
         let [studio, parked] = constants;
         let mut create = |cutout| gpu.create_mesh_pipeline(&drawing(&codes, &[studio, parked, cutout]));
@@ -133,13 +199,38 @@ impl Pipelines {
         };
         Ok(Self {
             compute,
+            asleep,
             clusters,
             particles,
+            lines,
             constants,
         })
     }
 
-    fn replace(&self, gpu: &mut Gpu, changes: Vec<ChangedShader>, codes: &mut [Vec<u32>]) -> Result<()> {
+    pub fn wake(&mut self, gpu: &mut Gpu) -> Result<()> {
+        if self.asleep.is_empty() {
+            return Ok(());
+        }
+        let (indices, shaders): (Vec<_>, Vec<_>) = std::mem::take(&mut self.asleep).into_iter().unzip();
+        let created = gpu.create_pipelines(&shaders, &self.constants)?;
+        for (index, id) in indices.into_iter().zip(created) {
+            self.compute[index] = id;
+        }
+        keep_pipelines(gpu);
+        Ok(())
+    }
+
+    fn replace(
+        &mut self,
+        gpu: &mut Gpu,
+        mut changes: Vec<ChangedShader>,
+        codes: &mut [Vec<u32>],
+    ) -> Result<()> {
+        for (index, code) in &mut self.asleep {
+            if let Some(place) = changes.iter().position(|change| change.index == *index) {
+                *code = changes.swap_remove(place).code;
+            }
+        }
         let (computed, drawn): (Vec<_>, Vec<_>) = changes
             .into_iter()
             .partition(|change| change.index < COMPUTE.len());
@@ -152,7 +243,14 @@ impl Pipelines {
             return Ok(());
         }
         for change in drawn {
-            codes[change.index - COMPUTE.len()] = change.code;
+            let index = change.index - COMPUTE.len();
+            match index.checked_sub(LINE_CODES) {
+                Some(index) => self.lines.codes[index] = change.code,
+                None => codes[index] = change.code,
+            }
+        }
+        if let Some((id, color)) = self.lines.made {
+            gpu.replace_mesh_pipeline(id, &self.lines.desc(color, &self.constants))?;
         }
         if let Some(id) = self.particles {
             gpu.replace_mesh_pipeline(id, &floating(codes, &self.constants))?;
