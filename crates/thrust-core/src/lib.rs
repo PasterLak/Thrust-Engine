@@ -3,6 +3,7 @@ mod events;
 mod hash;
 mod optics;
 pub mod parallel;
+mod scale;
 
 pub use bytemuck;
 pub use error::{Error, Result};
@@ -10,3 +11,4 @@ pub use events::{Event, EventLog};
 pub use glam as math;
 pub use hash::{Fnv, Random};
 pub use optics::{Eye, Fov, Pose};
+pub use scale::{ScaleController, ScaleLimits};

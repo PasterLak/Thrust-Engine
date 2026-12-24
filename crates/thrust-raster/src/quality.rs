@@ -1,10 +1,13 @@
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Quality {
     pub render_scale: f32,
+    pub frame_budget: f32,
+    pub early_depth: bool,
     pub samples: u32,
     pub shadow_side: u32,
     pub shadow_cascades: u32,
     pub shadow_distance: f32,
+    pub fresh_shadows: bool,
     pub shadow_taps: u32,
     pub lamps_per_cell: u32,
     pub normal_maps: bool,
@@ -18,10 +21,13 @@ impl Quality {
     pub fn desktop() -> Self {
         Self {
             render_scale: 1.0,
+            frame_budget: 0.0,
+            early_depth: true,
             samples: 4,
             shadow_side: 2048,
             shadow_cascades: 3,
             shadow_distance: 160.0,
+            fresh_shadows: false,
             shadow_taps: 8,
             lamps_per_cell: 8,
             normal_maps: true,
@@ -35,10 +41,13 @@ impl Quality {
     pub fn phone() -> Self {
         Self {
             render_scale: 0.7,
+            frame_budget: 0.0,
+            early_depth: false,
             samples: 2,
             shadow_side: 1024,
             shadow_cascades: 2,
             shadow_distance: 60.0,
+            fresh_shadows: false,
             shadow_taps: 1,
             lamps_per_cell: 4,
             normal_maps: false,
@@ -51,6 +60,7 @@ impl Quality {
 
     pub fn checked(mut self, samples: u32, largest: u32) -> Self {
         self.render_scale = self.render_scale.clamp(0.25, 1.0);
+        self.frame_budget = self.frame_budget.max(0.0);
         self.samples = self.samples.clamp(1, samples);
         self.shadow_side = self.shadow_side.clamp(256, largest.min(4096));
         self.shadow_cascades = self.shadow_cascades.clamp(1, 4);

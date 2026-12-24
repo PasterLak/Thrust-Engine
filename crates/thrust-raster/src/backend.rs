@@ -7,6 +7,7 @@ pub use crate::frame::{CASCADES, FAR, Frame, FrameData, NEAR};
 pub use crate::lamps::{CELLS, LampData};
 pub use crate::materials::{Look, SurfaceData};
 pub use crate::meshes::{Batch, INDEX, INFLUENCE, Part, VERTEX};
+pub use crate::passes::{Step, Target};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum BufferKind {
@@ -58,6 +59,8 @@ pub struct Limits {
     pub largest_texture: u32,
     pub uniform_alignment: usize,
     pub samples: u32,
+    pub hides_covered: bool,
+    pub exact_timer: bool,
 }
 
 pub trait Backend: Sized {
@@ -91,7 +94,15 @@ pub trait Backend: Sized {
     fn make_current(&self) -> Result<()>;
     fn check(&self, what: &str) -> Result<()>;
     fn begin_frame(&mut self) -> Result<()>;
-    fn draw(&mut self, frame: &Frame<Self>) -> Result<()>;
+    fn begin_drawing(&mut self, frame: &Frame<Self>);
+    fn begin_target(&mut self, frame: &Frame<Self>, target: Target) -> Result<()>;
+    fn set_step(&mut self, step: Step);
+    fn set_look(&mut self, step: Step, look: Look);
+    fn set_material(&mut self, frame: &Frame<Self>, step: Step, material: u32);
+    fn draw_batch(&mut self, frame: &Frame<Self>, step: Step, batch: &Batch);
+    fn draw_sky(&mut self);
+    fn end_target(&mut self);
+    fn end_drawing(&mut self) -> Result<()>;
     fn gpu_milliseconds(&self) -> Option<f32>;
     fn present(&mut self) -> Result<()>;
     fn read_picture(&self) -> Result<Vec<u8>>;

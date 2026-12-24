@@ -66,6 +66,10 @@ Format: choice, reason, cost, and what would reverse it. Versions were checked o
 | D79 | Metal shaders compiled from source at start | The offline compiler comes only with Xcode | Start takes longer the first time, macOS keeps the result | Start-up time hurts |
 | D80 | GameController framework through `objc2-game-controller` for gamepads on macOS | Apple's own interface, knows the layout of all common pads and needs no permission. Raw HID would need a mapping per pad | Vibration needs CoreHaptics as well | Vibration on macOS is wanted |
 | D81 | `Painter` in `thrust-raster`, generic over `Canvas` | The same letters and quads for OpenGL and Metal, only about 150 lines per API | `thrust-raster` depends on `ab_glyph` | - |
+| D82 | Depth pass before shading on GPUs that do not hide covered pixels themselves | Measured: 17 to 23 % less GPU time where grass and houses cover each other, no change on open water. Sorting instances from near to far gave 2 % and was dropped | Vertices of solid meshes are processed twice | A scene is limited by vertices |
+| D83 | One set of shader formulas for OpenGL and Metal, in GLSL that is also valid Metal inside a struct | About 450 lines were written twice and had to be changed twice. No translator, no build step, no dependency, pictures differ from the old ones by at most 1 of 255 | The shared files follow a few rules (`027-shared-raster.md`) | A third raster API needs another language |
+| D84 | Order of the passes in `thrust-raster`, backends only set state | The depth pass written for Metal came to OpenGL without own code | `Backend` has nine drawing methods in place of one | A backend needs another order |
+| D85 | Far shadow cascades are kept for some frames | Shadows took 12 of 21 ms on Intel UHD 630 in `village`. Now 16.1 ms | Shadows far away follow up to seven frames late, frames differ in cost | Far shadows visibly lag |
 
 ## Candidates to confirm when first needed
 `gpu-allocator` for GPU memory, `winit` for windows (0.31 is still beta, so compare the stable release and direct Win32), `glam` for math, `meshopt` for meshlets, `gltf` for import, `tracy-client` for profiling, `rapier3d` for physics.

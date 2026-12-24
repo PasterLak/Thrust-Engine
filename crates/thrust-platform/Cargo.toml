@@ -17,11 +17,12 @@ objc2-foundation.workspace = true
 objc2-game-controller.workspace = true
 objc2-app-kit = { workspace = true, optional = true }
 objc2-core-foundation = { workspace = true, optional = true }
+objc2-core-graphics = { workspace = true, optional = true }
 objc2-quartz-core = { workspace = true, optional = true }
 
 [features]
 gl = ["dep:glutin"]
-metal = ["dep:objc2-app-kit", "dep:objc2-core-foundation", "dep:objc2-quartz-core"]
+metal = ["dep:objc2-app-kit", "dep:objc2-core-foundation", "dep:objc2-core-graphics", "dep:objc2-quartz-core"]
 
 [lints]
 workspace = true
