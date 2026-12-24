@@ -90,6 +90,10 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - `Motion::Guided` marks an instance placed by the CPU, `Renderer::guide` moves it or hides it with `None`. Until the first call it stays at its scene transform.
 - The lowest bit of the depth value marks pixels of guided instances in motion. The upscaler drops history where such a pixel was in the last frame and is gone now, so nothing trails behind.
 - `RigidBodies::surround` sets the height of the water, or none, and the highest speed of a body. `BodyDesc::buoyancy` above 1 floats.
+- A step is skipped while every body sleeps and neither the walker nor a pusher comes within 5 cm of one. The first step after a pause puts them where they are now, so they do not strike with the way they went meanwhile.
+- A body that stays within 2 mm of one place for half a second counts as resting, even if it still rocks there, so its heap can fall asleep. Without this a small standing cylinder rocks for ever. Computing contacts more often than `rapier3d` does also stops the cylinder, but then a heap of 200 bodies never sleeps.
+- A held body follows the hand without lag: its velocity includes that of the hand, and it is shown at the pose of this frame.
+- `cargo run --release -p thrust-physics --example measure` times a frame at rest, with hands near nothing, with 200 falling and with 200 settled bodies.
 - `hold` drives a body to a wanted pose by velocity, so a held thing pushes others and stops at walls. `release` lets it go with a velocity and a spin. `aim` and `nearest` find what to take, `push` moves one of the capsules made by `add_pusher`.
 
 ## Footsteps
