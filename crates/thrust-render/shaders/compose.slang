@@ -2,6 +2,7 @@
 #include "volumes.slang"
 #include "fogging.slang"
 #include "glass_common.slang"
+#include "skin_light.slang"
 
 float3 environmentScale(float3 f0, float roughness, float facing) {
     float4 r = roughness * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
@@ -82,7 +83,8 @@ void main(uint3 id: SV_DispatchThreadID) {
     float4 light = images[push.source][id.xy];
     float3 albedo = packed.rgb * packed.rgb;
     float roughness = packed.a;
-    float metal = material.x;
+    bool skin = isSkin(material.z);
+    float metal = skin ? 0.0 : material.x;
     float glow = material.y * material.y * 16.0;
     bool water = material.z > 0.75;
     bool foliage = material.z > 0.25 && !water;
@@ -125,9 +127,12 @@ void main(uint3 id: SV_DispatchThreadID) {
         direct = frame->lightColor * light.a * front;
         light.rgb += frame->lightColor * light.a * tint / max(albedo, 0.01) * (back * (0.35 + 1.5 * toward));
     }
-    float3 color = albedo * (1.0 - metal) * (direct + light.rgb * material.w);
+    float3 arrived = direct + light.rgb;
+    if (skin) arrived = scatteredLight(frame, push.source, id.xy, position, normal, distance, material.x, arrived, grain);
+    float3 color = skin ? albedo * arrived * material.w : albedo * (1.0 - metal) * (direct + light.rgb * material.w);
 
-    float3 f0 = lerp(float3(water ? 0.022 : 0.04), albedo, metal);
+    if (skin && lampsLit(frame)) color += lampGloss(frame, position, shading, view, roughness, light.rgb);
+    float3 f0 = lerp(float3(water ? 0.022 : skin ? SKIN_MIRROR : 0.04), albedo, metal);
     float nv = saturate(dot(shading, view));
     if (!foliage) color += keySpecular(shading, view, key, f0, roughness) * frame->lightColor * light.a;
     if (!STUDIO && abs(material.z - SNOW_KIND) < 0.02 && light.a > 0.0) {

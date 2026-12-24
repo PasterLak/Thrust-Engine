@@ -62,6 +62,10 @@ impl Device {
         }
     }
 
+    pub fn write_color(&self, on: bool) {
+        unsafe { self.gl.color_mask(on, on, on, on) };
+    }
+
     pub fn blend(&self, on: bool) {
         unsafe {
             if on {

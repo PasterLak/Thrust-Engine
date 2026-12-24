@@ -18,6 +18,7 @@ use winit::window::{CursorGrabMode, Fullscreen, WindowId};
 use winit::window::{Icon, WindowAttributes};
 
 const LONGEST_FRAME: f32 = 0.05;
+const HIDDEN_PAUSE: Duration = Duration::from_millis(33);
 
 pub struct WindowConfig {
     pub title: String,
@@ -68,6 +69,12 @@ impl Window {
         self.0.window.set_title(title);
     }
 
+    fn put_away(&self) -> bool {
+        let window = &self.0.window;
+        cfg!(target_os = "macos")
+            && (window.is_minimized() == Some(true) || window.is_visible() == Some(false))
+    }
+
     fn capture_cursor(&self, capture: bool) -> bool {
         let captured = capture
             && (self.0.window.set_cursor_grab(CursorGrabMode::Locked).is_ok()
@@ -112,6 +119,7 @@ struct Runner<'a, H: Host> {
     last: Instant,
     menu_was_open: bool,
     waiting: bool,
+    hidden: bool,
     outcome: Result<()>,
 }
 
@@ -128,6 +136,7 @@ pub fn run<H: Host>(config: WindowConfig, host: &mut H) -> Result<()> {
         last: Instant::now(),
         menu_was_open: false,
         waiting: false,
+        hidden: false,
         outcome: Ok(()),
     };
     events
@@ -217,6 +226,9 @@ impl<H: Host> Runner<'_, H> {
         let sleep = match result {
             Ok(Flow::Wait) => Some(ControlFlow::Wait),
             Ok(Flow::WaitAtMost(time)) => Some(ControlFlow::wait_duration(time)),
+            Ok(Flow::Continue) if self.hidden || window.put_away() => {
+                Some(ControlFlow::wait_duration(HIDDEN_PAUSE))
+            }
             _ => None,
         };
         self.waiting = sleep.is_some();
@@ -254,6 +266,7 @@ impl<H: Host> ApplicationHandler for Runner<'_, H> {
         match event {
             WindowEvent::CloseRequested => target.exit(),
             WindowEvent::RedrawRequested => self.redraw(target),
+            WindowEvent::Occluded(hidden) => self.hidden = hidden,
             WindowEvent::Focused(true) => self.focused = true,
             WindowEvent::Focused(false) => {
                 self.focused = false;

@@ -63,7 +63,7 @@ Blocks ordinary games:
 
 Widens the range of projects:
 - [ ] X.12 | 004 | Material layers: clearcoat, anisotropy, sheen | Unused layers cost nothing
-- [ ] X.13 | 004 | Subsurface scattering for skin | Matches the path tracer within the error threshold
+- [x] X.13 | 004 | Subsurface scattering for skin | Matches the path tracer within the error threshold
 - [ ] X.14 | 004 | Hair and fur | A character with hair within a measured budget
 - [ ] X.15 | 002, 004 | Project-defined material shaders in place of scene-specific flags such as `TARMAC` and `BIRCH` | A sample adds a material without an engine change
 - [ ] X.16 | 011 | GPU sprites, 2D shapes, SDF text and UI drawing | 10 000 sprites in one benchmark, text sharp at any scale

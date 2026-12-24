@@ -4,6 +4,8 @@
 #include "glass_common.slang"
 #include "volumes.slang"
 #include "fogging.slang"
+#include "skin_light.slang"
+#include "skin_detail.slang"
 
 static const int LONGEST_PATH = 7;
 static const int MOST_PATH_PANES = 12;
@@ -24,7 +26,7 @@ float3 roughNormal(float3 normal, float roughness, float2 u) {
     return normalize(t * (sine * cos(2.0 * PI * u.y)) + b * (sine * sin(2.0 * PI * u.y)) + normal * cosine);
 }
 
-float3 sunLight(Frame* frame, Surface surface, float3 direction, bool foliage, float3 f0, inout Random random) {
+float3 sunLight(Frame* frame, Surface surface, float3 direction, bool foliage, float3 f0, inout Random random, float gloss = 1.0) {
     float3 key = frame->lightDirection;
     bool below = dot(surface.normal, key) <= 0.0;
     if (below && !foliage) return float3(0.0);
@@ -50,7 +52,7 @@ float3 sunLight(Frame* frame, Surface surface, float3 direction, bool foliage, f
     float shape = min(a * a / max(d * d, 1e-9) * 0.25 / max(lerp(2.0 * nl * nv, nl + nv, a) * 0.5, 1e-3) * nl, 60.0);
     float3 fresnel = f0 + (1.0 - f0) * pow(1.0 - saturate(dot(view, h)), 5.0);
     float3 sparks = surface.snow > 0.5 ? snowGlitter(frame, surface.position, surface.shading, view, length(surface.position - frame->eye) * 2.0 * frame->tanY / float(frame->outputSize.y)) : float3(0.0);
-    return frame->lightColor * visible * (base * nl + shape * fresnel + sparks);
+    return frame->lightColor * visible * (base * nl + shape * fresnel * gloss + sparks);
 }
 
 float2 evenPoint(uint index, float2 seed) {
@@ -105,8 +107,23 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
         }
         if (bounce == 0) distance = nearest >= 0.0 ? nearest : hit.valid ? hit.distance : FAR;
         bool foliage = (surface.flags & FLAG_LEAFY) != 0;
-        float3 f0 = lerp(float3(surface.water ? 0.022 : 0.04), surface.albedo, surface.metal);
-        if (hit.valid) {
+        float3 f0 = lerp(float3(surface.water ? 0.022 : (surface.flags & FLAG_SKIN) != 0 ? SKIN_MIRROR : 0.04), surface.albedo, surface.metal);
+        bool skin = hit.valid && (surface.flags & FLAG_SKIN) != 0 && surface.snow < 0.5 && bounce < 3;
+        Surface leaving = surface;
+        float3 scattered = float3(1.0);
+        if (skin) {
+            if (bounce == 0) applySkin(frame, surface, hit, hit.distance * spread, true);
+            leaving = surface;
+            Material flesh = frame->materials[frame->geometries[hit.geometry].material];
+            if (!skinWalk(frame, leaving, flesh.scatter * length(hit.toWorld[0].xyz), random, scattered)) scattered = float3(0.0);
+            Surface shell = surface;
+            shell.albedo = float3(0.0);
+            found += sunLight(frame, shell, direction, false, f0, random);
+            found += seenGloss(frame, surface, -direction, random);
+            found += scattered * sunLight(frame, leaving, direction, false, float3(0.0), random, 0.0);
+            float3 start = offsetOrigin(leaving.position, leaving.normal, 1.0);
+            found += scattered * sampleLamps(frame, leaving.position, leaving.shading, false, start, random);
+        } else if (hit.valid) {
             found += sunLight(frame, surface, direction, foliage, f0, random);
             float3 start = offsetOrigin(surface.position, surface.normal, 1.0);
             found += surface.albedo * (1.0 - surface.metal) * sampleLamps(frame, surface.position, surface.shading, foliage, start, random);
@@ -131,9 +148,10 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
             if (foliage && random.next() < 0.35) side = -1.0;
             float2 u = random.next2();
             if (bounce == 0) u = evenPoint(frame->samples, seed);
+            if (skin) surface = leaving;
             direction = cosineDirection(surface.shading * side, u);
             if (dot(direction, surface.normal) * side <= 0.0) direction = reflect(direction, surface.normal);
-            kept *= base / (1.0 - chance);
+            kept *= (skin ? scattered : base) / (1.0 - chance);
             spread = 0.02;
         }
         origin = offsetOrigin(surface.position, surface.normal * side, max(hit.distance, 1.0));

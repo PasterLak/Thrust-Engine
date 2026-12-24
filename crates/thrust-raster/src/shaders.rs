@@ -1,0 +1,10 @@
+pub const BLOCKS: &str = include_str!("../shaders/blocks.glsl");
+pub const NOISE: &str = include_str!("../shaders/noise.glsl");
+pub const PLACE: &str = include_str!("../shaders/place.glsl");
+pub const SHADE: &str = include_str!("../shaders/shade.glsl");
+pub const LIGHT: &str = include_str!("../shaders/light.glsl");
+pub const SURFACE: &str = include_str!("../shaders/surface.glsl");
+pub const CUTOUT: &str = include_str!("../shaders/cutout.glsl");
+pub const WATER: &str = include_str!("../shaders/water.glsl");
+pub const SKY: &str = include_str!("../shaders/sky.glsl");
+pub const COPY: &str = include_str!("../shaders/copy.glsl");

@@ -1,5 +1,7 @@
 #include "scene.slang"
 #include "clusters.slang"
+#include "skin_light.slang"
+#include "skin_detail.slang"
 
 Hit drawnHit(Frame* frame, uint2 pixel, float3 direction) {
     Hit hit = {};
@@ -85,6 +87,12 @@ void main(uint3 id: SV_DispatchThreadID) {
     bool foliage = (surface.flags & FLAG_LEAFY) != 0;
     float kind = surface.water ? 1.0 : foliage ? 0.5 : (surface.flags & FLAG_WINDOW) != 0 ? WINDOW_KIND : surface.snow > 0.5 ? SNOW_KIND : 0.0;
     if ((surface.flags & FLAG_GLASS) != 0) kind = GLASS_KIND;
+    if ((surface.flags & FLAG_SKIN) != 0 && surface.snow < 0.5) {
+        GeometryRecord drawn = frame->geometries[hit.geometry];
+        kind = SKIN_KIND;
+        applySkin(frame, surface, hit, distance * spread / max(abs(dot(surface.normal, direction)), 0.15), true);
+        surface.metal = packScatter(frame->materials[drawn.material].scatter * length(hit.toWorld[0].xyz));
+    }
     bool lit = (surface.flags & (FLAG_GLOW | FLAG_PORTAL)) != 0;
     if (STUDIO && (lit || (surface.flags & FLAG_PIT) != 0)) {
         kind = MATTE_KIND;

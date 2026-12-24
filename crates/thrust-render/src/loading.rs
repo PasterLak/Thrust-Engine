@@ -52,6 +52,7 @@ pub(crate) struct GeometryRecord {
     pub indices: u64,
     pub material: u32,
     pub earlier: u32,
+    pub rest: u64,
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -255,6 +256,7 @@ impl Scene {
                 indices: place.indices,
                 material,
                 earlier: 0,
+                rest: 0,
             }));
         }
         let tracks = if lawns.is_empty() {
@@ -395,6 +397,7 @@ impl Geometry {
                 indices: base + indices,
                 material: *material as u32,
                 earlier,
+                rest: 0,
             });
             let source = &materials[*material];
             geometry.push(BlasGeometry {

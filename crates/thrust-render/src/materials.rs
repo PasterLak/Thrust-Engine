@@ -16,7 +16,7 @@ pub(crate) struct MaterialRecord {
     pub verge: f32,
     pub base: u32,
     pub ior: f32,
-    pub padding: u32,
+    pub scatter: f32,
 }
 
 impl MaterialRecord {
@@ -36,7 +36,7 @@ impl MaterialRecord {
                 material.base as u32
             },
             ior: material.ior.max(1.0),
-            padding: 0,
+            scatter: material.scatter,
         }
     }
 }
