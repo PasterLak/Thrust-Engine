@@ -38,6 +38,17 @@ void writeGuides(Frame* frame, uint2 pixel, float3 diffuse, float3 specular, flo
     images[frame->guideDistance][pixel] = float4(reach);
 }
 
+float groundShare(float3 normal, float3 mirror, float roughness) {
+    float spread = 0.05 + roughness * 0.6;
+    return smoothstep(-spread, spread, -mirror.y) * saturate(2.0 - 2.0 * normal.y);
+}
+
+float3 groundLight(Frame* frame, float3 normal, float3 around) {
+    float open = 0.5 + 0.5 * normal.y;
+    float3 sky = skyRadiance(frame, normalize(float3(normal.x, max(normal.y, 0.0) + 0.6, normal.z)), 7.0);
+    return max(around, (around - sky * open) / max(1.0 - open, 0.35));
+}
+
 float3 glossyNormal(float3 normal, float roughness, float2 u) {
     float a = roughness * roughness;
     float cosine = sqrt((1.0 - u.x) / (1.0 + (a * a - 1.0) * u.x));
@@ -120,6 +131,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     }
     float3 seen = albedo * (1.0 - metal);
     float reach = UNREACHED;
+    float3 surroundings = light.rgb;
     if (glow > 0.0) {
         float3 emission = albedo * glow;
         albedo = float3(0.02);
@@ -168,6 +180,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float openness = saturate(luminance(light.rgb) / max(luminance(skyAmbient(frame, shading)), 1e-5));
     float3 above = skyRadiance(frame, mirror, 2.0 + roughness * 5.0);
     float3 reflected = (frame->steadyLamps > 0 ? light.rgb * min(1.0, luminance(above) / max(luminance(light.rgb), 1e-6)) : above * min(openness, 1.0)) * material.w;
+    if (!STUDIO) reflected = lerp(reflected, groundLight(frame, shading, surroundings) * material.w, groundShare(shading, mirror, roughness));
     float sharp = gathered ? 1.0 - smoothstep(0.34, 0.52, roughness) : 1.0 - smoothstep(0.16, 0.34, roughness);
     float3 coated = reflected;
     float glossy = layers.coat > 0.0 ? COAT_ROUGHNESS : roughness;

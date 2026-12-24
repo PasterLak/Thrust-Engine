@@ -1,7 +1,7 @@
 mod support;
 
 use std::f32::consts::{PI, TAU};
-use support::{Stage, Timing, colored, difference, floor};
+use support::{FIELD, SIZE, Stage, Timing, colored, difference, floor};
 use thrust_asset::{Mesh, Vertex, encode_normal};
 use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Result};
@@ -9,6 +9,8 @@ use thrust_render::{Instance, Material, Motion, SceneDesc, SceneMesh, Visibility
 
 const SAMPLES: u32 = 300;
 const LIMIT: f32 = 1.0;
+const METAL: usize = 2;
+const METAL_LIMIT: f32 = 16.0;
 
 fn ball(rings: u32, bumps: f32) -> Mesh {
     let mut mesh = Mesh::default();
@@ -32,6 +34,28 @@ fn ball(rings: u32, bumps: f32) -> Mesh {
             .extend([corner, corner + 1, below, corner + 1, below + 1, below]);
     }
     mesh
+}
+
+fn spot(material: usize) -> Vec3 {
+    vec3(material as f32 * 2.2 - 6.6, 1.0, 0.0)
+}
+
+fn underside(stage: &Stage, center: Vec3) -> Vec<bool> {
+    let forward = (stage.target - stage.eye).normalize();
+    let right = forward.cross(Vec3::Y).normalize();
+    let up = right.cross(forward);
+    let [width, height] = SIZE.map(|size| size as f32);
+    let slope = (0.5 * FIELD).tan();
+    let away = center - stage.eye;
+    let inside = |pixel: u32| {
+        let x = ((pixel % SIZE[0]) as f32 + 0.5) / width * 2.0 - 1.0;
+        let y = 1.0 - ((pixel / SIZE[0]) as f32 + 0.5) / height * 2.0;
+        let ray = (forward + right * (x * slope * width / height) + up * (y * slope)).normalize();
+        let along = ray.dot(away);
+        let depth = along * along - away.length_squared() + 0.94;
+        depth > 0.0 && (ray * (along - depth.sqrt()) - away).y < 0.0
+    };
+    (0..SIZE[0] * SIZE[1]).map(inside).collect()
 }
 
 fn single(material: usize, mesh: Mesh) -> SceneMesh {
@@ -73,7 +97,7 @@ fn scene(layered: bool) -> SceneDesc {
     let mut instances = vec![place(0, Vec3::ZERO)];
     for material in 1..materials.len() {
         meshes.push(single(material, ball(64, 0.0)));
-        instances.push(place(material, vec3(material as f32 * 2.2 - 6.6, 1.0, 0.0)));
+        instances.push(place(material, spot(material)));
     }
     SceneDesc {
         materials,
@@ -107,6 +131,14 @@ fn main() -> Result<()> {
         let everywhere = vec![true; quick.len() / 4];
         apart[index] = difference(&quick, &exact, &everywhere);
         println!("{name}: mean difference to the path tracer {:.2}", apart[index]);
+        let metal = difference(&quick, &exact, &underside(&stage, spot(METAL)));
+        println!("  metal above the ground: {metal:.2}");
+        if metal > METAL_LIMIT {
+            return Err(Error::new(
+                "layers.metal",
+                "rough metal misses the ground below it",
+            ));
+        }
         timing.report(&["gbuffer", "compose"]);
         pictures.push(quick);
     }

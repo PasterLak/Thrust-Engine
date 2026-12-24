@@ -65,7 +65,7 @@ Widens the range of projects:
 - [x] X.12 | 004 | Material layers: clearcoat and sheen | Unused layers cost nothing
 - [x] X.13 | 004 | Subsurface scattering for skin | Matches the path tracer within the error threshold
 - [ ] X.38 | 004 | Anisotropic highlights for brushed metal and hair | Matches the path tracer within the error threshold
-- [ ] X.39 | 004 | Rough metal reflects the ground below it, now it shows a dark horizon | The blue ball of the `layers` example matches the path tracer
+- [x] X.39 | 004 | Rough metal reflects the ground below it, now it shows a dark horizon | The blue ball of the `layers` example matches the path tracer
 - [ ] X.14 | 004 | Hair and fur | A character with hair within a measured budget
 - [ ] X.15 | 002, 004 | Project-defined material shaders in place of scene-specific flags such as `TARMAC` and `BIRCH` | A sample adds a material without an engine change
 - [ ] X.16 | 011 | GPU sprites, 2D shapes, SDF text and UI drawing | 10 000 sprites in one benchmark, text sharp at any scale

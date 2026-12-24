@@ -12,6 +12,7 @@ use thrust_render::{
 };
 
 pub const SIZE: [u32; 2] = [1280, 720];
+pub const FIELD: f32 = 0.9;
 
 pub struct Stage {
     pub gpu: Gpu,
@@ -99,7 +100,7 @@ impl Stage {
         let view = View {
             eye: self.eye,
             forward: (self.target - self.eye).normalize(),
-            vertical_fov: 0.9,
+            vertical_fov: FIELD,
             time: self.time(),
             delta: 1.0 / 60.0,
             reset: self.frame == 0,
