@@ -198,6 +198,7 @@ impl<B: Backend> Meshes<B> {
                     skinned: skin.is_some(),
                     cutout: false,
                     bumpy: false,
+                    layered: false,
                 }),
                 first_vertex,
                 vertices: count,

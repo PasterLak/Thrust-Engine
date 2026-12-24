@@ -4,9 +4,6 @@ use thrust_raster::Quality;
 use thrust_raster::backend::{Look, Step};
 use thrust_raster::shaders;
 
-const LOOKS: usize = 8;
-const DEPTH_LOOKS: usize = 4;
-
 const DIALECT: &str = include_str!("../shaders/dialect.glsl");
 const PLACE_MAPS: &str = include_str!("../shaders/place.maps.glsl");
 const MAPS: &str = include_str!("../shaders/maps.glsl");
@@ -56,10 +53,11 @@ pub(crate) fn paint_source(embedded: bool) -> Source {
 pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
     let defines = |kind: &str, shadow: bool, look: Look| {
         format!(
-            "#define {kind}\nconst bool SHADOW = {shadow};\nconst bool SKINNED = {};\nconst bool CUTOUT = {};\nconst bool NORMAL_MAP = {};\nconst int CASCADES = {};\nconst int SHADOW_TAPS = {};\nconst int LAMP_LAYERS = {};\n",
+            "#define {kind}\nconst bool SHADOW = {shadow};\nconst bool SKINNED = {};\nconst bool CUTOUT = {};\nconst bool NORMAL_MAP = {};\nconst bool LAYERED = {};\nconst int CASCADES = {};\nconst int SHADOW_TAPS = {};\nconst int LAMP_LAYERS = {};\n",
             look.skinned,
             look.cutout,
             look.bumpy,
+            look.layered,
             quality.shadow_cascades,
             quality.shadow_taps,
             quality.lamp_layers()
@@ -78,19 +76,19 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
         let start = [DIALECT, shaders::BLOCKS, shaders::NOISE, MAPS];
         [&start[..], parts, &[FRAGMENT]].concat()
     };
-    let solid = painted(&[shaders::SHADE, shaders::LIGHT, shaders::SURFACE]);
+    let solid = painted(&[shaders::SHADE, shaders::LIGHT, shaders::LAYERS, shaders::SURFACE]);
     let depth = painted(&[shaders::CUTOUT]);
     let water = painted(&[shaders::SHADE, shaders::LIGHT, shaders::WATER]);
     let sky = painted(&[shaders::SHADE, shaders::SKY]);
     let copy = painted(&[shaders::COPY]);
-    let looks = (0..LOOKS).map(look);
+    let looks = (0..Look::COUNT).map(Look::numbered);
     let mut output = Vec::new();
     for (index, look) in looks.clone().enumerate() {
         let defines = defines("SOLID", false, look);
         output.push(source(format!("solid{index}"), embedded, &defines, &mesh, &solid));
     }
     for (name, shadow, step) in [("shadow", true, 1), ("early", false, 2)] {
-        for (index, look) in looks.clone().take(DEPTH_LOOKS).step_by(step).enumerate() {
+        for (index, look) in looks.clone().take(Look::DEPTH_COUNT).step_by(step).enumerate() {
             let defines = defines("DEPTH_ONLY", shadow, look);
             output.push(source(
                 format!("{name}{index}"),
@@ -101,24 +99,11 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
             ));
         }
     }
-    let plain = |kind| defines(kind, false, look(0));
+    let plain = |kind| defines(kind, false, Look::numbered(0));
     output.push(source("water".into(), embedded, &plain("WATER"), &mesh, &water));
     output.push(source("sky".into(), embedded, &plain("SKY"), &screen, &sky));
     output.push(source("copy".into(), embedded, &plain("COPY"), &screen, &copy));
     output
-}
-
-fn look(index: usize) -> Look {
-    Look {
-        water: false,
-        skinned: index & 2 != 0,
-        cutout: index & 1 != 0,
-        bumpy: index & 4 != 0,
-    }
-}
-
-fn index(look: Look) -> usize {
-    usize::from(look.bumpy) * 4 + usize::from(look.skinned) * 2 + usize::from(look.cutout)
 }
 
 impl Programs {
@@ -128,7 +113,11 @@ impl Programs {
             .iter()
             .map(|source| device.program(&source.name, &source.vertex, &source.fragment));
         let mut take = |count: usize| programs.by_ref().take(count).collect::<Result<Vec<_>>>();
-        let (solid, shadow, early) = (take(LOOKS)?, take(DEPTH_LOOKS)?, take(DEPTH_LOOKS / 2)?);
+        let (solid, shadow, early) = (
+            take(Look::COUNT)?,
+            take(Look::DEPTH_COUNT)?,
+            take(Look::DEPTH_COUNT / 2)?,
+        );
         let mut one = || {
             programs
                 .next()
@@ -154,10 +143,10 @@ impl Programs {
 
     pub fn of(&self, step: Step, look: Look) -> &Program {
         match step {
-            Step::Shadow(_) => &self.shadow[index(look) % DEPTH_LOOKS],
+            Step::Shadow(_) => &self.shadow[look.index() % Look::DEPTH_COUNT],
             Step::Early => &self.early[usize::from(look.skinned)],
             _ if look.water => &self.water,
-            _ => &self.solid[index(look)],
+            _ => &self.solid[look.index()],
         }
     }
 }
