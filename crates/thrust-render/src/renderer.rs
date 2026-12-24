@@ -1,6 +1,7 @@
 mod bake;
 mod effects;
 mod framing;
+mod inhabitants;
 mod passes;
 mod projection;
 mod raster;
@@ -182,7 +183,14 @@ impl Renderer {
 
     pub fn guide(&mut self, instance: usize, transform: Option<Affine3A>) {
         if let Some(scene) = &mut self.scene {
-            scene.guides.place(instance, transform);
+            match &scene.live {
+                Some(live) if live.is_live(instance) => {
+                    if let Some(slot) = live.slot(instance) {
+                        scene.guides.place_spawned(slot, transform);
+                    }
+                }
+                _ => scene.guides.place(instance, transform),
+            }
         }
     }
 
@@ -330,6 +338,9 @@ impl Renderer {
             scene.textures.set_budget(gpu, self.settings.texture_budget);
             scene.textures.prepare(gpu)?;
             scene.guides.upload(gpu)?;
+            if let Some(live) = &mut scene.live {
+                live.upload(gpu)?;
+            }
             scene.actors.upload(gpu)?;
             if let Some(tracks) = &mut scene.tracks {
                 tracks.update(view.time);
@@ -358,6 +369,7 @@ impl Renderer {
         self.declare(&data, address);
         self.graph.prepare(gpu)?;
         let mut commands = gpu.begin_frame()?;
+        commands.update_pool()?;
         if let Some(scene) = &mut self.scene {
             scene.textures.record(&mut commands)?;
         }

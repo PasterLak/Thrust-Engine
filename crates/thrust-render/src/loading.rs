@@ -1,6 +1,7 @@
 use crate::clusters::{ClusterBuffers, ClusterList, MeshClusters, cluster_meshes};
 use crate::guides::{GuideList, Guides, matrix_rows};
-use crate::scene::{Material, MaterialFlags, Motion, SceneDesc, SceneMesh, SceneStats, Visibility};
+use crate::live::{Live, LiveBuffers};
+use crate::scene::{Instance, Material, Motion, SceneDesc, SceneMesh, SceneStats};
 use crate::skins::{Actors, Cast, skins_by_mesh};
 use crate::streaming::TextureStreamer;
 use crate::tracks::{Lawn, Tracks, pool};
@@ -29,6 +30,7 @@ pub(crate) struct Scene {
     pub poses: Vec<Pose>,
     pub guides: Guides,
     pub actors: Actors,
+    pub live: Option<Live>,
     pub tracks: Option<Tracks>,
     pub clusters: Option<ClusterBuffers>,
     pub stats: SceneStats,
@@ -68,12 +70,28 @@ struct RoomRecord {
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
-struct InstanceRecord {
+pub(crate) struct InstanceRecord {
     transform: [f32; 12],
     blas: u64,
     packed: u32,
     kind: u32,
     motion: [f32; 4],
+}
+
+impl InstanceRecord {
+    pub fn new(instance: &Instance, blas: u64, first: u32, guide: Option<usize>) -> Self {
+        let (kind, mut motion) = instance.motion.record();
+        if instance.motion == Motion::Guided {
+            motion[0] = guide.unwrap_or(0) as f32;
+        }
+        Self {
+            transform: matrix_rows(&instance.transform),
+            blas,
+            packed: first | instance.visibility.mask() << 24,
+            kind,
+            motion,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -116,7 +134,7 @@ impl Scene {
             vec![Vec::new(); desc.meshes.len()]
         };
         let mut uploader = gpu.uploader()?;
-        let textures = TextureStreamer::new(gpu, &mut uploader, &desc.materials, store)?;
+        let textures = TextureStreamer::new(gpu, &mut uploader, &desc.materials, store, desc.room.materials)?;
         let mut geometry = Geometry::default();
         let mut first_records = Vec::with_capacity(desc.meshes.len());
         for (index, (mesh, clusters)) in desc.meshes.iter().zip(&clusters).enumerate() {
@@ -155,18 +173,10 @@ impl Scene {
         let mut extents = vec![None; desc.meshes.len()];
         for instance in &desc.instances {
             instanced_triangles += counts[instance.mesh];
-            let transform = matrix_rows(&instance.transform);
-            let mask: u32 = match instance.visibility {
-                Visibility::Solid => 1,
-                Visibility::Shadowless => 2,
-                Visibility::RainOnly => 4,
-                Visibility::Interior => 8,
-                Visibility::Veil => 16,
-            };
-            let (kind, mut motion) = instance.motion.record();
-            if instance.motion == Motion::Guided {
-                motion[0] = guides.add(instances.len(), transform, mask) as f32;
-            }
+            let guide = (instance.motion == Motion::Guided).then(|| {
+                let transform = matrix_rows(&instance.transform);
+                guides.add(instances.len(), transform, instance.visibility.mask())
+            });
             if matches!(instance.motion, Motion::Grass { .. })
                 && let [(_, part)] = &desc.meshes[instance.mesh].parts[..]
             {
@@ -188,14 +198,15 @@ impl Scene {
                     first_records[instance.mesh],
                 ),
             };
-            instances.push(InstanceRecord {
-                transform,
-                blas: gpu.blas_address(blas),
-                packed: first | mask << 24,
-                kind,
-                motion,
-            });
+            instances.push(InstanceRecord::new(
+                instance,
+                gpu.blas_address(blas),
+                first,
+                guide,
+            ));
         }
+        let placed = instances.len();
+        instances.resize(placed + desc.room.instances, InstanceRecord::zeroed());
         let count = instances.len().max(1) as u64;
         let animated = gpu.create_buffer_with(&vec![0; (count * TLAS_INSTANCE_BYTES) as usize])?;
         gpu.create_tlas(animated, instances.len() as u32)?;
@@ -259,19 +270,43 @@ impl Scene {
         } else {
             Some(Tracks::new(gpu, lawns, &grass, first)?)
         };
+        let parts = geometry.records.len();
+        geometry
+            .records
+            .resize(parts + desc.room.parts, GeometryRecord::zeroed());
+        let clusters = std::mem::take(&mut geometry.clusters).upload(gpu, geometry.records.len())?;
+        let geometries = gpu.create_buffer_with(bytemuck::cast_slice(&geometry.records))?;
+        let instances = gpu.create_buffer_with(bytemuck::cast_slice(&instances))?;
+        gpu.close_pool()?;
+        let live = if desc.room.is_empty() {
+            None
+        } else {
+            let buffers = LiveBuffers {
+                instances,
+                geometries,
+                bounds: clusters.as_ref().map(|clusters| clusters.meshes),
+            };
+            let shapes = blases
+                .iter()
+                .zip(&first_records)
+                .map(|(blas, first)| blas.map(|blas| (gpu.blas_address(blas), *first)))
+                .collect();
+            Some(Live::new(gpu, &desc.room, &buffers, [placed, parts], shapes)?)
+        };
         Ok(Self {
-            clusters: std::mem::take(&mut geometry.clusters).upload(gpu, geometry.records.len())?,
+            clusters,
+            live,
             tracks,
             room_light: gpu.create_buffer_with(bytemuck::cast_slice(room_light))?,
             room_count: desc.rooms.len() as u32,
             rooms: gpu.create_buffer_with(bytemuck::cast_slice(&rooms))?,
-            geometries: gpu.create_buffer_with(bytemuck::cast_slice(&geometry.records))?,
+            geometries,
             lights: gpu.create_buffer_with(bytemuck::cast_slice(&lights))?,
             light_count,
-            instances: gpu.create_buffer_with(bytemuck::cast_slice(&instances))?,
+            instances,
             animated,
             previous: gpu.create_buffer(count * TRANSFORM_BYTES, BufferKind::Device)?,
-            instance_count: instances.len() as u32,
+            instance_count: placed as u32,
             deform_groups: geometry
                 .deforms
                 .iter()
@@ -280,16 +315,24 @@ impl Scene {
             deforms: gpu.create_buffer_with(bytemuck::cast_slice(&geometry.deforms))?,
             flexible: geometry.flexible,
             poses: geometry.poses,
-            guides: Guides::new(gpu, guides)?,
+            guides: Guides::new(gpu, guides, desc.room.instances)?,
             actors,
             stats: SceneStats {
                 unique_triangles: counts.iter().sum(),
                 instanced_triangles,
-                instances: instances.len(),
+                instances: placed,
                 textures: textures.count(),
             },
             textures,
         })
+    }
+}
+
+impl Scene {
+    pub fn active_instances(&self) -> u32 {
+        self.live
+            .as_ref()
+            .map_or(self.instance_count, |live| live.instance_count() as u32)
     }
 }
 
@@ -363,9 +406,7 @@ impl Geometry {
                 indices: buffer,
                 index_offset: indices,
                 index_count: part.indices.len() as u32,
-                opaque: !source.cutout
-                    && !source.flags.sieved()
-                    && !source.flags.contains(MaterialFlags::DRIP),
+                opaque: source.opaque(),
             });
             vertices = next + sizes[2].len() as u64;
         }

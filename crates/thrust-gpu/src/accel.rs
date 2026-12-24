@@ -97,6 +97,34 @@ pub(crate) fn build_info<'a>(
         .geometries(geometries)
 }
 
+pub(crate) fn triangle_geometry(
+    [vertices, indices]: [u64; 2],
+    stride: u64,
+    count: u32,
+    opaque: bool,
+) -> vk::AccelerationStructureGeometryKHR<'static> {
+    let triangles = vk::AccelerationStructureGeometryTrianglesDataKHR::default()
+        .vertex_format(vk::Format::R32G32B32_SFLOAT)
+        .vertex_data(vk::DeviceOrHostAddressConstKHR {
+            device_address: vertices,
+        })
+        .vertex_stride(stride)
+        .max_vertex(count - 1)
+        .index_type(vk::IndexType::UINT32)
+        .index_data(vk::DeviceOrHostAddressConstKHR {
+            device_address: indices,
+        });
+    let flags = if opaque {
+        vk::GeometryFlagsKHR::OPAQUE
+    } else {
+        vk::GeometryFlagsKHR::NO_DUPLICATE_ANY_HIT_INVOCATION
+    };
+    vk::AccelerationStructureGeometryKHR::default()
+        .geometry_type(vk::GeometryTypeKHR::TRIANGLES)
+        .geometry(vk::AccelerationStructureGeometryDataKHR { triangles })
+        .flags(flags)
+}
+
 pub(crate) fn ranges(counts: &[u32]) -> Vec<vk::AccelerationStructureBuildRangeInfoKHR> {
     counts
         .iter()
@@ -165,28 +193,12 @@ impl Gpu {
         for part in parts {
             let vertices = self.buffer(part.vertices)?.address + part.vertex_offset;
             let indices = self.buffer(part.indices)?.address + part.index_offset;
-            let triangles = vk::AccelerationStructureGeometryTrianglesDataKHR::default()
-                .vertex_format(vk::Format::R32G32B32_SFLOAT)
-                .vertex_data(vk::DeviceOrHostAddressConstKHR {
-                    device_address: vertices,
-                })
-                .vertex_stride(part.vertex_stride)
-                .max_vertex(part.vertex_count - 1)
-                .index_type(vk::IndexType::UINT32)
-                .index_data(vk::DeviceOrHostAddressConstKHR {
-                    device_address: indices,
-                });
-            let flags = if part.opaque {
-                vk::GeometryFlagsKHR::OPAQUE
-            } else {
-                vk::GeometryFlagsKHR::NO_DUPLICATE_ANY_HIT_INVOCATION
-            };
-            geometries.push(
-                vk::AccelerationStructureGeometryKHR::default()
-                    .geometry_type(vk::GeometryTypeKHR::TRIANGLES)
-                    .geometry(vk::AccelerationStructureGeometryDataKHR { triangles })
-                    .flags(flags),
-            );
+            geometries.push(triangle_geometry(
+                [vertices, indices],
+                part.vertex_stride,
+                part.vertex_count,
+                part.opaque,
+            ));
             counts.push(part.index_count / 3);
         }
         Ok((geometries, counts))
@@ -273,9 +285,11 @@ impl Commands<'_> {
         }
     }
 
-    pub fn build_tlas(&mut self, name: &'static str) {
+    pub fn build_tlas(&mut self, name: &'static str, count: u32) {
         let gpu = &*self.gpu;
         let Some((accel, rebuild)) = &gpu.tlas else { return };
+        let limit = rebuild.ranges[0].primitive_count;
+        let ranges = [rebuild.ranges[0].primitive_count(count.min(limit))];
         let info = build_info(TLAS, TRACED, &rebuild.geometries)
             .dst_acceleration_structure(accel.raw)
             .scratch_data(vk::DeviceOrHostAddressKHR {
@@ -284,7 +298,7 @@ impl Commands<'_> {
         gpu.frames[gpu.frame].time(&gpu.context.device, self.raw, name, |raw| unsafe {
             gpu.context
                 .accel
-                .cmd_build_acceleration_structures(raw, &[info], &[&rebuild.ranges]);
+                .cmd_build_acceleration_structures(raw, &[info], &[&ranges]);
         });
     }
 }

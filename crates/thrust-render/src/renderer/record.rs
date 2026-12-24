@@ -109,7 +109,7 @@ impl Renderer {
                 Ok(())
             }
             Work::BuildScene => {
-                commands.build_tlas(name);
+                commands.build_tlas(name, data.instance_count);
                 Ok(())
             }
             Work::Dlss => self.run_dlss(commands, data),

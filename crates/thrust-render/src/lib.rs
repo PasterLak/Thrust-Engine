@@ -2,6 +2,7 @@ mod canvas;
 mod clusters;
 mod frame;
 mod guides;
+mod live;
 mod loading;
 mod renderer;
 mod residency;
@@ -19,8 +20,8 @@ mod volumes;
 pub use canvas::Canvas;
 pub use renderer::{FrameStats, Renderer, RendererConfig, View};
 pub use scene::{
-    Instance, LightSource, Material, MaterialFlags, Motion, Room, SceneDesc, SceneMesh, SceneStats, Skin,
-    SkinPart, Visibility,
+    Instance, LightSource, Material, MaterialFlags, Motion, Room, SceneDesc, SceneMesh, SceneRoom,
+    SceneStats, Skin, SkinPart, Visibility,
 };
 pub use settings::{PictureFilter, Settings, Upscaler};
 pub use skins::Actor;

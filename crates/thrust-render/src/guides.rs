@@ -14,6 +14,20 @@ struct GuideRecord {
     padding: [u32; 3],
 }
 
+impl GuideRecord {
+    fn place(&mut self, transform: Option<Affine3A>, mask: u32) {
+        let Some(transform) = transform else {
+            self.mask = 0;
+            return;
+        };
+        self.now = matrix_rows(&transform);
+        if self.mask == 0 {
+            self.before = self.now;
+        }
+        self.mask = mask;
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct GuideList {
     records: Vec<GuideRecord>,
@@ -23,6 +37,7 @@ pub(crate) struct GuideList {
 pub(crate) struct Guides {
     list: GuideList,
     masks: Vec<u32>,
+    spawned: usize,
     buffers: [BufferId; COPIES as usize],
     stale: u32,
 }
@@ -43,18 +58,14 @@ impl GuideList {
         let Ok(slot) = self.instances.binary_search(&(instance as u32)) else {
             return false;
         };
-        let record = &mut self.records[slot];
-        match transform {
-            None => record.mask = 0,
-            Some(transform) => {
-                record.now = matrix_rows(&transform);
-                if record.mask == 0 {
-                    record.before = record.now;
-                }
-                record.mask = masks[slot];
-            }
-        }
+        self.records[slot].place(transform, masks[slot]);
         true
+    }
+
+    pub fn reserve(&mut self, count: usize) -> usize {
+        let first = self.records.len();
+        self.records.resize(first + count, GuideRecord::zeroed());
+        first
     }
 
     fn pass_frame(&mut self) {
@@ -65,9 +76,11 @@ impl GuideList {
 }
 
 impl Guides {
-    pub fn new(gpu: &mut Gpu, list: GuideList) -> Result<Self> {
+    pub fn new(gpu: &mut Gpu, mut list: GuideList, room: usize) -> Result<Self> {
+        let spawned = list.reserve(room);
         let size = (list.records.len().max(1) * size_of::<GuideRecord>()) as u64;
         Ok(Self {
+            spawned,
             masks: list.records.iter().map(|record| record.mask).collect(),
             list,
             buffers: [
@@ -82,6 +95,28 @@ impl Guides {
         if self.list.place(instance, transform, &self.masks) {
             self.stale = COPIES + 1;
         }
+    }
+
+    pub fn spawned(&self) -> usize {
+        self.spawned
+    }
+
+    pub fn spawn(&mut self, slot: usize, transform: Affine3A, mask: u32) {
+        let now = matrix_rows(&transform);
+        self.masks[self.spawned + slot] = mask;
+        self.list.records[self.spawned + slot] = GuideRecord {
+            now,
+            before: now,
+            mask,
+            padding: [0; 3],
+        };
+        self.stale = COPIES + 1;
+    }
+
+    pub fn place_spawned(&mut self, slot: usize, transform: Option<Affine3A>) {
+        let index = self.spawned + slot;
+        self.list.records[index].place(transform, self.masks[index]);
+        self.stale = COPIES + 1;
     }
 
     pub fn upload(&mut self, gpu: &mut Gpu) -> Result<()> {

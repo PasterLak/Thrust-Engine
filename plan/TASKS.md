@@ -79,4 +79,5 @@ Performance and hardware reach:
 - [ ] X.24 | 004 | FSR and XeSS upscaler providers | Switch at run time, missing library falls back
 - [ ] X.25 | 004 | Frame generation | Frame pacing and added latency measured
 - [ ] X.26 | 002 | Low-latency mode such as Reflex | Input latency measured before and after
+- [ ] X.28 | 018 | `load_scene` frees the memory of the scene before it | Loading a scene 20 times keeps memory constant
 - [ ] X.27 | 004 | Raster-only path with clustered lighting for GPUs without ray query | ThrustVillage runs with ray query disabled

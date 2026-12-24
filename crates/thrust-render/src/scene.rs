@@ -91,6 +91,12 @@ impl Default for Material {
     }
 }
 
+impl Material {
+    pub(crate) fn opaque(&self) -> bool {
+        !self.cutout && !self.flags.sieved() && !self.flags.contains(MaterialFlags::DRIP)
+    }
+}
+
 #[derive(Default)]
 pub struct SceneMesh {
     pub parts: Vec<(usize, Mesh)>,
@@ -182,6 +188,18 @@ pub enum Visibility {
     Veil,
 }
 
+impl Visibility {
+    pub(crate) fn mask(self) -> u32 {
+        match self {
+            Self::Solid => 1,
+            Self::Shadowless => 2,
+            Self::RainOnly => 4,
+            Self::Interior => 8,
+            Self::Veil => 16,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Instance {
     pub mesh: usize,
@@ -223,6 +241,22 @@ pub struct Skin {
     pub parts: Vec<SkinPart>,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SceneRoom {
+    pub instances: usize,
+    pub meshes: usize,
+    pub parts: usize,
+    pub materials: usize,
+    pub megabytes: u32,
+    pub upload_megabytes: u32,
+}
+
+impl SceneRoom {
+    pub fn is_empty(&self) -> bool {
+        self.instances == 0 && self.meshes == 0 && self.materials == 0
+    }
+}
+
 #[derive(Default)]
 pub struct SceneDesc {
     pub materials: Vec<Material>,
@@ -232,6 +266,7 @@ pub struct SceneDesc {
     pub rooms: Vec<Room>,
     pub room_light: Vec<u32>,
     pub skins: Vec<Skin>,
+    pub room: SceneRoom,
 }
 
 #[derive(Clone, Copy, Debug)]

@@ -1,3 +1,4 @@
+use crate::live::{Slots, limit, unknown};
 use crate::residency::{Need, Residency};
 use crate::scene::{Material, MaterialFlags};
 use std::collections::VecDeque;
@@ -33,6 +34,26 @@ struct MaterialRecord {
     base: u32,
 }
 
+impl MaterialRecord {
+    fn new(material: &Material) -> Self {
+        Self {
+            textures: [NO_TEXTURE; 4],
+            color: material.color,
+            emissive: material.emissive,
+            roughness: material.roughness,
+            metal: material.metal,
+            uv_scale: material.uv_scale,
+            flags: material.flags.0,
+            verge: material.verge,
+            base: if material.flags.contains(MaterialFlags::WINDOW) {
+                (material.rooms.start | material.rooms.len() << 16) as u32
+            } else {
+                material.base as u32
+            },
+        }
+    }
+}
+
 struct Streamed {
     format: Format,
     tail: ImageId,
@@ -48,6 +69,9 @@ pub(crate) struct TextureStreamer {
     residency: Residency,
     records: Vec<MaterialRecord>,
     slots: Vec<[Option<usize>; 4]>,
+    known: Vec<TextureJob>,
+    opaque: Vec<bool>,
+    live: Slots,
     pub materials: BufferId,
     pub feedback: BufferId,
     readbacks: [BufferId; 2],
@@ -150,8 +174,10 @@ impl TextureStreamer {
         uploader: &mut Uploader,
         materials: &[Material],
         store: &Arc<AssetStore>,
+        room: usize,
     ) -> Result<Self> {
         let (jobs, slots) = collect_jobs(materials);
+        let known = jobs.clone();
         let mut textures = Vec::with_capacity(jobs.len());
         let mut needs = Vec::with_capacity(jobs.len());
         for (job, texture) in jobs.iter().zip(load_textures(&jobs, store, TAIL_SIDE)?) {
@@ -179,27 +205,13 @@ impl TextureStreamer {
                 STAGING_BYTES,
             ));
         }
-        let records: Vec<_> = materials
-            .iter()
-            .map(|material| MaterialRecord {
-                textures: [NO_TEXTURE; 4],
-                color: material.color,
-                emissive: material.emissive,
-                roughness: material.roughness,
-                metal: material.metal,
-                uv_scale: material.uv_scale,
-                flags: material.flags.0,
-                verge: material.verge,
-                base: if material.flags.contains(MaterialFlags::WINDOW) {
-                    (material.rooms.start | material.rooms.len() << 16) as u32
-                } else {
-                    material.base as u32
-                },
-            })
-            .collect();
+        let records: Vec<_> = materials.iter().map(MaterialRecord::new).collect();
+        let live = Slots::new(records.len(), room);
+        let capacity = ((records.len() + room) * size_of::<MaterialRecord>()) as u64;
+        let opaque = materials.iter().map(Material::opaque).collect();
         let words = (MAX_SLOTS * 4) as u64;
         let mut buffer = |size, kind| gpu.create_buffer(size, kind);
-        let materials = buffer(size_of_val(records.as_slice()) as u64, BufferKind::Device)?;
+        let materials = buffer(capacity, BufferKind::Device)?;
         let readbacks = [
             buffer(words, BufferKind::Readback)?,
             buffer(words, BufferKind::Readback)?,
@@ -219,6 +231,9 @@ impl TextureStreamer {
             textures,
             records,
             slots,
+            known,
+            opaque,
+            live,
             materials,
             feedback,
             readbacks,
@@ -233,6 +248,72 @@ impl TextureStreamer {
             changed: true,
             workers,
         })
+    }
+
+    pub fn opaque(&self, material: usize) -> Option<bool> {
+        self.opaque.get(self.place(material)?).copied()
+    }
+
+    fn place(&self, material: usize) -> Option<usize> {
+        let first = self.records.len().min(self.live.first());
+        if material < first {
+            return Some(material);
+        }
+        self.live.find(material).map(|slot| first + slot)
+    }
+
+    fn describe_material(&self, material: &Material) -> Result<[Option<usize>; 4]> {
+        let (jobs, slots) = collect_jobs(std::slice::from_ref(material));
+        let mut found = [None; 4];
+        for (found, slot) in found.iter_mut().zip(slots[0]) {
+            let Some(job) = slot.map(|slot| &jobs[slot]) else {
+                continue;
+            };
+            let known = self.known.iter().position(|known| known == job);
+            *found = Some(known.ok_or_else(|| {
+                Error::new(
+                    "render.texture",
+                    format!("{} is not used by the loaded scene", job.path),
+                )
+            })?);
+        }
+        Ok(found)
+    }
+
+    pub fn add_material(&mut self, material: &Material) -> Result<usize> {
+        let slots = self.describe_material(material)?;
+        let (slot, id) = self.live.take().ok_or_else(|| limit("more materials"))?;
+        let place = self.live.first() + slot;
+        if place == self.records.len() {
+            self.records.push(MaterialRecord::zeroed());
+            self.slots.push([None; 4]);
+            self.opaque.push(true);
+        }
+        self.records[place] = MaterialRecord::new(material);
+        self.slots[place] = slots;
+        self.opaque[place] = material.opaque();
+        self.changed = true;
+        Ok(id)
+    }
+
+    pub fn set_material(&mut self, id: usize, material: &Material) -> Result<()> {
+        let place = self.place(id).ok_or_else(|| unknown("material"))?;
+        if self.opaque[place] != material.opaque() {
+            return Err(Error::new(
+                "render.material",
+                "a material cannot change between solid and cut out",
+            ));
+        }
+        self.slots[place] = self.describe_material(material)?;
+        self.records[place] = MaterialRecord::new(material);
+        self.changed = true;
+        Ok(())
+    }
+
+    pub fn remove_material(&mut self, id: usize) -> Result<()> {
+        let slot = self.live.find(id).ok_or_else(|| unknown("material"))?;
+        self.live.give(slot);
+        Ok(())
     }
 
     pub fn count(&self) -> usize {

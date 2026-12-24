@@ -100,7 +100,7 @@ impl Renderer {
             resolved_mips: targets.resolved_mips,
             rain: environment.rain,
             wetness: environment.wetness,
-            instance_count: scene.instance_count,
+            instance_count: scene.active_instances(),
             shelter: targets.shelter.slot(),
             fog: targets.fog[now].slot(),
             previous_fog: targets.fog[before].slot(),

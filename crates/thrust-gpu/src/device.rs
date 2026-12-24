@@ -2,6 +2,7 @@ use crate::accel::{Accel, Refit};
 use crate::context::{Context, SharedWindow, validation_messages};
 use crate::failed;
 use crate::memory::{Memory, Slice};
+use crate::pool::Pool;
 use crate::resources::{Buffer, BufferId, BufferKind, Image, ImageDesc, ImageId};
 use crate::streaming::StreamPool;
 use crate::swapchain::Swapchain;
@@ -60,6 +61,7 @@ pub struct Gpu {
     pub(crate) transfer_pool: vk::CommandPool,
     pub(crate) memory: Memory,
     pub(crate) stream: StreamPool,
+    pub(crate) pool: Option<Pool>,
     pub(crate) heaps: Vec<Option<Slice>>,
     pub(crate) context: Context,
 }
@@ -112,6 +114,7 @@ impl Gpu {
             transfer_pool,
             memory: Memory::new(&context),
             stream: StreamPool::default(),
+            pool: None,
             heaps: Vec::new(),
             context,
         })
@@ -317,6 +320,7 @@ impl Gpu {
 impl Drop for Gpu {
     fn drop(&mut self) {
         let _ = self.wait_idle();
+        let _ = self.close_pool();
         #[cfg(all(feature = "dlss", windows))]
         if let Some(neural) = self.neural.take() {
             neural.destroy(self);

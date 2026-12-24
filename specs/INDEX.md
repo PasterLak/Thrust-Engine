@@ -18,6 +18,7 @@
 | 013 | 013-living-scene.md | terrain detail, cloth, water, settings, DLSS and neural rendering |
 | 014 | 014-studio.md | plain backgrounds, unlit and special materials, drifting dots, extra keys |
 | 017 | 017-animation.md | skeletons, morph targets, poses, GPU skinning |
+| 018 | 018-dynamic-scene.md | adding and removing meshes, materials and instances at run time |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

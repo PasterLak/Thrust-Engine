@@ -1,3 +1,4 @@
+use crate::live::MeshBounds as MeshRecord;
 use crate::scene::{Material, MaterialFlags, SceneDesc, SceneMesh, Visibility};
 use thrust_asset::{Clusters, bounding_sphere, build_clusters};
 use thrust_core::bytemuck::{self, Pod, Zeroable, bytes_of};
@@ -21,17 +22,6 @@ struct ClusterRecord {
     first_triangle: u32,
     first_word: u32,
     counts: u32,
-}
-
-#[derive(Clone, Copy, Pod, Zeroable)]
-#[repr(C)]
-struct MeshRecord {
-    center: [f32; 3],
-    radius: f32,
-    first_cluster: u32,
-    cluster_count: u32,
-    triangles: u32,
-    drips: u32,
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -60,6 +50,7 @@ pub(crate) struct ClusterList {
 
 pub(crate) struct ClusterBuffers {
     pub work: BufferId,
+    pub meshes: BufferId,
     head: RasterHead,
 }
 
@@ -150,8 +141,9 @@ impl ClusterList {
             gpu.address(buffer)
         };
         let clusters = store(bytemuck::cast_slice(&self.clusters))?;
-        let meshes = store(bytemuck::cast_slice(&self.meshes))?;
         let words = store(bytemuck::cast_slice(&self.words))?;
+        let mesh_records = gpu.create_buffer_with(bytemuck::cast_slice(&self.meshes))?;
+        let meshes = gpu.address(mesh_records)?;
         let head_bytes = size_of::<RasterHead>() as u64;
         let size = head_bytes + LIST_BYTES * 3 + PYRAMID_TEXELS * 4 + CLOSENESS_CELLS * 4;
         let work = gpu.create_buffer(size, BufferKind::Device)?;
@@ -159,6 +151,7 @@ impl ClusterList {
         let list = |index: u64| lists + LIST_BYTES * index;
         Ok(Some(ClusterBuffers {
             work,
+            meshes: mesh_records,
             head: RasterHead {
                 first_groups: [0, 1, 1],
                 second_groups: [0, 1, 1],

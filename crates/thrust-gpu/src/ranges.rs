@@ -1,4 +1,4 @@
-pub(crate) struct Ranges {
+pub struct Ranges {
     free: Vec<(u64, u64)>,
     size: u64,
 }
@@ -9,6 +9,10 @@ impl Ranges {
             free: vec![(0, size)],
             size,
         }
+    }
+
+    pub fn available(&self) -> u64 {
+        self.free.iter().map(|(_, length)| length).sum()
     }
 
     pub fn take(&mut self, size: u64, alignment: u64) -> Option<u64> {
