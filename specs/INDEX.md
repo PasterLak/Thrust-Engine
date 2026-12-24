@@ -24,6 +24,7 @@
 | 021 | 021-vr.md | two eyes, headsets, controllers, the border to OpenXR |
 | 022 | 022-opengl.md | OpenGL 3.3 and ES 3.0 renderer for old PCs and phones |
 | 023 | 023-glass-and-decals.md | glass that bends and frosts, painted boxes |
+| 024 | 024-boards.md | sharp windows and signs that stand in the world |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

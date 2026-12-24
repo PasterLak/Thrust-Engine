@@ -2,6 +2,7 @@ use crate::hands::{Hands, Side};
 use crate::{Head, Headset, eye, failed};
 use openxr as xr;
 use std::mem::MaybeUninit;
+use thrust_core::math::Vec2;
 use thrust_core::{Error, Result};
 use thrust_gpu::{Gpu, GpuConfig, HostImage};
 
@@ -22,6 +23,7 @@ pub enum Phase {
 pub struct Frame {
     pub head: Head,
     pub targets: [HostImage; 2],
+    pub period: f32,
     display: xr::Time,
     views: [xr::sys::View; 2],
 }
@@ -109,6 +111,42 @@ impl Session {
 
     pub fn headset(&self) -> &Headset {
         &self.headset
+    }
+
+    pub fn lens_outline(&self, eye: usize) -> Result<Vec<Vec2>> {
+        if self.headset.instance.exts().khr_visibility_mask.is_none() {
+            return Ok(Vec::new());
+        }
+        let shape = xr::VisibilityMaskTypeKHR::LINE_LOOP;
+        let mask = self
+            .raw
+            .get_visibility_mask_khr(STEREO, eye as u32, shape)
+            .map_err(failed("lens outline"))?;
+        let corner = |index: &u32| mask.vertices.get(*index as usize);
+        Ok(mask
+            .indices
+            .iter()
+            .filter_map(corner)
+            .map(|corner| Vec2::new(corner.x, corner.y))
+            .collect())
+    }
+
+    pub fn rates(&self) -> Result<Vec<f32>> {
+        if self.headset.instance.exts().fb_display_refresh_rate.is_none() {
+            return Ok(Vec::new());
+        }
+        self.raw
+            .enumerate_display_refresh_rates()
+            .map_err(failed("list refresh rates"))
+    }
+
+    pub fn request_rate(&self, rate: f32) -> Result<()> {
+        if self.headset.instance.exts().fb_display_refresh_rate.is_none() {
+            return Ok(());
+        }
+        self.raw
+            .request_display_refresh_rate(rate)
+            .map_err(failed("change the refresh rate"))
     }
 
     pub fn poll(&mut self) -> Result<Phase> {
@@ -200,6 +238,7 @@ impl Session {
         Ok(Some(Frame {
             head,
             targets: self.images[index as usize],
+            period,
             display,
             views,
         }))

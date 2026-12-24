@@ -16,7 +16,7 @@ Many local lights of every usual kind, lit by day and by night, for a cost that 
 - Lamps keep their index for life, so stored reservoirs stay valid when others come and go.
 
 ## Light in rooms
-In scenes with a lamp that shines by day, the last bounce tests whether it sees the sky, and rough surfaces do not reflect more sky than the light that reaches them. Other scenes keep the cheaper guess.
+In scenes with a lamp that shines by day, the last bounce tests whether it sees the sky, and rough surfaces do not reflect more sky than the light that reaches them, in the color of that light. A surface found in the light of the last frame already holds its lamps, so they are not added again. Other scenes keep the cheaper guess.
 
 ## Limits
 - 4096 lamps and shining meshes together, 64 bytes each and 64 for the tree.

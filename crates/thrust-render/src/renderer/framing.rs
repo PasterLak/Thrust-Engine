@@ -160,7 +160,8 @@ impl Renderer {
                 Some(angle) if camera.order != 0 && !self.settings.resampling => angle.tan(),
                 _ => 0.0,
             },
-            spare: [0; 3],
+            spare: 0,
+            hidden: 0,
             ahead: Vec2::new(0.5 - x / tan_x * 0.5, 0.5 + y / tan_y * 0.5),
             shared_exposure: match &self.second {
                 Some(second) if camera.order == 2 => gpu.address(second.exposure)?,
@@ -178,6 +179,8 @@ impl Renderer {
             decal_node_count: scene.decals.node_count(),
             decals: gpu.address(scene.decals.buffer)?,
             decal_nodes: gpu.address(scene.decals.nodes)?,
+            boards: 0,
+            unused: [0; 2],
             guides: scene.guides.address(gpu)?,
             raster: match self.clusters() {
                 Some(clusters) => gpu.address(clusters.work)?,

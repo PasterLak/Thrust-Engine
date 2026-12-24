@@ -5,7 +5,8 @@ use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferKind, Gpu, GpuConfig, StandIn};
 use thrust_render::{
-    Environment, Eyes, Instance, Material, Motion, Renderer, RendererConfig, SceneDesc, SceneMesh, Visibility,
+    Environment, Eyes, FrameStats, Instance, Material, Motion, Renderer, RendererConfig, SceneDesc,
+    SceneMesh, Visibility,
 };
 use thrust_xr::{Hand, Head, Headset, Phase, Side, SimulatedHead};
 
@@ -91,7 +92,12 @@ impl Show {
             target_milliseconds: FRAME_MILLISECONDS,
             fixed_scale: None,
         };
+        let pipelines = folder.join("pipelines.bin");
+        let begun = std::time::Instant::now();
+        gpu.load_pipeline_cache(&pipelines)?;
         let mut renderer = Renderer::new(gpu, &config, &store)?;
+        println!("renderer after {:.1} s", begun.elapsed().as_secs_f32());
+        gpu.save_pipeline_cache(&pipelines)?;
         renderer.load_scene(gpu, &scene(), &store)?;
         Ok(Self {
             renderer,
@@ -183,12 +189,40 @@ fn wear(headset: Headset, config: GpuConfig) -> Result<()> {
         size[0],
         size[1]
     );
+    let begun = std::time::Instant::now();
     let mut session = headset.start(config)?;
+    println!("session after {:.1} s", begun.elapsed().as_secs_f32());
     let mut show = Show::new(session.gpu(), size)?;
+    println!("scene after {:.1} s", begun.elapsed().as_secs_f32());
+    let mut settings = show.renderer.settings();
+    settings.scale = option("--scale");
+    settings.foveation = option("--fovea");
+    show.renderer.apply(session.gpu(), settings)?;
+    if !std::env::args().any(|argument| argument == "--corners") {
+        for eye in 0..2 {
+            let outline = session.lens_outline(eye)?;
+            show.renderer.hide_corners(session.gpu(), eye, &outline)?;
+        }
+    }
+    println!("refresh rates: {:?}", session.rates()?);
     let mut held = [false; 2];
-    let mut slowest = 0.0f32;
-    while session.poll()? != Phase::Ended {
-        let Some(frame) = session.wait()? else { continue };
+    let mut watch = Watch::new(option("--seconds"));
+    let mut last = None;
+    loop {
+        let phase = session.poll()?;
+        if last.replace(phase) != Some(phase) {
+            println!("session: {phase:?}");
+        }
+        if phase == Phase::Ended {
+            break;
+        }
+        let Some(frame) = session.wait()? else {
+            if watch.is_lonely() {
+                println!("nothing was shown: is the headset worn?");
+                break;
+            }
+            continue;
+        };
         let view = show.view(&frame.head);
         let mut commands = show
             .renderer
@@ -198,6 +232,7 @@ fn wear(headset: Headset, config: GpuConfig) -> Result<()> {
         }
         commands.submit()?;
         let hands = frame.head.hands;
+        let period = frame.period;
         session.finish(frame)?;
         for (index, side) in [Side::Left, Side::Right].into_iter().enumerate() {
             let pressed = hands[index].trigger > 0.5;
@@ -206,13 +241,85 @@ fn wear(headset: Headset, config: GpuConfig) -> Result<()> {
             }
             held[index] = pressed;
         }
-        slowest = slowest.max(show.renderer.stats().gpu_milliseconds);
-        if leaving(&hands) {
+        if watch.note(&show.renderer.stats(), period) || leaving(&hands) {
             session.leave()?;
         }
     }
-    println!("slowest frame: {slowest:.2} ms of GPU time");
+    watch.report();
     finish(session.gpu())
+}
+
+fn option(name: &str) -> Option<f32> {
+    let mut words = std::env::args();
+    words.find(|word| word == name)?;
+    words.next()?.parse().ok()
+}
+
+struct Watch {
+    end: Option<f32>,
+    start: std::time::Instant,
+    frames: u32,
+    gpu: f32,
+    slowest: f32,
+    period: f32,
+    internal: [u32; 2],
+    passes: Vec<(&'static str, f32)>,
+}
+
+impl Watch {
+    fn new(end: Option<f32>) -> Self {
+        Self {
+            end,
+            start: std::time::Instant::now(),
+            frames: 0,
+            gpu: 0.0,
+            slowest: 0.0,
+            period: 0.0,
+            internal: [0; 2],
+            passes: Vec::new(),
+        }
+    }
+
+    fn is_lonely(&self) -> bool {
+        self.end.is_some() && self.frames == 0 && self.start.elapsed().as_secs() > 15
+    }
+
+    fn note(&mut self, stats: &FrameStats<'_>, period: f32) -> bool {
+        self.frames += 1;
+        self.period = period;
+        self.internal = stats.internal;
+        if self.frames == 90 {
+            self.start = std::time::Instant::now();
+        }
+        if self.frames > 90 {
+            self.gpu += stats.gpu_milliseconds;
+            self.slowest = self.slowest.max(stats.gpu_milliseconds);
+            for pass in stats.passes {
+                match self.passes.iter_mut().find(|(name, _)| *name == pass.name) {
+                    Some((_, sum)) => *sum += pass.milliseconds,
+                    None => self.passes.push((pass.name, pass.milliseconds)),
+                }
+            }
+        }
+        let spent = self.start.elapsed().as_secs_f32();
+        self.frames > 90 && self.end.is_some_and(|end| spent > end)
+    }
+
+    fn report(&mut self) {
+        let count = self.frames.saturating_sub(90).max(1) as f32;
+        println!(
+            "{:.1} frames a second of {:.0}, traced at {:?}, GPU {:.2} ms, slowest {:.2} ms",
+            count / self.start.elapsed().as_secs_f32(),
+            1.0 / self.period.max(1e-3),
+            self.internal,
+            self.gpu / count,
+            self.slowest
+        );
+        self.passes.sort_by(|a, b| b.1.total_cmp(&a.1));
+        for (name, sum) in self.passes.iter().take(16) {
+            println!("  {name} {:.2}", sum / count);
+        }
+    }
 }
 
 fn leaving(hands: &[Hand; 2]) -> bool {

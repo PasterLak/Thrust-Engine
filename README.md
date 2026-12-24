@@ -102,7 +102,7 @@ NVIDIA libraries are not part of this repository. Without them the engine uses i
 | **Assets** | glTF models, texture compression, mesh simplification and a disk cache |
 | **Audio** | Low-latency output, WAV clips and procedural sound |
 | **Hot reload** | Edited project code and shaders go live in a running program and the world keeps its state. A shipped build links everything statically |
-| **VR** | Two eyes in one frame that share all world updates, at 1.6 to 1.7 times the cost of one, with optional foveated lighting. The OpenXR session with poses, controllers and haptics is written, but not yet tested with a headset |
+| **VR** | Two eyes in one frame that share all world updates, at 1.6 to 1.7 times the cost of one, with optional foveation. Sharp windows and signs in the world, held and thrown bodies. The OpenXR session with poses, controllers and haptics starts on a Quest 3 over Link, a longer test while worn is still open. |
 | **Agent tooling** | An AI agent or a test reads, changes, steps, saves, replays and compares a running project through seven MCP tools |
 
 ## Performance

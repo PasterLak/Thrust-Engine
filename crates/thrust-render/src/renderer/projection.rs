@@ -5,7 +5,7 @@ use thrust_core::math::{Mat4, Vec3, Vec4};
 #[cfg(all(feature = "dlss", windows))]
 const NEAR_PLANE: f32 = 0.05;
 
-pub fn projection(eye: Vec3, right: Vec3, up: Vec3, forward: Vec3) -> Mat4 {
+pub(crate) fn projection(eye: Vec3, right: Vec3, up: Vec3, forward: Vec3) -> Mat4 {
     let row = |axis: Vec3| axis.extend(-axis.dot(eye));
     Mat4::from_cols(row(right), row(up), Vec4::W, row(forward)).transpose()
 }

@@ -167,12 +167,23 @@ impl Commands<'_> {
     }
 
     pub fn write_buffer(&mut self, target: BufferId, bytes: &[u8]) -> Result<()> {
+        self.write_buffer_at(target, 0, bytes)
+    }
+
+    pub fn settle(&mut self) {
+        self.full_barrier();
+    }
+
+    pub fn write_buffer_at(&mut self, target: BufferId, start: u64, bytes: &[u8]) -> Result<()> {
         let buffer = self.gpu.buffer(target)?;
-        if bytes.len() as u64 > buffer.size || !bytes.len().is_multiple_of(4) {
+        if !start.is_multiple_of(4)
+            || start + bytes.len() as u64 > buffer.size
+            || !bytes.len().is_multiple_of(4)
+        {
             return Err(Error::new("gpu.update", "range is out of bounds or not aligned"));
         }
         for (index, part) in bytes.chunks(UPDATE_BYTES).enumerate() {
-            let offset = (index * UPDATE_BYTES) as u64;
+            let offset = start + (index * UPDATE_BYTES) as u64;
             unsafe {
                 self.gpu
                     .context

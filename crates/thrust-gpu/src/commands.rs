@@ -176,7 +176,7 @@ impl Commands<'_> {
         &mut self,
         name: &'static str,
         pipeline: PipelineId,
-        jobs: impl Iterator<Item = (P, u32)>,
+        jobs: impl Iterator<Item = (P, [u32; 2])>,
     ) {
         const { assert!(size_of::<P>() <= PUSH_BYTES as usize) };
         let stages = self.gpu.context.shader_stages();
@@ -185,7 +185,7 @@ impl Commands<'_> {
             device.cmd_bind_pipeline(raw, vk::PipelineBindPoint::COMPUTE, pipeline);
             for (push, groups) in jobs {
                 device.cmd_push_constants(raw, layout, stages, 0, bytes_of(&push));
-                device.cmd_dispatch(raw, groups, 1, 1);
+                device.cmd_dispatch(raw, groups[0], groups[1], 1);
             }
         });
     }

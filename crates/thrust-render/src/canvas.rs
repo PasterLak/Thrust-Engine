@@ -30,6 +30,36 @@ impl Canvas {
         }
     }
 
+    pub fn round(&mut self, [left, top, width, height]: [f32; 4], radius: f32, color: [u8; 4]) {
+        let half = [width * 0.5, height * 0.5];
+        let middle = [left + half[0], top + half[1]];
+        let radius = radius.clamp(0.0, half[0].min(half[1]).max(0.0));
+        let solid = u32::from_le_bytes(color);
+        let strength = f32::from(color[3]) / 255.0;
+        let span = |low: f32, size: f32, limit: u32| {
+            let first = low.floor().max(0.0) as i32;
+            first..((low + size).ceil() as i32).min(limit as i32)
+        };
+        let columns = span(left, width, self.size[0]);
+        for y in span(top, height, self.size[1]) {
+            let down = (y as f32 + 0.5 - middle[1]).abs() - half[1] + radius;
+            for x in columns.clone() {
+                let across = (x as f32 + 0.5 - middle[0]).abs() - half[0] + radius;
+                let outside = across.max(0.0).hypot(down.max(0.0)) + across.max(down).min(0.0) - radius;
+                let share = (0.5 - outside).clamp(0.0, 1.0);
+                if share >= 1.0 && color[3] == 255 {
+                    self.pixels[y as usize * self.size[0] as usize + x as usize] = solid;
+                } else if share > 0.0 {
+                    self.blend(x, y, color, share * strength);
+                }
+            }
+        }
+    }
+
+    pub fn pixels(&self) -> &[u32] {
+        &self.pixels
+    }
+
     pub fn width(&self, text: &str, size: f32) -> f32 {
         text.chars()
             .map(|letter| self.font.metrics(letter, size).advance_width)

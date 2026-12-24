@@ -27,6 +27,10 @@ impl ResolutionScaler {
         self.cooldown = SETTLE_FRAMES;
     }
 
+    pub fn set_target(&mut self, milliseconds: f32) {
+        self.target = milliseconds.max(0.5);
+    }
+
     pub fn update(&mut self, milliseconds: f32) {
         if self.fixed || milliseconds <= 0.0 {
             return;

@@ -84,4 +84,6 @@ Performance and hardware reach:
 - [ ] X.30 | 004 | Bloom without square edges around very bright small sources | The night picture of the `particles` example shows round halos
 - [ ] X.31 | 022 | `thrust-gl`: lamps, decals, glass and particles of `SceneDesc` | A scene with each of them is recognizable next to the Vulkan picture
 - [ ] X.32 | 022 | Run `thrust-gl` on an Android phone and an old PC | The village street runs on both, with measured frame times
+- [ ] X.33 | 023 | Glass pass below 2 ms with two eyes, now 4 ms in a room full of panes | `thrust-vr-lab --tour shots --measure 0.45 --only glass`
+- [ ] X.34 | 021 | A long run in a worn headset, with times per pass and the lens mask on and off | 10 minutes without a missed frame at the rate of the headset
 - [ ] X.27 | 004 | Raster-only path with clustered lighting for GPUs without ray query | ThrustVillage runs with ray query disabled

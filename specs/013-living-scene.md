@@ -89,7 +89,8 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - Only small, light things are dynamic. Heavy objects stay fixed.
 - `Motion::Guided` marks an instance placed by the CPU, `Renderer::guide` moves it or hides it with `None`. Until the first call it stays at its scene transform.
 - The lowest bit of the depth value marks pixels of guided instances in motion. The upscaler drops history where such a pixel was in the last frame and is gone now, so nothing trails behind.
-- Water lies at height 0. `BodyDesc::buoyancy` above 1 floats.
+- `RigidBodies::surround` sets the height of the water, or none, and the highest speed of a body. `BodyDesc::buoyancy` above 1 floats.
+- `hold` drives a body to a wanted pose by velocity, so a held thing pushes others and stops at walls. `release` lets it go with a velocity and a spin. `aim` and `nearest` find what to take, `push` moves one of the capsules made by `add_pusher`.
 
 ## Footsteps
 - `Clip` reads 16-bit WAV, `Playhead` plays it at any pace. The demo mixes two CC0 recordings per step by surface and wetness, and does not repeat a recording twice in a row where a surface has several. Gravel and mud have one each and vary only in pitch, tone and level.

@@ -301,7 +301,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     applySnow(frame, surface, cone / facing, detailed);
     if (detailed) applyTracks(frame, surface, cone);
     if (frame->wetness > 0.0 && (flags & (FLAG_LAMP | FLAG_DRIP)) == 0) applyRain(frame, surface);
-    if (!STUDIO && surface.position.y < 0.45 && (flags & FLAG_LAMP) == 0) {
+    if (!STUDIO && frame->sea[0] != 0 && surface.position.y < 0.45 && (flags & FLAG_LAMP) == 0) {
         float soaked = smoothstep(0.4, 0.1, surface.position.y + (valueNoise(surface.position.xz * 3.0 + surface.position.y) - 0.5) * 0.18) * smoothstep(-0.5, -0.1, surface.position.y);
         surface.albedo *= lerp(1.0, 0.45, soaked);
         surface.roughness = lerp(surface.roughness, 0.3, soaked);

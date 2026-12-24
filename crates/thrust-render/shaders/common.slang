@@ -108,6 +108,17 @@ struct Decal {
     uint side;
 };
 
+struct Board {
+    float3 corner;
+    uint width;
+    float3 right;
+    uint height;
+    float3 down;
+    float opacity;
+    uint* pixels;
+    uint spare[2];
+};
+
 struct LampNode {
     float3 low;
     uint next;
@@ -430,7 +441,8 @@ struct Frame {
     uint view;
     float2 ahead;
     float fovea;
-    uint spare[3];
+    uint spare;
+    uint* hidden;
     LampNode* lampNodes;
     float* lampProfiles;
     Emitter* shining;
@@ -443,6 +455,8 @@ struct Frame {
     uint decalNodeCount;
     Decal* decals;
     LampNode* decalNodes;
+    Board* boards;
+    uint unused[2];
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;
@@ -707,6 +721,18 @@ float markMoving(float depth, bool moving) {
 
 bool isMoving(float depth) {
     return (asuint(depth) & 1u) != 0;
+}
+
+bool isHidden(Frame* frame, float2 uv) {
+    if (frame->hidden == nullptr) return false;
+    uint2 cell = min(uint2(uv * 64.0), uint2(63));
+    return (frame->hidden[cell.y * 2 + (cell.x >> 5)] >> (cell.x & 31) & 1) != 0;
+}
+
+bool isAside(Frame* frame, float2 uv) {
+    if (frame->fovea == 0.0) return false;
+    float2 away = (uv - frame->ahead) * 2.0 * float2(frame->tanX, frame->tanY);
+    return dot(away, away) > frame->fovea * frame->fovea;
 }
 
 float2 pixelUv(Frame* frame, uint2 pixel) {

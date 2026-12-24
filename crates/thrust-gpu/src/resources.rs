@@ -5,7 +5,7 @@ use crate::streaming::{StreamPool, StreamSlice};
 use ash::vk;
 use thrust_core::Result;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct BufferId(pub(crate) u32);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

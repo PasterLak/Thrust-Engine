@@ -119,7 +119,8 @@ pub(crate) struct FrameData {
     pub view: u32,
     pub ahead: Vec2,
     pub fovea: f32,
-    pub spare: [u32; 3],
+    pub spare: u32,
+    pub hidden: u64,
     pub lamp_nodes: u64,
     pub lamp_profiles: u64,
     pub shining: u64,
@@ -132,6 +133,8 @@ pub(crate) struct FrameData {
     pub decal_node_count: u32,
     pub decals: u64,
     pub decal_nodes: u64,
+    pub boards: u64,
+    pub unused: [u32; 2],
     pub studio: StudioData,
 }
 

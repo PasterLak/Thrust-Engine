@@ -34,6 +34,10 @@ pub(super) enum Work {
     },
     Mips(ImageId),
     SeaMips,
+    Boards {
+        push: PushData,
+        eye: usize,
+    },
     Refit,
     RefitOne(BlasId),
     Rebuild(BlasId),
@@ -76,7 +80,7 @@ impl Renderer {
                         step_size: job.active,
                         ..*push
                     };
-                    (push, job.groups)
+                    (push, [job.groups, 1])
                 });
                 commands.dispatch_each(name, self.pipelines.compute(Shader::Skin), jobs);
                 Ok(())
@@ -92,7 +96,7 @@ impl Renderer {
             }
             Work::SpawnParticles { push } => {
                 let spawns = self.scene.iter().flat_map(|scene| scene.particles.spawns());
-                let jobs = spawns.map(|(source, groups)| (PushData { source, ..*push }, groups));
+                let jobs = spawns.map(|(source, groups)| (PushData { source, ..*push }, [groups, 1]));
                 commands.dispatch_each(name, self.pipelines.compute(Shader::ParticleSpawn), jobs);
                 Ok(())
             }
@@ -122,6 +126,11 @@ impl Renderer {
                 for image in self.targets.sea.iter().flat_map(|sea| sea.waves) {
                     commands.generate_mips(name, image);
                 }
+                Ok(())
+            }
+            Work::Boards { push, eye } => {
+                let jobs = self.boards.jobs(*eye, *push);
+                commands.dispatch_each(name, self.pipelines.compute(Shader::Boards), jobs);
                 Ok(())
             }
             Work::Refit => {

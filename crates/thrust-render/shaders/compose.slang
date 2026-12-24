@@ -1,4 +1,4 @@
-#include "lights.slang"
+#include "gather.slang"
 #include "volumes.slang"
 #include "fogging.slang"
 #include "glass_common.slang"
@@ -56,6 +56,10 @@ void main(uint3 id: SV_DispatchThreadID) {
     float distance = images[frame->depth][id.xy].r;
     float2 uv = pixelUv(frame, id.xy);
     float3 direction = primaryDirection(frame, uv);
+    if (isHidden(frame, uv)) {
+        images[frame->hdr][id.xy] = float4(0.0, 0.0, 0.0, 1.0);
+        return;
+    }
     Random grain = Random(id.xy, frame->index, 31);
     float dither = grain.next();
     if (distance >= FAR) {
@@ -140,7 +144,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     if (dot(mirror, normal) < 0.01) mirror = normalize(mirror + normal * (0.01 - dot(mirror, normal)));
     float openness = saturate(luminance(light.rgb) / max(luminance(skyAmbient(frame, shading)), 1e-5));
     float3 above = skyRadiance(frame, mirror, 2.0 + roughness * 5.0);
-    float3 reflected = (frame->steadyLamps > 0 ? min(above, light.rgb) : above * min(openness, 1.0)) * material.w;
+    float3 reflected = (frame->steadyLamps > 0 ? light.rgb * min(1.0, luminance(above) / max(luminance(light.rgb), 1e-6)) : above * min(openness, 1.0)) * material.w;
     float sharp = gathered ? 1.0 - smoothstep(0.34, 0.52, roughness) : 1.0 - smoothstep(0.16, 0.34, roughness);
     if (sharp > 0.0 && !foliage && ((frame->features & USE_REFLECTIONS) != 0 || water)) {
         float3 origin = offsetOrigin(position, normal, distance);
@@ -153,9 +157,12 @@ void main(uint3 id: SV_DispatchThreadID) {
             noting = ((id.x + frame->index * 5u) & 3) == 0 && ((id.y + (frame->index >> 2) * 3u) & 3) == 0;
             Surface surface = resolveSurface(frame, hit, origin, mirror, 0.0015 + roughness * 0.05, true);
             bool known;
-            traced = shadeSecondary(frame, surface, cachedIndirect(frame, surface, known));
             Random lampNoise = Random(id.xy, frame->index, 41);
-            traced += secondLamps(frame, surface, surface.shading, 1.0, lampNoise);
+            bool indoors = frame->steadyLamps > 0;
+            float3 around = cachedIndirect(frame, surface, known);
+            if (indoors && !known) around = bounceLight(frame, surface, lampNoise, known);
+            traced = shadeSecondary(frame, surface, around);
+            if (!indoors || !known) traced += secondLamps(frame, surface, surface.shading, 1.0, lampNoise);
             traced = clear * applyFog(frame, traced, mirror, reach);
         } else {
             traced = clear * celestial(frame, mirror, false);

@@ -14,7 +14,7 @@ Bounce firstBounce(Frame* frame, float3 origin, float3 normal, float3 shading, i
         Surface surface = struckSurface(frame, hit, origin, direction, 0.05);
         bounce.position = surface.position;
         bounce.normal = surface.normal;
-        bounce.radiance = shadeSecondary(frame, surface, bounceLight(frame, surface, random)) + secondLamps(frame, surface, surface.normal, 0.6, random);
+        bounce.radiance = struckLight(frame, surface, random);
     } else {
         bounce.radiance = skyRadiance(frame, direction, 3.0);
     }

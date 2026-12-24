@@ -171,8 +171,21 @@ impl Renderer {
                 .compute("cloud_noise", Shader::CloudNoise, push, t.noise_groups())
                 .writes(Usage::Compute, &[image(t.cloud_noise)]);
         }
+        let halved = data.view != 0 && !complete;
+        let [across, down] = t.sky_groups(complete);
+        let half = down / 2;
+        let sky = PushData {
+            step_size: if halved { (data.index & 1) * half * 8 } else { 0 },
+            filter_shadow: u32::from(halved),
+            ..push
+        };
         declaring
-            .compute("sky", Shader::SkyMap, push, t.sky_groups(complete))
+            .compute(
+                "sky",
+                Shader::SkyMap,
+                sky,
+                [across, if halved { half } else { down }],
+            )
             .reads(Usage::Compute, &[image(t.cloud_noise)])
             .writes(Usage::Compute, &[image(t.sky)]);
         declaring
@@ -352,6 +365,15 @@ impl Renderer {
             .writes(Usage::Compute, &[image(self.screen())]);
         if data.debug != 0 {
             post.reads(Usage::Compute, &images([light, f.light]));
+        }
+        let eye = data.view.saturating_sub(1) as usize;
+        if !self.boards.is_empty(eye) {
+            let screen = [image(self.screen())];
+            declaring
+                .graph
+                .pass("boards", Work::Boards { push, eye })
+                .reads(Usage::Compute, &[image(depth)])
+                .writes(Usage::Compute, &screen);
         }
         if self.neural_size.is_some() {
             self.declare_neural(declaring, data, push);
