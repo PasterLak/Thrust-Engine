@@ -227,7 +227,7 @@ impl<B: Backend> World<B> {
 
     pub fn guide(&mut self, index: usize, transform: Option<Affine3A>, shape: &Shape) {
         self.states[index] = shown(self.states[index], transform.is_some());
-        if let Some(matrix) = transform {
+        if let Some(matrix) = transform.filter(|matrix| matrix_rows(matrix) != self.records[index].rows) {
             self.transform(index, &matrix, shape.center, shape.radius);
         }
     }
