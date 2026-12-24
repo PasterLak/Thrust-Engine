@@ -9,7 +9,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     if (any(id.xy >= frame->size)) return;
     float distance = images[frame->depth][id.xy].r;
     float4 center = images[push.source][id.xy];
-    if (distance >= FAR) {
+    if (distance >= FAR || isShared(frame, id.xy)) {
         images[push.target][id.xy] = center;
         return;
     }

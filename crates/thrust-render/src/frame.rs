@@ -142,7 +142,8 @@ pub(crate) struct FrameData {
     pub backdrop_spare: [u32; 3],
     pub watchers: [[f32; 4]; 3],
     pub pane: u32,
-    pub pane_spare: [u32; 3],
+    pub pane_spare: u32,
+    pub first_eye: u64,
     pub studio: StudioData,
 }
 

@@ -82,6 +82,10 @@ impl EyeImages {
         })
     }
 
+    pub fn pairs(&self, index: usize) -> [ImageId; 2] {
+        self.pairs[index]
+    }
+
     pub fn resize(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
         for id in self.pairs.into_iter().flatten().chain([self.screen]) {
             gpu.resize_target(id, size)?;

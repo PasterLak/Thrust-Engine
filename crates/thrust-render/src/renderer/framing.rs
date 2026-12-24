@@ -48,7 +48,7 @@ impl Renderer {
             backdrop_spare: [0; 3],
             watchers: self.watchers,
             pane: camera.pane,
-            pane_spare: [0; 3],
+            pane_spare: 0,
             view_projection,
             previous_view_projection: view_projection,
             eye: camera.eye,
@@ -169,6 +169,12 @@ impl Renderer {
             parallel: u32::from(camera.parallel),
             hidden: 0,
             ahead: Vec2::new(0.5 - x / tan_x * 0.5, 0.5 + y / tan_y * 0.5),
+            first_eye: match &self.second {
+                Some(second) if camera.order == 2 && self.shares_light() => {
+                    gpu.address(second.constants(gpu.frame_slot()))?
+                }
+                _ => 0,
+            },
             shared_exposure: match &self.second {
                 Some(second) if camera.order == 2 => gpu.address(second.exposure)?,
                 _ => 0,
