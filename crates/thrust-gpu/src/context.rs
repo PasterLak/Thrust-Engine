@@ -289,6 +289,13 @@ fn has_mesh_shaders(instance: &ash::Instance, physical: vk::PhysicalDevice) -> R
     Ok(mesh.mesh_shader == vk::TRUE)
 }
 
+fn has_half_floats(instance: &ash::Instance, physical: vk::PhysicalDevice) -> bool {
+    let mut vulkan12 = vk::PhysicalDeviceVulkan12Features::default();
+    let mut features = vk::PhysicalDeviceFeatures2::default().push_next(&mut vulkan12);
+    unsafe { instance.get_physical_device_features2(physical, &mut features) };
+    vulkan12.shader_float16 == vk::TRUE
+}
+
 fn has_ray_query(instance: &ash::Instance, physical: vk::PhysicalDevice) -> Result<bool> {
     Ok(has_extension(instance, physical, khr::ray_query::NAME)?
         && has_extension(instance, physical, khr::acceleration_structure::NAME)?)
@@ -380,7 +387,7 @@ fn try_create_device(
         .descriptor_binding_storage_image_update_after_bind(true)
         .shader_sampled_image_array_non_uniform_indexing(true)
         .scalar_block_layout(true)
-        .shader_float16(true)
+        .shader_float16(has_half_floats(instance, physical))
         .host_query_reset(true);
     let mut vulkan13 = vk::PhysicalDeviceVulkan13Features::default()
         .synchronization2(true)

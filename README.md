@@ -85,6 +85,10 @@ All pictures are 1080p captures of ThrustVillage, the engine's demo scene. The o
 
 NVIDIA libraries are not part of this repository. Without them the engine uses its own upscaler.
 
+## Older GPUs
+
+`thrust-gl` is a small second renderer toolkit for machines without a ray tracing GPU. It needs only OpenGL 3.3, neither the Vulkan SDK nor Slang. It has geometry and instance buffers, HDR targets, bloom, light shafts, tone mapping, edge smoothing, vector text, GPU timers and a render scale that follows the frame time. It runs on an Intel HD Graphics 3000 from 2011 under Linux. The design is in [`specs/015-raster-fallback.md`](specs/015-raster-fallback.md).
+
 ## Beyond rendering
 
 | Area | What it does |
@@ -128,10 +132,10 @@ bash tools/check.sh
 bash tools/test.sh
 ```
 
-`setup-sdk.sh` puts the Vulkan SDK with the Slang compiler into `third_party/`. `doctor.sh` lists anything that is still missing. The demo scene is a separate project and is not published yet.
+`setup-sdk.sh` puts the Vulkan SDK with the Slang compiler into `third_party/`. `doctor.sh` lists anything that is still missing. ThrustVillage is a separate project and is not published yet.
 
 > [!NOTE]
-> Windows is the main system. On Linux the engine builds, passes its tests and opens windows, but so far it has only run on Mesa's software driver, not on a real GPU. Details are in [`specs/007-platform-and-plugins.md`](specs/007-platform-and-plugins.md).
+> Windows is the main system. On Linux the engine builds, passes its tests and opens windows. The ray-traced renderer has only run on Mesa's software driver so far, not on a real GPU, and that driver crashes on processors without F16C. `thrust-gl` runs on a real Intel GPU. Details are in [`specs/007-platform-and-plugins.md`](specs/007-platform-and-plugins.md).
 
 ## Agent tooling
 
@@ -153,6 +157,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-mcp` | Program that offers a running project as MCP tools |
 | `thrust-agent` | Observe, control, save and replay a project |
 | `thrust-render` | Ray-traced renderer, shaders, settings |
+| `thrust-gl` | OpenGL 3.3 toolkit for GPUs without ray tracing |
 | `thrust-graph` | Render graph: pass order, barriers and shared memory |
 | `thrust-physics` | Rigid bodies and cloth, headless |
 | `thrust-asset` | Models, textures, simplification, cache |
@@ -179,7 +184,8 @@ The full design is in [`specs/`](specs/INDEX.md), and the reasons behind it are 
 - [x] Agent tooling: observe and control a running project
 - [ ] Hot reload of project code
 - [x] Linux: builds, passes tests and opens windows
-- [ ] Linux on real GPUs
+- [x] OpenGL 3.3 toolkit, on a real GPU under Linux
+- [ ] Ray-traced renderer on real GPUs under Linux
 - [ ] Multiplayer and VR
 
 Milestones and their exit checks are in [`plan/ROADMAP.md`](plan/ROADMAP.md).

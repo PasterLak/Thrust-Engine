@@ -8,6 +8,14 @@ static const float LAMP_LIMIT = 20.0;
 static const int NEIGHBOURS = 3;
 static const float SPREAD = 26.0;
 
+uint packHalves(float2 values) {
+    return spirv_asm { result:$$uint = OpExtInst glsl450 PackHalf2x16 $values };
+}
+
+float2 unpackHalves(uint bits) {
+    return spirv_asm { result:$$float2 = OpExtInst glsl450 UnpackHalf2x16 $bits };
+}
+
 struct Bounce {
     float3 position;
     float3 normal;
@@ -64,7 +72,7 @@ Reservoir pack(Chosen chosen, float3 position) {
     float3 away = chosen.bounce.sky ? chosen.bounce.position : chosen.bounce.position - position;
     float reach = chosen.bounce.sky ? SKY_REACH : length(away);
     stored.direction = packDirection(away / (chosen.bounce.sky ? 1.0 : max(reach, 1e-4)));
-    stored.reach = f32tof16(min(reach, SKY_REACH)) | (f32tof16(min(chosen.weight, 1000.0)) << 16);
+    stored.reach = packHalves(float2(min(reach, SKY_REACH), min(chosen.weight, 1000.0)));
     stored.radiance = packLight(chosen.bounce.radiance);
     stored.state = packNormal(chosen.bounce.normal) | (uint(chosen.count) << 16) | (uint(chosen.lampCount) << 24);
     stored.lamp = chosen.lamp;
@@ -113,7 +121,7 @@ void reuse(Frame* frame, uint2 pixel, float distance, float3 position, float3 no
         Reservoir stored = frame->previousReservoirs[old.y * frame->previousSize.x + old.x];
         Bounce bounce;
         float3 direction = decodeVertexNormal(stored.direction);
-        float length = f16tof32(stored.reach & 0xffff);
+        float length = unpackHalves(stored.reach).x;
         bounce.sky = length >= SKY_REACH * 0.99;
         bounce.position = bounce.sky ? direction : source + direction * length;
         bounce.normal = unpackNormal(stored.state & 0xffff);
@@ -122,7 +130,7 @@ void reuse(Frame* frame, uint2 pixel, float distance, float3 position, float3 no
         float change = reshape(bounce, source, position);
         if (change > 0.0) {
             float target = bounceTarget(position, shading, bounce);
-            float weight = target * change * f16tof32(stored.reach >> 16) * count;
+            float weight = target * change * unpackHalves(stored.reach).y * count;
             total += weight;
             chosen.count += count;
             if (weight > 0.0 && random.next() * total < weight) {

@@ -12,6 +12,7 @@ publish = false
 thrust-agent = { path = "crates/thrust-agent" }
 thrust-core = { path = "crates/thrust-core" }
 thrust-ecs = { path = "crates/thrust-ecs" }
+thrust-gl = { path = "crates/thrust-gl" }
 thrust-gpu = { path = "crates/thrust-gpu" }
 thrust-graph = { path = "crates/thrust-graph" }
 thrust-jobs = { path = "crates/thrust-jobs" }
@@ -24,8 +25,10 @@ bytemuck = { version = "1.25", features = ["derive"] }
 cpal = { version = "0.18", default-features = false }
 crossbeam-deque = "0.8"
 fontdue = "0.9"
+glow = "0.18"
 glam = { version = "0.34", features = ["bytemuck"] }
 gltf = { version = "1.4", default-features = false, features = ["utils", "names", "KHR_texture_transform"] }
+glutin = { version = "0.32", default-features = false, features = ["egl", "wgl", "x11", "wayland"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 libloading = "0.8"
 meshopt = "0.7"

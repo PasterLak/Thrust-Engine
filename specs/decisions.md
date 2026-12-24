@@ -48,6 +48,8 @@ Format: choice, reason, cost, and what would reverse it. Versions were checked o
 | D41 | Primary visibility split per instance: mesh shaders draw meshes with large triangles, rays find the dense rest | Same triangles in both, no level of detail and no popping, raster cost bounded by pixels | Two paths to keep equal | A cluster hierarchy with levels of detail is measured faster |
 | D42 | Graph passes carry a plain work value instead of a closure | No allocation per frame, compiler tested without a GPU | One `match` in the renderer | Plugins need their own passes |
 | D43 | Emitters are described by numbers and grouped by how matter is drawn (volume, later particles and liquids), not by substance | Smoke, steam and fire need no engine change, one shader to optimize | Special looks have to fit the common parameters | A substance cannot be expressed with them |
+| D44 | `thrust-gl`, a small OpenGL 3.3 toolkit beside the Vulkan renderer | Owner's request: games on an Intel HD 3000, which has no Vulkan driver | A second graphics API and GLSL shaders | Such machines no longer matter |
+| D45 | `glow` and `glutin` for OpenGL functions and contexts | Both are standard, `glutin` covers EGL and WGL and takes the window handles already in use | Two dependencies and their bindings | - |
 
 ## Candidates to confirm when first needed
 `gpu-allocator` for GPU memory, `winit` for windows (0.31 is still beta, so compare the stable release and direct Win32), `glam` for math, `meshopt` for meshlets, `gltf` for import, `tracy-client` for profiling, `rapier3d` for physics, `openxr` for VR.

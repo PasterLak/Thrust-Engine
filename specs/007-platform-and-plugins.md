@@ -13,7 +13,7 @@ Contain operating system differences in one crate and make development reloads f
 - The GPU keeps the window and the display connection alive until it is destroyed, because closing a surface after the connection crashes Wayland drivers.
 - X11 cannot lock the pointer, so it is confined to the window there.
 - Mesa 25.2.8 loses instances or crashes when their mask changes between zero and another value from one frame to the next. Outside Windows `PARK_HIDDEN` keeps hidden instances in the tree, tiny and far below the scene, with a mask bit no ray uses.
-- Mesa's software driver `lvp` runs the engine at a few frames per second, which is enough for checks without a GPU: `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`. No real GPU has been tested on Linux yet.
+- Mesa's software driver `lvp` runs the engine at a few frames per second, which is enough for checks without a GPU: `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`. It needs a processor with F16C: on older ones, such as Sandy Bridge, Mesa 25.2.8 with LLVM 20 aborts while it compiles a compute shader (`Cannot select ... load (s16)`). No real GPU has run the ray-traced renderer on Linux yet. `thrust-gl` runs on an Intel HD Graphics 3000.
 
 Input arrives as raw events with timestamps and becomes a snapshot per simulation step. Actions map to devices by code. Recorded input is stored at the snapshot level.
 
