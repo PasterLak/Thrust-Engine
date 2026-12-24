@@ -83,6 +83,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     if (glow > 0.0) surface.albedo = surface.emission / glow;
     bool foliage = (surface.flags & FLAG_LEAFY) != 0;
     float kind = surface.water ? 1.0 : foliage ? 0.5 : (surface.flags & FLAG_WINDOW) != 0 ? WINDOW_KIND : surface.snow > 0.5 ? SNOW_KIND : 0.0;
+    if ((surface.flags & FLAG_GLASS) != 0) kind = GLASS_KIND;
     bool lit = (surface.flags & (FLAG_GLOW | FLAG_PORTAL)) != 0;
     if (STUDIO && (lit || (surface.flags & FLAG_PIT) != 0)) {
         kind = MATTE_KIND;

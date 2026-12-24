@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -5,7 +7,9 @@ use thrust_asset::{AssetStore, Mesh, save_png};
 use thrust_core::math::Vec3;
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Gpu, GpuConfig};
-use thrust_render::{Environment, Material, Renderer, RendererConfig, SceneDesc, SceneMesh, View};
+use thrust_render::{
+    Environment, FrameStats, Material, Renderer, RendererConfig, SceneDesc, SceneMesh, View,
+};
 
 pub const SIZE: [u32; 2] = [1280, 720];
 
@@ -15,7 +19,7 @@ pub struct Stage {
     pub environment: Environment,
     pub eye: Vec3,
     pub target: Vec3,
-    folder: PathBuf,
+    pub folder: PathBuf,
     store: Arc<AssetStore>,
     readback: BufferId,
     frame: u32,
@@ -105,17 +109,7 @@ impl Stage {
         commands.submit()?;
         self.frame += 1;
         if let Some(timing) = timing {
-            let stats = self.renderer.stats();
-            timing
-                .cpu
-                .push(start.elapsed().as_secs_f32() * 1000.0 - stats.wait_milliseconds);
-            timing.frames += 1;
-            for pass in stats.passes {
-                match timing.passes.iter_mut().find(|(name, _)| *name == pass.name) {
-                    Some((_, total)) => *total += pass.milliseconds,
-                    None => timing.passes.push((pass.name, pass.milliseconds)),
-                }
-            }
+            timing.add(start.elapsed().as_secs_f32() * 1000.0, &self.renderer.stats());
         }
         Ok(())
     }
@@ -131,10 +125,25 @@ impl Stage {
 }
 
 impl Timing {
+    pub fn add(&mut self, milliseconds: f32, stats: &FrameStats<'_>) {
+        self.cpu.push(milliseconds - stats.wait_milliseconds);
+        self.frames += 1;
+        for pass in stats.passes {
+            match self.passes.iter_mut().find(|(name, _)| *name == pass.name) {
+                Some((_, total)) => *total += pass.milliseconds,
+                None => self.passes.push((pass.name, pass.milliseconds)),
+            }
+        }
+    }
+
+    pub fn total(&self) -> f32 {
+        self.passes.iter().map(|(_, sum)| sum).sum::<f32>() / self.frames.max(1) as f32
+    }
+
     pub fn report(&mut self, names: &[&str]) {
         self.cpu.sort_unstable_by(f32::total_cmp);
         let frames = self.frames.max(1) as f32;
-        let total: f32 = self.passes.iter().map(|(_, sum)| sum / frames).sum();
+        let total = self.total();
         let named = self.passes.iter().filter(|(name, _)| names.contains(name));
         let detail: Vec<_> = named
             .map(|(name, sum)| format!("{name} {:.3}", sum / frames))

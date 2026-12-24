@@ -1,10 +1,13 @@
+use crate::decals::Decal;
+use crate::lamps::Lamp;
+use crate::particles::ParticleRoom;
 use std::ops::{BitOr, Range};
-use thrust_asset::Mesh;
 use thrust_asset::{Influence, MorphDelta};
+use thrust_asset::{LightProfile, Mesh};
 use thrust_core::math::Affine3A;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
-pub struct MaterialFlags(pub(crate) u32);
+pub struct MaterialFlags(pub u32);
 
 impl MaterialFlags {
     pub const NONE: Self = Self(0);
@@ -28,6 +31,8 @@ impl MaterialFlags {
     pub const WAX: Self = Self(131_072);
     pub const BIRCH: Self = Self(262_144);
 
+    pub const LIGHT: Self = Self(1 << 20);
+    pub const GLASS: Self = Self(1 << 30);
     pub const GLOW: Self = Self(1 << 24);
     pub const INK: Self = Self(1 << 25);
     pub const PIT: Self = Self(1 << 26);
@@ -35,7 +40,7 @@ impl MaterialFlags {
     pub const SHELL: Self = Self(1 << 28);
     pub const VEIL: Self = Self(1 << 29);
 
-    pub(crate) fn sieved(self) -> bool {
+    pub fn sieved(self) -> bool {
         self.0 & (Self::PORTAL.0 | Self::SHELL.0 | Self::VEIL.0) != 0
     }
 
@@ -67,6 +72,7 @@ pub struct Material {
     pub flags: MaterialFlags,
     pub verge: f32,
     pub base: usize,
+    pub ior: f32,
     pub rooms: Range<usize>,
 }
 
@@ -86,13 +92,14 @@ impl Default for Material {
             flags: MaterialFlags::NONE,
             verge: 0.0,
             base: 0,
+            ior: 1.5,
             rooms: 0..0,
         }
     }
 }
 
 impl Material {
-    pub(crate) fn opaque(&self) -> bool {
+    pub fn opaque(&self) -> bool {
         !self.cutout && !self.flags.sieved() && !self.flags.contains(MaterialFlags::DRIP)
     }
 }
@@ -147,7 +154,7 @@ pub enum Motion {
 }
 
 impl Motion {
-    pub(crate) fn record(self) -> (u32, [f32; 4]) {
+    pub fn record(self) -> (u32, [f32; 4]) {
         match self {
             Self::Still => (0, [0.0; 4]),
             Self::Guided => (5, [0.0; 4]),
@@ -189,7 +196,7 @@ pub enum Visibility {
 }
 
 impl Visibility {
-    pub(crate) fn mask(self) -> u32 {
+    pub fn mask(self) -> u32 {
         match self {
             Self::Solid => 1,
             Self::Shadowless => 2,
@@ -247,6 +254,8 @@ pub struct SceneRoom {
     pub meshes: usize,
     pub parts: usize,
     pub materials: usize,
+    pub lamps: usize,
+    pub decals: usize,
     pub megabytes: u32,
     pub upload_megabytes: u32,
 }
@@ -263,10 +272,14 @@ pub struct SceneDesc {
     pub meshes: Vec<SceneMesh>,
     pub instances: Vec<Instance>,
     pub lights: Vec<LightSource>,
+    pub lamps: Vec<Lamp>,
+    pub profiles: Vec<LightProfile>,
+    pub decals: Vec<Decal>,
     pub rooms: Vec<Room>,
     pub room_light: Vec<u32>,
     pub skins: Vec<Skin>,
     pub room: SceneRoom,
+    pub particles: ParticleRoom,
 }
 
 #[derive(Clone, Copy, Debug)]

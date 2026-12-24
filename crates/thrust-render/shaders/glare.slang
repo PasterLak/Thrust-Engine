@@ -18,11 +18,12 @@ float gaze(float2 source, float sharpness, float least) {
 float3 lensFlare(Frame* frame, float2 uv, float aspect) {
     float3 sum = float3(0.0);
     float2 p = (uv - 0.5) * float2(aspect, 1.0);
+    float2 ahead = (frame->ahead - 0.5) * float2(aspect, 1.0);
     float visible = frame->exposure[6];
     if (visible > 0.002) {
         float2 source = (float2(frame->exposure[4], frame->exposure[5]) - 0.5) * float2(aspect, 1.0);
         float veil = textures[frame->sky].SampleLevel(samplers[1], encodeSky(frame->lightDirection), 0.0).a;
-        float3 power = frame->lightColor * (visible * veil * (1.0 - frame->rain) * gaze(source, 5.0, 0.18));
+        float3 power = frame->lightColor * (visible * veil * (1.0 - frame->rain) * gaze(source - ahead, 5.0, 0.18));
         float2 away = p - source;
         float distance = length(away);
         float3 spread = float3(1.06, 1.0, 0.93) * distance;
@@ -44,7 +45,7 @@ float3 lensFlare(Frame* frame, float2 uv, float aspect) {
             float2 ray = lashes(away, distance, float(i) * 3.17 + 1.3);
             float threads = ray.x * exp(-scaled * 34.0 / ray.y) * smoothstep(0.002, 0.02, scaled) * 0.13;
             float3 halo = 0.00016 / (scaled * scaled * float3(0.9, 1.05, 1.3) + 0.0006) + 0.012 * exp(-scaled * 16.0);
-            float amount = slot[2] * gaze(source, 12.0, 0.1) * smoothstep(0.3, 0.05, distance);
+            float amount = slot[2] * gaze(source - ahead, 12.0, 0.1) * smoothstep(0.3, 0.05, distance);
             sum += float3(1.0, 0.64, 0.33) * amount * (halo * 1.8 + threads) * 0.6;
         }
     }

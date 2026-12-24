@@ -1,0 +1,77 @@
+# 022 OpenGL renderer
+
+## Goal
+The same scene code runs on old PCs and later on phones: a second, simple raster renderer for OpenGL 3.3 and OpenGL ES 3.0, with fixed memory limits and no Vulkan in the program.
+
+## Layers
+| Crate | Role |
+|---|---|
+| `thrust-scene` | `SceneDesc`, `Environment`, `View` and what they contain. Sits between L2 and L3, uses only `thrust-core` and `thrust-asset`. `thrust-render` re-exports all of it |
+| `thrust-platform`, feature `gl` | `GlContext`: creates a context for a window or without one, loads functions, presents. It knows no OpenGL calls |
+| `thrust-gl` | The renderer (L3). Takes ownership of a `GlContext`. No OpenGL type leaves it |
+
+It is not a backend behind `thrust-gpu`: bindless textures, buffer addresses, compute and ray queries have no counterpart in the baseline. The two renderers share data types and formulas, no code paths. `thrust-gl` may use `thrust-render` only in its examples, to compare pictures.
+
+## Baseline
+- One GLSL source. A short header makes it `#version 330 core` or `#version 300 es`.
+- No compute, storage buffers, indirect draws or base instance.
+- Optional and detected: BC textures, timer queries, debug output, anisotropic filtering, framebuffer invalidation on desktop.
+
+## Frame
+1. The CPU tests bounding spheres against the camera and every shadow cascade, picks `Motion::Detail` levels, and groups what is visible by mesh.
+2. Only a list of 32 bit instance numbers is sent per frame. Transforms stay in a texture that the vertex shader reads, changed ones are patched.
+3. Shadow cascades are drawn into one depth array.
+4. Forward pass with multisampling, tone mapping in the fragment shader into 8 bit colour: no float render target is needed. Then sky, then water, blended.
+5. Resolve, scale to the output, present.
+
+A draw is one mesh part with all its visible instances. Parts are sorted by program and material.
+
+## Light
+- Sun or moon from `Environment::sky`, cascaded shadows with hardware filtering.
+- Sky: single scattering computed on the CPU into a 64 x 64 texture, two rows per frame when the hour changes. Its spherical harmonics light the ambient side.
+- Lamps: the 64 nearest in view go into 16 x 9 x 16 view cells. A cell keeps 4 or 8 lamps, nearest first.
+- Fog and tone curve use the formulas of the ray traced renderer. Exposure follows an estimate from sun and sky, because reading the picture back stalls phones.
+
+## What looks different from the ray traced renderer
+- No bounced light, reflections of objects, contact shadows from the sky or lamp shadows. Rooms and covered places are too bright by day.
+- Clouds are flat and cast no shadow. No volumetric fog, particles, puddles, tracks, rain or falling snow. Wet and snowy surfaces are only tinted.
+- Water reflects the sky and hides the ground by depth, without refraction.
+- `TERRAIN` and `BLENDED` materials show their own textures without blending, `WINDOW` is dark glass, studio materials are drawn as plain ones.
+- `SceneDesc::lamps`, `profiles`, `decals` and `particles` are ignored, only `lights` shine. `GLASS` materials are drawn solid.
+- `Blanket` motion and the tables `rooms` and `room_light` are ignored.
+
+## Quality
+`Quality` is a plain struct. `Quality::desktop()` and `Quality::phone()` fill it: render scale, samples, shadow size, cascades and distance, lamps per cell, normal maps, texture side and texture megabytes. `Renderer::change_quality` releases the scene, so the caller loads it again.
+
+## Limits
+- Fixed when the scene is loaded: instances, meshes, parts, materials, bones, vertices and indices, from the scene and `SceneRoom`, as in spec 018. Nothing is allocated per frame.
+- Textures: all of one size limit, halved until they fit into the texture budget. BC on desktop, ETC2 and EAC on ES 3.0, where they are always present, and plain RGBA if BC is missing. Each format is cooked once and kept in the asset cache. `RendererConfig::coding` asks for one, so a PC can cook what phones need: a release pack holds only the formats that were loaded before `export`.
+- 64 lamps per frame. 4 morph targets per actor, the strongest ones.
+- Surfaces are drawn from both sides, because `SceneDesc` promises no winding.
+
+## Cost
+RTX 3060 Ti and i7-12700K, desktop context, 1280x720, medians. This says nothing about phones or old PCs. `village` has 20 000 grass tufts, 600 trees and 12 lamps, of which about 14 000 instances are in view.
+
+| Scene | CPU | GPU | Buffers, textures and targets |
+|---|---:|---:|---:|
+| `village` street, desktop quality | 0.75 ms | 1.32 ms | 86 MB |
+| `village` street, phone quality | 0.56 ms | 0.64 ms | 20 MB |
+| 100 actors with 6144 triangles each | 0.13 ms | 0.82 ms | - |
+| 8000 instances, 1000 added and removed per frame | 0.39 ms | 1.44 ms | constant |
+
+## Phones
+Nothing has run on a phone or on Linux yet. Missing for `aarch64-linux-android`:
+- The Rust target, and `CC` and the linker pointed at an NDK: `meshopt` and `zstd` build C and C++.
+- `winit` needs its feature `android-native-activity` or `android-game-activity`, and `thrust_platform::run` needs the `AndroidApp` of the program.
+- The window surface dies when the program goes to the background. `GlContext` has to drop and create it again.
+- Touch input, asset files from the package, and real numbers for `Quality::phone`.
+
+## Errors
+`gl.context`, `gl.shader`, `gl.limit` (the device is below the baseline), `gl.memory`, `gl.scene`, and `render.room` as in spec 018.
+
+## Acceptance
+- `cargo tree -p thrust-gl -e normal` contains neither `ash` nor `thrust-gpu` nor `thrust-shader`.
+- `village` renders without a window with both contexts (`--es`, `--phone`, `--etc2`, `--plain`) and reports no OpenGL errors.
+- `compare` finds a mean difference below 28 of 255 to `thrust-render`, over tiles of 16 pixels. Measured: 17 to 20.
+- Every shader variant passes `glslangValidator` for both languages.
+- `moving`: a pose on the GPU equals the CPU, a spawned scene equals a loaded one, memory is constant and frames allocate nothing.

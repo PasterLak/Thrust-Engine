@@ -16,7 +16,7 @@ Each milestone ends in something that runs and is measured. Tasks are written in
 | M9 Framework breadth | Text, 2D shapes, audio, physics, animation | Small samples for the voxel, shooter, strategy and application profiles |
 | M10 Portability | Linux | Same scenarios pass on both systems |
 | M11 Multiplayer | `thrust-net`: replication, prediction, lockstep, rollback | Shooter sample playable under simulated latency and loss, strategy sample keeps equal hashes on Windows and Linux |
-| M12 VR | `thrust-xr`: OpenXR, multiview, foveation | VR sample holds the headset refresh rate |
+| M12 VR | `thrust-xr`: OpenXR, two eyes, foveation | VR sample holds the headset refresh rate |
 
 ## Order
 Offscreen capture is in M1 and the protocol starts in M2, so agents can verify all later graphics work. M5 comes before ray tracing for the same reason. Temporal data is in M4, so DLSS in M7 needs no renderer changes.

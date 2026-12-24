@@ -54,7 +54,8 @@ impl Declaring<'_> {
 }
 
 impl Renderer {
-    pub(super) fn declare(&mut self, data: &FrameData, frame: u64) {
+    pub(super) fn declare(&mut self, frames: &[FrameData], addresses: &[u64]) {
+        let (data, frame) = (&frames[0], addresses[0]);
         let mut graph = std::mem::take(&mut self.graph);
         graph.begin();
         self.declare_scene(&mut graph, data, frame);
@@ -80,9 +81,13 @@ impl Renderer {
             ],
         };
         self.declare_surroundings(&mut declaring, data, frame);
-        self.declare_surface(&mut declaring, data, frame);
-        let light = self.declare_light(&mut declaring, data, frame);
-        self.declare_output(&mut declaring, data, frame, light);
+        for (index, (data, frame)) in frames.iter().zip(addresses).enumerate() {
+            self.for_eye(index, |renderer| {
+                renderer.declare_surface(&mut declaring, data, *frame);
+                let light = renderer.declare_light(&mut declaring, data, *frame);
+                renderer.declare_output(&mut declaring, data, *frame, light);
+            });
+        }
         self.graph = graph;
     }
 
@@ -224,6 +229,16 @@ impl Renderer {
                 .reads(Usage::Compute, &[Resource::Buffer(reservoirs.buffers[before])])
                 .writes(Usage::Compute, &[Resource::Buffer(reservoirs.buffers[now])]);
         }
+        if data.fovea > 0.0 {
+            let push = PushData { step_size: 2, ..push };
+            let blocks = data.size.map(|side| side.div_ceil(16));
+            declaring
+                .tracing("lighting", Shader::Lighting, push, blocks)
+                .reads(Usage::Compute, &images([depth, normals, f.material, f.motion]))
+                .reads(Usage::Compute, &old)
+                .reads(Usage::Compute, &[exposure])
+                .writes(Usage::Compute, &[image(f.light)]);
+        }
         declaring
             .tracing("fog", Shader::Fog, push, FOG_SIZE.map(|side| side / 8))
             .reads(Usage::Compute, &old)
@@ -295,16 +310,36 @@ impl Renderer {
         if self.reconstructing() {
             compose.writes(Usage::Compute, &images(f.guides));
         }
+        if self.scene.as_ref().is_some_and(|scene| scene.textures.glassy()) {
+            declaring
+                .tracing("glass", Shader::Glass, push, size)
+                .reads(
+                    Usage::Compute,
+                    &images([
+                        depth,
+                        f.material,
+                        t.fog_sum,
+                        t.depth[before],
+                        t.light_history[before],
+                    ]),
+                )
+                .reads(Usage::Compute, &[exposure])
+                .writes(Usage::Compute, &[image(f.hdr)]);
+        }
+        self.declare_particles(declaring, data, push);
         self.declare_upscaling(declaring, data, push);
         self.declare_paths(declaring, push, resolved);
         declaring
             .graph
             .pass("bloom_mips", Work::Mips(resolved))
             .writes(Usage::Transfer, &[image(resolved)]);
-        declaring
+        let metering = declaring
             .compute("exposure", Shader::Exposure, push, [1, 1])
             .reads(Usage::Compute, &images([resolved, depth]))
             .writes(Usage::Compute, &[exposure]);
+        if let Some(second) = self.second.as_ref().filter(|_| data.shared_exposure != 0) {
+            metering.reads(Usage::Compute, &[Resource::Buffer(second.exposure)]);
+        }
         let picture = self.declare_lens(declaring, data, push, [depth, resolved]);
         let output = self.output.map(|side| side.div_ceil(8));
         let post = declaring
@@ -321,6 +356,37 @@ impl Renderer {
         if self.neural_size.is_some() {
             self.declare_neural(declaring, data, push);
         }
+    }
+
+    fn declare_particles(&self, declaring: &mut Declaring<'_>, data: &FrameData, push: PushData) {
+        let Some(scene) = self.scene.as_ref().filter(|_| data.particle_count > 0) else {
+            return;
+        };
+        let (t, now) = (&self.targets, self.history().0);
+        let pool = [Resource::Buffer(scene.particles.pool)];
+        if data.view < 2 {
+            if scene.particles.spawns().next().is_some() {
+                declaring
+                    .graph
+                    .pass("particle_spawn", Work::SpawnParticles { push })
+                    .writes(Usage::Compute, &pool);
+            }
+            declaring
+                .tracing(
+                    "particle_step",
+                    Shader::ParticleStep,
+                    push,
+                    [scene.particles.groups(), 1],
+                )
+                .writes(Usage::Compute, &pool);
+        }
+        declaring
+            .graph
+            .pass("particle_draw", Work::DrawParticles { push })
+            .reads(Usage::Shade, &pool)
+            .reads(Usage::Shade, &images([t.depth[now], t.fog_sum]))
+            .reads(Usage::Shade, &[Resource::Buffer(self.exposure)])
+            .writes(Usage::Target, &[image(t.frame.hdr)]);
     }
 
     fn declare_upscaling(&self, declaring: &mut Declaring<'_>, data: &FrameData, push: PushData) {

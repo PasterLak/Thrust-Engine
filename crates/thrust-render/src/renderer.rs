@@ -1,5 +1,6 @@
 mod bake;
 mod effects;
+mod eyes;
 mod framing;
 mod inhabitants;
 mod passes;
@@ -14,7 +15,7 @@ mod vendor;
 use crate::frame::FrameData;
 use crate::loading::Scene;
 use crate::resolution::ResolutionScaler;
-use crate::scene::{MaterialFlags, SceneDesc, SceneStats};
+use crate::scene::{MaterialFlags, SceneDesc, SceneStats, View};
 use crate::settings::{Settings, Upscaler};
 use crate::skins::Actor;
 use crate::studio::Studio;
@@ -23,6 +24,7 @@ use crate::targets::Targets;
 use crate::tracks::{Footprint, Presser, Splash};
 use crate::volumes::{VolumeEmitter, Volumes};
 use effects::{PATH_PASS, PathTracer};
+use eyes::{Camera, Moment, SecondEye, first_exposure};
 
 use record::Work;
 use reservoirs::Reservoirs;
@@ -30,7 +32,7 @@ use shaders::{LiveShaders, Pipelines};
 use std::sync::Arc;
 use std::time::Instant;
 use thrust_asset::{AssetStore, Vertex};
-use thrust_core::bytemuck::{self, bytes_of};
+use thrust_core::bytemuck::{self, Zeroable, bytes_of};
 use thrust_core::math::{Affine3A, Vec3};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, ImageId, PassTiming};
@@ -39,21 +41,12 @@ use thrust_graph::Graph;
 const LIGHT_LIMIT: usize = 64;
 const FRAME_COPIES: usize = 2;
 
+pub use eyes::Eyes;
+
 pub struct RendererConfig {
     pub output: [u32; 2],
     pub target_milliseconds: f32,
     pub fixed_scale: Option<f32>,
-}
-
-#[derive(Clone, Copy)]
-pub struct View {
-    pub eye: Vec3,
-    pub forward: Vec3,
-    pub vertical_fov: f32,
-    pub time: f32,
-    pub delta: f32,
-    pub reset: bool,
-    pub debug: u32,
 }
 
 pub struct FrameStats<'a> {
@@ -91,6 +84,8 @@ pub struct Renderer {
     paths: PathTracer,
     focus: f32,
     studio: Option<Studio>,
+    second: Option<SecondEye>,
+    headset: bool,
 }
 
 impl Renderer {
@@ -126,8 +121,7 @@ impl Renderer {
                 gpu.create_buffer(size, BufferKind::Upload)?,
                 gpu.create_buffer(size, BufferKind::Upload)?,
             ],
-            exposure: gpu
-                .create_buffer_with(bytemuck::cast_slice(&[[1.0f32, 0.0, 0.0, 0.0]; LIGHT_LIMIT + 2]))?,
+            exposure: first_exposure(gpu)?,
             scene: None,
             scaler: ResolutionScaler::new(config.target_milliseconds, config.fixed_scale),
             output: config.output,
@@ -150,6 +144,8 @@ impl Renderer {
             paths: PathTracer::default(),
             focus: 0.0,
             studio,
+            second: None,
+            headset: false,
         })
     }
 
@@ -170,6 +166,7 @@ impl Renderer {
         }
         self.scene = Some(scene);
         self.previous = None;
+        self.second.iter_mut().for_each(SecondEye::forget);
         Ok(stats)
     }
 
@@ -183,6 +180,7 @@ impl Renderer {
 
     pub fn guide(&mut self, instance: usize, transform: Option<Affine3A>) {
         if let Some(scene) = &mut self.scene {
+            scene.lamps.follow(instance, transform.as_ref());
             match &scene.live {
                 Some(live) if live.is_live(instance) => {
                     if let Some(slot) = live.slot(instance) {
@@ -330,6 +328,19 @@ impl Renderer {
         view: &View,
         environment: &Environment,
     ) -> Result<Commands<'a>> {
+        self.second.iter_mut().for_each(SecondEye::forget);
+        let camera = Camera::on_monitor(view, self.output);
+        self.render_cameras(gpu, &[camera], &Moment::of(view), environment)
+    }
+
+    fn render_cameras<'a>(
+        &mut self,
+        gpu: &'a mut Gpu,
+        cameras: &[Camera],
+        moment: &Moment,
+        environment: &Environment,
+    ) -> Result<Commands<'a>> {
+        self.headset = cameras[0].order != 0;
         let start = Instant::now();
         gpu.wait_frame(&mut self.timings)?;
         self.wait_milliseconds = start.elapsed().as_secs_f32() * 1000.0;
@@ -344,27 +355,29 @@ impl Renderer {
             scene.textures.set_budget(gpu, self.settings.texture_budget);
             scene.textures.prepare(gpu)?;
             scene.guides.upload(gpu)?;
+            scene.lamps.prepare();
+            scene.decals.prepare();
+            scene.particles.prepare(gpu, moment.delta)?;
             if let Some(live) = &mut scene.live {
                 live.upload(gpu)?;
             }
             scene.actors.upload(gpu)?;
             if let Some(tracks) = &mut scene.tracks {
-                tracks.update(view.time);
+                tracks.update(moment.time);
                 tracks.upload(gpu)?;
                 tracks.finish();
             }
         }
-        self.prepare_reservoirs(gpu)?;
         self.prepare_effects(gpu)?;
-        let mut data = self.frame_data(gpu, view, environment)?;
-        if self.restart {
-            data.reset = 1;
-            self.restart = false;
+        let mut frames = [FrameData::zeroed(); 2];
+        let mut addresses = [0; 2];
+        for (index, camera) in cameras.iter().enumerate() {
+            (frames[index], addresses[index]) = self.for_eye(index, |renderer| {
+                renderer.prepare_eye(gpu, camera, moment, environment)
+            })?;
         }
-        self.apply_effects(gpu, &mut data)?;
-        self.volumes.apply(gpu, &mut data)?;
-        let constants = self.constants[gpu.frame_slot()];
-        gpu.write(constants, 0, bytes_of(&data))?;
+        let frames = &frames[..cameras.len()];
+        self.restart = false;
         for pose in self.scene.iter().flat_map(|scene| &scene.poses) {
             gpu.write(
                 pose.buffers[gpu.frame_slot()],
@@ -372,26 +385,50 @@ impl Renderer {
                 bytemuck::cast_slice(&pose.vertices),
             )?;
         }
-        let address = gpu.address(constants)?;
-        self.declare(&data, address);
+        self.declare(frames, &addresses);
         self.graph.prepare(gpu)?;
         let mut commands = gpu.begin_frame()?;
         commands.update_pool()?;
         if let Some(scene) = &mut self.scene {
+            scene.lamps.upload(&mut commands)?;
+            scene.decals.upload(&mut commands)?;
             scene.textures.record(&mut commands)?;
         }
         self.graph.execute(&mut commands, |commands, name, work| {
-            self.record(commands, name, work, &data)
+            self.record(commands, name, work, &frames[0])
         })?;
         if let Some(scene) = &mut self.scene {
             scene.textures.collect(&mut commands)?;
         }
-        self.internal = data.size;
-        if let Some(reservoirs) = &mut self.reservoirs {
-            reservoirs.fresh = false;
+        self.internal = frames[0].size;
+        for (index, data) in frames.iter().enumerate() {
+            self.for_eye(index, |renderer| {
+                if let Some(reservoirs) = &mut renderer.reservoirs {
+                    reservoirs.fresh = false;
+                }
+                renderer.previous = Some(*data);
+            });
         }
-        self.previous = Some(data);
         self.index = self.index.wrapping_add(1);
         Ok(commands)
+    }
+
+    fn prepare_eye(
+        &mut self,
+        gpu: &mut Gpu,
+        camera: &Camera,
+        moment: &Moment,
+        environment: &Environment,
+    ) -> Result<(FrameData, u64)> {
+        self.prepare_reservoirs(gpu)?;
+        let mut data = self.frame_data(gpu, camera, moment, environment)?;
+        if self.restart {
+            data.reset = 1;
+        }
+        self.apply_effects(gpu, &mut data)?;
+        self.volumes.apply(gpu, &mut data)?;
+        let constants = self.constants[gpu.frame_slot()];
+        gpu.write(constants, 0, bytes_of(&data))?;
+        Ok((data, gpu.address(constants)?))
     }
 }

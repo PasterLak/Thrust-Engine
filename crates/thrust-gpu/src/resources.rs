@@ -283,7 +283,7 @@ pub(crate) fn create_raw(context: &Context, desc: ImageDesc) -> Result<vk::Image
     }
     match desc.format {
         Format::Depth32Float => usage |= vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
-        Format::R32Uint => usage |= vk::ImageUsageFlags::COLOR_ATTACHMENT,
+        Format::R32Uint | Format::Rgba16Float => usage |= vk::ImageUsageFlags::COLOR_ATTACHMENT,
         _ => {}
     }
     let info = vk::ImageCreateInfo::default()

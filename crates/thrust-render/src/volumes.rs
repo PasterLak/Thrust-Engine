@@ -6,6 +6,7 @@ use thrust_gpu::{BufferId, BufferKind, Gpu};
 
 const COPIES: usize = 2;
 const MOST_VISIBLE: usize = 64;
+const BYTES: u64 = (MOST_VISIBLE * size_of::<VolumeRecord>()) as u64;
 const FARTHEST_RADII: f32 = 200.0;
 const NARROWEST_END: f32 = 0.05;
 const DETAIL_RADIUS: f32 = 2.15;
@@ -55,7 +56,7 @@ pub(crate) struct Volumes {
     emitters: Vec<VolumeEmitter>,
     nearest: Vec<(f32, u32)>,
     records: Vec<VolumeRecord>,
-    buffers: [BufferId; COPIES],
+    pub buffers: [BufferId; COPIES],
 }
 
 impl Default for VolumeMedium {
@@ -120,13 +121,17 @@ fn distance_in_view(record: &VolumeRecord, data: &FrameData) -> Option<f32> {
     let center = (record.low + record.high) * 0.5 - data.eye;
     let radius = record.low.distance(record.high) * 0.5;
     let ahead = center.dot(data.forward);
-    let outside = |aside: f32, tan: f32| aside.abs() > ahead * tan + radius * (1.0 + tan * tan).sqrt();
+    let outside = |side: Vec3, tan: f32| {
+        let shift = data.axis.dot(side);
+        let widest = tan + shift.abs();
+        (center.dot(side) - ahead * shift).abs() > ahead * tan + radius * (1.0 + widest * widest).sqrt()
+    };
     let widest = record.radius.max(record.radius + record.spread * record.reach);
     let hidden = record.reach <= 0.0
         || record.density <= 0.0
         || ahead < -radius
-        || outside(center.dot(data.right), data.tan_x)
-        || outside(center.dot(data.up), data.tan_y)
+        || outside(data.right, data.tan_x)
+        || outside(data.up, data.tan_y)
         || center.length() - radius > widest * FARTHEST_RADII;
     (!hidden).then(|| (record.position + record.axis * record.reach * 0.5).distance(data.eye))
 }
@@ -150,7 +155,7 @@ fn choose(
 
 impl Volumes {
     pub fn new(gpu: &mut Gpu) -> Result<Self> {
-        let size = (MOST_VISIBLE * size_of::<VolumeRecord>()) as u64;
+        let size = BYTES;
         Ok(Self {
             emitters: Vec::new(),
             nearest: Vec::new(),
@@ -160,6 +165,10 @@ impl Volumes {
                 gpu.create_buffer(size, BufferKind::Upload)?,
             ],
         })
+    }
+
+    pub fn bytes(&self) -> u64 {
+        BYTES
     }
 
     pub fn set(&mut self, emitters: &[VolumeEmitter]) {

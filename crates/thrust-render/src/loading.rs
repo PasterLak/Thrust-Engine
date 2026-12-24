@@ -1,6 +1,9 @@
 use crate::clusters::{ClusterBuffers, ClusterList, MeshClusters, cluster_meshes};
+use crate::decals::Decals;
 use crate::guides::{GuideList, Guides, matrix_rows};
+use crate::lamps::Lamps;
 use crate::live::{Live, LiveBuffers};
+use crate::particles::Particles;
 use crate::scene::{Instance, Material, Motion, SceneDesc, SceneMesh, SceneStats};
 use crate::skins::{Actors, Cast, skins_by_mesh};
 use crate::streaming::TextureStreamer;
@@ -15,8 +18,9 @@ use thrust_gpu::{BlasGeometry, BlasId, BufferId, BufferKind, Gpu, Uploader};
 pub(crate) struct Scene {
     pub geometries: BufferId,
     pub textures: TextureStreamer,
-    pub lights: BufferId,
-    pub light_count: u32,
+    pub lamps: Lamps,
+    pub particles: Particles,
+    pub decals: Decals,
     pub rooms: BufferId,
     pub room_light: BufferId,
     pub room_count: u32,
@@ -43,15 +47,6 @@ pub(crate) struct GeometryRecord {
     pub indices: u64,
     pub material: u32,
     pub earlier: u32,
-}
-
-#[derive(Clone, Copy, Pod, Zeroable)]
-#[repr(C)]
-struct LightRecord {
-    position: [f32; 3],
-    radius: f32,
-    color: [f32; 3],
-    padding: f32,
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -215,20 +210,10 @@ impl Scene {
         if geometry.deforms.is_empty() {
             geometry.deforms.push(DeformRecord::zeroed());
         }
-        let mut lights: Vec<_> = desc
-            .lights
-            .iter()
-            .map(|light| LightRecord {
-                position: light.position,
-                radius: light.radius,
-                color: light.color,
-                padding: 0.0,
-            })
-            .collect();
-        let light_count = lights.len() as u32;
-        if lights.is_empty() {
-            lights.push(LightRecord::zeroed());
-        }
+        let lamps = Lamps::new(gpu, desc, |instance| match actors.shape(instance) {
+            Some((_, first)) => first,
+            None => first_records[desc.instances[instance].mesh],
+        })?;
         let mut rooms: Vec<_> = desc
             .rooms
             .iter()
@@ -303,8 +288,9 @@ impl Scene {
             room_count: desc.rooms.len() as u32,
             rooms: gpu.create_buffer_with(bytemuck::cast_slice(&rooms))?,
             geometries,
-            lights: gpu.create_buffer_with(bytemuck::cast_slice(&lights))?,
-            light_count,
+            lamps,
+            particles: Particles::new(gpu, &desc.particles)?,
+            decals: Decals::new(gpu, desc)?,
             instances,
             animated,
             previous: gpu.create_buffer(count * TRANSFORM_BYTES, BufferKind::Device)?,

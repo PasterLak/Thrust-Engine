@@ -50,6 +50,7 @@ pub struct Settings {
     pub motion_blur: f32,
     pub depth_of_field: f32,
     pub paper_white: Option<f32>,
+    pub foveation: Option<f32>,
 }
 
 impl Default for Settings {
@@ -80,6 +81,7 @@ impl Default for Settings {
             motion_blur: 0.0,
             depth_of_field: 0.0,
             paper_white: None,
+            foveation: None,
         }
     }
 }

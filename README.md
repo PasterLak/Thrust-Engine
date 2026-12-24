@@ -91,13 +91,18 @@ NVIDIA libraries are not part of this repository. Without them the engine uses i
 |---|---|
 | **ECS** | Archetype chunks, sparse components, change detection, families and command buffers. Systems are plain functions, and a missing order between conflicting systems is an error |
 | **Jobs** | Work stealing, parallel loops and job graphs that do not allocate while they run |
-| **Dynamic scene** | Meshes, materials and instances are added and removed while the program runs, inside a fixed memory limit and without a stall |
+| **Lamps** | Point, spot with cookies, rectangle and IES profile lamps, by day and by night, and glowing meshes that light the scene. 1000 lamps cost 1.6 times the frame time of 10 |
+| **Particles** | Sparks, debris, magic and tracers on the GPU from a fixed pool. They bounce off the real scene, and an empty pool costs nothing |
+| **Glass** | Clear, tinted, frosted and solid glass that bends light, checked against the path tracer |
+| **Decals** | Up to 1024 painted boxes with color, roughness and normals, visible in reflections too, added and removed at run time |
+| **Dynamic scene** | Meshes, materials, lamps and instances are added and removed while the program runs, inside a fixed memory limit and without a stall |
 | **Animation** | glTF skeletons, morph targets and clips. Poses are blended headless, vertices are deformed on the GPU, and a character at rest costs nothing |
 | **Physics** | Rigid bodies on top of Rapier, buoyancy, a walking capsule and a deterministic cloth solver |
 | **Spatial queries** | BVH, dynamic tree and k-d tree for ray, range and frustum queries |
 | **Assets** | glTF models, texture compression, mesh simplification and a disk cache |
 | **Audio** | Low-latency output, WAV clips and procedural sound |
 | **Hot reload** | Edited project code and shaders go live in a running program and the world keeps its state. A shipped build links everything statically |
+| **VR** | Two eyes in one frame that share all world updates, at 1.6 to 1.7 times the cost of one, with optional foveated lighting. The OpenXR session with poses, controllers and haptics is written, but not yet tested with a headset |
 | **Agent tooling** | An AI agent or a test reads, changes, steps, saves, replays and compares a running project through seven MCP tools |
 
 ## Performance
@@ -157,15 +162,18 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-reload` | Reloads project code while it runs, development only |
 | `thrust-agent` | Observe, control, save and replay a project |
 | `thrust-render` | Ray-traced renderer, shaders, settings |
+| `thrust-xr` | Headsets through OpenXR: session, eyes, controllers, and a simulated head for tests |
+| `thrust-gl` | Simple raster renderer for OpenGL 3.3 and ES 3.0, takes the same scenes |
 | `thrust-graph` | Render graph: pass order, barriers and shared memory |
 | `thrust-physics` | Rigid bodies and cloth, headless |
 | `thrust-animation` | Skeleton poses: clips, blending and matrices, headless |
+| `thrust-scene` | Scene description, camera and weather, shared by the renderers |
 | `thrust-asset` | Models, animated rigs, textures, simplification, cache |
 | `thrust-gpu` | The only crate that touches Vulkan |
 | `thrust-ngx-relay` | Small helper library for NVIDIA NGX |
 | `thrust-reflect` | Type data for reading, changing and saving components |
 | `thrust-shader` | Slang compilation and shader cache |
-| `thrust-platform` | Window, input, default icon and other OS calls |
+| `thrust-platform` | Window, input, OpenGL contexts, default icon and other OS calls |
 | `thrust-audio` | Sound output, clips and synthesis |
 | `thrust-ecs` | World, queries, commands and system schedule, headless |
 | `thrust-spatial` | Spatial data structures |
@@ -184,8 +192,12 @@ The full design is in [`specs/`](specs/INDEX.md), and the reasons behind it are 
 - [x] Agent tooling: observe and control a running project
 - [x] Hot reload of project code and shaders
 - [x] Linux: builds, passes tests and opens windows
+- [x] Second renderer for OpenGL 3.3 and ES 3.0, tested on one Windows PC
+- [ ] OpenGL renderer on old PCs and phones
 - [ ] Linux on real GPUs
-- [ ] Multiplayer and VR
+- [x] Stereo rendering for VR
+- [ ] VR tested in a headset
+- [ ] Multiplayer
 
 Milestones and their exit checks are in [`plan/ROADMAP.md`](plan/ROADMAP.md).
 

@@ -19,7 +19,7 @@ pub struct Environment {
     pub snowfall: f32,
 }
 
-pub(crate) struct Sky {
+pub struct Sky {
     pub sun: Vec3,
     pub moon: Vec3,
     pub light: Vec3,
@@ -29,7 +29,7 @@ pub(crate) struct Sky {
 }
 
 impl Environment {
-    pub(crate) fn sky(&self) -> Sky {
+    pub fn sky(&self) -> Sky {
         let angle = (self.hour - 6.0) / 24.0 * std::f32::consts::TAU;
         let sun = Vec3::new(angle.cos(), angle.sin() * 0.82, angle.sin() * 0.42 + 0.22).normalize();
         let moon = Vec3::new(-0.48, 0.62, 0.42).normalize();

@@ -10,7 +10,7 @@ Format: choice, reason, cost, and what would reverse it. Versions were checked o
 | D3 | Vulkan 1.3 plus required features | Covers RTX and comparable GPUs | Drops old hardware | - |
 | D4 | Descriptor indexing first, descriptor heap optional | Heap needs NVIDIA driver 610 or later, the reference machine has 591.86 | Two paths later | Heap support is common on Windows |
 | D5 | Slang shaders | Modules, generics, reflection, SPIR-V output | Native compiler dependency in development. `shader-slang` 0.1.0 is young, so calling `slangc` is the fallback | Compile time or bugs block work |
-| D6 | One backend, no backend trait | Vulkan already covers Windows and Linux | A second API would need a refactor | A second API is scheduled |
+| D6 | One backend, no backend trait | Vulkan already covers Windows and Linux | A second API would need a refactor | Still true for `thrust-gpu`. D70 adds a second renderer beside it |
 | D7 | Render graph owns all synchronization | Correct barriers by construction | Up-front complexity | - |
 | D8 | Custom ECS with an exit test | Snapshots, determinism, agent queries | Large `unsafe` surface. First comparison passed, spec 005 | Exit test in spec 005 fails |
 | D9 | Static plugins, DLL reload in development only | Rust has no stable ABI | Two build modes | - |
@@ -50,9 +50,17 @@ Format: choice, reason, cost, and what would reverse it. Versions were checked o
 | D43 | Emitters are described by numbers and grouped by how matter is drawn (volume, later particles and liquids), not by substance | Smoke, steam and fire need no engine change, one shader to optimize | Special looks have to fit the common parameters | A substance cannot be expressed with them |
 | D44 | Project library with its own static copy of the engine, checked by a fingerprint, `libloading` in `thrust-reload` | No shared engine library, no cost when shipped. `wrap_systems` stays `#[inline]`: as an ordinary function it slowed `Schedule::run` from 200 to 345 ns per 100 empty systems | Old libraries stay loaded, parallel loops enter as guests | Load time or memory of the copies hurts |
 | D45 | Changed types move by field name through reflection values | Works for any registered type, tested before the world changes | Slow for millions of rows, development only | Reloads with large worlds take too long |
+| D60 | Two eyes as two sets of passes in one graph after shared world updates, no multiview | Primary visibility is traced in compute, so no draw exists to share. Transient images are reused by the second eye | Tracing costs twice | Raster becomes the main path |
+| D61 | `openxr` without a loader. `thrust-xr` loads the active runtime and negotiates with it, about 100 lines | Building the loader needs CMake that knows the installed compiler, and would break every build of the workspace where it does not. A loader library would have to be shipped | No API layers | A runtime does not work this way |
+| D62 | `DeviceHost` passes Vulkan infos and handles as untyped pointers between `thrust-gpu` and `thrust-xr` | The runtime must create the instance and device, and Vulkan types stay inside `thrust-gpu` | Both sides rely on a documented meaning, recorded in `specs/safety.md` | OpenXR offers another way |
+| D70 | OpenGL 3.3 and ES 3.0 as a second renderer in `thrust-gl`, not as a backend of `thrust-gpu` | Owner's request: old PCs and phones. The ray traced renderer needs features that the baseline lacks, and an abstraction would slow it down | Effects are written twice or missing | Phones with good Vulkan drivers are the only target |
+| D71 | Scene types in `thrust-scene`, re-exported by `thrust-render` | A program with only OpenGL must not build Vulkan, existing code stays unchanged | One more crate | - |
+| D72 | `glow` for OpenGL functions | Thin, one interface for desktop and ES, no build step | Small loader cost at start | - |
+| D73 | `glutin` for contexts, inside `thrust-platform` behind the feature `gl` | WGL and EGL for Windows, Linux and Android on top of `raw-window-handle`, which is already used | WGL cannot work without a window, so tests use a hidden one | Only EGL platforms are left |
+| D74 | Own ETC2 and EAC encoder in `thrust-asset` | About 200 lines, only the simple block modes, runs when assets are cooked | Lower quality than large encoders | Block artefacts are visible |
 
 ## Candidates to confirm when first needed
-`gpu-allocator` for GPU memory, `winit` for windows (0.31 is still beta, so compare the stable release and direct Win32), `glam` for math, `meshopt` for meshlets, `gltf` for import, `tracy-client` for profiling, `rapier3d` for physics, `openxr` for VR.
+`gpu-allocator` for GPU memory, `winit` for windows (0.31 is still beta, so compare the stable release and direct Win32), `glam` for math, `meshopt` for meshlets, `gltf` for import, `tracy-client` for profiling, `rapier3d` for physics.
 
 ## Open questions
 | Id | Question | Needed by | Current lean |

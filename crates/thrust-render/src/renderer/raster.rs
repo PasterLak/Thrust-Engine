@@ -12,7 +12,7 @@ const FEWEST_PIXELS: u32 = 1_000_000;
 impl Renderer {
     pub(super) fn clusters(&self) -> Option<&ClusterBuffers> {
         let [width, height] = self.internal_size();
-        if !self.settings.raster || width * height < FEWEST_PIXELS {
+        if self.headset || !self.settings.raster || width * height < FEWEST_PIXELS {
             return None;
         }
         self.pipelines.clusters?;

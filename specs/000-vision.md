@@ -14,7 +14,7 @@ Extreme optimization is the reason this engine exists. CPU time, GPU time, RAM a
 5. Everything reproducible. Same build, seed and inputs give the same simulation.
 6. Memory is a budget, not a leftover. Compact data is also faster data.
 7. Headless is a first-class way to run, for servers, tests and simulations.
-8. Portable by construction, Windows and Vulkan first in practice.
+8. Portable by construction, Windows and Vulkan first in practice, OpenGL for old PCs and phones.
 
 ## Users
 - Game developers writing Rust.
@@ -25,9 +25,9 @@ Extreme optimization is the reason this engine exists. CPU time, GPU time, RAM a
 ## Non-goals
 - A visual editor or any engine GUI.
 - A scripting language or visual scripting.
-- Backends other than Vulkan.
-- Consoles, mobile and web. The design should not block them, but nothing is built for them.
-- Supporting GPUs without Vulkan 1.3 and the features in spec 002.
+- Graphics interfaces other than Vulkan and OpenGL.
+- Consoles and web. The design should not block them, but nothing is built for them.
+- The same picture everywhere. GPUs without Vulkan 1.3 and the features in spec 002, and phones, get the simpler renderer of spec 022.
 
 ## Success
 - The budgets in spec 009 hold on the reference machine.
