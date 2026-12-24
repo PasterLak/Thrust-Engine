@@ -12,6 +12,11 @@ use thrust_core::Result;
 
 static NEXT_WORLD: AtomicU64 = AtomicU64::new(1);
 
+fn next_world() -> u64 {
+    let module = (&raw const NEXT_WORLD).addr() as u64;
+    module << 16 ^ NEXT_WORLD.fetch_add(1, Ordering::Relaxed)
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct WorldLimits {
     pub entities: u32,
@@ -72,7 +77,7 @@ impl Default for World {
 impl World {
     pub fn new(limits: WorldLimits) -> Self {
         Self {
-            id: NEXT_WORLD.fetch_add(1, Ordering::Relaxed),
+            id: next_world(),
             seed: limits.seed,
             tick: 1,
             runs: 0,

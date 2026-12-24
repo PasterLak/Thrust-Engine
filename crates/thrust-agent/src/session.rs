@@ -6,6 +6,7 @@ use crate::state::Saved;
 use crate::time::Timings;
 use serde_json::{Value, json};
 use thrust_core::{Error, Result};
+use thrust_reflect::Registry;
 
 pub struct Session<P: Project> {
     pub(crate) setup: Setup,
@@ -77,6 +78,14 @@ impl<P: Project> Session<P> {
                 "unknown command {other}, only info, query, change, time, see, state and quit"
             ))),
         }
+    }
+
+    pub fn replace_registry(&mut self, registry: Registry) {
+        if !registry.same_shapes(&self.setup.registry) {
+            self.saved.clear();
+            self.recorder = None;
+        }
+        self.setup.registry = registry;
     }
 
     pub(crate) fn release(&mut self) {

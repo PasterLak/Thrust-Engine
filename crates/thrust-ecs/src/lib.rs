@@ -10,6 +10,7 @@ mod family;
 mod param;
 mod query;
 mod resource;
+mod retype;
 mod schedule;
 mod snapshot;
 mod sparse;
@@ -18,6 +19,8 @@ mod system;
 mod wire;
 mod world;
 
+#[doc(hidden)]
+pub use access::SystemAccess;
 pub use bundle::{Bundle, BundleSink};
 pub use commands::{Commands, NewEntity, Target};
 pub use component::{Component, Storage};
@@ -29,6 +32,7 @@ pub use query::{
     Without,
 };
 pub use resource::{Res, ResMut, Resource};
+pub use retype::KnownType;
 pub use schedule::{Schedule, ScheduleBuilder, SystemId};
 pub use snapshot::Codecs;
 pub use system::{IntoSystem, System, SystemOutput};

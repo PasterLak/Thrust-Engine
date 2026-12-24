@@ -1,3 +1,4 @@
+use std::any::Any;
 use std::fmt;
 
 #[derive(Debug, Clone)]
@@ -14,6 +15,12 @@ impl Error {
             code,
             message: message.to_string(),
         }
+    }
+
+    pub fn panicked(code: &'static str, payload: &(dyn Any + Send)) -> Self {
+        let text = payload.downcast_ref::<String>().map(String::as_str);
+        let text = text.or_else(|| payload.downcast_ref::<&str>().copied());
+        Self::new(code, text.unwrap_or("panicked without a message"))
     }
 
     pub fn wrap<E: fmt::Display>(code: &'static str, context: impl fmt::Display) -> impl FnOnce(E) -> Self {

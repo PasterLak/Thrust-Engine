@@ -95,6 +95,7 @@ NVIDIA libraries are not part of this repository. Without them the engine uses i
 | **Spatial queries** | BVH, dynamic tree and k-d tree for ray, range and frustum queries |
 | **Assets** | glTF models, texture compression, mesh simplification and a disk cache |
 | **Audio** | Low-latency output, WAV clips and procedural sound |
+| **Hot reload** | Edited project code and shaders go live in a running program and the world keeps its state. A shipped build links everything statically |
 | **Agent tooling** | An AI agent or a test reads, changes, steps, saves, replays and compares a running project through seven MCP tools |
 
 ## Performance
@@ -151,6 +152,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | Crate | Role |
 |---|---|
 | `thrust-mcp` | Program that offers a running project as MCP tools |
+| `thrust-reload` | Reloads project code while it runs, development only |
 | `thrust-agent` | Observe, control, save and replay a project |
 | `thrust-render` | Ray-traced renderer, shaders, settings |
 | `thrust-graph` | Render graph: pass order, barriers and shared memory |
@@ -177,7 +179,7 @@ The full design is in [`specs/`](specs/INDEX.md), and the reasons behind it are 
 - [x] ECS and job system
 - [x] Render graph and GPU-driven raster path
 - [x] Agent tooling: observe and control a running project
-- [ ] Hot reload of project code
+- [x] Hot reload of project code and shaders
 - [x] Linux: builds, passes tests and opens windows
 - [ ] Linux on real GPUs
 - [ ] Multiplayer and VR

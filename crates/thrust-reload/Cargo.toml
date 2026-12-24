@@ -1,0 +1,17 @@
+[package]
+name = "thrust-reload"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+libloading.workspace = true
+serde_json.workspace = true
+thrust-core.workspace = true
+thrust-ecs.workspace = true
+thrust-jobs.workspace = true
+thrust-reflect.workspace = true
+
+[lints]
+workspace = true

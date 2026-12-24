@@ -79,6 +79,13 @@ impl ScheduleBuilder {
         self
     }
 
+    #[doc(hidden)]
+    #[inline]
+    pub fn wrap_systems(&mut self, wrap: fn(Box<dyn System>) -> Box<dyn System>) {
+        let systems = std::mem::take(&mut self.systems);
+        self.systems = systems.into_iter().map(wrap).collect();
+    }
+
     pub fn build(mut self, world: &mut World) -> Result<Schedule> {
         let count = self.systems.len();
         let order = JobGraph::new(count, &self.edges).map_err(graph_error)?;

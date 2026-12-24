@@ -24,12 +24,29 @@ Every Windows program that links `thrust-platform` gets the engine icon, for the
 The default. Plugins are crates linked into the binary, with full inlining and no stable ABI concerns.
 
 ## DLL hot reload
-Development only, for project code:
-- The host executable owns the world, the GPU and all memory. Project code is built as a dynamic library.
-- The boundary is a small C entry point that registers systems. Host and library must come from the same toolchain and engine build. A build identifier is checked on load.
-- On change: finish the frame, copy the new library, load it, compare type layouts, re-register systems, and drop the old one only when nothing refers to it.
-- A changed component layout is migrated through reflection by field name, or the run restarts from the last snapshot.
-- Shipping builds link everything statically.
+Development only, for project code, in `thrust-reload`. The engine has no reload code on its hot paths, and a shipped program links the project statically.
+
+A project is a library with `crate-type = ["cdylib", "rlib"]`:
+```rust
+pub const PROJECT: Project = Project { types, systems, start };
+thrust_reload::export!(PROJECT);
+```
+- `types` registers every component and resource of the project, `systems` adds systems to a schedule, `start` fills the world once.
+- Shipping: `PROJECT.begin(&mut world)` returns the schedule. Nothing is loaded.
+- Development: `Reloader::open(library, &mut world)`, then `run` for each step and `poll` between steps. `cargo build -p <project>` in another terminal makes the edit live. The host must not use project types, so it depends on the project only behind a shipping feature.
+- The host owns the world and all memory. `crates/thrust-reload/tests/sample` is a complete host and project.
+
+Rules of a reload:
+- The library is copied, loaded and checked before the world is touched. If anything is refused, the old code keeps running and `poll` returns the error once.
+- Host and library must come from the same engine sources, compiler, profile and features. A fingerprint is compared before any other call. Host and project share one Cargo workspace, because Cargo gives other workspaces other type ids. When features differ between two cargo commands, build both packages with one.
+- `Reflect::shape` covers field names, order, offsets, types, size and storage. Types with an equal shape stay in place. Others are moved by field name with `Reflect::adapt`: new fields become zero, empty, `null` or the first choice. A new `Entity` field has no default and is refused, `Option<Entity>` works.
+- A type that is no longer registered is removed from the world. A live type that was never registered is refused, because its layout cannot be compared.
+- `Local` values and change ticks start again. Everything counts as changed once.
+- A panic in a reloaded system becomes the error `reload.panic`, and the next edit can repair it.
+- Old libraries stay loaded, because values and names in the world may point into them. Their copies are deleted by the next start.
+- Host and project must not install a global allocator.
+- Parallel loops inside the library enter the job system as guests. Set `JobsConfig::guests` to the number of workers plus one in the host, otherwise some loops run on one thread.
+- After a reload, give `Agent::replace_registry` the value of `Reloader::registry`. Saved states are dropped only if a type changed.
 
 Stable third-party binary plugins are not planned. They would freeze internal interfaces for little gain.
 
@@ -38,4 +55,4 @@ Optional libraries such as DLSS are loaded only from the application directory b
 
 ## Acceptance
 - An edited system is live in under 2 seconds in a small project.
-- 100 consecutive reloads without a crash or growth in memory beyond the retained libraries.
+- 100 consecutive reloads without a crash or growth in memory beyond the retained libraries, with the same state hash as a run without reloads.

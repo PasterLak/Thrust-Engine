@@ -1,0 +1,14 @@
+[workspace]
+resolver = "3"
+members = ["game", "host"]
+
+[workspace.dependencies]
+thrust-core = { path = "ENGINE/thrust-core" }
+thrust-ecs = { path = "ENGINE/thrust-ecs" }
+thrust-jobs = { path = "ENGINE/thrust-jobs" }
+thrust-reflect = { path = "ENGINE/thrust-reflect" }
+thrust-reload = { path = "ENGINE/thrust-reload" }
+
+[profile.dev]
+opt-level = 1
+debug = false

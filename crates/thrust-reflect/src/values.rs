@@ -1,5 +1,5 @@
 use crate::Reflect;
-use crate::fields::mismatch;
+use crate::fields::{mismatch, shape_with};
 use serde_json::Value;
 use thrust_core::math::{Quat, Vec2, Vec3, Vec4};
 use thrust_core::{Error, Result};
@@ -42,6 +42,15 @@ macro_rules! integers {
                     .ok_or_else(|| mismatch(stringify!($name), value))
             }
 
+            fn adapt(old: Option<&Value>) -> Result<Self> {
+                let near = |old: &Value| {
+                    Self::parse(old)
+                        .ok()
+                        .or_else(|| old.as_f64().map(|value| value as Self))
+                };
+                Ok(old.and_then(near).unwrap_or_default())
+            }
+
             bytes_of!($name);
         }
     )*};
@@ -78,6 +87,10 @@ macro_rules! decimals {
                     .ok_or_else(|| mismatch(stringify!($name), value))
             }
 
+            fn adapt(old: Option<&Value>) -> Result<Self> {
+                Ok(old.and_then(|old| Self::parse(old).ok()).unwrap_or_default())
+            }
+
             bytes_of!($name);
         }
     )*};
@@ -96,6 +109,10 @@ impl Reflect for bool {
 
     fn parse(value: &Value) -> Result<Self> {
         value.as_bool().ok_or_else(|| mismatch("bool", value))
+    }
+
+    fn adapt(old: Option<&Value>) -> Result<Self> {
+        Ok(old.and_then(|old| Self::parse(old).ok()).unwrap_or_default())
     }
 
     fn encode(&self, out: &mut Vec<u8>) {
@@ -121,6 +138,10 @@ impl Reflect for String {
             .as_str()
             .map(Into::into)
             .ok_or_else(|| mismatch("text", value))
+    }
+
+    fn adapt(old: Option<&Value>) -> Result<Self> {
+        Ok(old.and_then(|old| Self::parse(old).ok()).unwrap_or_default())
     }
 
     fn encode(&self, out: &mut Vec<u8>) {
@@ -173,6 +194,16 @@ impl<T: Reflect> Reflect for Option<T> {
         (!value.is_null()).then(|| T::parse(value)).transpose()
     }
 
+    fn shape() -> u64 {
+        shape_with::<Self>(&[T::shape()])
+    }
+
+    fn adapt(old: Option<&Value>) -> Result<Self> {
+        Ok(old
+            .filter(|old| !old.is_null())
+            .and_then(|old| T::adapt(Some(old)).ok()))
+    }
+
     fn encode(&self, out: &mut Vec<u8>) {
         self.is_some().encode(out);
         if let Some(value) = self {
@@ -197,6 +228,15 @@ impl<T: Reflect> Reflect for Vec<T> {
     fn parse(value: &Value) -> Result<Self> {
         let items = value.as_array().ok_or_else(|| mismatch(&Self::kind(), value))?;
         items.iter().map(T::parse).collect()
+    }
+
+    fn shape() -> u64 {
+        shape_with::<Self>(&[T::shape()])
+    }
+
+    fn adapt(old: Option<&Value>) -> Result<Self> {
+        let items = old.and_then(Value::as_array).into_iter().flatten();
+        items.map(|item| T::adapt(Some(item))).collect()
     }
 
     fn encode(&self, out: &mut Vec<u8>) {
@@ -231,6 +271,19 @@ impl<T: Reflect, const N: usize> Reflect for [T; N] {
             .map_err(|_| mismatch(&Self::kind(), value))
     }
 
+    fn shape() -> u64 {
+        shape_with::<Self>(&[T::shape()])
+    }
+
+    fn adapt(old: Option<&Value>) -> Result<Self> {
+        let items: Vec<T> = (0..N)
+            .map(|index| T::adapt(old.and_then(|old| old.get(index))))
+            .collect::<Result<_>>()?;
+        items
+            .try_into()
+            .map_err(|_| Error::new("reflect.damaged", "an array changed its length"))
+    }
+
     fn encode(&self, out: &mut Vec<u8>) {
         self.iter().for_each(|item| item.encode(out));
     }
@@ -256,6 +309,10 @@ macro_rules! vectors {
 
             fn parse(value: &Value) -> Result<Self> {
                 <[f32; $size]>::parse(value).map(Self::from_array)
+            }
+
+            fn adapt(old: Option<&Value>) -> Result<Self> {
+                Ok(old.and_then(|old| Self::parse(old).ok()).unwrap_or_default())
             }
 
             fn encode(&self, out: &mut Vec<u8>) {

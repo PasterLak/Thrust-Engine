@@ -63,6 +63,9 @@ A request is `{"do": command, "id": any, ...}`, an answer `{"ok": ...}` or `{"er
 ## Events
 `EventLog` in `thrust-core` is a bounded log that a project keeps as a resource. Each event has a stable code, one sentence and its step. Repeated events are folded with a count.
 
+## Shaders and code while running
+A project that calls `Renderer::reload_shaders` once per frame puts its result into the `EventLog`: names on success, compiler output on failure. An agent edits a `.slang` file, reads `info` for the event and asks `see` for a picture, without a restart. Project code reloads the same way (spec 007).
+
 ## Costs
 i7-12700K, release build, 100 000 entities with two components, `cargo run --release -p thrust-agent --example measure`, median of 15 runs, 2026-12-24.
 

@@ -1,6 +1,6 @@
 use crate::Reflect;
 use serde_json::{Map, Value};
-use thrust_core::{Error, Result};
+use thrust_core::{Error, Fnv, Result};
 
 pub fn object() -> Map<String, Value> {
     Map::new()
@@ -8,6 +8,28 @@ pub fn object() -> Map<String, Value> {
 
 pub fn kind_of<S, T: Reflect>(_: fn(&S) -> &T) -> String {
     T::kind()
+}
+
+pub fn name_hash(name: &str) -> u64 {
+    Fnv::default().write(name.as_bytes()).finish()
+}
+
+pub fn shape_of<S, T: Reflect>(_: fn(&S) -> &T) -> u64 {
+    T::shape()
+}
+
+pub fn shape_with<T: Reflect>(parts: &[u64]) -> u64 {
+    let own = [size_of::<T>() as u64, align_of::<T>() as u64];
+    let hash = Fnv::default().write(T::kind().as_bytes());
+    let parts = own.iter().chain(parts);
+    parts
+        .fold(hash, |hash, part| hash.write(&part.to_le_bytes()))
+        .finish()
+}
+
+pub fn adapt_field<T: Reflect>(value: Option<&Value>, name: &str) -> Result<T> {
+    T::adapt(value.and_then(|value| value.get(name)))
+        .map_err(|error| Error::new(error.code, format_args!("{name}: {}", error.message)))
 }
 
 pub(crate) fn mismatch(wanted: &str, value: &Value) -> Error {

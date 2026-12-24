@@ -1,5 +1,6 @@
+use crate::shape_with;
 use serde_json::Value;
-use thrust_core::Result;
+use thrust_core::{Error, Result};
 
 pub trait Reflect: Sized + 'static {
     fn kind() -> String;
@@ -7,6 +8,19 @@ pub trait Reflect: Sized + 'static {
     fn parse(value: &Value) -> Result<Self>;
     fn encode(&self, out: &mut Vec<u8>);
     fn decode(input: &mut &[u8]) -> Result<Self>;
+
+    fn shape() -> u64 {
+        shape_with::<Self>(&[])
+    }
+
+    fn adapt(old: Option<&Value>) -> Result<Self> {
+        old.and_then(|old| Self::parse(old).ok()).ok_or_else(|| {
+            Error::new(
+                "reflect.no_default",
+                format_args!("no old value fits {} and it has no default", Self::kind()),
+            )
+        })
+    }
 
     fn pick(&self, path: &[&str]) -> Option<Value> {
         let mut value = self.show();
@@ -58,6 +72,18 @@ macro_rules! reflect {
                 Ok(Self { $($field: $crate::Reflect::decode(input)?),+ })
             }
 
+            fn shape() -> u64 {
+                $crate::shape_with::<Self>(&[$(
+                    $crate::name_hash(stringify!($field)),
+                    ::std::mem::offset_of!(Self, $field) as u64,
+                    $crate::shape_of(|value: &Self| &value.$field)
+                ),+])
+            }
+
+            fn adapt(old: Option<&$crate::Value>) -> $crate::Result<Self> {
+                Ok(Self { $($field: $crate::adapt_field(old, stringify!($field))?),+ })
+            }
+
             fn pick(&self, path: &[&str]) -> Option<$crate::Value> {
                 let Some((first, rest)) = path.split_first() else {
                     return Some($crate::Reflect::show(self));
@@ -107,6 +133,14 @@ macro_rules! reflect {
                 $crate::Reflect::decode(input).map(Self)
             }
 
+            fn shape() -> u64 {
+                $crate::shape_with::<Self>(&[$crate::shape_of(|Self($field): &Self| $field)])
+            }
+
+            fn adapt(old: Option<&$crate::Value>) -> $crate::Result<Self> {
+                $crate::Reflect::adapt(old).map(Self)
+            }
+
             fn pick(&self, path: &[&str]) -> Option<$crate::Value> {
                 $crate::Reflect::pick(&self.0, path)
             }
@@ -134,6 +168,10 @@ macro_rules! reflect {
             fn encode(&self, _: &mut Vec<u8>) {}
 
             fn decode(_: &mut &[u8]) -> $crate::Result<Self> {
+                Ok(Self)
+            }
+
+            fn adapt(_: Option<&$crate::Value>) -> $crate::Result<Self> {
                 Ok(Self)
             }
         }
@@ -172,6 +210,15 @@ macro_rules! reflect {
                     .get(index as usize)
                     .map(|choice| choice())
                     .ok_or_else($crate::unknown_choice)
+            }
+
+            fn shape() -> u64 {
+                $crate::shape_with::<Self>(&[$(Self::$choice as u64),+])
+            }
+
+            fn adapt(old: Option<&$crate::Value>) -> $crate::Result<Self> {
+                let first = [$(|| Self::$choice),+][0];
+                Ok(old.and_then(|old| Self::parse(old).ok()).unwrap_or_else(first))
             }
         }
     };

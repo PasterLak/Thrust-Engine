@@ -1,7 +1,11 @@
+mod watch;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fs, thread};
 use thrust_core::{Error, Fnv, Result};
+
+pub use watch::{ChangedShader, ShaderWatcher};
 
 pub struct Compiler {
     slangc: PathBuf,

@@ -253,7 +253,7 @@ impl Gpu {
         unsafe { self.context.device.update_descriptor_sets(&writes[..count], &[]) };
     }
 
-    pub fn create_pipelines(&mut self, shaders: &[Vec<u32>], constants: &[u32]) -> Result<Vec<PipelineId>> {
+    fn compile_pipelines(&self, shaders: &[Vec<u32>], constants: &[u32]) -> Result<Vec<vk::Pipeline>> {
         let entries: Vec<_> = (0..constants.len() as u32)
             .map(|id| vk::SpecializationMapEntry {
                 constant_id: id,
@@ -264,9 +264,8 @@ impl Gpu {
         let special = vk::SpecializationInfo::default()
             .map_entries(&entries)
             .data(bytemuck::cast_slice(constants));
-        let first = self.pipelines.len() as u32;
         let (device, layout) = (&self.context.device, self.layout);
-        let created = parallel::map(shaders, |code| {
+        parallel::map(shaders, |code| {
             let info = vk::ShaderModuleCreateInfo::default().code(code);
             let module =
                 unsafe { device.create_shader_module(&info, None) }.map_err(failed("create shader"))?;
@@ -281,9 +280,33 @@ impl Gpu {
             let result = unsafe { device.create_compute_pipelines(vk::PipelineCache::null(), &info, None) };
             unsafe { device.destroy_shader_module(module, None) };
             Ok(result.map_err(|(_, error)| failed("create pipeline")(error))?[0])
-        })?;
+        })
+    }
+
+    pub fn create_pipelines(&mut self, shaders: &[Vec<u32>], constants: &[u32]) -> Result<Vec<PipelineId>> {
+        let created = self.compile_pipelines(shaders, constants)?;
+        let first = self.pipelines.len() as u32;
         self.pipelines.extend(created);
         Ok((first..self.pipelines.len() as u32).map(PipelineId).collect())
+    }
+
+    pub fn replace_pipelines(
+        &mut self,
+        ids: &[PipelineId],
+        shaders: &[Vec<u32>],
+        constants: &[u32],
+    ) -> Result<()> {
+        let created = self.compile_pipelines(shaders, constants)?;
+        self.swap_pipelines(ids, &created)
+    }
+
+    pub(crate) fn swap_pipelines(&mut self, ids: &[PipelineId], created: &[vk::Pipeline]) -> Result<()> {
+        self.wait_idle()?;
+        for (id, new) in ids.iter().zip(created) {
+            let old = std::mem::replace(&mut self.pipelines[id.0 as usize], *new);
+            unsafe { self.context.device.destroy_pipeline(old, None) };
+        }
+        Ok(())
     }
 
     pub fn wait_idle(&self) -> Result<()> {

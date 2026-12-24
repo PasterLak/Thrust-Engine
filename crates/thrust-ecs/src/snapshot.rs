@@ -219,16 +219,8 @@ impl World {
     }
 
     fn require_codecs(&self, table: &[Option<&ComponentCodec>]) -> Result<()> {
-        let mut missing = IdSet::default();
-        for archetype in self.archetypes.iter().filter(|archetype| archetype.len > 0) {
-            missing.union(&archetype.members);
-        }
-        for (id, set) in self.sparse.iter().enumerate() {
-            if set.as_ref().is_some_and(|set| !set.entities().is_empty()) {
-                missing.insert(id as u32);
-            }
-        }
-        let names: Vec<_> = missing
+        let names: Vec<_> = self
+            .live_components()
             .iter()
             .filter(|&id| table[id as usize].is_none())
             .map(|id| self.components[id as usize].name)

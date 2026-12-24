@@ -1,0 +1,14 @@
+[package]
+name = "host"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+shipping = ["dep:game"]
+
+[dependencies]
+game = { path = "../game", optional = true }
+thrust-core.workspace = true
+thrust-ecs.workspace = true
+thrust-jobs.workspace = true
+thrust-reload.workspace = true

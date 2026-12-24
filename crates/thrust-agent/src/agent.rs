@@ -6,6 +6,7 @@ use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
 use thrust_core::Result;
+use thrust_reflect::Registry;
 
 const IDLE_WAIT: Duration = Duration::from_millis(1);
 
@@ -35,6 +36,10 @@ impl<P: Project> Agent<P> {
 
     pub fn endpoint(&self) -> &Path {
         &self.link.endpoint
+    }
+
+    pub fn replace_registry(&mut self, registry: Registry) {
+        self.session.replace_registry(registry);
     }
 
     pub fn step(&self) -> u64 {

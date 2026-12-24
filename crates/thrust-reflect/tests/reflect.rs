@@ -137,3 +137,50 @@ fn the_registry_reads_and_changes_a_world() {
     );
     assert_eq!(short_name("a::b::C<d::E>"), "C<d::E>");
 }
+
+#[test]
+fn old_values_fit_a_changed_type() {
+    struct Changed {
+        mass: i32,
+        mood: Mood,
+        target: Option<Entity>,
+        notes: Vec<u32>,
+        position: Vec3,
+        size: [f32; 2],
+        name: String,
+        body: Mood,
+    }
+    reflect!(struct Changed { mass, mood, target, notes, position, size, name, body });
+    let mut old = body().show();
+    old["mass"] = json!(3.7);
+    let new = Changed::adapt(Some(&old)).unwrap();
+    assert_eq!((new.mass, new.mood, new.target), (3, Mood::Angry, body().target));
+    assert_eq!(
+        (new.notes, new.name, new.body),
+        (vec![0], String::new(), Mood::Calm)
+    );
+    assert_eq!((new.position.y, new.size), (-2.0, [0.0; 2]));
+    assert_eq!(Entity::adapt(None).unwrap_err().code, "reflect.no_default");
+}
+
+#[test]
+fn a_shape_sees_order_and_field_types() {
+    mod first {
+        pub struct Pair {
+            pub a: f32,
+            pub b: f32,
+        }
+        thrust_reflect::reflect!(struct Pair { a, b });
+    }
+    mod second {
+        pub struct Pair {
+            pub b: f32,
+            pub a: f32,
+        }
+        thrust_reflect::reflect!(struct Pair { a, b });
+    }
+    assert_eq!(first::Pair::kind(), second::Pair::kind());
+    assert_ne!(first::Pair::shape(), second::Pair::shape());
+    assert_eq!(first::Pair::shape(), first::Pair::shape());
+    assert_ne!(<Vec<first::Pair>>::shape(), <Vec<second::Pair>>::shape());
+}

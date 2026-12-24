@@ -28,7 +28,7 @@ Format: state, id, specs, work, acceptance. States: space open, `~` active, `x` 
 
 ## M3 Render graph
 - [x] M3.1 | 003 | `thrust-graph`: compiler, transient memory, executor, and all passes of `thrust-render` on it | Compiler tests without a GPU, cached 50-pass graph within budget, ThrustVillage without validation messages
-- [ ] M3.2 | 002 | Reload Slang shaders while a project runs | An edited shader shows without a restart
+- [x] M3.2 | 002 | Reload Slang shaders while a project runs | An edited shader shows without a restart
 
 ## M4 GPU-driven raster
 - [x] M4.1 | 004 | Clusters, two-phase culling and a visibility buffer, dense meshes traced, used in ThrustVillage | Same image as tracing alone, faster in ThrustVillage, 100 000 instances measured
@@ -41,6 +41,9 @@ Format: state, id, specs, work, acceptance. States: space open, `~` active, `x` 
 - [ ] M5.5 | 006 | Exploration with random and guided input | Planted invalid numbers, stuck states and lost entities are found and replay
 - [ ] M5.6 | 006 | Use the interface in ThrustVillage, with pictures from the GPU | An agent walks through the village and compares pictures
 - [ ] M5.7 | 006 | Reference task with planted bugs of graded difficulty | An agent finds and fixes them through the interface only
+
+## M8 Hot reload
+- [x] M8.1 | 007 | `thrust-reload`: project code as a library, types moved by field name | 100 reloads keep the state hash and world memory, a changed layout keeps its values
 
 ## Later, requested by the owner
 - [x] X.1 | 008 | Texture streaming: the GPU records the mip level each texture needs, a fixed-size pool loads and evicts mips | A scene with 8 GB of textures runs in a 2 GB pool without visible gaps

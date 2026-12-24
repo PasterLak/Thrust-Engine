@@ -11,7 +11,7 @@ A crate may use only crates from lower layers.
 | L0 | `thrust-core` handles, arenas, math, errors, tracing. `thrust-jobs` scheduler |
 | L1 | `thrust-platform` window, input, files, time. `thrust-gpu` Vulkan. `thrust-ecs` world. `thrust-spatial` spatial queries |
 | L2 | `thrust-app` app, plugins, schedule. `thrust-graph` render graph. `thrust-shader` Slang. `thrust-asset` loading. `thrust-reflect` type data |
-| L3 | `thrust-render`, `thrust-rt`, `thrust-upscale`, `thrust-audio`, `thrust-physics`, `thrust-net`, `thrust-xr`, `thrust-voxel`, `thrust-agent` |
+| L3 | `thrust-render`, `thrust-rt`, `thrust-upscale`, `thrust-audio`, `thrust-physics`, `thrust-net`, `thrust-xr`, `thrust-voxel`, `thrust-agent`, `thrust-reload` |
 | L4 | `thrust` facade with features and prelude |
 | Binaries | `thrust-cook` asset cooker, `thrust-mcp` agent bridge |
 

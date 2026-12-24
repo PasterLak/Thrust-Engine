@@ -24,7 +24,7 @@ use effects::{PATH_PASS, PathTracer};
 
 use record::Work;
 use reservoirs::Reservoirs;
-use shaders::Pipelines;
+use shaders::{LiveShaders, Pipelines};
 use std::sync::Arc;
 use std::time::Instant;
 use thrust_asset::{AssetStore, Vertex};
@@ -64,6 +64,7 @@ pub struct FrameStats<'a> {
 
 pub struct Renderer {
     pipelines: Pipelines,
+    live: Option<LiveShaders>,
     graph: Graph<Work>,
     volumes: Volumes,
     targets: Targets,
@@ -115,6 +116,7 @@ impl Renderer {
         let size = size_of::<FrameData>() as u64;
         Ok(Self {
             pipelines,
+            live: None,
             targets: Targets::new(gpu, &mut graph, config.output)?,
             graph,
             volumes: Volumes::new(gpu)?,

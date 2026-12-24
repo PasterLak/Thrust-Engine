@@ -35,7 +35,7 @@ fn missing() -> Error {
 }
 
 impl Gpu {
-    pub fn create_mesh_pipeline(&mut self, desc: &MeshPipeline<'_>) -> Result<PipelineId> {
+    fn compile_mesh_pipeline(&self, desc: &MeshPipeline<'_>) -> Result<vk::Pipeline> {
         if self.context.mesh.is_none() {
             return Err(missing());
         }
@@ -101,9 +101,18 @@ impl Gpu {
         for module in modules {
             unsafe { device.destroy_shader_module(module, None) };
         }
-        let pipeline = created.map_err(|(_, error)| failed("create mesh pipeline")(error))?[0];
+        Ok(created.map_err(|(_, error)| failed("create mesh pipeline")(error))?[0])
+    }
+
+    pub fn create_mesh_pipeline(&mut self, desc: &MeshPipeline<'_>) -> Result<PipelineId> {
+        let pipeline = self.compile_mesh_pipeline(desc)?;
         self.pipelines.push(pipeline);
         Ok(PipelineId(self.pipelines.len() as u32 - 1))
+    }
+
+    pub fn replace_mesh_pipeline(&mut self, id: PipelineId, desc: &MeshPipeline<'_>) -> Result<()> {
+        let pipeline = self.compile_mesh_pipeline(desc)?;
+        self.swap_pipelines(&[id], &[pipeline])
     }
 }
 

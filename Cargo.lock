@@ -2203,6 +2203,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "thrust-reload"
+version = "0.1.0"
+dependencies = [
+ "libloading",
+ "serde_json",
+ "thrust-core",
+ "thrust-ecs",
+ "thrust-jobs",
+ "thrust-reflect",
+]
+
+[[package]]
 name = "thrust-render"
 version = "0.1.0"
 dependencies = [
