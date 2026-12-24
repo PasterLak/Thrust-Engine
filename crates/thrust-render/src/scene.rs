@@ -213,7 +213,6 @@ pub struct SceneDesc {
     pub meshes: Vec<SceneMesh>,
     pub instances: Vec<Instance>,
     pub lights: Vec<LightSource>,
-    pub chimneys: Vec<[f32; 4]>,
     pub rooms: Vec<Room>,
     pub room_light: Vec<u32>,
 }

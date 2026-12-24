@@ -19,6 +19,7 @@ use crate::studio::Studio;
 use crate::sun::Environment;
 use crate::targets::Targets;
 use crate::tracks::{Footprint, Splash};
+use crate::volumes::{VolumeEmitter, Volumes};
 use effects::{PATH_PASS, PathTracer};
 
 use record::Work;
@@ -64,6 +65,7 @@ pub struct FrameStats<'a> {
 pub struct Renderer {
     pipelines: Pipelines,
     graph: Graph<Work>,
+    volumes: Volumes,
     targets: Targets,
     constants: [BufferId; FRAME_COPIES],
     exposure: BufferId,
@@ -115,6 +117,7 @@ impl Renderer {
             pipelines,
             targets: Targets::new(gpu, &mut graph, config.output)?,
             graph,
+            volumes: Volumes::new(gpu)?,
             constants: [
                 gpu.create_buffer(size, BufferKind::Upload)?,
                 gpu.create_buffer(size, BufferKind::Upload)?,
@@ -198,6 +201,10 @@ impl Renderer {
         if let Some(tracks) = self.scene.as_mut().and_then(|scene| scene.tracks.as_mut()) {
             tracks.stand(place);
         }
+    }
+
+    pub fn set_volumes(&mut self, emitters: &[VolumeEmitter]) {
+        self.volumes.set(emitters);
     }
 
     pub fn set_studio(&mut self, studio: Studio) {
@@ -329,6 +336,7 @@ impl Renderer {
             self.restart = false;
         }
         self.apply_effects(gpu, &mut data)?;
+        self.volumes.apply(gpu, &mut data)?;
         let constants = self.constants[gpu.frame_slot()];
         gpu.write(constants, 0, bytes_of(&data))?;
         for pose in self.scene.iter().flat_map(|scene| &scene.poses) {

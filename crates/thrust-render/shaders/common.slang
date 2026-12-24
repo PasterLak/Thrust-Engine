@@ -186,6 +186,25 @@ struct RasterHead {
     uint* closeness;
 };
 
+struct VolumeRecord {
+    float3 position;
+    float reach;
+    float3 axis;
+    float radius;
+    float3 low;
+    float spread;
+    float3 high;
+    float drift;
+    float3 color;
+    float density;
+    float3 glow;
+    float speed;
+    float seed;
+    float detail;
+    float lightStep;
+    uint padding;
+};
+
 struct Frame {
     float4 viewProjection[4];
     float4 previousViewProjection[4];
@@ -290,8 +309,8 @@ struct Frame {
     RasterHead* raster;
     uint visibility;
     uint drawnDepth;
-    float4* chimneys;
-    uint chimneyCount;
+    VolumeRecord* volumes;
+    uint volumeCount;
     float aurora;
     float snow;
     float snowfall;

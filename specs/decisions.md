@@ -47,6 +47,7 @@ Format: choice, reason, cost, and what would reverse it. Versions were checked o
 | D40 | `winit` with X11 and Wayland on Linux, DLSS only on Windows | Both desktops without a second window layer. The Linux DLSS SDK is separate | ALSA headers at build time | DLSS on Linux is wanted |
 | D41 | Primary visibility split per instance: mesh shaders draw meshes with large triangles, rays find the dense rest | Same triangles in both, no level of detail and no popping, raster cost bounded by pixels | Two paths to keep equal | A cluster hierarchy with levels of detail is measured faster |
 | D42 | Graph passes carry a plain work value instead of a closure | No allocation per frame, compiler tested without a GPU | One `match` in the renderer | Plugins need their own passes |
+| D43 | Emitters are described by numbers and grouped by how matter is drawn (volume, later particles and liquids), not by substance | Smoke, steam and fire need no engine change, one shader to optimize | Special looks have to fit the common parameters | A substance cannot be expressed with them |
 
 ## Candidates to confirm when first needed
 `gpu-allocator` for GPU memory, `winit` for windows (0.31 is still beta, so compare the stable release and direct Win32), `glam` for math, `meshopt` for meshlets, `gltf` for import, `tracy-client` for profiling, `rapier3d` for physics, `openxr` for VR.

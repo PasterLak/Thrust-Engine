@@ -17,7 +17,6 @@ pub struct Environment {
     pub aurora: f32,
     pub snow: f32,
     pub snowfall: f32,
-    pub smoke: bool,
 }
 
 pub(crate) struct Sky {

@@ -1,7 +1,7 @@
 #include "lens_common.slang"
 #include "panes.slang"
 #include "lamps.slang"
-#include "smoke.slang"
+#include "volumes.slang"
 
 static const int LONGEST_PATH = 7;
 
@@ -124,7 +124,7 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
         }
     }
     sum = applyHaze(frame, sum, first, distance);
-    sum = addSmoke(frame, sum, eye, first, distance, random.next());
+    sum = addVolumes(frame, sum, eye, first, distance, random.next());
     if ((frame->features & USE_VOLUME) != 0) {
         float4 fog = sampleFog(frame->fogSum, uv, fogSlice(min(distance, FOG_FAR)) - 1.0);
         sum = sum * fog.a + fog.rgb;

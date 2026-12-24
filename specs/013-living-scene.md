@@ -43,8 +43,12 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - `snow.slang` gives soft relief, grains that flash as single ice facets in direct sun and worn wheel ruts on `BLENDED` strips. Footprints press deeper. `CLOTH` stays free of snow.
 - `Motion::Blanket` shows a mesh of piled snow and raises it with the cover, `Motion::Wilt` shrinks plants under it, `Motion::Shed` drops leaves tree by tree.
 
-## Smoke
-- `SceneDesc::chimneys` lists outlets with a seed. `smoke.slang` marches each plume near the ray, lit by sun and sky. `Environment::smoke` turns it off at no cost.
+## Volumes
+- `Renderer::set_volumes` takes the `VolumeEmitter`s of the moment: smoke, steam, dust, fire. A kind is only numbers, never engine code: where it starts, direction, reach, radius, spread, speed, how far the wind carries it (`drift`) and a `VolumeMedium` with colour, density and glow. The default is chimney smoke.
+- `volumes.slang` marches each plume near the ray, lit by sun and sky. Glow fades towards the end of the reach and lights only the plume itself: a fire also needs a `LightSource`.
+- The CPU drops emitters outside the view or further than 200 radii and sorts the rest, nearest first. The GPU gets at most 64 (14 KB for both frame copies) and stops once nothing behind shows through. A frame allocates nothing, an empty list costs nothing. ThrustVillage at 1920x1080 on an RTX 3060 Ti: the compose pass fell from 1.90 to 1.52 ms against the earlier loop over every chimney of the scene, with the same picture.
+- Plumes are seen by primary rays only, not in reflections, and cast no shadows on the scene.
+- Liquids and particles are other kinds of matter and are not built. They get their own renderer when a project needs one.
 
 ## Conifers
 - `Detail::Conifer` turns each scanned needle card into one or two opaque tapered triangles, coloured from an opaque texel, and keeps the twigs. Needles need no alpha test.
