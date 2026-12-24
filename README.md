@@ -91,6 +91,7 @@ NVIDIA libraries are not part of this repository. Without them the engine uses i
 |---|---|
 | **ECS** | Archetype chunks, sparse components, change detection, families and command buffers. Systems are plain functions, and a missing order between conflicting systems is an error |
 | **Jobs** | Work stealing, parallel loops and job graphs that do not allocate while they run |
+| **Animation** | glTF skeletons, morph targets and clips. Poses are blended headless, vertices are deformed on the GPU, and a character at rest costs nothing |
 | **Physics** | Rigid bodies on top of Rapier, buoyancy, a walking capsule and a deterministic cloth solver |
 | **Spatial queries** | BVH, dynamic tree and k-d tree for ray, range and frustum queries |
 | **Assets** | glTF models, texture compression, mesh simplification and a disk cache |
@@ -157,7 +158,8 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-render` | Ray-traced renderer, shaders, settings |
 | `thrust-graph` | Render graph: pass order, barriers and shared memory |
 | `thrust-physics` | Rigid bodies and cloth, headless |
-| `thrust-asset` | Models, textures, simplification, cache |
+| `thrust-animation` | Skeleton poses: clips, blending and matrices, headless |
+| `thrust-asset` | Models, animated rigs, textures, simplification, cache |
 | `thrust-gpu` | The only crate that touches Vulkan |
 | `thrust-ngx-relay` | Small helper library for NVIDIA NGX |
 | `thrust-reflect` | Type data for reading, changing and saving components |

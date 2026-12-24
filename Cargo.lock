@@ -2096,6 +2096,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "thrust-animation"
+version = "0.1.0"
+dependencies = [
+ "thrust-asset",
+ "thrust-core",
+]
+
+[[package]]
 name = "thrust-asset"
 version = "0.1.0"
 dependencies = [
@@ -2220,6 +2228,7 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "fontdue",
+ "thrust-animation",
  "thrust-asset",
  "thrust-core",
  "thrust-gpu",

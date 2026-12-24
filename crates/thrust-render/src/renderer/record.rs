@@ -22,6 +22,10 @@ pub(super) enum Work {
     Deform {
         push: PushData,
     },
+    Skin {
+        push: PushData,
+    },
+    SkinRefit,
     Mips(ImageId),
     SeaMips,
     Refit,
@@ -56,6 +60,30 @@ impl Renderer {
             },
             Work::Draw { push } => self.draw(commands, name, push, data),
             Work::Deform { push } => self.deform(commands, name, push),
+            Work::Skin { push } => {
+                let jobs = self.scene.iter().flat_map(|scene| &scene.actors.jobs);
+                let target = commands.frame_slot() as u32;
+                let jobs = jobs.map(|job| {
+                    let push = PushData {
+                        source: job.record,
+                        target,
+                        step_size: job.active,
+                        ..*push
+                    };
+                    (push, job.groups)
+                });
+                commands.dispatch_each(name, self.pipelines.compute(Shader::Skin), jobs);
+                Ok(())
+            }
+            Work::SkinRefit => {
+                if let Some(scene) = &self.scene {
+                    commands.refit_blas(name, &scene.actors.refits);
+                    if let Some(shape) = scene.actors.rebuild {
+                        commands.rebuild_blas("skin_rebuild", shape);
+                    }
+                }
+                Ok(())
+            }
             Work::Mips(image) => {
                 commands.generate_mips(name, *image);
                 Ok(())

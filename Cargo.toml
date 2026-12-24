@@ -9,6 +9,7 @@ rust-version = "1.90"
 publish = false
 
 [workspace.dependencies]
+thrust-animation = { path = "crates/thrust-animation" }
 thrust-agent = { path = "crates/thrust-agent" }
 thrust-core = { path = "crates/thrust-core" }
 thrust-ecs = { path = "crates/thrust-ecs" }

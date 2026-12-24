@@ -205,6 +205,30 @@ struct VolumeRecord {
     uint padding;
 };
 
+struct Influence {
+    uint2 binds;
+    uint2 weights;
+};
+
+struct MorphDelta {
+    float3 position;
+    uint normal;
+};
+
+struct SkinRecord {
+    Vertex* rest;
+    Influence* influences;
+    MorphDelta* morphs;
+    Vertex* target;
+    float4* bones[2];
+    uint count;
+    uint earlier;
+    uint boneCount;
+    uint firstMorph;
+    uint morphCount;
+    uint padding[3];
+};
+
 struct Frame {
     float4 viewProjection[4];
     float4 previousViewProjection[4];
@@ -314,7 +338,7 @@ struct Frame {
     float aurora;
     float snow;
     float snowfall;
-    uint spare[2];
+    SkinRecord* skins;
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;

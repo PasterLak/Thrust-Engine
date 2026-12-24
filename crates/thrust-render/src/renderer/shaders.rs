@@ -36,9 +36,10 @@ pub(super) enum Shader {
     PathFilter,
     Cull,
     Pyramid,
+    Skin,
 }
 
-const COMPUTE: [&str; 28] = [
+const COMPUTE: [&str; 29] = [
     "sky_map",
     "gbuffer",
     "lighting",
@@ -67,6 +68,7 @@ const COMPUTE: [&str; 28] = [
     "path_filter",
     "cull",
     "pyramid",
+    "skin",
 ];
 const DRAWING: [(&str, Stage); 2] = [
     ("cluster_mesh", Stage::Mesh),

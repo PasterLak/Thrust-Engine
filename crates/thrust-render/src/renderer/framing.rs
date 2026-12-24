@@ -143,6 +143,7 @@ impl Renderer {
                 Some(tracks) => tracks.address(gpu)?,
                 None => 0,
             },
+            skins: scene.actors.address(gpu)?,
             guides: scene.guides.address(gpu)?,
             raster: match self.clusters() {
                 Some(clusters) => gpu.address(clusters.work)?,
@@ -155,7 +156,6 @@ impl Renderer {
             aurora: environment.aurora,
             snow: environment.snow,
             snowfall: environment.snowfall,
-            spare: [0; 2],
             studio: StudioData::zeroed(),
         };
         if let Some(studio) = &self.studio {

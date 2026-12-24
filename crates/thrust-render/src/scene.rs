@@ -1,5 +1,6 @@
 use std::ops::{BitOr, Range};
 use thrust_asset::Mesh;
+use thrust_asset::{Influence, MorphDelta};
 use thrust_core::math::Affine3A;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -207,6 +208,21 @@ pub struct Room {
     pub window: [f32; 2],
 }
 
+#[derive(Clone, Default)]
+pub struct SkinPart {
+    pub influences: Vec<Influence>,
+    pub first_morph: usize,
+    pub morphs: Vec<Vec<MorphDelta>>,
+}
+
+#[derive(Clone, Default)]
+pub struct Skin {
+    pub mesh: usize,
+    pub bones: usize,
+    pub morphs: usize,
+    pub parts: Vec<SkinPart>,
+}
+
 #[derive(Default)]
 pub struct SceneDesc {
     pub materials: Vec<Material>,
@@ -215,6 +231,7 @@ pub struct SceneDesc {
     pub lights: Vec<LightSource>,
     pub rooms: Vec<Room>,
     pub room_light: Vec<u32>,
+    pub skins: Vec<Skin>,
 }
 
 #[derive(Clone, Copy, Debug)]

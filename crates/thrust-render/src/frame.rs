@@ -113,7 +113,7 @@ pub(crate) struct FrameData {
     pub aurora: f32,
     pub snow: f32,
     pub snowfall: f32,
-    pub spare: [u32; 2],
+    pub skins: u64,
     pub studio: StudioData,
 }
 

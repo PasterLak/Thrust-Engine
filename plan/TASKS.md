@@ -53,7 +53,7 @@ Format: state, id, specs, work, acceptance. States: space open, `~` active, `x` 
 ## Graphics ideas, by priority
 Blocks ordinary games:
 - [ ] X.4 | 002, 004 | Dynamic scene: add and remove instances, meshes, materials and lights after `load_scene` | Spawning and removing 1000 instances a frame leaks nothing and does not stall
-- [ ] X.5 | 004 | Skeletal animation and morph targets on the GPU, with glTF import, structure refit and motion vectors | 100 animated characters within a measured budget, no ghosting
+- [x] X.5 | 004 | Skeletal animation and morph targets on the GPU, with glTF import, structure refit and motion vectors | 100 animated characters within a measured budget, no ghosting
 - [ ] X.6 | 004 | Local lights: spot, area and IES lights, lit by day as well as at night | Each type matches the path tracer within the error threshold
 - [ ] X.7 | 004 | Light grid or light tree in place of the loop over all lamps | 1000 lights cost close to 10 in a benchmark
 - [ ] X.8 | 004 | Emissive meshes sampled as light sources | A glowing mesh lights a room like the path tracer

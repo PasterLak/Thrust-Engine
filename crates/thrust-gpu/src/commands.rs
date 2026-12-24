@@ -3,6 +3,7 @@ use crate::failed;
 use crate::resources::{BufferId, ImageId, color_layer, color_range};
 use crate::swapchain::{Swapchain, wide_range_format};
 use ash::vk;
+use thrust_core::bytemuck::{Pod, bytes_of};
 use thrust_core::{Error, Result};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -169,6 +170,24 @@ impl Commands<'_> {
             }
         });
         Ok(())
+    }
+
+    pub fn dispatch_each<P: Pod>(
+        &mut self,
+        name: &'static str,
+        pipeline: PipelineId,
+        jobs: impl Iterator<Item = (P, u32)>,
+    ) {
+        const { assert!(size_of::<P>() <= PUSH_BYTES as usize) };
+        let stages = self.gpu.context.shader_stages();
+        let (pipeline, layout) = (self.gpu.pipelines[pipeline.0 as usize], self.gpu.layout);
+        self.timed(name, |device, raw| unsafe {
+            device.cmd_bind_pipeline(raw, vk::PipelineBindPoint::COMPUTE, pipeline);
+            for (push, groups) in jobs {
+                device.cmd_push_constants(raw, layout, stages, 0, bytes_of(&push));
+                device.cmd_dispatch(raw, groups, 1, 1);
+            }
+        });
     }
 
     pub fn generate_mips(&mut self, name: &'static str, image: ImageId) {

@@ -76,6 +76,11 @@ pub(crate) fn cluster_meshes(desc: &SceneDesc, studio: bool) -> Result<Vec<MeshC
     for instance in &desc.instances {
         seen[instance.mesh] |= !matches!(instance.visibility, Visibility::Interior | Visibility::Veil);
     }
+    for skin in &desc.skins {
+        if let Some(seen) = seen.get_mut(skin.mesh) {
+            *seen = false;
+        }
+    }
     let jobs: Vec<_> = desc.meshes.iter().zip(seen).collect();
     parallel::map(&jobs, |(mesh, seen)| {
         if !seen || !drawable(mesh, &desc.materials, studio) {
@@ -87,15 +92,18 @@ pub(crate) fn cluster_meshes(desc: &SceneDesc, studio: bool) -> Result<Vec<MeshC
 }
 
 impl ClusterList {
-    pub fn add(&mut self, mesh: &SceneMesh, materials: &[Material], built: &[Clusters], geometry: u32) {
+    pub fn add(
+        &mut self,
+        mesh: &SceneMesh,
+        materials: &[Material],
+        built: &[Clusters],
+        geometry: u32,
+        bends: bool,
+    ) {
         self.meshes.resize(geometry as usize, MeshRecord::zeroed());
         let vertices = mesh.parts.iter().flat_map(|(_, part)| &part.vertices);
         let (center, radius) = bounding_sphere(vertices);
-        let radius = if mesh.flexible {
-            radius * FLEXIBLE_REACH
-        } else {
-            radius
-        };
+        let radius = if bends { radius * FLEXIBLE_REACH } else { radius };
         let first_cluster = self.clusters.len() as u32;
         let drips = |material: usize| materials[material].flags.contains(MaterialFlags::DRIP);
         for ((part, (material, _)), clusters) in (geometry..).zip(&mesh.parts).zip(built) {

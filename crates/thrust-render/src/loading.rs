@@ -1,6 +1,7 @@
 use crate::clusters::{ClusterBuffers, ClusterList, MeshClusters, cluster_meshes};
 use crate::guides::{GuideList, Guides, matrix_rows};
 use crate::scene::{Material, MaterialFlags, Motion, SceneDesc, SceneMesh, SceneStats, Visibility};
+use crate::skins::{Actors, Cast, skins_by_mesh};
 use crate::streaming::TextureStreamer;
 use crate::tracks::{Lawn, Tracks, pool};
 use std::sync::Arc;
@@ -27,6 +28,7 @@ pub(crate) struct Scene {
     pub flexible: Vec<BlasId>,
     pub poses: Vec<Pose>,
     pub guides: Guides,
+    pub actors: Actors,
     pub tracks: Option<Tracks>,
     pub clusters: Option<ClusterBuffers>,
     pub stats: SceneStats,
@@ -34,11 +36,11 @@ pub(crate) struct Scene {
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
-struct GeometryRecord {
-    vertices: u64,
-    indices: u64,
-    material: u32,
-    earlier: u32,
+pub(crate) struct GeometryRecord {
+    pub vertices: u64,
+    pub indices: u64,
+    pub material: u32,
+    pub earlier: u32,
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -107,6 +109,7 @@ const TRANSFORM_BYTES: u64 = 48;
 
 impl Scene {
     pub fn new(gpu: &mut Gpu, desc: &SceneDesc, store: &Arc<AssetStore>, studio: bool) -> Result<Self> {
+        let skins = skins_by_mesh(desc)?;
         let clusters = if gpu.caps().mesh_shaders {
             cluster_meshes(desc, studio)?
         } else {
@@ -119,12 +122,31 @@ impl Scene {
         for (index, (mesh, clusters)) in desc.meshes.iter().zip(&clusters).enumerate() {
             let first = geometry.records.len() as u32;
             first_records.push(first);
-            geometry.clusters.add(mesh, &desc.materials, clusters, first);
+            geometry
+                .clusters
+                .add(mesh, &desc.materials, clusters, first, mesh.flexible);
             geometry.upload(gpu, &mut uploader, index, mesh, &desc.materials, clusters)?;
         }
         drop(clusters);
+        let mut cast = Cast::default();
+        for (index, instance) in desc.instances.iter().enumerate() {
+            if let Some(skin) = skins.get(&instance.mesh) {
+                let source = (first_records[instance.mesh], &geometry.parts[instance.mesh][..]);
+                let first = cast.add(
+                    gpu,
+                    &mut uploader,
+                    desc,
+                    [index, *skin],
+                    &mut geometry.records,
+                    source,
+                )?;
+                let mesh = &desc.meshes[instance.mesh];
+                geometry.clusters.add(mesh, &desc.materials, &[], first, true);
+            }
+        }
         uploader.finish(gpu)?;
-        let blases = geometry.build(gpu, &desc.meshes)?;
+        let blases = geometry.build(gpu, &desc.meshes, |mesh| skins.contains_key(&mesh))?;
+        let actors = cast.finish(gpu, desc)?;
         let counts: Vec<_> = desc.meshes.iter().map(triangles).collect();
         let mut instances = Vec::with_capacity(desc.instances.len());
         let mut instanced_triangles = 0;
@@ -159,10 +181,17 @@ impl Scene {
                     extent: extent * transform.matrix3.x_axis.length(),
                 });
             }
+            let (blas, first) = match actors.shape(instances.len()) {
+                Some(shape) => shape,
+                None => (
+                    blases[instance.mesh].ok_or_else(no_shape)?,
+                    first_records[instance.mesh],
+                ),
+            };
             instances.push(InstanceRecord {
                 transform,
-                blas: gpu.blas_address(blases[instance.mesh]),
-                packed: first_records[instance.mesh] | mask << 24,
+                blas: gpu.blas_address(blas),
+                packed: first | mask << 24,
                 kind,
                 motion,
             });
@@ -252,6 +281,7 @@ impl Scene {
             flexible: geometry.flexible,
             poses: geometry.poses,
             guides: Guides::new(gpu, guides)?,
+            actors,
             stats: SceneStats {
                 unique_triangles: counts.iter().sum(),
                 instanced_triangles,
@@ -261,6 +291,10 @@ impl Scene {
             textures,
         })
     }
+}
+
+fn no_shape() -> Error {
+    Error::new("render.blas", "a mesh has no acceleration structure")
 }
 
 fn spread(part: &Mesh) -> f32 {
@@ -367,10 +401,18 @@ impl Geometry {
         Ok(())
     }
 
-    fn build(&mut self, gpu: &mut Gpu, meshes: &[SceneMesh]) -> Result<Vec<BlasId>> {
+    fn build(
+        &mut self,
+        gpu: &mut Gpu,
+        meshes: &[SceneMesh],
+        skinned: impl Fn(usize) -> bool,
+    ) -> Result<Vec<Option<BlasId>>> {
         let mut parts = std::mem::take(&mut self.parts);
         let mut dynamic = Vec::new();
-        for (part, mesh) in parts.iter_mut().zip(meshes) {
+        for (index, (part, mesh)) in parts.iter_mut().zip(meshes).enumerate() {
+            if skinned(index) {
+                part.clear();
+            }
             if mesh.flexible {
                 dynamic.push(gpu.create_dynamic_blas(&std::mem::take(part))?);
             }
@@ -379,16 +421,19 @@ impl Geometry {
         self.flexible.clone_from(&dynamic);
         let mut fixed = gpu.create_blas_batch(&parts)?.into_iter();
         let mut dynamic = dynamic.into_iter();
-        let missing = || Error::new("render.blas", "a mesh has no acceleration structure");
         meshes
             .iter()
-            .map(|mesh| {
-                if mesh.flexible {
+            .enumerate()
+            .map(|(index, mesh)| {
+                if skinned(index) {
+                    return Ok(None);
+                }
+                let shape = if mesh.flexible {
                     dynamic.next()
                 } else {
                     fixed.next()
-                }
-                .ok_or_else(missing)
+                };
+                shape.ok_or_else(no_shape).map(Some)
             })
             .collect()
     }

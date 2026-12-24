@@ -10,6 +10,7 @@ use thrust_core::Result;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct BlasId(pub(crate) u32);
 
+#[derive(Clone, Copy)]
 pub struct BlasGeometry {
     pub vertices: BufferId,
     pub vertex_offset: u64,

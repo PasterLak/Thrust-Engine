@@ -15,6 +15,7 @@ use crate::loading::Scene;
 use crate::resolution::ResolutionScaler;
 use crate::scene::{MaterialFlags, SceneDesc, SceneStats};
 use crate::settings::{Settings, Upscaler};
+use crate::skins::Actor;
 use crate::studio::Studio;
 use crate::sun::Environment;
 use crate::targets::Targets;
@@ -185,6 +186,10 @@ impl Renderer {
         }
     }
 
+    pub fn actor(&mut self, instance: usize) -> Option<Actor<'_>> {
+        self.scene.as_mut()?.actors.actor(instance)
+    }
+
     pub fn tread(&mut self, print: Footprint) {
         let time = self.previous.map_or(0.0, |frame| frame.time);
         if let Some(tracks) = self.scene.as_mut().and_then(|scene| scene.tracks.as_mut()) {
@@ -325,6 +330,7 @@ impl Renderer {
             scene.textures.set_budget(gpu, self.settings.texture_budget);
             scene.textures.prepare(gpu)?;
             scene.guides.upload(gpu)?;
+            scene.actors.upload(gpu)?;
             if let Some(tracks) = &mut scene.tracks {
                 tracks.update(view.time);
                 tracks.upload(gpu)?;
