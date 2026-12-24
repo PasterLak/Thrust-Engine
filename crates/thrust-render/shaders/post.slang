@@ -87,7 +87,7 @@ void main(uint3 id: SV_DispatchThreadID) {
         color += splashLight(frame, uv, direction, distance);
     }
     float2 centered = uv - 0.5;
-    if (!STUDIO) color *= 1.0 - dot(centered, centered) * 0.45;
+    if (!STUDIO && frame->view == 0) color *= 1.0 - dot(centered, centered) * 0.45;
     float level = frame->exposure[0] * frame->brightness;
     float scene = luminance(color) * level;
     color = STUDIO ? pow(saturate(color * level), 1.0 / 2.2) : agx(color * level);

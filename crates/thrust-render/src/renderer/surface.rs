@@ -9,6 +9,9 @@ impl Renderer {
             return Ok(());
         }
         self.targets.resize(gpu, &mut self.graph, output)?;
+        if let Some(second) = &mut self.second {
+            second.resize(gpu, output)?;
+        }
         self.forget_paths(gpu)?;
         self.output = output;
         self.previous = None;

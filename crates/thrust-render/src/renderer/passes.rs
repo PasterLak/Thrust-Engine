@@ -54,7 +54,8 @@ impl Declaring<'_> {
 }
 
 impl Renderer {
-    pub(super) fn declare(&mut self, data: &FrameData, frame: u64) {
+    pub(super) fn declare(&mut self, frames: &[FrameData], addresses: &[u64]) {
+        let (data, frame) = (&frames[0], addresses[0]);
         let mut graph = std::mem::take(&mut self.graph);
         graph.begin();
         self.declare_scene(&mut graph, data, frame);
@@ -80,9 +81,13 @@ impl Renderer {
             ],
         };
         self.declare_surroundings(&mut declaring, data, frame);
-        self.declare_surface(&mut declaring, data, frame);
-        let light = self.declare_light(&mut declaring, data, frame);
-        self.declare_output(&mut declaring, data, frame, light);
+        for (index, (data, frame)) in frames.iter().zip(addresses).enumerate() {
+            self.for_eye(index, |renderer| {
+                renderer.declare_surface(&mut declaring, data, *frame);
+                let light = renderer.declare_light(&mut declaring, data, *frame);
+                renderer.declare_output(&mut declaring, data, *frame, light);
+            });
+        }
         self.graph = graph;
     }
 
@@ -301,10 +306,13 @@ impl Renderer {
             .graph
             .pass("bloom_mips", Work::Mips(resolved))
             .writes(Usage::Transfer, &[image(resolved)]);
-        declaring
+        let metering = declaring
             .compute("exposure", Shader::Exposure, push, [1, 1])
             .reads(Usage::Compute, &images([resolved, depth]))
             .writes(Usage::Compute, &[exposure]);
+        if let Some(second) = self.second.as_ref().filter(|_| data.shared_exposure != 0) {
+            metering.reads(Usage::Compute, &[Resource::Buffer(second.exposure)]);
+        }
         let picture = self.declare_lens(declaring, data, push, [depth, resolved]);
         let output = self.output.map(|side| side.div_ceil(8));
         let post = declaring

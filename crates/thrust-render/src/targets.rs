@@ -51,7 +51,61 @@ const NOISE_SIZE: u32 = 528;
 const SHELTER_SIZE: u32 = 1024;
 pub(crate) const FOG_SIZE: [u32; 2] = [1024, 432];
 
+pub(crate) struct EyeImages {
+    pub screen: ImageId,
+    pairs: [[ImageId; 2]; 5],
+    fog: [ImageId; 2],
+}
+
+impl EyeImages {
+    pub fn new(gpu: &mut Gpu, size: [u32; 2]) -> Result<Self> {
+        let hdr = Format::Rgba16Float;
+        let mut pair = |format, mips| -> Result<[ImageId; 2]> {
+            let desc = ImageDesc {
+                width: size[0],
+                height: size[1],
+                mips,
+                format,
+            };
+            Ok([gpu.create_target(desc)?, gpu.create_target(desc)?])
+        };
+        Ok(Self {
+            pairs: [
+                pair(Format::R32Float, 1)?,
+                pair(Format::Rgba16Snorm, 1)?,
+                pair(hdr, 1)?,
+                pair(hdr, 1)?,
+                pair(hdr, RESOLVED_MIPS)?,
+            ],
+            fog: [fixed(gpu, FOG_SIZE, hdr)?, fixed(gpu, FOG_SIZE, hdr)?],
+            screen: target(gpu, size, Format::Rgba8Unorm)?,
+        })
+    }
+
+    pub fn resize(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
+        for id in self.pairs.into_iter().flatten().chain([self.screen]) {
+            gpu.resize_target(id, size)?;
+        }
+        Ok(())
+    }
+}
+
 impl Targets {
+    pub fn exchange(&mut self, other: &mut EyeImages) {
+        let own = [
+            &mut self.depth,
+            &mut self.normals,
+            &mut self.moments,
+            &mut self.light_history,
+            &mut self.resolved,
+        ];
+        for (own, other) in own.into_iter().zip(&mut other.pairs) {
+            std::mem::swap(own, other);
+        }
+        std::mem::swap(&mut self.fog, &mut other.fog);
+        std::mem::swap(&mut self.screen, &mut other.screen);
+    }
+
     pub fn new<W>(gpu: &mut Gpu, graph: &mut Graph<W>, size: [u32; 2]) -> Result<Self> {
         let hdr = Format::Rgba16Float;
         let mut kept = |format| target(gpu, size, format);

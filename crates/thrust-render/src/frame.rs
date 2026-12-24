@@ -114,6 +114,10 @@ pub(crate) struct FrameData {
     pub snow: f32,
     pub snowfall: f32,
     pub skins: u64,
+    pub shared_exposure: u64,
+    pub axis: Vec3,
+    pub view: u32,
+    pub ahead: Vec2,
     pub studio: StudioData,
 }
 

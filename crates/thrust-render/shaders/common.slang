@@ -339,6 +339,10 @@ struct Frame {
     float snow;
     float snowfall;
     SkinRecord* skins;
+    float* sharedExposure;
+    float3 axis;
+    uint view;
+    float2 ahead;
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;
@@ -578,7 +582,7 @@ float gust(Frame* frame, float2 p, float time) {
 
 float3 primaryDirection(Frame* frame, float2 uv) {
     float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-    return normalize(frame->forward + frame->right * (ndc.x * frame->tanX) + frame->up * (ndc.y * frame->tanY));
+    return normalize(frame->axis + frame->right * (ndc.x * frame->tanX) + frame->up * (ndc.y * frame->tanY));
 }
 
 float2 projectPrevious(Frame* frame, float3 position) {

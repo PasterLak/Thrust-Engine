@@ -1,15 +1,22 @@
+use super::Renderer;
+use super::eyes::{Camera, Moment};
 use super::projection::{halton, projection};
-use super::{Renderer, View};
 use crate::frame::FrameData;
 use crate::studio::StudioData;
 use crate::sun::Environment;
 use thrust_core::bytemuck::Zeroable;
-use thrust_core::math::{Vec2, Vec3};
+use thrust_core::math::Vec2;
 use thrust_core::{Error, Result};
 use thrust_gpu::{Gpu, ImageId};
 
 impl Renderer {
-    pub(super) fn frame_data(&self, gpu: &Gpu, view: &View, environment: &Environment) -> Result<FrameData> {
+    pub(super) fn frame_data(
+        &self,
+        gpu: &Gpu,
+        camera: &Camera,
+        moment: &Moment,
+        environment: &Environment,
+    ) -> Result<FrameData> {
         let scene = self
             .scene
             .as_ref()
@@ -23,12 +30,15 @@ impl Renderer {
         };
         let neural = self.targets.frame.neural.map(ImageId::slot);
         let guides = self.targets.frame.guides.map(ImageId::slot);
-        let overlay = self.overlay.filter(|_| self.overlay_visible);
-        let aspect = self.output[0] as f32 / self.output[1] as f32;
-        let tan_y = (view.vertical_fov * 0.5).tan();
-        let right = view.forward.cross(Vec3::Y).normalize();
-        let up = right.cross(view.forward);
-        let view_projection = projection(view.eye, right / (tan_y * aspect), up / tan_y, view.forward);
+        let overlay = self.overlay.filter(|_| self.overlay_visible && camera.order == 0);
+        let ([x, y], [tan_x, tan_y]) = (camera.center, camera.half);
+        let forward = camera.forward;
+        let view_projection = projection(
+            camera.eye,
+            (camera.right - forward * x) / tan_x,
+            (camera.up - forward * y) / tan_y,
+            forward,
+        );
         let ratio = self.output[0] as f32 / size[0] as f32;
         let reconstructing = self.reconstructing();
         let phases = ((8.0 * ratio * ratio).ceil() as u32).max(if reconstructing { 64 } else { 1 });
@@ -37,16 +47,16 @@ impl Renderer {
         let mut data = FrameData {
             view_projection,
             previous_view_projection: view_projection,
-            eye: view.eye,
-            time: view.time,
-            right,
-            tan_x: tan_y * aspect,
-            up,
+            eye: camera.eye,
+            time: moment.time,
+            right: camera.right,
+            tan_x,
+            up: camera.up,
             tan_y,
-            forward: view.forward,
+            forward,
             index: self.index,
-            previous_eye: view.eye,
-            delta: view.delta,
+            previous_eye: camera.eye,
+            delta: moment.delta,
             jitter: Vec2::new(halton(phase, 2) - 0.5, halton(phase, 3) - 0.5),
             size,
             previous_size: size,
@@ -96,7 +106,7 @@ impl Renderer {
             sky: targets.sky.slot(),
             screen: self.screen().slot(),
             reset: 1,
-            debug: view.debug,
+            debug: moment.debug,
             resolved_mips: targets.resolved_mips,
             rain: environment.rain,
             wetness: environment.wetness,
@@ -106,7 +116,7 @@ impl Renderer {
             previous_fog: targets.fog[before].slot(),
             fog_sum: targets.fog_sum.slot(),
             wind: environment.wind,
-            previous_time: view.time,
+            previous_time: moment.time,
             mist: environment.mist * self.settings.fog + (self.settings.fog - 1.0).max(0.0) * 0.5,
             features: self.settings.features()
                 | u32::from(reconstructing) << 8
@@ -144,6 +154,13 @@ impl Renderer {
                 None => 0,
             },
             skins: scene.actors.address(gpu)?,
+            axis: camera.axis(),
+            view: camera.order,
+            ahead: Vec2::new(0.5 - x / tan_x * 0.5, 0.5 + y / tan_y * 0.5),
+            shared_exposure: match &self.second {
+                Some(second) if camera.order == 2 => gpu.address(second.exposure)?,
+                _ => 0,
+            },
             guides: scene.guides.address(gpu)?,
             raster: match self.clusters() {
                 Some(clusters) => gpu.address(clusters.work)?,
@@ -162,7 +179,7 @@ impl Renderer {
             studio.apply(&mut data);
         }
         if let Some(previous) = &self.previous
-            && !view.reset
+            && !moment.reset
         {
             data.previous_view_projection = previous.view_projection;
             data.previous_eye = previous.eye;

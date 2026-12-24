@@ -18,7 +18,7 @@ mod tracks;
 mod volumes;
 
 pub use canvas::Canvas;
-pub use renderer::{FrameStats, Renderer, RendererConfig, View};
+pub use renderer::{Eyes, FrameStats, Renderer, RendererConfig, View};
 pub use scene::{
     Instance, LightSource, Material, MaterialFlags, Motion, Room, SceneDesc, SceneMesh, SceneRoom,
     SceneStats, Skin, SkinPart, Visibility,

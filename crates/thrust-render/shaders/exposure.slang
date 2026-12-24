@@ -1,9 +1,6 @@
 #include "common.slang"
 
-[shader("compute")]
-[numthreads(1, 1, 1)]
-void main() {
-    Frame* frame = push.frame;
+float measured(Frame* frame) {
     float sum = 0.0;
     float weight = 0.0;
     for (int y = 0; y < 24; y++) {
@@ -20,7 +17,14 @@ void main() {
     if (STUDIO) target = frame->studioExposure;
     float current = STUDIO ? target : frame->exposure[0];
     float rate = frame->reset != 0 ? 1.0 : 1.0 - exp(-frame->delta * 2.5);
-    frame->exposure[0] = lerp(current, target, rate);
+    return lerp(current, target, rate);
+}
+
+[shader("compute")]
+[numthreads(1, 1, 1)]
+void main() {
+    Frame* frame = push.frame;
+    frame->exposure[0] = frame->sharedExposure != nullptr ? frame->sharedExposure[0] : measured(frame);
 
     float limit = frame->reset != 0 ? 1.0 : 1.0 - exp(-frame->delta * 14.0);
     for (uint i = 0; i <= min(frame->lightCount, 64u); i++) {
@@ -30,7 +34,8 @@ void main() {
         float2 uv = float2(-1.0);
         float seen = 0.0;
         if (ahead > 0.0) {
-            uv = float2(dot(toward, frame->right) / (ahead * frame->tanX) * 0.5 + 0.5, 0.5 - dot(toward, frame->up) / (ahead * frame->tanY) * 0.5);
+            float3 aside = toward - frame->axis * ahead;
+            uv = float2(dot(aside, frame->right) / (ahead * frame->tanX) * 0.5 + 0.5, 0.5 - dot(aside, frame->up) / (ahead * frame->tanY) * 0.5);
             for (int tap = 0; tap < 16; tap++) {
                 float turn = float(tap) * 2.4;
                 float2 spot = uv + float2(cos(turn), sin(turn) * 1.78) * 0.0018 * sqrt(float(tap));
