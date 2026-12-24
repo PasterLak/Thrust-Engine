@@ -8,6 +8,7 @@ mod device;
 #[cfg(all(feature = "dlss", windows))]
 mod dlss;
 mod heap;
+mod host;
 mod memory;
 #[cfg(all(feature = "dlss", windows))]
 mod neural;
@@ -15,6 +16,7 @@ mod pool;
 mod ranges;
 mod raster;
 mod resources;
+mod stand_in;
 mod streaming;
 mod swapchain;
 mod sync;
@@ -27,12 +29,14 @@ pub use device::{Gpu, GpuCaps, GpuConfig, PipelineId};
 #[cfg(all(feature = "dlss", windows))]
 pub use dlss::{DlssGuides, DlssInputs, DlssMode};
 pub use heap::{HeapId, ImageNeeds, ImagePlace};
+pub use host::{DeviceHost, HostImage, NativeDevice};
 #[cfg(all(feature = "dlss", windows))]
 pub use neural::NeuralInputs;
 pub use pool::{PoolSize, PooledMesh, PooledPart};
 pub use ranges::Ranges;
 pub use raster::{MeshDraw, MeshPipeline, Raster};
 pub use resources::{BufferId, BufferKind, Format, ImageDesc, ImageId};
+pub use stand_in::StandIn;
 pub use streaming::ImageUpload;
 pub use sync::{Usage, UsageSet};
 pub use upload::Uploader;

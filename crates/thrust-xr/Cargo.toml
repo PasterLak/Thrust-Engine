@@ -1,0 +1,21 @@
+[package]
+name = "thrust-xr"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+thrust-core.workspace = true
+thrust-gpu.workspace = true
+thrust-platform = { path = "../thrust-platform" }
+libloading.workspace = true
+openxr.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+thrust-asset.workspace = true
+thrust-render = { path = "../thrust-render" }
+
+[lints]
+workspace = true

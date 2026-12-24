@@ -68,7 +68,10 @@ pub struct Gpu {
 
 impl Gpu {
     pub fn new<W: SharedWindow>(config: GpuConfig, window: Option<&W>) -> Result<Self> {
-        let context = Context::new(window, config.validation)?;
+        Self::on(Context::new(window, config.validation)?)
+    }
+
+    pub(crate) fn on(context: Context) -> Result<Self> {
         let device = &context.device;
         let repeat = vk::SamplerAddressMode::REPEAT;
         let mut samplers = [vk::Sampler::null(); SAMPLERS];
