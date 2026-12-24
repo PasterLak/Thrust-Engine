@@ -13,9 +13,11 @@ thrust-animation = { path = "crates/thrust-animation" }
 thrust-agent = { path = "crates/thrust-agent" }
 thrust-core = { path = "crates/thrust-core" }
 thrust-ecs = { path = "crates/thrust-ecs" }
+thrust-gl = { path = "crates/thrust-gl" }
 thrust-gpu = { path = "crates/thrust-gpu" }
 thrust-graph = { path = "crates/thrust-graph" }
 thrust-jobs = { path = "crates/thrust-jobs" }
+thrust-raster = { path = "crates/thrust-raster" }
 thrust-render = { path = "crates/thrust-render" }
 thrust-scene = { path = "crates/thrust-scene" }
 thrust-platform = { path = "crates/thrust-platform" }
@@ -36,6 +38,12 @@ gltf = { version = "1.4", default-features = false, features = ["utils", "names"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 libloading = "0.8"
 meshopt = "0.7"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSView", "objc2-quartz-core"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSRange", "NSString"] }
+objc2-metal = { version = "0.3", default-features = false, features = ["std", "MTLBlitCommandEncoder", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLDepthStencil", "MTLDevice", "MTLDrawable", "MTLFunctionConstantValues", "MTLLibrary", "MTLPixelFormat", "MTLRenderCommandEncoder", "MTLRenderPass", "MTLRenderPipeline", "MTLResource", "MTLSampler", "MTLTexture", "MTLTypes", "MTLAllocation", "MTLArgument", "MTLDataType", "MTLStageInputOutputDescriptor", "block2", "objc2-core-foundation"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "objc2-core-foundation", "objc2-metal"] }
 openxr = { version = "0.23", default-features = false }
 rapier3d = { version = "0.36", default-features = false, features = ["dim3", "f32", "std"] }
 png = "0.18"

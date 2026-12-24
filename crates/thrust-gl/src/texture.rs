@@ -1,24 +1,5 @@
 use thrust_asset::{TextureCoding, TextureKind};
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Pixels {
-    Rgba8,
-    Coverage,
-    Rows,
-    Sky,
-    Cells,
-    Depth16,
-    Depth24,
-    Material(TextureCoding, TextureKind),
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Filter {
-    Exact,
-    Smooth,
-    Repeating,
-    Compared,
-}
+use thrust_raster::backend::Pixels;
 
 pub(crate) struct Form {
     pub internal: u32,
@@ -27,22 +8,12 @@ pub(crate) struct Form {
     pub compressed: bool,
 }
 
-pub(crate) struct TextureLayout<'a> {
-    pub pixels: Pixels,
-    pub size: [u32; 2],
-    pub layers: u32,
-    pub levels: u32,
-    pub filter: Filter,
-    pub anisotropy: f32,
-    pub data: Option<&'a [u8]>,
-}
-
-pub(crate) struct Texture {
-    pub raw: glow::NativeTexture,
-    pub target: u32,
-    pub pixels: Pixels,
-    pub size: [u32; 2],
-    pub bytes: usize,
+pub struct Texture {
+    pub(crate) raw: glow::NativeTexture,
+    pub(crate) target: u32,
+    pub(crate) pixels: Pixels,
+    pub(crate) size: [u32; 2],
+    pub(crate) bytes: usize,
 }
 
 fn block(coding: TextureCoding, kind: TextureKind) -> u32 {
@@ -60,67 +31,34 @@ fn block(coding: TextureCoding, kind: TextureKind) -> u32 {
     }
 }
 
-impl Pixels {
-    pub fn form(self) -> Form {
-        let plain = |internal, format, kind| Form {
-            internal,
-            format,
-            kind,
-            compressed: false,
-        };
-        match self {
-            Self::Rgba8 => plain(glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE),
-            Self::Coverage => plain(glow::R8, glow::RED, glow::UNSIGNED_BYTE),
-            Self::Rows => plain(glow::RGBA32F, glow::RGBA, glow::FLOAT),
-            Self::Sky => plain(glow::R11F_G11F_B10F, glow::RGB, glow::FLOAT),
-            Self::Cells => plain(glow::RGBA8UI, glow::RGBA_INTEGER, glow::UNSIGNED_BYTE),
-            Self::Depth16 => plain(
-                glow::DEPTH_COMPONENT16,
-                glow::DEPTH_COMPONENT,
-                glow::UNSIGNED_SHORT,
-            ),
-            Self::Depth24 => plain(glow::DEPTH_COMPONENT24, glow::DEPTH_COMPONENT, glow::UNSIGNED_INT),
-            Self::Material(TextureCoding::Plain, TextureKind::Color | TextureKind::ColorCutout) => {
-                plain(glow::SRGB8_ALPHA8, glow::RGBA, glow::UNSIGNED_BYTE)
-            }
-            Self::Material(TextureCoding::Plain, _) => plain(glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE),
-            Self::Material(coding, kind) => Form {
-                internal: block(coding, kind),
-                format: 0,
-                kind: 0,
-                compressed: true,
-            },
+pub(crate) fn form(pixels: Pixels) -> Form {
+    let plain = |internal, format, kind| Form {
+        internal,
+        format,
+        kind,
+        compressed: false,
+    };
+    match pixels {
+        Pixels::Rgba8 => plain(glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE),
+        Pixels::Coverage => plain(glow::R8, glow::RED, glow::UNSIGNED_BYTE),
+        Pixels::Rows => plain(glow::RGBA32F, glow::RGBA, glow::FLOAT),
+        Pixels::Sky => plain(glow::R11F_G11F_B10F, glow::RGB, glow::FLOAT),
+        Pixels::Cells => plain(glow::RGBA8UI, glow::RGBA_INTEGER, glow::UNSIGNED_BYTE),
+        Pixels::Depth16 => plain(
+            glow::DEPTH_COMPONENT16,
+            glow::DEPTH_COMPONENT,
+            glow::UNSIGNED_SHORT,
+        ),
+        Pixels::Depth24 => plain(glow::DEPTH_COMPONENT24, glow::DEPTH_COMPONENT, glow::UNSIGNED_INT),
+        Pixels::Material(TextureCoding::Plain, TextureKind::Color | TextureKind::ColorCutout) => {
+            plain(glow::SRGB8_ALPHA8, glow::RGBA, glow::UNSIGNED_BYTE)
         }
-    }
-
-    pub fn level_bytes(self, size: [u32; 2], level: u32) -> usize {
-        let size = size.map(|side| (side >> level).max(1));
-        let texels = size[0] as usize * size[1] as usize;
-        match self {
-            Self::Rgba8 | Self::Cells | Self::Depth24 => texels * 4,
-            Self::Coverage => texels,
-            Self::Rows => texels * 16,
-            Self::Sky => texels * 12,
-            Self::Depth16 => texels * 2,
-            Self::Material(coding, kind) => coding.mip_bytes(kind, size),
-        }
-    }
-
-    pub fn bytes_before(self, size: [u32; 2], level: u32) -> usize {
-        (0..level).map(|level| self.level_bytes(size, level)).sum()
-    }
-}
-
-impl<'a> TextureLayout<'a> {
-    pub fn plain(pixels: Pixels, size: [u32; 2], filter: Filter, data: Option<&'a [u8]>) -> Self {
-        Self {
-            pixels,
-            size,
-            layers: 0,
-            levels: 1,
-            filter,
-            anisotropy: 1.0,
-            data,
-        }
+        Pixels::Material(TextureCoding::Plain, _) => plain(glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE),
+        Pixels::Material(coding, kind) => Form {
+            internal: block(coding, kind),
+            format: 0,
+            kind: 0,
+            compressed: true,
+        },
     }
 }

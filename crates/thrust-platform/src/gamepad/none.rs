@@ -1,7 +1,7 @@
 use super::{GAMEPADS, GamepadState, Rumble};
 
 #[derive(Default)]
-pub(crate) struct Pads;
+pub(crate) struct Pads {}
 
 impl Pads {
     pub(crate) fn poll(&mut self) -> [Option<GamepadState>; GAMEPADS] {

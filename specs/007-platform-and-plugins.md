@@ -13,8 +13,14 @@ Contain operating system differences in one crate and make development reloads f
 - The GPU keeps the window and the display connection alive until it is destroyed, because closing a surface after the connection crashes Wayland drivers.
 - X11 cannot lock the pointer, so it is confined to the window there.
 - Mesa 25.2.8 loses instances or crashes when their mask changes between zero and another value from one frame to the next. Outside Windows `PARK_HIDDEN` keeps hidden instances in the tree, tiny and far below the scene, with a mask bit no ray uses.
-- The feature `gl` adds `GlContext` on `glutin`: WGL on Windows, EGL elsewhere. Without a window, Windows uses a hidden one and EGL needs none.
+- The feature `gl` adds `GlContext` on `glutin`: WGL on Windows, CGL on macOS, EGL elsewhere. Without a window, Windows uses a hidden one, CGL and EGL need none.
 - Mesa's software driver `lvp` runs the engine at a few frames per second, which is enough for checks without a GPU: `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`. No real GPU has been tested on Linux yet.
+
+### macOS
+- `thrust-gl` and `thrust-metal` run, `thrust-render` compiles but needs a Vulkan driver with ray query, which macOS does not have. Tested on an Intel Mac with macOS 26.
+- The feature `metal` adds `MetalSurface`, a `CAMetalLayer` in the view of a window. Sizes are in pixels, not points.
+- An OpenGL context needs the main thread. Elsewhere `GlContext` returns an error instead of waiting for ever, so tests that need one are skipped on macOS.
+- Gamepads are not read yet.
 
 Input arrives as raw events with timestamps and becomes a snapshot per simulation step. Actions map to devices by code. Recorded input is stored at the snapshot level.
 

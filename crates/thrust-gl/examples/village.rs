@@ -1,14 +1,12 @@
 mod support;
 
-use support::scene::{shots, village, write_textures};
-use support::{Stage, Timing, asked, cache};
+use support::{Stage, asked, cache, show};
 use thrust_core::Result;
-use thrust_gl::Quality;
-use thrust_platform::GlFlavor;
+use thrust_gl::{OpenGl, Quality};
+use thrust_platform::{GlConfig, GlContext, GlFlavor};
 
 fn main() -> Result<()> {
-    let phone = asked("--phone");
-    let (quality, level) = if phone {
+    let (quality, level) = if asked("--phone") {
         (Quality::phone(), "phone")
     } else {
         (Quality::desktop(), "desktop")
@@ -18,37 +16,13 @@ fn main() -> Result<()> {
     } else {
         (GlFlavor::Desktop, "gl")
     };
-    let measured = asked("--measure");
-    let folder = cache("gl-village")?;
-    write_textures(&folder)?;
-    let mut stage = Stage::new(folder, flavor, quality, !measured)?;
-    println!("{}, {level} quality", stage.renderer.device_name()?);
-    stage.load(&village(20_000, 600))?;
-    println!(
-        "memory {:?}, texture side {}",
-        stage.renderer.memory(),
-        stage.renderer.texture_side()
-    );
-    for shot in shots() {
-        (stage.eye, stage.target, stage.environment) = (shot.eye, shot.target, shot.environment);
-        stage.frame = 0;
-        if measured {
-            let mut timing = Timing::default();
-            for frame in 0..460 {
-                stage.draw((frame >= 60).then_some(&mut timing))?;
-            }
-            timing.report(shot.name);
-            println!("  {:?}", stage.renderer.stats());
-        } else {
-            for _ in 0..3 {
-                stage.draw(None)?;
-            }
-            stage.picture(&format!(
-                "{}-{interface}-{level}{}",
-                shot.name,
-                if asked("--etc2") { "-etc2" } else { "" }
-            ))?;
-        }
-    }
-    stage.finish()
+    let context = GlContext::offscreen(GlConfig {
+        flavor,
+        debug: !asked("--measure"),
+        vertical_sync: false,
+    })?;
+    println!("{level} quality");
+    let mut stage = Stage::<OpenGl>::new(cache("gl-village")?, context, quality)?;
+    let coding = if asked("--etc2") { "-etc2" } else { "" };
+    show(&mut stage, &format!("{interface}-{level}{coding}"))
 }

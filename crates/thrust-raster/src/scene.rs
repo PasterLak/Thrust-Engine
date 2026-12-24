@@ -1,5 +1,5 @@
 use crate::actors::{Actor, Actors, Rest};
-use crate::device::{Buffer, BufferKind, Device};
+use crate::backend::{Backend, BufferKind, BufferUse};
 use crate::lamps::Lamps;
 use crate::materials::Materials;
 use crate::meshes::Meshes;
@@ -13,13 +13,13 @@ use thrust_scene::{Instance, Material, SceneDesc, SceneMesh, SceneStats};
 
 pub(crate) const COPIES: usize = 3;
 
-pub(crate) struct Scene {
-    pub materials: Materials,
-    pub meshes: Meshes,
-    pub actors: Actors,
-    pub world: World,
+pub(crate) struct Scene<B: Backend> {
+    pub materials: Materials<B>,
+    pub meshes: Meshes<B>,
+    pub actors: Actors<B>,
+    pub world: World<B>,
     pub lamps: Lamps,
-    pub visible: Vec<Buffer>,
+    pub visible: Vec<B::Buffer>,
     material_slots: Slots,
     mesh_slots: Slots,
     instance_slots: Slots,
@@ -32,11 +32,11 @@ fn full(what: &str) -> Error {
 }
 
 fn unknown(what: &str) -> Error {
-    Error::new("gl.scene", format!("unknown {what}"))
+    Error::new("raster.scene", format!("unknown {what}"))
 }
 
-impl Scene {
-    pub fn new(device: &Device, desc: &SceneDesc, store: &AssetStore, quality: &Quality) -> Result<Self> {
+impl<B: Backend> Scene<B> {
+    pub fn new(device: &B, desc: &SceneDesc, store: &AssetStore, quality: &Quality) -> Result<Self> {
         let views = quality.shadow_cascades as usize + 1;
         let rest = Rest::new(desc)?;
         let materials = Materials::new(device, &desc.materials, desc.room.materials, store, quality)?;
@@ -44,7 +44,7 @@ impl Scene {
         let limit = desc.instances.len() + desc.room.instances;
         let mut visible = Vec::new();
         for _ in 0..COPIES {
-            visible.push(device.buffer(BufferKind::Vertices, limit * views * 4, true)?);
+            visible.push(device.buffer(BufferKind::Vertices, limit * views * 4, BufferUse::PerFrame)?);
         }
         let triangles =
             |mesh: &SceneMesh| -> usize { mesh.parts.iter().map(|(_, part)| part.triangle_count()).sum() };
@@ -110,7 +110,7 @@ impl Scene {
         self.meshes.pose(mesh, part)
     }
 
-    pub fn add_material(&mut self, device: &Device, material: &Material) -> Result<usize> {
+    pub fn add_material(&mut self, device: &B, material: &Material) -> Result<usize> {
         let (index, id) = self.material_slots.take().ok_or_else(|| full("material"))?;
         if let Err(error) = self.materials.set(device, index, material) {
             self.material_slots.give(index);
@@ -130,7 +130,7 @@ impl Scene {
         Ok(())
     }
 
-    pub fn add_mesh(&mut self, device: &Device, mesh: &SceneMesh) -> Result<usize> {
+    pub fn add_mesh(&mut self, device: &B, mesh: &SceneMesh) -> Result<usize> {
         let mut parts = Vec::with_capacity(mesh.parts.len());
         for (material, part) in &mesh.parts {
             let index = self.material_slots.find(*material);
@@ -156,7 +156,7 @@ impl Scene {
             .filter(|index| self.meshes.shapes.get(*index).is_some_and(|shape| shape.alive))
             .ok_or_else(|| unknown("mesh"))?;
         if self.meshes.shapes[index].users > 0 {
-            return Err(Error::new("gl.scene", "the mesh is still used by instances"));
+            return Err(Error::new("raster.scene", "the mesh is still used by instances"));
         }
         self.meshes.remove(index);
         self.mesh_slots.give(index);
@@ -170,7 +170,7 @@ impl Scene {
             .filter(|index| self.meshes.shapes.get(*index).is_some_and(|shape| shape.alive))
             .ok_or_else(|| unknown("mesh"))?;
         if self.actors.is_skinned(mesh) {
-            return Err(Error::new("gl.scene", "actors belong to the loaded scene"));
+            return Err(Error::new("raster.scene", "actors belong to the loaded scene"));
         }
         let (index, id) = self.instance_slots.take().ok_or_else(|| full("instance"))?;
         self.put(index, &Instance { mesh, ..*instance });
@@ -187,16 +187,15 @@ impl Scene {
     }
 
     pub fn buffer_bytes(&self) -> usize {
-        let visible = self.visible.iter().map(Buffer::size).sum::<usize>();
+        let visible = self.visible.iter().map(B::buffer_bytes).sum::<usize>();
         self.materials.buffer_bytes()
             + self.meshes.buffer_bytes()
             + self.actors.bytes()
-            + self.world.map().bytes
+            + B::texture_bytes(self.world.map())
             + visible
     }
 
-    pub fn delete(self, device: &Device) {
-        device.without_attributes(0..6);
+    pub fn delete(self, device: &B) {
         self.materials.delete(device);
         self.meshes.delete(device);
         self.actors.delete(device);

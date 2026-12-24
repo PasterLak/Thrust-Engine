@@ -1,6 +1,7 @@
 use crate::device::{Device, Program};
-use crate::quality::Quality;
 use thrust_core::Result;
+use thrust_raster::Quality;
+use thrust_raster::backend::Look;
 
 const FRAME: &str = include_str!("../shaders/frame.glsl");
 const SHADE: &str = include_str!("../shaders/shade.glsl");
@@ -22,14 +23,6 @@ precision highp sampler2D;
 precision highp usampler2D;
 precision highp sampler2DArrayShadow;
 ";
-
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub(crate) struct Look {
-    pub water: bool,
-    pub skinned: bool,
-    pub cutout: bool,
-    pub bumpy: bool,
-}
 
 pub(crate) struct Source {
     pub name: String,

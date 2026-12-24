@@ -1,11 +1,12 @@
-use crate::device::{Attribute, Buffer, BufferKind, Device, Format, Program, Unit};
+use crate::device::{Attribute, Buffer, Device, Format, Program, Unit};
 use crate::glyphs::{Glyph, Glyphs, SIDE, SOLID};
 use crate::programs::paint_source;
-use crate::texture::{Filter, Pixels, Texture, TextureLayout};
+use crate::texture::Texture;
 use std::mem::size_of;
 use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable, cast_slice};
 use thrust_platform::GlContext;
+use thrust_raster::backend::{BufferKind, BufferUse, Filter, Pixels, TextureLayout};
 
 const COPIES: usize = 3;
 const CORNERS: [u16; 6] = [0, 1, 2, 2, 1, 3];
@@ -40,11 +41,11 @@ impl Painter {
         let device = Device::new(context)?;
         let source = paint_source(device.can.embedded);
         let program = device.program(&source.name, &source.vertex, &source.fragment)?;
-        let corners = device.buffer(BufferKind::Indices, size_of_val(&CORNERS), false)?;
+        let corners = device.buffer(BufferKind::Indices, size_of_val(&CORNERS), BufferUse::Fixed)?;
         device.write_buffer(&corners, 0, cast_slice(&CORNERS))?;
         let bytes = capacity * size_of::<Quad>();
         let buffers = (0..COPIES)
-            .map(|_| device.buffer(BufferKind::Vertices, bytes, true))
+            .map(|_| device.buffer(BufferKind::Vertices, bytes, BufferUse::PerFrame))
             .collect::<Result<_>>()?;
         let size = [SIDE as u32; 2];
         let blank = vec![0; SIDE * SIDE];

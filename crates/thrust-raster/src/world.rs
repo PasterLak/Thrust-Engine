@@ -1,8 +1,7 @@
 use crate::actors::{matrix_rows, stretch};
+use crate::backend::{Backend, Filter, Pixels, TextureLayout};
 use crate::cascades::Volume;
-use crate::device::Device;
 use crate::meshes::Shape;
-use crate::texture::{Filter, Pixels, Texture, TextureLayout};
 use thrust_core::bytemuck::{self, Pod, Zeroable};
 use thrust_core::math::{Affine3A, Mat3A, Quat, Vec3, Vec3A};
 use thrust_core::{Error, Result};
@@ -44,7 +43,7 @@ pub(crate) struct Moment<'a> {
     pub environment: &'a Environment,
 }
 
-pub(crate) struct World {
+pub(crate) struct World<B: Backend> {
     records: Vec<Record>,
     spheres: Vec<[f32; 4]>,
     meshes: Vec<u32>,
@@ -52,7 +51,7 @@ pub(crate) struct World {
     count: usize,
     movers: Vec<Mover>,
     figures: Vec<Figure>,
-    map: Texture,
+    map: B::Texture,
     changed: Vec<u32>,
     masks: Vec<u8>,
     starts: Vec<u32>,
@@ -179,11 +178,11 @@ fn chosen(record: &Record, eye: Vec3) -> bool {
     reached && !refined
 }
 
-impl World {
-    pub fn new(device: &Device, limit: usize, meshes: usize, views: usize) -> Result<Self> {
+impl<B: Backend> World<B> {
+    pub fn new(device: &B, limit: usize, meshes: usize, views: usize) -> Result<Self> {
         let rows = limit.div_ceil(COLUMNS).max(1);
-        if rows as u32 > device.can.largest_texture {
-            return Err(Error::new("gl.limit", "too many instances"));
+        if rows as u32 > device.limits().largest_texture {
+            return Err(Error::new("raster.limit", "too many instances"));
         }
         let size = [COLUMNS as u32 * 4, rows as u32];
         let layout = TextureLayout::plain(Pixels::Rows, size, Filter::Exact, None);
@@ -206,7 +205,7 @@ impl World {
         })
     }
 
-    pub fn map(&self) -> &Texture {
+    pub fn map(&self) -> &B::Texture {
         &self.map
     }
 
@@ -325,7 +324,7 @@ impl World {
         }
     }
 
-    pub fn flush(&mut self, device: &Device) -> Result<()> {
+    pub fn flush(&mut self, device: &B) -> Result<()> {
         if self.changed.is_empty() {
             return Ok(());
         }
@@ -372,18 +371,18 @@ impl World {
                 let [x, y, z, radius] = self.spheres[index];
                 let center = Vec3::new(x, y, z);
                 let mesh = self.meshes[index] as usize;
+                let reach = radius * moment.pixels;
+                let near = reach * reach >= center.distance_squared(moment.eye);
+                let casts = state & CASTS != 0;
                 for (view, volume) in views.iter().enumerate() {
-                    let small = if volume.shadow {
-                        state & CASTS == 0 || radius < volume.smallest
+                    let large = if volume.shadow {
+                        casts & (radius >= volume.smallest)
                     } else {
-                        let away = center.distance_squared(moment.eye);
-                        let reach = radius * moment.pixels;
-                        reach * reach < away
+                        near
                     };
-                    if !small && volume.touches(center, radius) {
-                        mask |= 1 << view;
-                        self.counts[view * self.mesh_count + mesh] += 1;
-                    }
+                    let shown = large & volume.touches(center, radius);
+                    mask |= u8::from(shown) << view;
+                    self.counts[view * self.mesh_count + mesh] += u32::from(shown);
                 }
             }
             self.masks[index] = mask;
@@ -419,7 +418,7 @@ impl World {
             .sum()
     }
 
-    pub fn delete(self, device: &Device) {
+    pub fn delete(self, device: &B) {
         device.delete_texture(self.map);
     }
 }

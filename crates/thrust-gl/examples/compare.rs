@@ -6,9 +6,9 @@ use support::scene::{Shot, shots, village, write_textures};
 use support::{SIZE, Stage, asked, cache, difference};
 use thrust_asset::{AssetStore, save_png};
 use thrust_core::{Error, Result};
-use thrust_gl::{Quality, SceneDesc, View};
+use thrust_gl::{OpenGl, Quality, SceneDesc, View};
 use thrust_gpu::{BufferKind, Gpu, GpuConfig};
-use thrust_platform::GlFlavor;
+use thrust_platform::{GlConfig, GlContext, GlFlavor};
 
 const SETTLING: u32 = 40;
 const LIMIT: f32 = 28.0;
@@ -56,7 +56,12 @@ fn main() -> Result<()> {
     let folder = cache("gl-village")?;
     write_textures(&folder)?;
     let (desc, shots) = (village(20_000, 600), shots());
-    let mut stage = Stage::new(folder.clone(), GlFlavor::Desktop, Quality::desktop(), true)?;
+    let context = GlContext::offscreen(GlConfig {
+        flavor: GlFlavor::Desktop,
+        debug: true,
+        vertical_sync: false,
+    })?;
+    let mut stage = Stage::<OpenGl>::new(folder.clone(), context, Quality::desktop())?;
     stage.load(&desc)?;
     let mut drawn = Vec::new();
     for shot in &shots {

@@ -1,6 +1,11 @@
 #[cfg(windows)]
 const PLACES: [&str; 2] = ["C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf"];
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+const PLACES: [&str; 2] = [
+    "/System/Library/Fonts/Supplemental/Arial.ttf",
+    "/Library/Fonts/Arial.ttf",
+];
+#[cfg(not(any(windows, target_os = "macos")))]
 const PLACES: [&str; 6] = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/TTF/DejaVuSans.ttf",

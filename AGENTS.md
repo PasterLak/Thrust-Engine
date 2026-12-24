@@ -1,6 +1,6 @@
 # ThrustEngine
 
-Code-only Rust engine framework (games, apps, simulations). Vulkan with ray tracing first, a simpler OpenGL renderer for old PCs and phones (`specs/022-opengl.md`), Windows first, portable by design. No editor or GUI tooling.
+Code-only Rust engine framework (games, apps, simulations). Vulkan with ray tracing first, a simpler raster renderer for old PCs and phones on OpenGL (`specs/022-opengl.md`) and for Macs on Metal (`specs/026-metal.md`), Windows first, portable by design. No editor or GUI tooling.
 
 Core purpose: extreme optimization. Lowest possible CPU time, GPU time and memory use decide every design choice.
 
@@ -9,7 +9,7 @@ Core purpose: extreme optimization. Lowest possible CPU time, GPU time and memor
 - No comments in code: no `//`, `///`, `//!`, `/* */`, and no `#` comments in scripts or TOML. Only shebangs are allowed. Use names, types and specs instead. `check.sh` enforces this.
 - Reasons for `unsafe` go in `specs/safety.md`, never in code.
 - Crates depend only on lower layers (`specs/001-architecture.md`).
-- No Vulkan types outside `thrust-gpu`, no OpenGL types outside `thrust-gl` and `thrust-gl-kit`. No OS calls outside `thrust-platform`.
+- No Vulkan types outside `thrust-gpu`, no OpenGL types outside `thrust-gl` and `thrust-gl-kit`, no Metal types outside `thrust-metal` and the feature `metal` of `thrust-platform`. No OS calls outside `thrust-platform`.
 - No heap allocation per frame in steady state. No performance claim without a benchmark.
 - Use as little RAM and VRAM as possible. Every cache, pool and buffer has a fixed limit, an owner and a measured reason (`specs/009-quality.md`, Memory).
 - Simulation code never depends on window, GPU or audio. It must run headless (`specs/010-headless-and-networking.md`).

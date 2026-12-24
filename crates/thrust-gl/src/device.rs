@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use thrust_asset::TextureCoding;
 use thrust_core::{Error, Result};
 use thrust_platform::{GlContext, GlFlavor};
+use thrust_raster::backend::{BufferKind, BufferUse};
 
 const BLOCKS: [&str; 3] = ["Frame", "Surface", "Lamps"];
 const SAMPLERS: [&str; 10] = [
@@ -48,14 +49,7 @@ pub(crate) enum Unit {
     Source,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum BufferKind {
-    Vertices,
-    Indices,
-    Uniforms,
-}
-
-pub(crate) struct Buffer {
+pub struct Buffer {
     raw: glow::NativeBuffer,
     target: u32,
     size: usize,
@@ -333,16 +327,15 @@ impl Device {
         unsafe { self.gl.uniform_3_f32(program.texel.as_ref(), x, y, z) };
     }
 
-    pub fn buffer(&self, kind: BufferKind, size: usize, changing: bool) -> Result<Buffer> {
+    pub fn buffer(&self, kind: BufferKind, size: usize, usage: BufferUse) -> Result<Buffer> {
         let target = match kind {
             BufferKind::Vertices => glow::ARRAY_BUFFER,
             BufferKind::Indices => glow::ELEMENT_ARRAY_BUFFER,
             BufferKind::Uniforms => glow::UNIFORM_BUFFER,
         };
-        let usage = if changing {
-            glow::DYNAMIC_DRAW
-        } else {
-            glow::STATIC_DRAW
+        let usage = match usage {
+            BufferUse::Fixed => glow::STATIC_DRAW,
+            BufferUse::Patched | BufferUse::PerFrame => glow::DYNAMIC_DRAW,
         };
         let size = size.max(16);
         let raw = unsafe {

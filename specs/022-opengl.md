@@ -8,7 +8,8 @@ The same scene code runs on old PCs and later on phones: a second, simple raster
 |---|---|
 | `thrust-scene` | `SceneDesc`, `Environment`, `View` and what they contain. Sits between L2 and L3, uses only `thrust-core` and `thrust-asset`. `thrust-render` re-exports all of it |
 | `thrust-platform`, feature `gl` | `GlContext`: creates a context for a window or without one, loads functions, presents. It knows no OpenGL calls |
-| `thrust-gl` | The renderer (L3). Takes ownership of a `GlContext`. No OpenGL type leaves it |
+| `thrust-raster` | The CPU side: culling, lists, lamps, sky, meshes, materials. Shared with `thrust-metal` (`026-metal.md`) |
+| `thrust-gl` | The OpenGL side (L3). Takes ownership of a `GlContext`. No OpenGL type leaves it |
 
 It is not a backend behind `thrust-gpu`: bindless textures, buffer addresses, compute and ray queries have no counterpart in the baseline. The two renderers share data types and formulas, no code paths. `thrust-gl` may use `thrust-render` only in its examples, to compare pictures.
 
@@ -70,14 +71,14 @@ RTX 3060 Ti and i7-12700K, desktop context, 1280x720, medians. This says nothing
 - `picture` draws into memory and also works without a window.
 
 ## Phones
-Nothing has run on a phone yet. Linux works: `village`, `moving` and `window` pass on an Intel HD Graphics 3000 with Mesa 25.2.8. Missing for `aarch64-linux-android`:
+Nothing has run on a phone yet. On macOS the renderer runs on OpenGL 4.1, but `thrust-metal` is faster there. Linux works: `village`, `moving` and `window` pass on an Intel HD Graphics 3000 with Mesa 25.2.8. Missing for `aarch64-linux-android`:
 - The Rust target, and `CC` and the linker pointed at an NDK: `meshopt` and `zstd` build C and C++.
 - `winit` needs its feature `android-native-activity` or `android-game-activity`, and `thrust_platform::run` needs the `AndroidApp` of the program.
 - The window surface dies when the program goes to the background. `GlContext` has to drop and create it again.
 - Touch input, asset files from the package, and real numbers for `Quality::phone`.
 
 ## Errors
-`gl.context`, `gl.shader`, `gl.limit` (the device is below the baseline), `gl.memory`, `gl.scene`, and `render.room` as in spec 018.
+`gl.context`, `gl.shader`, `gl.limit` (the device is below the baseline), `gl.memory`, the shared `raster.scene`, `raster.memory` and `raster.limit`, and `render.room` as in spec 018.
 
 ## Acceptance
 - `cargo tree -p thrust-gl -e normal` contains neither `ash` nor `thrust-gpu` nor `thrust-shader`.

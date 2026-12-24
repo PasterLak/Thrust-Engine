@@ -55,6 +55,10 @@ impl Window {
         self.0.window.inner_size().into()
     }
 
+    pub fn scale(&self) -> f64 {
+        self.0.window.scale_factor()
+    }
+
     pub fn set_title(&self, title: &str) {
         self.0.window.set_title(title);
     }
