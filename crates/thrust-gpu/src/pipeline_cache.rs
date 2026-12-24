@@ -31,7 +31,19 @@ impl Gpu {
         let old = std::mem::replace(&mut self.pipeline_cache, cache);
         unsafe { device.destroy_pipeline_cache(old, None) };
         self.saved_cache = data.len();
+        self.cache_file = Some(file.to_path_buf());
         Ok(())
+    }
+
+    pub fn has_pipeline_cache(&self) -> bool {
+        self.cache_file.is_some()
+    }
+
+    pub fn keep_pipelines(&mut self) -> Result<()> {
+        match self.cache_file.clone() {
+            Some(file) => self.save_pipeline_cache(&file),
+            None => Ok(()),
+        }
     }
 
     pub fn save_pipeline_cache(&mut self, file: &Path) -> Result<()> {

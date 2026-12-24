@@ -1,6 +1,7 @@
 use super::Renderer;
 use super::record::Work;
 use super::shaders::Shader;
+use crate::backdrops::NO_BACKDROP;
 use crate::frame::{FrameData, PushData};
 use crate::targets::{FOG_SIZE, Sea};
 use crate::tracks::Tracks;
@@ -170,6 +171,9 @@ impl Renderer {
             declaring
                 .compute("cloud_noise", Shader::CloudNoise, push, t.noise_groups())
                 .writes(Usage::Compute, &[image(t.cloud_noise)]);
+        }
+        if data.backdrop != NO_BACKDROP {
+            return;
         }
         let halved = data.view != 0 && !complete;
         let [across, down] = t.sky_groups(complete);
@@ -382,40 +386,10 @@ impl Renderer {
                 .reads(Usage::Compute, &[image(depth)])
                 .writes(Usage::Compute, &screen);
         }
+        self.declare_lines(declaring, push);
         if self.neural_size.is_some() {
             self.declare_neural(declaring, data, push);
         }
-    }
-
-    fn declare_particles(&self, declaring: &mut Declaring<'_>, data: &FrameData, push: PushData) {
-        let Some(scene) = self.scene.as_ref().filter(|_| data.particle_count > 0) else {
-            return;
-        };
-        let (t, now) = (&self.targets, self.history().0);
-        let pool = [Resource::Buffer(scene.particles.pool)];
-        if data.view < 2 {
-            if scene.particles.spawns().next().is_some() {
-                declaring
-                    .graph
-                    .pass("particle_spawn", Work::SpawnParticles { push })
-                    .writes(Usage::Compute, &pool);
-            }
-            declaring
-                .tracing(
-                    "particle_step",
-                    Shader::ParticleStep,
-                    push,
-                    [scene.particles.groups(), 1],
-                )
-                .writes(Usage::Compute, &pool);
-        }
-        declaring
-            .graph
-            .pass("particle_draw", Work::DrawParticles { push })
-            .reads(Usage::Shade, &pool)
-            .reads(Usage::Shade, &images([t.depth[now], t.fog_sum]))
-            .reads(Usage::Shade, &[Resource::Buffer(self.exposure)])
-            .writes(Usage::Target, &[image(t.frame.hdr)]);
     }
 
     fn declare_upscaling(&self, declaring: &mut Declaring<'_>, data: &FrameData, push: PushData) {
@@ -478,7 +452,7 @@ impl Renderer {
             .writes(Usage::Compute, &[screen]);
     }
 
-    fn history(&self) -> (usize, usize) {
+    pub(super) fn history(&self) -> (usize, usize) {
         ((self.index & 1) as usize, (self.index & 1 ^ 1) as usize)
     }
 }

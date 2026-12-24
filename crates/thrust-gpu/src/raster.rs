@@ -9,6 +9,7 @@ pub struct MeshPipeline<'a> {
     pub mesh: &'a [u32],
     pub fragment: &'a [u32],
     pub color: Format,
+    pub keeps_alpha: bool,
     pub depth: Option<Format>,
     pub constants: &'a [u32],
 }
@@ -91,7 +92,7 @@ impl Gpu {
             .depth_test_enable(desc.depth.is_some())
             .depth_write_enable(desc.depth.is_some())
             .depth_compare_op(vk::CompareOp::GREATER);
-        let over = vk::PipelineColorBlendAttachmentState::default()
+        let mut over = vk::PipelineColorBlendAttachmentState::default()
             .blend_enable(true)
             .src_color_blend_factor(vk::BlendFactor::ONE)
             .dst_color_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
@@ -102,6 +103,9 @@ impl Gpu {
             .color_write_mask(vk::ColorComponentFlags::RGBA);
         let replace =
             vk::PipelineColorBlendAttachmentState::default().color_write_mask(vk::ColorComponentFlags::R);
+        if desc.keeps_alpha {
+            over = over.dst_alpha_blend_factor(vk::BlendFactor::ONE);
+        }
         let masks = [if desc.depth.is_some() { replace } else { over }];
         let blend = vk::PipelineColorBlendStateCreateInfo::default().attachments(&masks);
         let dynamic = vk::PipelineDynamicStateCreateInfo::default()

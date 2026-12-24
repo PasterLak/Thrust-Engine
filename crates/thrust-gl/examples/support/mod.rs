@@ -18,6 +18,11 @@ pub fn asked(name: &str) -> bool {
     std::env::args().any(|argument| argument == name)
 }
 
+pub fn budget() -> f32 {
+    let mut arguments = std::env::args().skip_while(|argument| argument != "--budget");
+    arguments.nth(1).and_then(|text| text.parse().ok()).unwrap_or(0.0)
+}
+
 pub fn cache(name: &str) -> Result<PathBuf> {
     let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../.cache")
@@ -77,7 +82,11 @@ impl<B: Backend> Stage<B> {
     pub fn new(folder: PathBuf, context: B::Context, quality: Quality) -> Result<Self> {
         let config = RendererConfig {
             output: SIZE,
-            quality,
+            quality: Quality {
+                frame_budget: budget(),
+                fresh_shadows: asked("--fresh-shadows"),
+                ..quality
+            },
             coding: if asked("--etc2") {
                 Some(TextureCoding::Etc2)
             } else if asked("--plain") {
@@ -156,11 +165,16 @@ impl Timing {
             let last = values.len().saturating_sub(1);
             [values.len() / 2, last * 99 / 100].map(|index| values.get(index).copied().unwrap_or(0.0))
         };
+        let mean = |values: &[f32]| values.iter().sum::<f32>() / values.len().max(1) as f32;
+        let means = [&self.cpu, &self.gpu, &self.whole].map(|values| mean(values));
         let ([cpu, slow_cpu], [gpu, slow_gpu]) = (middle(&mut self.cpu), middle(&mut self.gpu));
         let [whole, slow_whole] = middle(&mut self.whole);
         println!(
-            "{label}: whole {whole:.3} ms (99 % {slow_whole:.3}), cpu {cpu:.3} ms (99 % {slow_cpu:.3}), gpu {gpu:.3} ms (99 % {slow_gpu:.3}), median of {}",
-            self.cpu.len()
+            "{label}: whole {whole:.3} ms (99 % {slow_whole:.3}), cpu {cpu:.3} ms (99 % {slow_cpu:.3}), gpu {gpu:.3} ms (99 % {slow_gpu:.3}), median of {}, mean cpu {:.3} gpu {:.3} whole {:.3}",
+            self.cpu.len(),
+            means[0],
+            means[1],
+            means[2]
         );
     }
 }

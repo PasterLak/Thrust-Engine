@@ -1,18 +1,18 @@
 use crate::device::{Device, Program};
 use thrust_core::Result;
 use thrust_raster::Quality;
-use thrust_raster::backend::Look;
+use thrust_raster::backend::{Look, Step};
+use thrust_raster::shaders;
 
-const FRAME: &str = include_str!("../shaders/frame.glsl");
-const SHADE: &str = include_str!("../shaders/shade.glsl");
-const LIGHT: &str = include_str!("../shaders/light.glsl");
+const LOOKS: usize = 8;
+const DEPTH_LOOKS: usize = 4;
+
+const DIALECT: &str = include_str!("../shaders/dialect.glsl");
+const PLACE_MAPS: &str = include_str!("../shaders/place.maps.glsl");
+const MAPS: &str = include_str!("../shaders/maps.glsl");
 const MESH_VERTEX: &str = include_str!("../shaders/mesh.vert.glsl");
-const MESH_FRAGMENT: &str = include_str!("../shaders/mesh.frag.glsl");
-const SHADOW_FRAGMENT: &str = include_str!("../shaders/shadow.frag.glsl");
-const WATER_FRAGMENT: &str = include_str!("../shaders/water.frag.glsl");
 const SCREEN_VERTEX: &str = include_str!("../shaders/screen.vert.glsl");
-const SKY_FRAGMENT: &str = include_str!("../shaders/sky.frag.glsl");
-const COPY_FRAGMENT: &str = include_str!("../shaders/copy.frag.glsl");
+const FRAGMENT: &str = include_str!("../shaders/main.frag.glsl");
 const PAINT_VERTEX: &str = include_str!("../shaders/paint.vert.glsl");
 const PAINT_FRAGMENT: &str = include_str!("../shaders/paint.frag.glsl");
 const DESKTOP: &str = "#version 330 core\n";
@@ -33,7 +33,8 @@ pub(crate) struct Source {
 pub(crate) struct Programs {
     solid: Vec<Program>,
     shadow: Vec<Program>,
-    pub water: Program,
+    early: Vec<Program>,
+    water: Program,
     pub sky: Program,
     pub copy: Program,
 }
@@ -53,62 +54,71 @@ pub(crate) fn paint_source(embedded: bool) -> Source {
 }
 
 pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
-    let limits = format!(
-        "#define CASCADES {}\n#define SHADOW_TAPS {}\n#define LAMP_LAYERS {}\n",
-        quality.shadow_cascades,
-        quality.shadow_taps,
-        quality.lamp_layers()
-    );
-    let flags = |names: &[(&str, bool)]| {
-        let chosen = names.iter().filter(|(_, on)| *on);
-        chosen.fold(limits.clone(), |text, (name, _)| {
-            format!("{text}#define {name}\n")
-        })
+    let defines = |kind: &str, shadow: bool, look: Look| {
+        format!(
+            "#define {kind}\nconst bool SHADOW = {shadow};\nconst bool SKINNED = {};\nconst bool CUTOUT = {};\nconst bool NORMAL_MAP = {};\nconst int CASCADES = {};\nconst int SHADOW_TAPS = {};\nconst int LAMP_LAYERS = {};\n",
+            look.skinned,
+            look.cutout,
+            look.bumpy,
+            quality.shadow_cascades,
+            quality.shadow_taps,
+            quality.lamp_layers()
+        )
     };
+    let mesh = [
+        DIALECT,
+        shaders::BLOCKS,
+        shaders::NOISE,
+        PLACE_MAPS,
+        shaders::PLACE,
+        MESH_VERTEX,
+    ];
+    let screen = [SCREEN_VERTEX];
+    let painted = |parts: &[&'static str]| {
+        let start = [DIALECT, shaders::BLOCKS, shaders::NOISE, MAPS];
+        [&start[..], parts, &[FRAGMENT]].concat()
+    };
+    let solid = painted(&[shaders::SHADE, shaders::LIGHT, shaders::SURFACE]);
+    let depth = painted(&[shaders::CUTOUT]);
+    let water = painted(&[shaders::SHADE, shaders::LIGHT, shaders::WATER]);
+    let sky = painted(&[shaders::SHADE, shaders::SKY]);
+    let copy = painted(&[shaders::COPY]);
+    let looks = (0..LOOKS).map(look);
     let mut output = Vec::new();
-    for variant in 0..8 {
-        let look = [variant & 4 != 0, variant & 2 != 0, variant & 1 != 0];
-        let defines = flags(&[("SKINNED", look[0]), ("CUTOUT", look[1]), ("NORMAL_MAP", look[2])]);
-        output.push(source(
-            format!("mesh{variant}"),
-            embedded,
-            &defines,
-            &[FRAME, MESH_VERTEX],
-            &[FRAME, SHADE, LIGHT, MESH_FRAGMENT],
-        ));
+    for (index, look) in looks.clone().enumerate() {
+        let defines = defines("SOLID", false, look);
+        output.push(source(format!("solid{index}"), embedded, &defines, &mesh, &solid));
     }
-    for variant in 0..4 {
-        let defines = flags(&[
-            ("SHADOW", true),
-            ("SKINNED", variant & 2 != 0),
-            ("CUTOUT", variant & 1 != 0),
-        ]);
-        output.push(source(
-            format!("shadow{variant}"),
-            embedded,
-            &defines,
-            &[FRAME, MESH_VERTEX],
-            &[SHADOW_FRAGMENT],
-        ));
+    for (name, shadow, step) in [("shadow", true, 1), ("early", false, 2)] {
+        for (index, look) in looks.clone().take(DEPTH_LOOKS).step_by(step).enumerate() {
+            let defines = defines("DEPTH_ONLY", shadow, look);
+            output.push(source(
+                format!("{name}{index}"),
+                embedded,
+                &defines,
+                &mesh,
+                &depth,
+            ));
+        }
     }
-    let lit = [FRAME, SHADE, LIGHT, WATER_FRAGMENT];
-    output.push(source(
-        "water".into(),
-        embedded,
-        &limits,
-        &[FRAME, MESH_VERTEX],
-        &lit,
-    ));
-    let sky = [FRAME, SHADE, SKY_FRAGMENT];
-    output.push(source("sky".into(), embedded, &limits, &[SCREEN_VERTEX], &sky));
-    output.push(source(
-        "copy".into(),
-        embedded,
-        "",
-        &[SCREEN_VERTEX],
-        &[COPY_FRAGMENT],
-    ));
+    let plain = |kind| defines(kind, false, look(0));
+    output.push(source("water".into(), embedded, &plain("WATER"), &mesh, &water));
+    output.push(source("sky".into(), embedded, &plain("SKY"), &screen, &sky));
+    output.push(source("copy".into(), embedded, &plain("COPY"), &screen, &copy));
     output
+}
+
+fn look(index: usize) -> Look {
+    Look {
+        water: false,
+        skinned: index & 2 != 0,
+        cutout: index & 1 != 0,
+        bumpy: index & 4 != 0,
+    }
+}
+
+fn index(look: Look) -> usize {
+    usize::from(look.bumpy) * 4 + usize::from(look.skinned) * 2 + usize::from(look.cutout)
 }
 
 impl Programs {
@@ -118,7 +128,7 @@ impl Programs {
             .iter()
             .map(|source| device.program(&source.name, &source.vertex, &source.fragment));
         let mut take = |count: usize| programs.by_ref().take(count).collect::<Result<Vec<_>>>();
-        let (solid, shadow) = (take(8)?, take(4)?);
+        let (solid, shadow, early) = (take(LOOKS)?, take(DEPTH_LOOKS)?, take(DEPTH_LOOKS / 2)?);
         let mut one = || {
             programs
                 .next()
@@ -127,6 +137,7 @@ impl Programs {
         Ok(Self {
             solid,
             shadow,
+            early,
             water: one()?,
             sky: one()?,
             copy: one()?,
@@ -135,20 +146,19 @@ impl Programs {
 
     pub fn delete(self, device: &Device) {
         let single = [self.water, self.sky, self.copy];
-        for program in self.solid.into_iter().chain(self.shadow).chain(single) {
+        let many = self.solid.into_iter().chain(self.shadow).chain(self.early);
+        for program in many.chain(single) {
             device.delete_program(program);
         }
     }
 
-    pub fn of(&self, look: Look) -> &Program {
-        if look.water {
-            return &self.water;
+    pub fn of(&self, step: Step, look: Look) -> &Program {
+        match step {
+            Step::Shadow(_) => &self.shadow[index(look) % DEPTH_LOOKS],
+            Step::Early => &self.early[usize::from(look.skinned)],
+            _ if look.water => &self.water,
+            _ => &self.solid[index(look)],
         }
-        &self.solid[usize::from(look.skinned) * 4 + usize::from(look.cutout) * 2 + usize::from(look.bumpy)]
-    }
-
-    pub fn shadow_of(&self, look: Look) -> &Program {
-        &self.shadow[usize::from(look.skinned) * 2 + usize::from(look.cutout)]
     }
 }
 

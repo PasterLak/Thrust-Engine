@@ -1,0 +1,42 @@
+# 027 Shared raster renderer
+
+## Goal
+A feature of the raster renderers is written once, in `thrust-raster`, and works in `thrust-gl` and `thrust-metal`. A backend holds only what its API forces it to.
+
+## What lives where
+| Part | Place |
+|---|---|
+| Culling, lists, cascades, lamps, sky, materials, actors, render scale | `thrust-raster/src` |
+| Order of the passes and changes of state (`passes.rs`) | `thrust-raster/src` |
+| Formulas: vertices, light, surfaces, water, sky, scaling | `thrust-raster/shaders` |
+| Buffers, textures, targets, state, texture reads, entry points | the backend |
+
+`thrust-render` is not part of this: it traces rays, its shaders are Slang and need bindless buffers.
+
+## Shader language
+`shaders/*.glsl` are GLSL that is also valid Metal inside a struct:
+- Blocks are written `BLOCK(Name) { .. } NAMED(name);`, a `vec3` in them is `PACKED`. Their fields are read as `frame.x`, `surface.x`, `lamps.x`.
+- Textures are read only through functions of the backend: `albedoTexel`, `armTexel`, `normalTexel`, `skyTexel`, `shadowTexel`, `cellTexel`, `sourceTexel`, `instanceTexel`, `boneTexel`, `morphTexel`. They hide that the vertical axis differs. `pixel` counts from the lower left corner.
+- Variants are the constants `SKINNED`, `CUTOUT`, `NORMAL_MAP`, `CASCADES`, `SHADOW_TAPS`, `LAMP_LAYERS`, used with `if`, not `#ifdef`.
+- No `inout`, no struct constructors, no `const` globals, `ramp` for `smoothstep`, `saturate` for a clamp to 0 and 1. A `PACKED` field goes into a `vec3` before it is changed.
+
+## Adding a feature
+1. A formula: change the shared shader. A new file goes into `shaders.rs` and into the lists in `programs.rs` and `pipelines.rs`.
+2. A pass over the scene: a new `Step` in `passes.rs`. Each backend says in `set_step` and `of` which state and shaders it uses.
+3. A setting: a field of `Quality`, read in `thrust-raster`.
+
+## Passes
+`Renderer::render` calls the backend in this order: `begin_drawing`, for each shadow cascade that is due `begin_target`, `set_step`, draws, `end_target`, then the scene with the steps `Early`, `Solid`, `Sky`, `Water`, then `end_drawing`.
+- `Early` draws solid meshes without cutouts into the depth buffer only, so that each pixel is shaded about once. `Quality::early_depth` turns it off, `Limits::hides_covered` skips it on tiled GPUs. Cutouts gave no gain there.
+- Shadow cascades after the first are drawn every second, fourth and eighth frame, never two of them in one frame. They cover 8 % more than they need. As soon as a part of the view leaves the kept cascade, it is drawn at once. Things that move or appear far away therefore get their shadow up to seven frames late. `Quality::fresh_shadows` draws all of them every frame.
+
+## Render scale
+`Quality::frame_budget` is the GPU time in milliseconds a frame may take, 0 turns it off. Above it the render scale falls in steps of a tenth to at least half of `render_scale`, and rises again when there is room. A step makes new targets. `FrameStats::render_scale` tells the scale in use. OpenGL on macOS ignores the budget, because its timer reports more than a frame takes. The controller is `thrust_core::ScaleController`, which `thrust-gl-kit` uses too.
+
+It lowers only the cost of pixels. A scene that is limited by its vertices needs a shorter `shadow_distance` or fewer cascades.
+
+## Acceptance
+- `metal_compare`: mean difference below 1 of 255 between both renderers.
+- `every_shader_is_valid_for_desktop_and_embedded` passes with `glslangValidator`.
+- `far_cascades_rest_until_the_view_leaves_them`, and the tests of `ScaleController`.
+- `moving` and `metal_moving`: no heap allocation in 300 frames.

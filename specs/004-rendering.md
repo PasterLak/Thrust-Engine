@@ -49,6 +49,22 @@ Every view provides jitter, unjittered matrices for the current and previous fra
 - The path tracer is the ground truth used to judge every approximation.
 - Each effect has a ray budget and a raster fallback.
 
+## Rough reflections
+Surfaces too rough for a reflection ray take the sky in the mirror direction. Where that direction points down, they take the ground instead: the light the surface already gathered, less the share of the sky, divided by the share below the horizon. It costs no ray. The `layers` example fails when the underside of a blue metal ball is more than 16 of 255 off the path tracer.
+
+## Material layers
+`Material::coat` lays clear lacquer over any surface: a smooth mirror of 4 % that grows at the edge, takes its light from the base and gets the reflection ray. `Material::sheen` adds the soft edge light of velvet, half tinted by the surface. A material has one of them, sheen wins.
+- Both live in the bits of the metal channel, no image is added. They show on seen surfaces and in the path tracer, reflections and bounces see the base.
+- Leaves, water, glass, skin, windows and snow take no layer.
+- `cargo run --release -p thrust-render --example layers -- --validation` fails when layers add more than 1.0 to the mean difference to the path tracer.
+
+## Environment maps
+`Backdrop::load` reads a Radiance `.hdr` panorama, `Renderer::set_backdrop` puts it in place of sky, clouds, stars and moon, `turn_backdrop` rotates and dims it. Rays that miss, ambient light, fog and the path tracer all read it through `skyRadiance`.
+- The panorama is folded into a square octahedral map of the whole sphere, half as wide and at most 2048, with mips, 4 bytes for each texel: 21 MB at 2048, 5 MB at 1024.
+- A bright spot of up to 0.05 radians around the brightest texel that gives a tenth of the other light becomes the sun: it is cut out of the map and returned as `BackdropSun`, so it is sampled like any sun and does not cause sparkles.
+- The sky passes do not run. Weather that belongs to the ground, such as rain and snow, still works.
+- `cargo run --release -p thrust-render --example backdrop -- --validation [file.hdr]` compares with the path tracer.
+
 ## Reservoir resampling
 `Settings::resampling` reuses the bounce and lamp samples of the last frame and of three neighbours (24 bytes a pixel, two buffers, freed when off). Reservoirs are stored before the final visibility ray, storing them after it darkens the image.
 
@@ -56,6 +72,7 @@ Every view provides jitter, unjittered matrices for the current and previous fra
 `Renderer::trace_paths(true)` adds one path a pixel each frame at output resolution, up to seven segments, with the real lens blur. A moved camera starts over. The sum (16 bytes a pixel: colour and squared brightness) is freed when it stops. `path_filter.slang` averages neighbours whose 3x3 surroundings differ by no more than the measured noise, so detail stays and the filter fades out as samples add up. It reuses surface shading, room light and fog from the real-time path.
 
 ## Lens and display
+- Bloom adds five mips of the finished light, each enlarged with a cubic B-spline (four bilinear samples), so the halo of a small bright source is round.
 - `Settings::motion_blur` and `depth_of_field` share one gather pass after upscaling, steered by the fastest motion and widest blur of 16 pixel tiles. Focus follows the image centre, or `Renderer::focus_at`. Off costs nothing.
 - `Settings::paper_white` selects scRGB output at that many nits. `apply` returns an error and stays in SDR when the surface has no such format.
 

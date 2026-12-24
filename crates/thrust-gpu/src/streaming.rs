@@ -78,6 +78,14 @@ impl StreamPool {
         Ok(None)
     }
 
+    pub fn free_slot(&mut self, id: ImageId) {
+        self.vacant.push(id);
+    }
+
+    pub fn vacant_slot(&mut self) -> Option<ImageId> {
+        self.vacant.pop()
+    }
+
     fn give(&mut self, context: &Context, memory: &mut Memory, slice: StreamSlice) {
         let Some(chunk) = &mut self.chunks[slice.chunk] else {
             return;
@@ -125,6 +133,9 @@ impl Gpu {
             image.destroy(&self.context);
             if let Some(slice) = image.streamed {
                 self.stream.give(&self.context, &mut self.memory, slice);
+            }
+            if let Some(slice) = image.dedicated {
+                self.memory.release_dedicated(&self.context, slice);
             }
             self.stream.vacant.push(id);
         }

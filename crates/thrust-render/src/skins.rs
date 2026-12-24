@@ -175,6 +175,7 @@ impl Cast {
             geometry.push(GeometryRecord {
                 vertices: base + offset,
                 earlier: bytes as u32,
+                rest: rest.vertices,
                 ..rest
             });
             let [influences, morphs] = shared[index];

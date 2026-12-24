@@ -1,15 +1,16 @@
 use crate::actors::Actor;
-use crate::backend::Backend;
-use crate::cascades::{Cascade, Eye, cascade, split};
-use crate::frame::{CASCADES, Frame, FrameCopy, FrameData, FrameInput, NEAR};
+use crate::backend::{Backend, Limits};
+use crate::cascades::{Eye, Shadows};
+use crate::frame::{CASCADES, Frame, FrameCopy, FrameData, FrameInput};
 use crate::lamps::CELLS;
+use crate::passes;
 use crate::quality::Quality;
 use crate::scene::{COPIES, Scene};
 use crate::sky::SkyLight;
 use crate::world::Moment;
 use thrust_asset::{AssetStore, TextureCoding, Vertex};
 use thrust_core::math::{Affine3A, Vec3};
-use thrust_core::{Error, Result, bytemuck};
+use thrust_core::{Error, Result, ScaleController, ScaleLimits, bytemuck};
 use thrust_scene::{Environment, Instance, Material, SceneDesc, SceneMesh, SceneStats, View};
 
 pub struct RendererConfig {
@@ -26,6 +27,7 @@ pub struct FrameStats {
     pub shadow_instances: u32,
     pub triangles: u64,
     pub lamps: u32,
+    pub render_scale: f32,
 }
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
@@ -38,12 +40,17 @@ pub struct MemoryUse {
 pub struct Renderer<B: Backend> {
     device: B,
     quality: Quality,
+    scale: Option<ScaleController>,
+    shadows: Shadows,
     sky: SkyLight<B>,
     copies: Vec<FrameCopy<B>>,
     scene: Option<Scene<B>>,
     index: usize,
     stats: FrameStats,
 }
+
+const SMALLEST_SCALE: f32 = 0.5;
+const SCALE_STEP: f32 = 0.1;
 
 fn no_scene() -> Error {
     Error::new("raster.scene", "load a scene first")
@@ -52,6 +59,19 @@ fn no_scene() -> Error {
 fn copies<B: Backend>(device: &B, quality: &Quality) -> Result<Vec<FrameCopy<B>>> {
     let copies = (0..COPIES).map(|_| FrameCopy::new(device, quality.lamp_layers()));
     copies.collect()
+}
+
+fn controller(limits: &Limits, quality: &Quality) -> Option<ScaleController> {
+    let highest = quality.render_scale;
+    (quality.frame_budget > 0.0 && limits.exact_timer).then(|| {
+        ScaleController::new(ScaleLimits {
+            lowest: highest * SMALLEST_SCALE,
+            highest,
+            first: highest,
+            step: highest * SCALE_STEP,
+            budget: quality.frame_budget,
+        })
+    })
 }
 
 impl<B: Backend> Renderer<B> {
@@ -65,6 +85,8 @@ impl<B: Backend> Renderer<B> {
             scene: None,
             index: 0,
             stats: FrameStats::default(),
+            scale: controller(&limits, &quality),
+            shadows: Shadows::new(),
             quality,
             device,
         })
@@ -77,6 +99,7 @@ impl<B: Backend> Renderer<B> {
         }
         let scene = Scene::new(&self.device, desc, store, &self.quality)?;
         self.device.check("load scene")?;
+        self.shadows.forget();
         Ok(self.scene.insert(scene).stats)
     }
 
@@ -98,6 +121,8 @@ impl<B: Backend> Renderer<B> {
             copy.delete(&self.device);
         }
         self.quality = quality;
+        self.scale = controller(&limits, &quality);
+        self.shadows.forget();
         Ok(())
     }
 
@@ -106,7 +131,28 @@ impl<B: Backend> Renderer<B> {
             return Ok(());
         }
         self.device.make_current()?;
-        self.device.resize(output, &self.quality)
+        self.device.resize(output, &self.scaled())
+    }
+
+    fn scaled(&self) -> Quality {
+        Quality {
+            render_scale: self
+                .scale
+                .as_ref()
+                .map_or(self.quality.render_scale, ScaleController::scale),
+            ..self.quality
+        }
+    }
+
+    fn follow_budget(&mut self) -> Result<()> {
+        let time = self.device.gpu_milliseconds();
+        if let (Some(control), Some(time)) = (&mut self.scale, time)
+            && control.record(time)
+        {
+            self.device.resize(self.device.output(), &self.scaled())?;
+        }
+        self.stats.gpu_milliseconds = time.or(self.stats.gpu_milliseconds);
+        Ok(())
     }
 
     pub fn guide(&mut self, instance: usize, transform: Option<Affine3A>) {
@@ -208,8 +254,12 @@ impl<B: Backend> Renderer<B> {
 
     pub fn render(&mut self, view: &View, environment: &Environment) -> Result<()> {
         self.device.make_current()?;
-        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
+        if self.scene.is_none() {
+            return Err(no_scene());
+        }
         self.device.begin_frame()?;
+        self.follow_budget()?;
+        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
         let device = &self.device;
         let sky = environment.sky();
         let exposure = self
@@ -226,19 +276,22 @@ impl<B: Backend> Renderer<B> {
             forward,
             tan: [tan * width / height, tan],
         };
-        let side = self.quality.shadow_side;
-        let count = self.quality.shadow_cascades as usize;
-        let shaded = sky.light_color.max_element() > 0.0;
-        let cascades: [Option<Cascade>; CASCADES] = std::array::from_fn(|index| {
-            let edge = |index| split(index, count, 0.5, self.quality.shadow_distance);
-            let near = if index == 0 { NEAR } else { edge(index) };
-            (index < count && shaded).then(|| cascade(&eye, sky.light, side, near, edge(index + 1)))
-        });
+        if view.reset || sky.light_color.max_element() <= 0.0 {
+            self.shadows.forget();
+        }
+        let mut fresh = [false; CASCADES];
+        if sky.light_color.max_element() > 0.0 {
+            fresh = self.shadows.update(&eye, sky.light, &self.quality);
+        }
         let mut volumes = [eye.volume(); CASCADES + 1];
+        let mut shadows = [None; CASCADES];
         let mut views = 1;
-        for cascade in cascades.iter().flatten() {
-            volumes[views] = cascade.volume;
-            views += 1;
+        for (layer, cascade) in self.shadows.cascades().iter().enumerate() {
+            if let Some(cascade) = cascade.filter(|_| fresh[layer]) {
+                volumes[views] = cascade.volume;
+                shadows[layer] = Some(views);
+                views += 1;
+            }
         }
         let moment = Moment {
             eye: view.eye,
@@ -263,14 +316,15 @@ impl<B: Backend> Renderer<B> {
             sky: &sky,
             light: &self.sky,
             eye: &eye,
-            cascades: &cascades,
+            cascades: self.shadows.cascades(),
             exposure,
             size: device.inner(),
-            shadow_side: side,
+            shadow_side: self.quality.shadow_side,
         });
         device.write_buffer(&copy.frame, 0, bytemuck::bytes_of(&data))?;
         self.stats = FrameStats {
-            gpu_milliseconds: device.gpu_milliseconds().or(self.stats.gpu_milliseconds),
+            gpu_milliseconds: self.stats.gpu_milliseconds,
+            render_scale: device.inner()[1] as f32 / device.output()[1] as f32,
             ..FrameStats::default()
         };
         if sky.night > 0.0 {
@@ -289,16 +343,17 @@ impl<B: Backend> Renderer<B> {
             copy,
             sky: self.sky.texture(),
             index: self.index,
-            lit: views - 1,
+            shadows,
+            views,
         };
         self.stats.count(&frame);
-        self.device.draw(&frame)
+        passes::draw(&mut self.device, &frame, self.quality.early_depth)
     }
 }
 
 impl FrameStats {
     fn count<B: Backend>(&mut self, frame: &Frame<B>) {
-        for view in 0..=frame.lit {
+        for view in 0..frame.views {
             for batch in [false, true]
                 .into_iter()
                 .filter(|water| view == 0 || !water)

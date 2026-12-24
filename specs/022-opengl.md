@@ -8,7 +8,7 @@ The same scene code runs on old PCs and later on phones: a second, simple raster
 |---|---|
 | `thrust-scene` | `SceneDesc`, `Environment`, `View` and what they contain. Sits between L2 and L3, uses only `thrust-core` and `thrust-asset`. `thrust-render` re-exports all of it |
 | `thrust-platform`, feature `gl` | `GlContext`: creates a context for a window or without one, loads functions, presents. It knows no OpenGL calls |
-| `thrust-raster` | The CPU side: culling, lists, lamps, sky, meshes, materials. Shared with `thrust-metal` (`026-metal.md`) |
+| `thrust-raster` | The CPU side, the order of the passes and the shader formulas. Shared with `thrust-metal` (`027-shared-raster.md`) |
 | `thrust-gl` | The OpenGL side (L3). Takes ownership of a `GlContext`. No OpenGL type leaves it |
 
 It is not a backend behind `thrust-gpu`: bindless textures, buffer addresses, compute and ray queries have no counterpart in the baseline. The two renderers share data types and formulas, no code paths. `thrust-gl` may use `thrust-render` only in its examples, to compare pictures.
@@ -21,8 +21,8 @@ It is not a backend behind `thrust-gpu`: bindless textures, buffer addresses, co
 ## Frame
 1. The CPU tests bounding spheres against the camera and every shadow cascade, picks `Motion::Detail` levels, and groups what is visible by mesh.
 2. Only a list of 32 bit instance numbers is sent per frame. Transforms stay in a texture that the vertex shader reads, changed ones are patched.
-3. Shadow cascades are drawn into one depth array.
-4. Forward pass with multisampling, tone mapping in the fragment shader into 8 bit colour: no float render target is needed. Then sky, then water, blended.
+3. Shadow cascades are drawn into one depth array, the far ones not in every frame.
+4. On desktop a depth pass, then a forward pass with multisampling, tone mapping in the fragment shader into 8 bit colour: no float render target is needed. Then sky, then water, blended.
 5. Resolve, scale to the output, present.
 
 A draw is one mesh part with all its visible instances. Parts are sorted by program and material.
@@ -42,7 +42,7 @@ A draw is one mesh part with all its visible instances. Parts are sorted by prog
 - `Blanket` motion and the tables `rooms` and `room_light` are ignored.
 
 ## Quality
-`Quality` is a plain struct. `Quality::desktop()` and `Quality::phone()` fill it: render scale, samples, shadow size, cascades and distance, lamps per cell, normal maps, texture side and texture megabytes. `Renderer::change_quality` releases the scene, so the caller loads it again.
+`Quality` is a plain struct. `Quality::desktop()` and `Quality::phone()` fill it: render scale, samples, shadow size, cascades and distance, lamps per cell, normal maps, depth pass, resting shadows, frame budget, texture side and texture megabytes. `Renderer::change_quality` releases the scene, so the caller loads it again.
 
 ## Limits
 - Fixed when the scene is loaded: instances, meshes, parts, materials, bones, vertices and indices, from the scene and `SceneRoom`, as in spec 018. Nothing is allocated per frame.

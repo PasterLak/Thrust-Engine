@@ -1,13 +1,13 @@
-use super::{RigidBodies, STEP, groups, pose, vector};
+use super::{GRAVITY, RigidBodies, STEP, groups, pose, vector};
 use rapier3d::prelude::{
-    ColliderBuilder, Group, QueryFilter, Ray, RigidBodyBuilder, RigidBodyHandle, RigidBodyType, SharedShape,
-    Vector,
+    ColliderBuilder, Group, QueryFilter, Ray, RigidBodyBuilder, RigidBodyHandle, SharedShape, Vector,
 };
 use thrust_core::math::{Affine3A, Quat, Vec3};
 
 const PULL: f32 = 0.35;
 const FASTEST_HOLD: f32 = 25.0;
 const FASTEST_TURN: f32 = 40.0;
+const JUMP: f32 = 1.0;
 const AWAY: Vec3 = Vec3::new(0.0, -400.0, 0.0);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -24,9 +24,39 @@ pub struct Contact {
 }
 
 pub(super) struct Pusher {
-    handle: RigidBodyHandle,
-    from: Vec3,
-    goal: Vec3,
+    pub handle: RigidBodyHandle,
+    pub from: Vec3,
+    pub goal: Vec3,
+    pub radius: f32,
+    pub present: bool,
+}
+
+type Place = (Quat, Vec3);
+
+#[derive(Clone, Copy)]
+pub(super) struct Held {
+    from: Place,
+    goal: Place,
+}
+
+impl Held {
+    fn at(&self, share: f32) -> Place {
+        (
+            self.from.0.slerp(self.goal.0, share),
+            self.from.1.lerp(self.goal.1, share),
+        )
+    }
+
+    pub fn shown(&self, now: Place) -> Place {
+        let turn = (self.goal.0 * self.from.0.inverse()).normalize();
+        ((turn * now.0).normalize(), now.1 + self.goal.1 - self.from.1)
+    }
+}
+
+fn turn_between(from: Quat, to: Quat) -> Vec3 {
+    let turn = to * from.inverse();
+    let near = if turn.w < 0.0 { -turn } else { turn };
+    near.normalize().to_scaled_axis()
 }
 
 impl Default for Surroundings {
@@ -63,7 +93,13 @@ impl RigidBodies {
 
     pub fn hold(&mut self, body: usize, rotation: Quat, position: Vec3) {
         let body = &mut self.bodies[body];
-        body.held = Some((rotation, position + rotation * body.center));
+        let goal = (rotation, position + rotation * body.center);
+        let from = match &body.held {
+            Some(held) if held.goal.1.distance(goal.1) < JUMP => held.from,
+            _ => goal,
+        };
+        body.held = Some(Held { from, goal });
+        body.moving = true;
         if let Some(state) = self.world.bodies.get_mut(body.handle) {
             state.wake_up(true);
         }
@@ -77,6 +113,8 @@ impl RigidBodies {
         let body = &mut self.bodies[body];
         body.held = None;
         if let Some(state) = self.world.bodies.get_mut(body.handle) {
+            state.wake_up(true);
+            state.wake_up(true);
             state.set_linvel(vector(velocity), true);
             state.set_angvel(vector(spin), true);
         }
@@ -137,7 +175,9 @@ impl RigidBodies {
     }
 
     pub fn add_pusher(&mut self, radius: f32) -> usize {
-        let body = RigidBodyBuilder::kinematic_position_based().translation(vector(AWAY));
+        let body = RigidBodyBuilder::kinematic_position_based()
+            .translation(vector(AWAY))
+            .enabled(false);
         let handle = self.world.bodies.insert(body);
         let ball = ColliderBuilder::new(SharedShape::ball(radius))
             .friction(0.6)
@@ -149,23 +189,30 @@ impl RigidBodies {
             handle,
             from: AWAY,
             goal: AWAY,
+            radius,
+            present: false,
         });
         self.pushers.len() - 1
     }
 
     pub fn push(&mut self, pusher: usize, place: Option<Vec3>) {
         let pusher = &mut self.pushers[pusher];
+        let present = place.is_some();
         pusher.goal = place.unwrap_or(AWAY);
-        if pusher.goal.distance(pusher.from) > 1.0 {
-            pusher.from = pusher.goal;
-            if let Some(state) = self.world.bodies.get_mut(pusher.handle) {
-                state.set_position(pose(Quat::IDENTITY, pusher.goal), false);
-            }
+        if present == pusher.present && pusher.goal.distance(pusher.from) < JUMP {
+            return;
         }
+        pusher.from = pusher.goal;
+        self.changed |= present || pusher.present;
+        if let Some(state) = self.world.bodies.get_mut(pusher.handle) {
+            state.set_enabled(present);
+            state.set_position(pose(Quat::IDENTITY, pusher.goal), false);
+        }
+        pusher.present = present;
     }
 
     pub(super) fn move_pushers(&mut self, share: f32) {
-        for pusher in &mut self.pushers {
+        for pusher in self.pushers.iter_mut().filter(|pusher| pusher.present) {
             let next = pusher.from.lerp(pusher.goal, share);
             if share >= 1.0 {
                 pusher.from = pusher.goal;
@@ -176,26 +223,25 @@ impl RigidBodies {
         }
     }
 
-    pub(super) fn pull(&mut self) {
-        for body in &self.bodies {
-            let (Some((rotation, middle)), Some(state)) = (body.held, self.world.bodies.get_mut(body.handle))
-            else {
+    pub(super) fn pull(&mut self, step: u32, steps: u32) {
+        for body in &mut self.bodies {
+            let (Some(held), Some(state)) = (&mut body.held, self.world.bodies.get_mut(body.handle)) else {
                 continue;
             };
-            if state.body_type() != RigidBodyType::Dynamic {
-                continue;
-            }
             let place = state.position();
             let at = Vec3::from_array(place.translation.to_array());
             let turned = Quat::from_array(place.rotation.to_array());
-            let mut rest = rotation * turned.inverse();
-            if rest.w < 0.0 {
-                rest = -rest;
-            }
-            let speed = ((middle - at) * PULL / STEP).clamp_length_max(FASTEST_HOLD);
-            let spin = (rest.normalize().to_scaled_axis() * PULL / STEP).clamp_length_max(FASTEST_TURN);
+            let last = held.at((step - 1) as f32 / steps as f32);
+            let next = held.at(step as f32 / steps as f32);
+            let way = (last.1 - at) * PULL + next.1 - last.1;
+            let turn = turn_between(turned, last.0) * PULL + turn_between(last.0, next.0);
+            let speed = (way / STEP).clamp_length_max(FASTEST_HOLD) + Vec3::Y * GRAVITY * STEP;
+            let spin = (turn / STEP).clamp_length_max(FASTEST_TURN);
             state.set_linvel(vector(speed), true);
             state.set_angvel(vector(spin), true);
+            if step == steps {
+                held.from = held.goal;
+            }
         }
     }
 }
@@ -246,6 +292,21 @@ mod tests {
         bodies.release(0, vec3(4.0, 2.0, 0.0), Vec3::ZERO);
         let place = run(&mut bodies, 0.4);
         assert!(place.x > 1.9 && place.y > 1.0, "{place}");
+    }
+
+    #[test]
+    fn a_held_body_keeps_up_with_a_moving_hand() {
+        let mut bodies = world();
+        for frame in 0..180 {
+            let hand = vec3(frame as f32 / 90.0 * 1.5 - 1.5, 1.0, 0.0);
+            bodies.hold(0, Quat::from_rotation_y(frame as f32 * 0.05), hand);
+            let mut shown = Vec3::ZERO;
+            bodies.advance(1.0 / 90.0, None, |_, place| shown = place.translation.into());
+            assert!(
+                frame < 20 || shown.distance(hand) < 0.002,
+                "{frame}: {shown} {hand}"
+            );
+        }
     }
 
     #[test]

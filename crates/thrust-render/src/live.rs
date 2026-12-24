@@ -258,6 +258,7 @@ impl Live {
                 indices: *indices,
                 material: *material as u32,
                 earlier: 0,
+                rest: 0,
             };
             self.geometries.set(first + index, record);
         }

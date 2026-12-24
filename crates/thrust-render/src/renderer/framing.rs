@@ -1,6 +1,7 @@
 use super::Renderer;
 use super::eyes::{Camera, Moment};
 use super::projection::{halton, projection};
+use crate::backdrops::NO_BACKDROP;
 use crate::frame::FrameData;
 use crate::studio::StudioData;
 use crate::sun::Environment;
@@ -45,6 +46,11 @@ impl Renderer {
         let phase = self.index % phases + 1;
         let targets = &self.targets;
         let mut data = FrameData {
+            backdrop: NO_BACKDROP,
+            backdrop_level: 0.0,
+            backdrop_turn: Vec2::X,
+            backdrop_strength: 0.0,
+            backdrop_spare: [0; 3],
             view_projection,
             previous_view_projection: view_projection,
             eye: camera.eye,

@@ -1,4 +1,5 @@
 mod bake;
+mod drawn;
 mod effects;
 mod eyes;
 mod framing;
@@ -12,9 +13,11 @@ mod shaders;
 mod surface;
 mod vendor;
 
+use crate::backdrops::Shown;
 use crate::boards::Boards;
 use crate::frame::FrameData;
 use crate::hidden::Hidden;
+use crate::lines::Lines;
 use crate::loading::Scene;
 use crate::resolution::ResolutionScaler;
 use crate::scene::{MaterialFlags, SceneDesc, SceneStats, View};
@@ -30,14 +33,14 @@ use eyes::{Moment, SecondEye, first_exposure};
 
 use record::Work;
 use reservoirs::Reservoirs;
-use shaders::{LiveShaders, Pipelines};
+use shaders::{LiveShaders, PIPELINE_FILE, Pipelines, keep_pipelines};
 use std::sync::Arc;
 use std::time::Instant;
 use thrust_asset::{AssetStore, Vertex};
 use thrust_core::bytemuck::{self, Zeroable, bytes_of};
 use thrust_core::math::{Affine3A, Vec3};
 use thrust_core::{Error, Result};
-use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, ImageId, PassTiming};
+use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, ImageId, PassTiming, Scope};
 use thrust_graph::Graph;
 
 const LIGHT_LIMIT: usize = 64;
@@ -71,6 +74,7 @@ pub struct Renderer {
     constants: [BufferId; FRAME_COPIES],
     exposure: BufferId,
     scene: Option<Scene>,
+    scene_scope: Option<Scope>,
     scaler: ResolutionScaler,
     output: [u32; 2],
     previous: Option<FrameData>,
@@ -92,6 +96,9 @@ pub struct Renderer {
     second: Option<SecondEye>,
     headset: bool,
     boards: Boards,
+    backdrop: Option<Shown>,
+    lines: Lines,
+    line_records: Option<u64>,
     hidden: Hidden,
 }
 
@@ -115,7 +122,11 @@ impl Renderer {
         store: &AssetStore,
         studio: Option<Studio>,
     ) -> Result<Self> {
+        if !gpu.has_pipeline_cache() {
+            gpu.load_pipeline_cache(&store.side_file(PIPELINE_FILE))?;
+        }
         let pipelines = Pipelines::new(gpu, store, studio.is_some())?;
+        keep_pipelines(gpu);
         let mut graph = Graph::default();
         let size = size_of::<FrameData>() as u64;
         Ok(Self {
@@ -130,6 +141,7 @@ impl Renderer {
             ],
             exposure: first_exposure(gpu)?,
             scene: None,
+            scene_scope: None,
             scaler: ResolutionScaler::new(config.target_milliseconds, config.fixed_scale),
             output: config.output,
             previous: None,
@@ -154,8 +166,21 @@ impl Renderer {
             second: None,
             headset: false,
             boards: Boards::new(gpu)?,
+            backdrop: None,
+            lines: Lines::default(),
+            line_records: None,
             hidden: Hidden::default(),
         })
+    }
+
+    pub fn unload_scene(&mut self, gpu: &mut Gpu) -> Result<()> {
+        if let Some(mut scene) = self.scene.take() {
+            scene.textures.drop_all(gpu);
+        }
+        match self.scene_scope.take() {
+            Some(scope) => gpu.release_scope(scope),
+            None => Ok(()),
+        }
     }
 
     pub fn load_scene(
@@ -164,7 +189,18 @@ impl Renderer {
         desc: &SceneDesc,
         store: &Arc<AssetStore>,
     ) -> Result<SceneStats> {
-        let scene = Scene::new(gpu, desc, store, self.studio.is_some())?;
+        self.unload_scene(gpu)?;
+        gpu.open_scope()?;
+        let made = Scene::new(gpu, desc, store, self.studio.is_some());
+        let scope = gpu.close_scope()?;
+        let scene = match made {
+            Ok(scene) => scene,
+            Err(error) => {
+                gpu.release_scope(scope)?;
+                return Err(error);
+            }
+        };
+        self.scene_scope = Some(scope);
         let stats = scene.stats;
         if desc
             .materials
@@ -378,6 +414,7 @@ impl Renderer {
             }
         }
         self.prepare_effects(gpu)?;
+        self.prepare_lines(gpu)?;
         let mut frames = [FrameData::zeroed(); 2];
         let mut addresses = [0; 2];
         for (index, camera) in cameras.iter().enumerate() {
@@ -410,6 +447,7 @@ impl Renderer {
         if let Some(scene) = &mut self.scene {
             scene.textures.collect(&mut commands)?;
         }
+        self.lines.clear();
         self.internal = frames[0].size;
         for (index, data) in frames.iter().enumerate() {
             self.for_eye(index, |renderer| {
@@ -434,6 +472,9 @@ impl Renderer {
         let mut data = self.frame_data(gpu, camera, moment, environment)?;
         if self.restart {
             data.reset = 1;
+        }
+        if let Some(backdrop) = &self.backdrop {
+            backdrop.apply(&mut data);
         }
         self.apply_effects(gpu, &mut data)?;
         self.volumes.apply(gpu, &mut data)?;

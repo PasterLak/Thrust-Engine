@@ -25,6 +25,7 @@ struct GeometryRecord {
     uint* indices;
     uint material;
     uint earlier;
+    Vertex* rest;
 };
 
 struct Material {
@@ -41,7 +42,9 @@ struct Material {
     float verge;
     uint base;
     float ior;
-    uint padding;
+    float scatter;
+    float coat;
+    float sheen;
 };
 
 struct Light {
@@ -463,6 +466,11 @@ struct Frame {
     LampNode* decalNodes;
     Board* boards;
     LightCell* keptLight;
+    uint backdrop;
+    float backdropLevel;
+    float2 backdropTurn;
+    float backdropStrength;
+    uint backdropSpare[3];
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;
@@ -494,9 +502,12 @@ struct Push {
 [[vk::push_constant]] ConstantBuffer<Push> push;
 
 static const uint NO_TEXTURE = 0xffffffff;
+static const float COAT_KIND = 2.0 / 255.0;
+static const float SHEEN_KIND = 5.0 / 255.0;
 static const float WINDOW_KIND = 0.2;
 static const float SNOW_KIND = 0.15;
 static const float GLASS_KIND = 0.05;
+static const float SKIN_KIND = 0.235;
 static const uint FLAG_FOLIAGE = 1;
 static const uint FLAG_WET = 2;
 static const uint FLAG_WINDOW = 4;
@@ -516,7 +527,9 @@ static const uint FLAG_CLOTH = 32768;
 static const uint FLAG_TARMAC = 65536;
 static const uint FLAG_WAX = 131072;
 static const uint FLAG_BIRCH = 262144;
+static const uint FLAG_SKIN = 1u << 19;
 static const uint FLAG_LIGHT = 1u << 20;
+static const uint FLAG_LAYERED = 1u << 21;
 static const uint FLAG_GLASS = 1u << 30;
 static const uint FLAG_GLOW = 1u << 24;
 static const uint FLAG_INK = 1u << 25;
@@ -615,18 +628,27 @@ float hash21(float2 p) {
 float fract(float x) { return x - floor(x); }
 float3 fract(float3 x) { return x - floor(x); }
 
+float4 fract(float4 x) { return x - floor(x); }
+
 float valueNoise(float2 p) {
     float2 cell = floor(p);
     float2 f = p - cell;
     f = f * f * (3.0 - 2.0 * f);
-    float a = lerp(hash21(cell), hash21(cell + float2(1, 0)), f.x);
-    float b = lerp(hash21(cell + float2(0, 1)), hash21(cell + float2(1, 1)), f.x);
-    return lerp(a, b, f.y);
+    float4 edges = fract(float4(cell, cell + 1.0) * 0.1031);
+    float4 x = edges.xzxz;
+    float4 y = edges.yyww;
+    float4 mixed = x * (y + 33.33) + y * (x + 33.33) + x * (x + 33.33);
+    x += mixed;
+    y += mixed;
+    float4 corners = fract((x + y) * x);
+    float2 sides = lerp(corners.xz, corners.yw, f.x);
+    return lerp(sides.x, sides.y, f.y);
 }
 
 float fbm(float2 p, int octaves) {
     float sum = 0.0;
     float weight = 0.5;
+    [loop]
     for (int i = 0; i < octaves; i++) {
         sum += valueNoise(p) * weight;
         p = float2(p.x * 1.6 + p.y * 1.2, p.y * 1.6 - p.x * 1.2) + 17.3;
@@ -641,15 +663,22 @@ float hash31(float3 p) {
     return fract((p.x + p.y) * p.z);
 }
 
+float4 hashLayer(float4 x, float4 y, float z) {
+    float4 mixed = x * (z + 31.32) + y * (y + 31.32) + z * (x + 31.32);
+    return fract((x + mixed + y + mixed) * (z + mixed));
+}
+
 float valueNoise3(float3 p) {
     float3 cell = floor(p);
     float3 f = p - cell;
     f = f * f * (3.0 - 2.0 * f);
-    float low = lerp(lerp(hash31(cell), hash31(cell + float3(1, 0, 0)), f.x),
-                     lerp(hash31(cell + float3(0, 1, 0)), hash31(cell + float3(1, 1, 0)), f.x), f.y);
-    float high = lerp(lerp(hash31(cell + float3(0, 0, 1)), hash31(cell + float3(1, 0, 1)), f.x),
-                      lerp(hash31(cell + float3(0, 1, 1)), hash31(cell + float3(1, 1, 1)), f.x), f.y);
-    return lerp(low, high, f.z);
+    float3 near = fract(cell * 0.1031);
+    float3 far = fract((cell + 1.0) * 0.1031);
+    float4 x = float4(near.x, far.x, near.x, far.x);
+    float4 y = float4(near.yy, far.yy);
+    float4 corners = lerp(hashLayer(x, y, near.z), hashLayer(x, y, far.z), f.z);
+    float2 sides = lerp(corners.xz, corners.yw, f.x);
+    return lerp(sides.x, sides.y, f.y);
 }
 
 static const uint NOISE_SIDE = 64;

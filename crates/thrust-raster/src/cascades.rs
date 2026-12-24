@@ -1,6 +1,9 @@
+use crate::frame::{CASCADES, NEAR};
+use crate::quality::Quality;
 use thrust_core::math::{Mat4, Vec3, Vec4};
 
 const REACH: f32 = 300.0;
+const SLACK: f32 = 1.08;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Volume {
@@ -18,6 +21,7 @@ pub(crate) struct Eye {
     pub tan: [f32; 2],
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct Cascade {
     pub matrix: Mat4,
     pub end: f32,
@@ -46,6 +50,17 @@ impl Volume {
     }
 }
 
+impl Cascade {
+    pub fn holds(&self, eye: &Eye, near: f32, far: f32) -> bool {
+        let sides = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)];
+        self.end == far
+            && [near, far].into_iter().all(|depth| {
+                let mut corners = sides.into_iter().map(|(x, y)| eye.corner(x, y, depth));
+                corners.all(|corner| self.volume.touches(corner, 0.0))
+            })
+    }
+}
+
 impl Eye {
     pub fn volume(&self) -> Volume {
         let plane = |normal: Vec3| normal.extend(-normal.dot(self.place));
@@ -62,6 +77,10 @@ impl Eye {
             0.0,
             false,
         )
+    }
+
+    fn corner(&self, x: f32, y: f32, depth: f32) -> Vec3 {
+        self.place + (self.forward + self.right * (x * self.tan[0]) + self.up * (y * self.tan[1])) * depth
     }
 
     pub fn matrix(&self, near: f32, far: f32) -> Mat4 {
@@ -94,10 +113,53 @@ pub(crate) fn split(index: usize, count: usize, near: f32, distance: f32) -> f32
     even * 0.25 + grown * 0.75
 }
 
-pub(crate) fn cascade(eye: &Eye, light: Vec3, side: u32, near: f32, far: f32) -> Cascade {
+pub(crate) struct Shadows {
+    kept: [Option<Cascade>; CASCADES],
+    turn: usize,
+}
+
+impl Shadows {
+    pub fn new() -> Self {
+        Self {
+            kept: [None; CASCADES],
+            turn: 0,
+        }
+    }
+
+    pub fn forget(&mut self) {
+        self.kept = [None; CASCADES];
+    }
+
+    pub fn cascades(&self) -> &[Option<Cascade>; CASCADES] {
+        &self.kept
+    }
+
+    pub fn update(&mut self, eye: &Eye, light: Vec3, quality: &Quality) -> [bool; CASCADES] {
+        self.turn += 1;
+        let count = quality.shadow_cascades as usize;
+        std::array::from_fn(|index| {
+            if index >= count {
+                return false;
+            }
+            let edge = |index| split(index, count, 0.5, quality.shadow_distance);
+            let near = if index == 0 { NEAR } else { edge(index) };
+            let far = edge(index + 1);
+            let rests = index > 0 && !quality.fresh_shadows;
+            let due = !rests || self.turn % (2 << (index - 1)) == 1 << (index - 1);
+            if !due && self.kept[index].is_some_and(|kept| kept.holds(eye, near, far)) {
+                return false;
+            }
+            let slack = if rests { SLACK } else { 1.0 };
+            self.kept[index] = Some(cascade(eye, light, quality.shadow_side, [near, far], slack));
+            true
+        })
+    }
+}
+
+pub(crate) fn cascade(eye: &Eye, light: Vec3, side: u32, [near, far]: [f32; 2], slack: f32) -> Cascade {
     let slant = (eye.tan[0] * eye.tan[0] + eye.tan[1] * eye.tan[1]).max(1e-4);
     let middle = ((near + far) * 0.5 * (1.0 + slant)).min(far);
-    let radius = ((far - middle).powi(2) + far * far * slant).sqrt().max(0.1);
+    let radius = ((far - middle).powi(2) + far * far * slant).sqrt().max(0.1) * slack;
     let texel = radius * 2.0 / side as f32;
     let across = if light.y.abs() > 0.99 { Vec3::X } else { Vec3::Y }
         .cross(light)
@@ -162,10 +224,39 @@ mod tests {
     }
 
     #[test]
+    fn far_cascades_rest_until_the_view_leaves_them() {
+        let light = Vec3::new(0.4, 0.7, 0.3).normalize();
+        let quality = Quality::desktop();
+        let mut shadows = Shadows::new();
+        let mut eye = eye();
+        assert_eq!(shadows.update(&eye, light, &quality), [true, true, true, false]);
+        let mut drawn = [0; CASCADES];
+        for _ in 0..8 {
+            let fresh = shadows.update(&eye, light, &quality);
+            assert!(!(fresh[1] && fresh[2]));
+            for (count, fresh) in drawn.iter_mut().zip(fresh) {
+                *count += u32::from(fresh);
+            }
+        }
+        assert_eq!(drawn, [8, 4, 2, 0]);
+        eye.place += Vec3::X * 100.0;
+        assert_eq!(shadows.update(&eye, light, &quality), [true, true, true, false]);
+        shadows.forget();
+        assert!(shadows.cascades().iter().all(Option::is_none));
+        let fresh = Quality {
+            fresh_shadows: true,
+            ..quality
+        };
+        for _ in 0..4 {
+            assert_eq!(shadows.update(&eye, light, &fresh), [true, true, true, false]);
+        }
+    }
+
+    #[test]
     fn a_cascade_holds_its_slice_of_the_view() {
         let eye = eye();
         let light = Vec3::new(0.4, 0.7, 0.3).normalize();
-        let cascade = cascade(&eye, light, 1024, 5.0, 20.0);
+        let cascade = cascade(&eye, light, 1024, [5.0, 20.0], 1.0);
         for depth in [5.0, 12.0, 20.0] {
             for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
                 let point = eye.place

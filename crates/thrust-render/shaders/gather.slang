@@ -28,22 +28,41 @@ float3 bounceLight(Frame* frame, Surface surface, inout Random random, out bool 
     return seen ? light : light + secondLamps(frame, next, next.normal, 0.6, random);
 }
 
-float3 struckLight(Frame* frame, Surface surface, inout Random random) {
-    bool known;
-    float3 light = shadeSecondary(frame, surface, bounceLight(frame, surface, random, known));
-    if (known && frame->steadyLamps > 0) return light;
-    return light + secondLamps(frame, surface, surface.normal, 0.6, random);
-}
-
-float3 gather(Frame* frame, float3 origin, float3 normal, float3 shading, inout Random random) {
-    float3 direction = cosineDirection(shading, random.next2());
-    if (dot(direction, normal) <= 0.0) direction = reflect(direction, normal);
-    Hit hit = traceClosest(frame, origin, direction, 150.0, MASK_CASTERS, 0.02);
-    if (hit.valid) {
-        Surface surface = struckSurface(frame, hit, origin, direction, 0.05);
-        return struckLight(frame, surface, random);
+float3 bouncedLight(Frame* frame, Hit first, float3 origin, float3 direction, inout Random random, out Surface nearest) {
+    nearest = {};
+    float3 sum = float3(0.0);
+    float3 kept = float3(1.0);
+    Hit hit = first;
+    [loop]
+    for (int bounce = 0; bounce < 2; bounce++) {
+        Surface surface = struckSurface(frame, hit, origin, direction, bounce == 0 ? 0.05 : 0.1);
+        if (bounce == 0) nearest = surface;
+        bool known;
+        bool steady = frame->steadyLamps > 0;
+        float3 around = cachedIndirect(frame, surface, known);
+        bool onward = bounce == 0 && !known && (frame->features & USE_BOUNCE) != 0;
+        if (bounce == 1) {
+            if (!steady) around = skyAmbient(frame, surface.normal) * 0.4;
+            else if (!known) {
+                float3 upward = cosineDirection(surface.normal, random.next2());
+                float open = traceVisibility(frame, offsetOrigin(surface.position, surface.normal, 1.0), upward, 150.0);
+                around = open > 0.0 ? skyRadiance(frame, upward, 5.0) : float3(0.0);
+            }
+        }
+        float3 light = shadeSecondary(frame, surface, onward ? float3(0.0) : around);
+        if (bounce == 0 ? !(known && steady) : !known && steady) light += secondLamps(frame, surface, surface.normal, 0.6, random);
+        sum += kept * light;
+        if (!onward) break;
+        kept = secondaryColor(surface);
+        direction = cosineDirection(surface.normal, random.next2());
+        origin = offsetOrigin(surface.position, surface.normal, 1.0);
+        hit = traceClosest(frame, origin, direction, 60.0, MASK_CASTERS, 0.05);
+        if (!hit.valid) {
+            sum += kept * skyRadiance(frame, direction, 5.0);
+            break;
+        }
     }
-    return skyRadiance(frame, direction, 3.0);
+    return sum;
 }
 
 #endif

@@ -5,8 +5,8 @@ use crate::texture::Texture;
 use thrust_core::{Error, Result};
 use thrust_platform::GlContext;
 use thrust_raster::backend::{
-    Backend, Batch, BufferKind, BufferUse, CASCADES, Frame, FrameData, INDEX, INFLUENCE, LampData, Limits,
-    TextureLayout, VERTEX,
+    Backend, Batch, BufferKind, BufferUse, Frame, FrameData, INDEX, INFLUENCE, LampData, Limits, Look, Step,
+    Target, TextureLayout, VERTEX,
 };
 use thrust_raster::{Quality, RendererConfig};
 
@@ -48,6 +48,8 @@ impl Backend for OpenGl {
             largest_texture: can.largest_texture,
             uniform_alignment: can.uniform_alignment,
             samples: can.samples,
+            hides_covered: can.embedded,
+            exact_timer: !cfg!(target_os = "macos"),
         }
     }
 
@@ -126,8 +128,8 @@ impl Backend for OpenGl {
         Ok(())
     }
 
-    fn draw(&mut self, frame: &Frame<Self>) -> Result<()> {
-        let (device, programs, targets) = (&self.device, &self.programs, &self.targets);
+    fn begin_drawing(&mut self, frame: &Frame<Self>) {
+        let device = &self.device;
         device.bind_block(Block::Frame, frame.frame(), 0, size_of::<FrameData>());
         device.bind_block(Block::Lamps, frame.lamps(), 0, size_of::<LampData>());
         device.bind_texture(Unit::Sky, frame.sky());
@@ -138,31 +140,84 @@ impl Backend for OpenGl {
         device.bind_texture(Unit::Morphs, morphs);
         device.bind_indices(frame.indices());
         device.start_timer();
-        device.blend(false);
-        let pass = Pass {
-            device,
-            frame,
-            programs,
-        };
-        device.depth_state(true, true, Some(SHADOW_OFFSET));
-        for (layer, target) in self.shadows.layers.iter().enumerate().take(CASCADES) {
-            device.begin(Some(target), [self.shadow_side; 2], false, true);
-            if layer < frame.lit_cascades() {
-                pass.draw(layer + 1, Some(layer), false);
+    }
+
+    fn begin_target(&mut self, _: &Frame<Self>, target: Target) -> Result<()> {
+        let device = &self.device;
+        match target {
+            Target::Shadow(layer) => {
+                device.begin(
+                    Some(&self.shadows.layers[layer]),
+                    [self.shadow_side; 2],
+                    false,
+                    true,
+                );
+            }
+            Target::Scene => {
+                device.bind_texture(Unit::Shadow, &self.shadows.map);
+                device.begin(Some(&self.targets.scene), self.targets.inner, true, true);
             }
         }
-        device.bind_texture(Unit::Shadow, &self.shadows.map);
-        device.begin(Some(&targets.scene), targets.inner, true, true);
-        device.depth_state(true, true, None);
-        pass.draw(0, None, false);
-        device.depth_state(true, false, None);
-        device.use_program(&programs.sky);
-        device.draw_screen();
-        device.blend(true);
-        pass.draw(0, None, true);
-        device.blend(false);
-        finish(device, targets, programs);
-        device.stop_timer();
+        Ok(())
+    }
+
+    fn set_step(&mut self, step: Step) {
+        let device = &self.device;
+        let shadow = matches!(step, Step::Shadow(_));
+        let writes = shadow || matches!(step, Step::Early | Step::Solid);
+        device.depth_state(true, writes, shadow.then_some(SHADOW_OFFSET));
+        device.blend(step == Step::Water);
+        device.write_color(!step.depth_only());
+        device.without_attributes(0..6);
+    }
+
+    fn set_look(&mut self, step: Step, look: Look) {
+        let program = self.programs.of(step, look);
+        self.device.use_program(program);
+        if let Step::Shadow(cascade) = step {
+            self.device.set_cascade(program, cascade);
+        }
+        if !look.skinned {
+            self.device.without_attributes(4..6);
+        }
+    }
+
+    fn set_material(&mut self, frame: &Frame<Self>, step: Step, material: u32) {
+        let (surfaces, offset, size) = frame.surface(material);
+        self.device.bind_block(Block::Surface, surfaces, offset, size);
+        let [albedo, arm, normal] = frame.textures(material);
+        self.device.bind_texture(Unit::Albedo, albedo);
+        if !step.depth_only() {
+            self.device.bind_texture(Unit::Arm, arm);
+            self.device.bind_texture(Unit::Normal, normal);
+        }
+    }
+
+    fn draw_batch(&mut self, frame: &Frame<Self>, step: Step, batch: &Batch) {
+        let part = batch.part;
+        if part.look.skinned {
+            let program = self.programs.of(step, part.look);
+            self.device.set_morphs(program, part.morphs);
+        }
+        self.bind_vertices(frame, step, batch);
+        let start = part.first_index as usize * INDEX;
+        self.device
+            .draw_indexed(part.indices, start, part.wide, batch.count);
+    }
+
+    fn draw_sky(&mut self) {
+        self.device.use_program(&self.programs.sky);
+        self.device.draw_screen();
+    }
+
+    fn end_target(&mut self) {
+        self.device.blend(false);
+        self.device.write_color(true);
+    }
+
+    fn end_drawing(&mut self) -> Result<()> {
+        finish(&self.device, &self.targets, &self.programs);
+        self.device.stop_timer();
         Ok(())
     }
 
@@ -234,63 +289,9 @@ fn finish(device: &Device, targets: &Targets, programs: &Programs) {
     device.draw_screen();
 }
 
-struct Pass<'a> {
-    device: &'a Device,
-    frame: &'a Frame<'a, OpenGl>,
-    programs: &'a Programs,
-}
-
-impl Pass<'_> {
-    fn draw(&self, view: usize, cascade: Option<usize>, water: bool) {
-        let (device, frame) = (self.device, self.frame);
-        let shadow = cascade.is_some();
-        device.without_attributes(0..6);
-        let mut look = None;
-        let mut material = None;
-        for batch in frame.batches(view, water) {
-            let part = batch.part;
-            let program = if shadow {
-                self.programs.shadow_of(part.look)
-            } else {
-                self.programs.of(part.look)
-            };
-            if look != Some(part.look) {
-                look = Some(part.look);
-                device.use_program(program);
-                if let Some(cascade) = cascade {
-                    device.set_cascade(program, cascade);
-                }
-                if !part.look.skinned {
-                    device.without_attributes(4..6);
-                }
-            }
-            let textured = !shadow || part.look.cutout;
-            if textured && material != Some(part.material) {
-                material = Some(part.material);
-                self.bind_material(part.material, !shadow);
-            }
-            if part.look.skinned {
-                device.set_morphs(program, part.morphs);
-            }
-            self.bind_vertices(&batch, shadow);
-            let start = part.first_index as usize * INDEX;
-            device.draw_indexed(part.indices, start, part.wide, batch.count);
-        }
-    }
-
-    fn bind_material(&self, material: u32, whole: bool) {
-        let (surfaces, offset, size) = self.frame.surface(material);
-        self.device.bind_block(Block::Surface, surfaces, offset, size);
-        let [albedo, arm, normal] = self.frame.textures(material);
-        self.device.bind_texture(Unit::Albedo, albedo);
-        if whole {
-            self.device.bind_texture(Unit::Arm, arm);
-            self.device.bind_texture(Unit::Normal, normal);
-        }
-    }
-
-    fn bind_vertices(&self, batch: &Batch, shadow: bool) {
-        let (device, frame, part) = (self.device, self.frame, batch.part);
+impl OpenGl {
+    fn bind_vertices(&self, frame: &Frame<Self>, step: Step, batch: &Batch) {
+        let (device, part) = (&self.device, batch.part);
         let start = part.first_vertex as usize * VERTEX;
         let vertex = |slot, count, format, offset| Attribute {
             slot,
@@ -301,7 +302,7 @@ impl Pass<'_> {
             per_instance: false,
         };
         device.attribute(frame.vertices(), &vertex(0, 3, Format::Float, 0));
-        if !shadow {
+        if !step.depth_only() {
             device.attribute(frame.vertices(), &vertex(1, 2, Format::SignedUnit16, 12));
         }
         device.attribute(frame.vertices(), &vertex(2, 2, Format::Float, 16));
