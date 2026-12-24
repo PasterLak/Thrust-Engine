@@ -3,6 +3,36 @@
 mod support;
 
 #[cfg(target_os = "macos")]
+fn painted<C: thrust_raster::Canvas>(context: C::Context, font: Vec<u8>) -> thrust_core::Result<Vec<u8>> {
+    let mut painter = thrust_raster::Painter::<C>::new(context, font, 256)?;
+    painter.begin();
+    painter.rect([0.0, 0.0, 400.0, 80.0], [20, 30, 45, 255]);
+    painter.rect([10.0, 40.0, 200.0, 20.0], [240, 90, 30, 128]);
+    painter.text(
+        "Letters, Буквы 0123",
+        [12.0, 8.0],
+        26,
+        [230, 240, 250, 255],
+        380.0,
+    )?;
+    painter.text(
+        "A long line that has to be cut",
+        [12.0, 42.0],
+        15,
+        [255, 255, 255, 200],
+        150.0,
+    )?;
+    let pixels = painter.picture([400, 80])?;
+    if painter.problems() > 0 {
+        return Err(thrust_core::Error::new(
+            "compare.painter",
+            "the painter reported problems",
+        ));
+    }
+    Ok(pixels)
+}
+
+#[cfg(target_os = "macos")]
 fn main() -> thrust_core::Result<()> {
     use support::scene::{shots, village, write_textures};
     use support::{Stage, cache, difference};
@@ -31,11 +61,12 @@ fn main() -> thrust_core::Result<()> {
 
     let folder = cache("metal-compare")?;
     write_textures(&folder)?;
-    let context = GlContext::offscreen(GlConfig {
+    let desktop = GlConfig {
         flavor: GlFlavor::Desktop,
         debug: false,
         vertical_sync: false,
-    })?;
+    };
+    let context = GlContext::offscreen(desktop)?;
     let quality = Quality::desktop();
     let old = pictures(Stage::<OpenGl>::new(folder.clone(), context, quality)?, "gl")?;
     let context = MetalContext::offscreen(MetalConfig::default())?;
@@ -48,6 +79,16 @@ fn main() -> thrust_core::Result<()> {
             shot.name
         );
         worst = worst.max(away);
+    }
+    if let Some(font) = thrust_platform::system_font() {
+        let old = painted::<thrust_gl::GlCanvas>(GlContext::offscreen(desktop)?, font.clone())?;
+        let new =
+            painted::<thrust_metal::MetalCanvas>(MetalContext::offscreen(MetalConfig::default())?, font)?;
+        let away = old.iter().zip(&new).map(|(old, new)| old.abs_diff(*new)).max();
+        println!("painter: largest difference {away:?} of 255");
+        if away > Some(1) {
+            return Err(Error::new("compare.painter", "the painters differ"));
+        }
     }
     if worst > LIMIT {
         return Err(Error::new(

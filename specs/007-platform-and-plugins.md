@@ -20,7 +20,6 @@ Contain operating system differences in one crate and make development reloads f
 - `thrust-gl` and `thrust-metal` run, `thrust-render` compiles but needs a Vulkan driver with ray query, which macOS does not have. Tested on an Intel Mac with macOS 26.
 - The feature `metal` adds `MetalSurface`, a `CAMetalLayer` in the view of a window. Sizes are in pixels, not points.
 - An OpenGL context needs the main thread. Elsewhere `GlContext` returns an error instead of waiting for ever, so tests that need one are skipped on macOS.
-- Gamepads are not read yet.
 
 Input arrives as raw events with timestamps and becomes a snapshot per simulation step. Actions map to devices by code. Recorded input is stored at the snapshot level.
 
@@ -36,6 +35,7 @@ Input arrives as raw events with timestamps and becomes a snapshot per simulatio
 - Sticks have a round rest zone of 20 % and are rescaled behind it, so games need no filter of their own.
 - State is read once per frame before `Host::frame`. A window without focus sees gamepads at rest, and a button held when the focus returns counts only after it was released.
 - Linux reads `/dev/input/event*` without `libudev`. Only devices whose capabilities in `/sys/class/input` contain the gamepad button block are opened, because closing an input device is slow. The folder time is checked once a second for new devices, and a device that cannot be opened yet is tried ten times. Pads that report themselves as plain joysticks are not supported.
+- macOS reads the GameController framework: Xbox, PlayStation, Switch and MFi pads that the system supports. The list of pads is read every 250 ms. Vibration is missing there. Tested with a simulated controller, not with a real one.
 - Windows reads XInput. One empty slot is probed every 250 ms, because asking for missing gamepads is slow. Pads without XInput, such as PlayStation ones, need a translation layer such as Steam Input.
 - `Host::rumble(slot)` is asked after every frame how strong the slow and the fast motor should run. Without an answer they stand still, as they do in a window without focus. Changes are sent in 16 steps, a running level is repeated every 500 ms. On Linux an effect ends by itself after a second, so a program that hangs does not leave a gamepad shaking.
 - Motion sensors and battery state are not covered.

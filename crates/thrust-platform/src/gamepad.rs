@@ -4,7 +4,10 @@ mod backend;
 #[cfg(windows)]
 #[path = "gamepad/xinput.rs"]
 mod backend;
-#[cfg(not(any(target_os = "linux", windows)))]
+#[cfg(target_os = "macos")]
+#[path = "gamepad/controller.rs"]
+mod backend;
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 #[path = "gamepad/none.rs"]
 mod backend;
 

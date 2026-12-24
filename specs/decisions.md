@@ -64,6 +64,8 @@ Format: choice, reason, cost, and what would reverse it. Versions were checked o
 | D77 | Metal as a second backend of the raster renderer. The CPU side moved from `thrust-gl` to `thrust-raster`, generic over `Backend` | Macs have no ray query and an OpenGL that Apple stopped at 4.1. Both renderers need the same culling, lamps and sky, and a type parameter costs nothing at run time | Shaders exist in GLSL and MSL, kept alike by `metal_compare` | A shader language covers both |
 | D78 | `objc2` and its framework crates for Metal, AppKit and QuartzCore, built only on macOS | Generated from Apple's headers, maintained, already in the tree through `winit` and `glutin`. `metal-rs` is deprecated in their favour | Long method names, many calls are `unsafe` | - |
 | D79 | Metal shaders compiled from source at start | The offline compiler comes only with Xcode | Start takes longer the first time, macOS keeps the result | Start-up time hurts |
+| D80 | GameController framework through `objc2-game-controller` for gamepads on macOS | Apple's own interface, knows the layout of all common pads and needs no permission. Raw HID would need a mapping per pad | Vibration needs CoreHaptics as well | Vibration on macOS is wanted |
+| D81 | `Painter` in `thrust-raster`, generic over `Canvas` | The same letters and quads for OpenGL and Metal, only about 150 lines per API | `thrust-raster` depends on `ab_glyph` | - |
 
 ## Candidates to confirm when first needed
 `gpu-allocator` for GPU memory, `winit` for windows (0.31 is still beta, so compare the stable release and direct Win32), `glam` for math, `meshopt` for meshlets, `gltf` for import, `tracy-client` for profiling, `rapier3d` for physics.

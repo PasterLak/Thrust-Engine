@@ -1,6 +1,7 @@
 static float2 ripple(float time, float2 p, float2 heading, float span, float speed) {
     float phase = dot(p, heading) * 6.2831853 / span - time * speed;
-    return heading * cos(phase + 1.7 * valueNoise(p / span * 0.7));
+    float seen = 1.0 - smoothstep(0.25, 0.6, fwidth(dot(p, heading)) / span);
+    return heading * (seen * cos(phase + 1.7 * valueNoise(p / span * 0.7)));
 }
 
 fragment float4 water_fragment(MeshOut in [[stage_in]], constant Frame& frame [[buffer(0)]], texture2d<float> skyMap [[texture(3)]],

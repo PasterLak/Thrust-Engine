@@ -1,6 +1,6 @@
 #![allow(unsafe_code)]
 
-use crate::context::{Gpu, MetalContext};
+use crate::context::{Gpu, MetalContext, limits};
 use crate::formats::{format, pack_color, row_bytes, stored_bytes};
 use crate::pass::{Encoder, Pass, Slot, Unit, fragment_bytes, fragment_texture, screen, vertex_bytes};
 use crate::pipelines::{Pipelines, Shaders};
@@ -9,9 +9,9 @@ use crate::targets::{PassPlan, RawTexture, Shadows, Targets};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::ProtocolObject;
 use objc2_metal::{
-    MTLBlitCommandEncoder, MTLBuffer, MTLCommandBuffer, MTLCommandEncoder, MTLDevice, MTLDrawable,
-    MTLGPUFamily, MTLOrigin, MTLRenderCommandEncoder, MTLResourceOptions, MTLSize, MTLStorageMode,
-    MTLTextureDescriptor, MTLTextureUsage,
+    MTLBlitCommandEncoder, MTLBuffer, MTLCommandBuffer, MTLCommandEncoder, MTLDevice, MTLDrawable, MTLOrigin,
+    MTLRenderCommandEncoder, MTLResourceOptions, MTLSize, MTLStorageMode, MTLTextureDescriptor,
+    MTLTextureUsage,
 };
 use objc2_quartz_core::CAMetalDrawable;
 use std::cell::RefCell;
@@ -25,8 +25,6 @@ use thrust_raster::{Quality, RendererConfig};
 const SHADOW_SLOPE: f32 = 1.6;
 const SHADOW_UNITS: f32 = 2.0;
 const SHARPENING: f32 = 0.35;
-const LARGEST_TEXTURE: u32 = 16_384;
-const UNIFORM_ALIGNMENT: usize = 256;
 
 pub struct Buffer {
     pub(crate) raw: RawBuffer,
@@ -63,34 +61,6 @@ fn size(width: usize, height: usize) -> MTLSize {
 
 fn origin(x: usize, y: usize) -> MTLOrigin {
     MTLOrigin { x, y, z: 0 }
-}
-
-fn limits(gpu: &Gpu, wanted: Option<TextureCoding>) -> Result<Limits> {
-    let blocks = gpu.supportsBCTextureCompression();
-    let mobile = gpu.supportsFamily(MTLGPUFamily::Apple2);
-    let coding = wanted.unwrap_or(match (blocks, mobile) {
-        (true, _) => TextureCoding::Bc,
-        (false, true) => TextureCoding::Etc2,
-        (false, false) => TextureCoding::Plain,
-    });
-    let known = match coding {
-        TextureCoding::Bc => blocks,
-        TextureCoding::Etc2 => mobile,
-        TextureCoding::Plain => true,
-    };
-    if !known {
-        let text = format!("this GPU has no {coding:?} textures");
-        return Err(Error::new("metal.limit", text));
-    }
-    let samples = [8, 4, 2]
-        .into_iter()
-        .find(|count| gpu.supportsTextureSampleCount(*count));
-    Ok(Limits {
-        coding,
-        largest_texture: LARGEST_TEXTURE,
-        uniform_alignment: UNIFORM_ALIGNMENT,
-        samples: samples.unwrap_or(1) as u32,
-    })
 }
 
 fn possible(gpu: &Gpu, quality: &Quality) -> Quality {
