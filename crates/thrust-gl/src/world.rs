@@ -16,12 +16,19 @@ const RAINY: u8 = 4;
 const SWAYS: u8 = 8;
 const CHOOSES: u8 = 16;
 const SKINNED: u8 = 32;
+const OWN: u8 = 6;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
 struct Record {
     rows: [[f32; 4]; 3],
     motion: [f32; 4],
+}
+
+struct Figure {
+    instance: u32,
+    center: Vec3,
+    radius: f32,
 }
 
 struct Mover {
@@ -44,6 +51,7 @@ pub(crate) struct World {
     states: Vec<u8>,
     count: usize,
     movers: Vec<Mover>,
+    figures: Vec<Figure>,
     map: Texture,
     changed: Vec<u32>,
     masks: Vec<u8>,
@@ -64,6 +72,25 @@ fn hash(x: f32, y: f32) -> f32 {
 fn smooth(from: f32, to: f32, value: f32) -> f32 {
     let t = ((value - from) / (to - from)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
+}
+
+fn first_state(visibility: Visibility, motion: Motion) -> u8 {
+    let own = match (visibility, motion) {
+        (_, Motion::Blanket { .. }) | (Visibility::Interior | Visibility::Veil, _) => 0,
+        (Visibility::Solid, _) => SEEN | CASTS,
+        (Visibility::Shadowless, _) => SEEN,
+        (Visibility::RainOnly, _) => return SEEN | SEEN << OWN | RAINY,
+    };
+    own | own << OWN
+}
+
+fn shown(state: u8, on: bool) -> u8 {
+    let hidden = state & !(SEEN | CASTS);
+    if on {
+        hidden | state >> OWN & (SEEN | CASTS)
+    } else {
+        hidden
+    }
 }
 
 fn moves(motion: Motion) -> bool {
@@ -168,6 +195,7 @@ impl World {
             states: vec![0; limit],
             count: 0,
             movers: Vec::with_capacity(limit.min(1024)),
+            figures: Vec::new(),
             map: device.texture(layout)?,
             changed: Vec::with_capacity(limit * 2),
             masks: vec![0; limit],
@@ -183,12 +211,7 @@ impl World {
     }
 
     pub fn set(&mut self, index: usize, instance: &Instance, shape: &Shape, skin: Option<[f32; 4]>) {
-        let mut state = match instance.visibility {
-            Visibility::Solid => SEEN | CASTS,
-            Visibility::Shadowless => SEEN,
-            Visibility::RainOnly => SEEN | RAINY,
-            Visibility::Interior | Visibility::Veil => 0,
-        };
+        let mut state = first_state(instance.visibility, instance.motion);
         let (kind, motion) = instance.motion.record();
         let motion = match (skin, instance.motion) {
             (Some(skin), _) => {
@@ -206,9 +229,6 @@ impl World {
             }
             _ => [0.0; 4],
         };
-        if matches!(instance.motion, Motion::Guided | Motion::Blanket { .. }) {
-            state &= !(SEEN | CASTS);
-        }
         self.movers.retain(|mover| mover.instance != index as u32);
         if moves(instance.motion) {
             self.movers.push(Mover {
@@ -221,10 +241,36 @@ impl World {
         self.states[index] = state;
         self.records[index].motion = motion;
         self.count = self.count.max(index + 1);
+        if skin.is_some() {
+            self.remember(index, shape.center, shape.radius);
+        }
         self.transform(index, &instance.transform, shape.center, shape.radius);
     }
 
+    fn figure(&self, index: usize) -> std::result::Result<usize, usize> {
+        self.figures
+            .binary_search_by_key(&(index as u32), |figure| figure.instance)
+    }
+
+    fn remember(&mut self, index: usize, center: Vec3, radius: f32) {
+        let figure = Figure {
+            instance: index as u32,
+            center,
+            radius,
+        };
+        match self.figure(index) {
+            Ok(place) => self.figures[place] = figure,
+            Err(place) => self.figures.insert(place, figure),
+        }
+    }
+
     fn transform(&mut self, index: usize, matrix: &Affine3A, center: Vec3, radius: f32) {
+        let (mut center, mut radius) = (center, radius);
+        if self.states[index] & SKINNED != 0
+            && let Ok(place) = self.figure(index)
+        {
+            (center, radius) = (self.figures[place].center, self.figures[place].radius);
+        }
         self.records[index].rows = matrix_rows(matrix);
         self.changed.push(index as u32);
         self.bound(index, matrix, center, radius);
@@ -240,17 +286,15 @@ impl World {
         self.spheres[index] = [x, y, z, radius * stretch(matrix) * sway];
     }
 
-    pub fn guide(&mut self, index: usize, transform: Option<Affine3A>, shape: &Shape, casts: bool) {
-        match transform {
-            Some(matrix) => {
-                self.states[index] |= SEEN | if casts { CASTS } else { 0 };
-                self.transform(index, &matrix, shape.center, shape.radius);
-            }
-            None => self.states[index] &= !(SEEN | CASTS),
+    pub fn guide(&mut self, index: usize, transform: Option<Affine3A>, shape: &Shape) {
+        self.states[index] = shown(self.states[index], transform.is_some());
+        if let Some(matrix) = transform {
+            self.transform(index, &matrix, shape.center, shape.radius);
         }
     }
 
     pub fn reshape(&mut self, index: usize, center: Vec3, radius: f32) {
+        self.remember(index, center, radius);
         let [x, y, z] = self.records[index].rows;
         let matrix = Affine3A::from_cols(
             Vec3A::new(x[0], y[0], z[0]),
@@ -403,6 +447,23 @@ mod tests {
             });
             assert_eq!(shown.count(), 1, "{x} {z} from {eye}");
         }
+    }
+
+    #[test]
+    fn guiding_keeps_what_an_instance_may_show() {
+        for (visibility, bits) in [
+            (Visibility::Solid, SEEN | CASTS),
+            (Visibility::Shadowless, SEEN),
+            (Visibility::RainOnly, SEEN),
+            (Visibility::Interior, 0),
+        ] {
+            let state = first_state(visibility, Motion::Guided);
+            assert_eq!(state & (SEEN | CASTS), bits, "{visibility:?}");
+            let hidden = shown(state, false);
+            assert_eq!(hidden & (SEEN | CASTS), 0, "{visibility:?}");
+            assert_eq!(shown(hidden, true), state, "{visibility:?}");
+        }
+        assert_eq!(first_state(Visibility::Solid, Motion::Blanket { depth: 0.1 }), 0);
     }
 
     #[test]

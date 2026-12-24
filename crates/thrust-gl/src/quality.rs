@@ -58,6 +58,7 @@ impl Quality {
         self.shadow_taps = self.shadow_taps.clamp(1, 16);
         self.lamps_per_cell = if self.lamps_per_cell > 4 { 8 } else { 4 };
         self.texture_side = self.texture_side.clamp(64, largest);
+        self.anisotropy = self.anisotropy.max(1.0);
         self
     }
 

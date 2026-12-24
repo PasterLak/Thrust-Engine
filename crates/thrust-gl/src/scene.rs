@@ -97,7 +97,7 @@ impl Scene {
     pub fn guide(&mut self, id: usize, transform: Option<Affine3A>) {
         if let Some(index) = self.instance(id) {
             let shape = self.meshes.shapes[self.world.mesh_of(index)];
-            self.world.guide(index, transform, &shape, true);
+            self.world.guide(index, transform, &shape);
         }
     }
 
