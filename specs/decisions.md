@@ -50,9 +50,12 @@ Format: choice, reason, cost, and what would reverse it. Versions were checked o
 | D43 | Emitters are described by numbers and grouped by how matter is drawn (volume, later particles and liquids), not by substance | Smoke, steam and fire need no engine change, one shader to optimize | Special looks have to fit the common parameters | A substance cannot be expressed with them |
 | D44 | Project library with its own static copy of the engine, checked by a fingerprint, `libloading` in `thrust-reload` | No shared engine library, no cost when shipped. `wrap_systems` stays `#[inline]`: as an ordinary function it slowed `Schedule::run` from 200 to 345 ns per 100 empty systems | Old libraries stay loaded, parallel loops enter as guests | Load time or memory of the copies hurts |
 | D45 | Changed types move by field name through reflection values | Works for any registered type, tested before the world changes | Slow for millions of rows, development only | Reloads with large worlds take too long |
+| D60 | Two eyes as two sets of passes in one graph after shared world updates, no multiview | Primary visibility is traced in compute, so no draw exists to share. Transient images are reused by the second eye | Tracing costs twice | Raster becomes the main path |
+| D61 | `openxr` with the loader built from source (`static`) | Maintained bindings, no library to ship or find | CMake and a C++ compiler at build time, only for `thrust-xr` | The loader is no longer portable enough |
+| D62 | `DeviceHost` passes Vulkan infos and handles as untyped pointers between `thrust-gpu` and `thrust-xr` | The runtime must create the instance and device, and Vulkan types stay inside `thrust-gpu` | Both sides rely on a documented meaning, recorded in `specs/safety.md` | OpenXR offers another way |
 
 ## Candidates to confirm when first needed
-`gpu-allocator` for GPU memory, `winit` for windows (0.31 is still beta, so compare the stable release and direct Win32), `glam` for math, `meshopt` for meshlets, `gltf` for import, `tracy-client` for profiling, `rapier3d` for physics, `openxr` for VR.
+`gpu-allocator` for GPU memory, `winit` for windows (0.31 is still beta, so compare the stable release and direct Win32), `glam` for math, `meshopt` for meshlets, `gltf` for import, `tracy-client` for profiling, `rapier3d` for physics.
 
 ## Open questions
 | Id | Question | Needed by | Current lean |
