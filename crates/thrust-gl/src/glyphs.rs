@@ -156,7 +156,7 @@ mod tests {
     #[test]
     fn a_full_texture_is_reported_and_can_be_emptied() {
         let Some(mut glyphs) = glyphs() else { return };
-        for size in 100..160 {
+        for size in 100..300 {
             glyphs.get('W', size, |_, _| Ok(())).expect("letter");
             glyphs.get('M', size, |_, _| Ok(())).expect("letter");
         }
