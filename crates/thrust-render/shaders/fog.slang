@@ -57,7 +57,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float depth = fogDistance(float(slice) + random.next());
     float2 uv = (float2(cell) + random.next2()) / float2(FOG_TILE);
     float3 direction = primaryDirection(frame, uv);
-    float3 position = frame->eye + direction * depth;
+    float3 position = primaryOrigin(frame, uv) + direction * depth;
     float density = fogDensity(frame, position);
     float3 key = frame->lightDirection;
     float mu = dot(direction, key);
@@ -74,10 +74,10 @@ void main(uint3 id: SV_DispatchThreadID) {
     float4 result = float4(light * density, density);
     if (frame->reset == 0) {
         float2 centered = (float2(cell) + 0.5) / float2(FOG_TILE);
-        float3 middle = frame->eye + primaryDirection(frame, centered) * fogDistance(float(slice) + 0.5);
+        float3 middle = primaryOrigin(frame, centered) + primaryDirection(frame, centered) * fogDistance(float(slice) + 0.5);
         float2 old = projectPrevious(frame, middle);
         if (all(old > 0.0) && all(old < 1.0)) {
-            float4 history = sampleFog(frame->previousFog, old, fogSlice(length(middle - frame->previousEye)) - 0.5);
+            float4 history = sampleFog(frame->previousFog, old, fogSlice(seenFrom(frame, frame->previousEye, middle)) - 0.5);
             result = lerp(history, result, 0.07);
         }
     }

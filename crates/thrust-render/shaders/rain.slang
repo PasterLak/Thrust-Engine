@@ -193,6 +193,7 @@ float farthestDepth(Frame* frame, uint2 corner) {
 void findPrecipitation(Frame* frame, uint2 group, uint thread) {
     if (thread >= JOBS) return;
     heldCount[thread] = 0;
+    if (frame->parallel != 0) return;
     uint block = thread % BLOCKS;
     uint layer = thread / BLOCKS;
     uint2 corner = group * 8 + uint2(block & 1, block >> 1) * BLOCK;

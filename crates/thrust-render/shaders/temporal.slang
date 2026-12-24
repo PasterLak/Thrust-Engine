@@ -15,7 +15,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float2 uv = (float2(id.xy) + 0.5 + frame->jitter) / float2(frame->size);
     float2 previousUv = uv + images[frame->motion][id.xy].rg;
     float3 position = worldPosition(frame, id.xy, distance);
-    float expected = length(position - frame->previousEye);
+    float expected = seenFrom(frame, frame->previousEye, position);
     float3 normal = decodeOct(images[frame->normals][id.xy].zw);
 
     float4 history = float4(0.0);
@@ -25,7 +25,7 @@ void main(uint3 id: SV_DispatchThreadID) {
         float2 texel = previousUv * float2(frame->previousSize) - 0.5;
         int2 base = int2(floor(texel));
         float2 f = texel - floor(texel);
-        float view = abs(dot(normal, normalize(position - frame->previousEye)));
+        float view = abs(dot(normal, frame->parallel != 0 ? frame->forward : normalize(position - frame->previousEye)));
         float tolerance = expected * (0.012 + 0.006 / max(view, 0.05)) + 0.02;
         for (int i = 0; i < 4; i++) {
             int2 offset = int2(i & 1, i >> 1);

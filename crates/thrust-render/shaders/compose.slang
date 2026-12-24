@@ -69,6 +69,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float distance = images[frame->depth][id.xy].r;
     float2 uv = pixelUv(frame, id.xy);
     float3 direction = primaryDirection(frame, uv);
+    float3 eye = primaryOrigin(frame, uv);
     if (isHidden(frame, uv)) {
         images[frame->hdr][id.xy] = float4(0.0, 0.0, 0.0, 1.0);
         return;
@@ -77,7 +78,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float dither = grain.next();
     if (distance >= FAR) {
         writeGuides(frame, id.xy, float3(0.5), float3(0.0), float3(0.0), 0.0, UNREACHED);
-        float3 sky = applyVolume(frame, addVolumes(frame, celestial(frame, direction, true), frame->eye, direction, distance, dither), uv, FOG_FAR);
+        float3 sky = applyVolume(frame, addVolumes(frame, celestial(frame, direction, true), eye, direction, distance, dither), uv, FOG_FAR);
         if (STUDIO) sky = finishStudio(frame, sky, direction, 1e9);
         images[frame->hdr][id.xy] = float4(sky, 1.0);
         return;
@@ -109,7 +110,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float glow = material.y * material.y * 16.0;
     bool water = material.z > 0.75;
     bool foliage = material.z > 0.25 && !water;
-    float3 position = frame->eye + direction * distance;
+    float3 position = eye + direction * distance;
     float3 view = -direction;
     if (STUDIO) {
         float dim = 1.0 - saturate(luminance(light.rgb) / max(luminance(frame->studioAmbient), 1e-4));
@@ -166,7 +167,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     if (!foliage) color += keySpecular(shading, view, key, f0, roughness) * frame->lightColor * light.a;
     if (layers.coat > 0.0) color = color * (1.0 - over) + layers.coat * coatShine(shading, view, key) * frame->lightColor * light.a;
     if (!STUDIO && abs(material.z - SNOW_KIND) < 0.02 && light.a > 0.0) {
-        color += snowGlitter(frame, position, shading, view, distance * 2.0 * frame->tanY / float(frame->size.y)) * frame->lightColor * light.a;
+        color += snowGlitter(frame, position, shading, view, distance * pixelCone(frame, distance, frame->size.y)) * frame->lightColor * light.a;
     }
     float3 scale = environmentScale(f0, roughness, nv) * (1.0 - over);
     bool gathered = reconstructs(frame);
@@ -213,5 +214,5 @@ void main(uint3 id: SV_DispatchThreadID) {
     writeGuides(frame, id.xy, seen, scale + over, shading, roughness, reach);
     if (STUDIO) color = finishStudio(frame, addHaze(frame, color, position.y), direction, distance);
     float steady = water && frame->rain > 0.0 ? lerp(1.0, 0.3, frame->rain * saturate(1.5 - distance * 0.07)) : 1.0;
-    images[frame->hdr][id.xy] = float4(applyVolume(frame, addVolumes(frame, applyFog(frame, color, direction, distance), frame->eye, direction, distance, dither), uv, distance), steady);
+    images[frame->hdr][id.xy] = float4(applyVolume(frame, addVolumes(frame, applyFog(frame, color, direction, distance), eye, direction, distance, dither), uv, distance), steady);
 }

@@ -57,13 +57,14 @@ void main(uint3 id: SV_DispatchThreadID) {
     Random random = Random(id.xy, frame->index, 53);
     float2 uv = pixelUv(frame, id.xy);
     int rays = isAside(frame, uv) ? 1 : 3;
-    float spread = 2.0 * frame->tanY / float(frame->size.y);
     float3 first = primaryDirection(frame, uv);
     float distance = images[frame->depth][id.xy].r;
-    float3 origin = frame->eye + first * max(distance * 0.998 - 0.01, 0.0);
+    float spread = pixelCone(frame, distance, frame->size.y);
+    float3 eye = primaryOrigin(frame, uv);
+    float3 origin = eye + first * max(distance * 0.998 - 0.01, 0.0);
     Hit hit = traceClosest(frame, origin, first, FAR, visibleMask(frame), spread);
     if (!isGlass(frame, hit)) {
-        origin = frame->eye;
+        origin = eye;
         hit = traceClosest(frame, origin, first, FAR, visibleMask(frame), spread);
     }
     bool renews = renewsLight(frame, id.xy);
@@ -105,6 +106,6 @@ void main(uint3 id: SV_DispatchThreadID) {
     }
     if (any(isnan(color)) || any(isinf(color))) color = float3(0.0);
     Random grain = Random(id.xy, frame->index, 31);
-    color = addVolumes(frame, applyFog(frame, color, first, distance), frame->eye, first, distance, grain.next());
+    color = addVolumes(frame, applyFog(frame, color, first, distance), eye, first, distance, grain.next());
     images[frame->hdr][id.xy] = float4(applyVolume(frame, color, uv, distance), 1.0);
 }

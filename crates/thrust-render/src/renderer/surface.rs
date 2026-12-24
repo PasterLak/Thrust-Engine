@@ -1,11 +1,38 @@
 use super::Renderer;
 use crate::canvas::Canvas;
 use crate::scene::Board;
-use thrust_core::math::Vec2;
+use crate::tracks::{Footprint, Presser, Splash};
+use thrust_core::math::{Vec2, Vec3};
 use thrust_core::{Result, bytemuck};
 use thrust_gpu::{BufferKind, Gpu};
 
 impl Renderer {
+    pub fn tread(&mut self, print: Footprint) {
+        let time = self.previous.map_or(0.0, |frame| frame.time);
+        if let Some(tracks) = self.scene.as_mut().and_then(|scene| scene.tracks.as_mut()) {
+            tracks.tread(print, time);
+        }
+    }
+
+    pub fn splash(&mut self, splash: Splash) {
+        let time = self.previous.map_or(0.0, |frame| frame.time);
+        if let Some(tracks) = self.scene.as_mut().and_then(|scene| scene.tracks.as_mut()) {
+            tracks.splash(splash, time);
+        }
+    }
+
+    pub fn stand(&mut self, place: Option<Vec3>) {
+        if let Some(tracks) = self.scene.as_mut().and_then(|scene| scene.tracks.as_mut()) {
+            tracks.stand(place);
+        }
+    }
+
+    pub fn press(&mut self, objects: impl Iterator<Item = Presser>) {
+        if let Some(tracks) = self.scene.as_mut().and_then(|scene| scene.tracks.as_mut()) {
+            tracks.press(objects);
+        }
+    }
+
     pub fn set_target(&mut self, milliseconds: f32) {
         self.scaler.set_target(milliseconds);
     }
@@ -27,6 +54,7 @@ impl Renderer {
             return Ok(());
         }
         self.targets.resize(gpu, &mut self.graph, output)?;
+        self.composed = false;
         if let Some(second) = &mut self.second {
             second.resize(gpu, output)?;
         }

@@ -19,9 +19,10 @@ float4 takeSmooth(Board* board, float2 place) {
 
 float3 meet(Frame* frame, Board* board, float2 uv) {
     float3 direction = primaryDirection(frame, uv);
+    float3 origin = primaryOrigin(frame, uv);
     float3 normal = cross(board->down, board->right);
-    float distance = dot(board->corner - frame->eye, normal) / min(dot(direction, normal), -1e-8);
-    float3 local = frame->eye + direction * distance - board->corner;
+    float distance = dot(board->corner - origin, normal) / min(dot(direction, normal), -1e-8);
+    float3 local = origin + direction * distance - board->corner;
     return float3(dot(local, board->right) / dot(board->right, board->right), dot(local, board->down) / dot(board->down, board->down),
                   dot(direction, normal) < 0.0 ? distance : -1.0);
 }

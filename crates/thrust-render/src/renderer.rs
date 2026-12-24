@@ -4,6 +4,7 @@ mod effects;
 mod eyes;
 mod framing;
 mod inhabitants;
+mod panes;
 mod passes;
 mod projection;
 mod raster;
@@ -26,10 +27,9 @@ use crate::skins::Actor;
 use crate::studio::Studio;
 use crate::sun::Environment;
 use crate::targets::Targets;
-use crate::tracks::{Footprint, Presser, Splash};
 use crate::volumes::{VolumeEmitter, Volumes};
 use effects::{PATH_PASS, PathTracer};
-use eyes::{Moment, SecondEye, first_exposure};
+use eyes::{Moment, SecondEye, first_exposure, unusable};
 
 use record::Work;
 use reservoirs::Reservoirs;
@@ -38,7 +38,7 @@ use std::sync::Arc;
 use std::time::Instant;
 use thrust_asset::{AssetStore, Vertex};
 use thrust_core::bytemuck::{self, Zeroable, bytes_of};
-use thrust_core::math::{Affine3A, Vec3};
+use thrust_core::math::Affine3A;
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, ImageId, PassTiming, Scope};
 use thrust_graph::Graph;
@@ -48,6 +48,7 @@ const FRAME_COPIES: usize = 2;
 
 pub(crate) use eyes::Camera;
 pub use eyes::Eyes;
+pub use panes::{Lens, MAX_PANES, Pane, Panes};
 #[cfg(test)]
 pub(crate) use projection::projection;
 
@@ -94,6 +95,10 @@ pub struct Renderer {
     focus: f32,
     studio: Option<Studio>,
     second: Option<SecondEye>,
+    panes: Vec<SecondEye>,
+    composed: bool,
+    watchers: [[f32; 4]; MAX_PANES - 1],
+    corners: [Option<[u32; 2]>; MAX_PANES],
     headset: bool,
     boards: Boards,
     backdrop: Option<Shown>,
@@ -164,6 +169,10 @@ impl Renderer {
             focus: 0.0,
             studio,
             second: None,
+            panes: Vec::new(),
+            composed: false,
+            watchers: [[0.0; 4]; MAX_PANES - 1],
+            corners: [None; MAX_PANES],
             headset: false,
             boards: Boards::new(gpu)?,
             backdrop: None,
@@ -211,7 +220,8 @@ impl Renderer {
         }
         self.scene = Some(scene);
         self.previous = None;
-        self.second.iter_mut().for_each(SecondEye::forget);
+        let states = self.second.iter_mut().chain(&mut self.panes);
+        states.for_each(SecondEye::forget);
         Ok(stats)
     }
 
@@ -239,32 +249,6 @@ impl Renderer {
 
     pub fn actor(&mut self, instance: usize) -> Option<Actor<'_>> {
         self.scene.as_mut()?.actors.actor(instance)
-    }
-
-    pub fn tread(&mut self, print: Footprint) {
-        let time = self.previous.map_or(0.0, |frame| frame.time);
-        if let Some(tracks) = self.scene.as_mut().and_then(|scene| scene.tracks.as_mut()) {
-            tracks.tread(print, time);
-        }
-    }
-
-    pub fn splash(&mut self, splash: Splash) {
-        let time = self.previous.map_or(0.0, |frame| frame.time);
-        if let Some(tracks) = self.scene.as_mut().and_then(|scene| scene.tracks.as_mut()) {
-            tracks.splash(splash, time);
-        }
-    }
-
-    pub fn stand(&mut self, place: Option<Vec3>) {
-        if let Some(tracks) = self.scene.as_mut().and_then(|scene| scene.tracks.as_mut()) {
-            tracks.stand(place);
-        }
-    }
-
-    pub fn press(&mut self, objects: impl Iterator<Item = Presser>) {
-        if let Some(tracks) = self.scene.as_mut().and_then(|scene| scene.tracks.as_mut()) {
-            tracks.press(objects);
-        }
     }
 
     pub fn set_volumes(&mut self, emitters: &[VolumeEmitter]) {
@@ -374,6 +358,7 @@ impl Renderer {
         environment: &Environment,
     ) -> Result<Commands<'a>> {
         self.second.iter_mut().for_each(SecondEye::forget);
+        self.leave_panes(gpu)?;
         let camera = Camera::on_monitor(view, self.output);
         self.render_cameras(gpu, &[camera], &Moment::of(view), environment)
     }
@@ -415,8 +400,8 @@ impl Renderer {
         }
         self.prepare_effects(gpu)?;
         self.prepare_lines(gpu)?;
-        let mut frames = [FrameData::zeroed(); 2];
-        let mut addresses = [0; 2];
+        let mut frames = [FrameData::zeroed(); MAX_PANES];
+        let mut addresses = [0; MAX_PANES];
         for (index, camera) in cameras.iter().enumerate() {
             (frames[index], addresses[index]) = self.for_eye(index, |renderer| {
                 renderer.prepare_eye(gpu, camera, moment, environment)
@@ -457,6 +442,9 @@ impl Renderer {
                 renderer.previous = Some(*data);
             });
         }
+        if self.composed {
+            self.previous = Some(frames[0]);
+        }
         self.index = self.index.wrapping_add(1);
         Ok(commands)
     }
@@ -478,7 +466,7 @@ impl Renderer {
         }
         self.apply_effects(gpu, &mut data)?;
         self.volumes.apply(gpu, &mut data)?;
-        let eye = camera.order.saturating_sub(1) as usize;
+        let eye = camera.pane as usize;
         self.boards.aim(eye, &data);
         if !self.boards.is_empty(eye) {
             data.boards = self.boards.write(gpu)?;

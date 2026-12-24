@@ -32,11 +32,11 @@ Hit drawnHit(Frame* frame, uint2 pixel, float3 direction) {
     return hit;
 }
 
-Hit primaryHit(Frame* frame, uint2 pixel, float3 direction, float spread) {
-    if (frame->raster == nullptr) return traceClosest(frame, frame->eye, direction, FAR, visibleMask(frame), spread);
+Hit primaryHit(Frame* frame, uint2 pixel, float3 eye, float3 direction, float spread) {
+    if (frame->raster == nullptr) return traceClosest(frame, eye, direction, FAR, visibleMask(frame), spread);
     Hit drawn = drawnHit(frame, pixel, direction);
     if (!mayTrace(frame, pixel, drawn.valid ? drawn.distance : FAR)) return drawn;
-    Hit traced = traceClosest(frame, frame->eye, direction, drawn.valid ? drawn.distance : FAR, TRACED_BIT >> 24, spread);
+    Hit traced = traceClosest(frame, eye, direction, drawn.valid ? drawn.distance : FAR, TRACED_BIT >> 24, spread);
     return traced.valid ? traced : drawn;
 }
 
@@ -47,11 +47,13 @@ void main(uint3 id: SV_DispatchThreadID) {
     if (any(id.xy >= frame->size)) return;
     float2 uv = pixelUv(frame, id.xy);
     float3 direction = primaryDirection(frame, uv);
-    float spread = 2.0 * frame->tanY / float(frame->size.y);
+    float3 eye = primaryOrigin(frame, uv);
+    float spread = pixelCone(frame, FAR, frame->size.y);
     Hit hit = {};
-    if (!isHidden(frame, uv)) hit = primaryHit(frame, id.xy, direction, spread);
+    if (!isHidden(frame, uv)) hit = primaryHit(frame, id.xy, eye, direction, spread);
     float distance = hit.valid ? hit.distance : FAR;
-    float3 position = frame->eye + direction * distance;
+    spread = pixelCone(frame, distance, frame->size.y);
+    float3 position = eye + direction * distance;
     float3 earlier = position;
     bool moving = false;
     if (hit.valid) {
@@ -78,7 +80,7 @@ void main(uint3 id: SV_DispatchThreadID) {
         return;
     }
     startNotes(frame, id.xy);
-    Surface surface = resolveSeen(frame, hit, frame->eye, direction, spread);
+    Surface surface = resolveSeen(frame, hit, eye, direction, spread);
     sendNote(frame, id.xy);
     float glow = max(surface.emission.r, max(surface.emission.g, surface.emission.b));
     glow = glow > 0.002 ? glow : 0.0;

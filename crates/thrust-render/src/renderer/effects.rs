@@ -97,14 +97,18 @@ impl Renderer {
     }
 
     pub(super) fn apply_effects(&mut self, gpu: &Gpu, data: &mut FrameData) -> Result<()> {
-        data.aperture = self.settings.depth_of_field;
+        let lens = if self.composed { 0.0 } else { 1.0 };
+        data.aperture = self.settings.depth_of_field * lens;
         data.focus = self.focus;
         data.paper_white = self.settings.paper_white.unwrap_or(0.0);
         let exposed = SHUTTER_SECONDS / data.delta.max(1e-4);
-        data.shutter = self.settings.motion_blur * exposed.min(LONGEST_SHUTTER);
+        data.shutter = lens * self.settings.motion_blur * exposed.min(LONGEST_SHUTTER);
         if let Some(buffer) = self.paths.buffer {
             let still = self.previous.is_some_and(|before| {
-                before.eye == data.eye && before.forward == data.forward && before.tan_y == data.tan_y
+                before.eye == data.eye
+                    && before.forward == data.forward
+                    && before.tan_y == data.tan_y
+                    && before.up == data.up
             });
             self.paths.samples = if still && data.reset == 0 {
                 self.paths.samples + 1

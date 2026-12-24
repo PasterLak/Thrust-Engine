@@ -3,6 +3,7 @@ use thrust_core::bytemuck::{Pod, Zeroable};
 
 pub(crate) const NO_TEXTURE: u32 = u32::MAX;
 const LAYERED: u32 = 1 << 21;
+pub(crate) const SCREEN: u32 = 1 << 22;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]

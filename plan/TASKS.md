@@ -70,7 +70,7 @@ Widens the range of projects:
 - [ ] X.15 | 002, 004 | Project-defined material shaders in place of scene-specific flags such as `TARMAC` and `BIRCH` | A sample adds a material without an engine change
 - [ ] X.16 | 011 | GPU sprites, 2D shapes, SDF text and UI drawing | 10 000 sprites in one benchmark, text sharp at any scale
 - [x] X.17 | 006 | Debug lines and shapes | Costs nothing when unused
-- [ ] X.18 | 004 | Orthographic camera, split screen and render to texture | A sample shows two views and a minimap
+- [x] X.18 | 028 | Orthographic camera, split screen and render to texture | A sample shows two views and a minimap
 - [x] X.19 | 004, 008 | HDRI environment maps | A loaded map lights the scene and shows in reflections
 - [ ] X.20 | 004 | Large worlds by origin shifting per view, open question Q5 | No jitter 100 km from the origin
 

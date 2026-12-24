@@ -33,7 +33,7 @@ void main() {
         float ahead = dot(toward, frame->forward);
         float2 uv = float2(-1.0);
         float seen = 0.0;
-        if (ahead > 0.0) {
+        if (ahead > 0.0 && frame->parallel == 0) {
             float3 aside = toward - frame->axis * ahead;
             uv = float2(dot(aside, frame->right) / (ahead * frame->tanX) * 0.5 + 0.5, 0.5 - dot(aside, frame->up) / (ahead * frame->tanY) * 0.5);
             for (int tap = 0; tap < 16; tap++) {

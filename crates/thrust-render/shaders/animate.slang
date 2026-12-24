@@ -104,17 +104,22 @@ void drift(InstanceRecord record, float time, out float4 rows[3]) {
     for (int row = 0; row < 3; row++) rows[row].xyz *= max(size, 0.01);
 }
 
-float gapTo(float2 eye, float2 center, float size) {
-    return length(max(abs(eye - center) - size * 0.5, 0.0));
+float gapTo(Frame* frame, float2 center, float size) {
+    float gap = length(max(abs(frame->eye.xz - center) - size * 0.5, 0.0));
+    for (int i = 0; i < 3; i++) {
+        float4 watcher = frame->watchers[i];
+        if (watcher.w > 0.0) gap = min(gap, length(max(abs(watcher.xz - center) - size * 0.5, 0.0)));
+    }
+    return gap;
 }
 
-bool detailVisible(InstanceRecord record, float2 eye) {
+bool detailVisible(Frame* frame, InstanceRecord record) {
     float size = record.motion.x;
     float range = record.motion.y;
     float2 center = float2(record.rows[0].w, record.rows[2].w);
     float2 parent = (floor(center / (size * 2.0)) + 0.5) * size * 2.0;
-    bool refined = record.motion.z == 0.0 && gapTo(eye, center, size) < range * size;
-    bool reached = record.motion.w != 0.0 || gapTo(eye, parent, size * 2.0) < range * size * 2.0;
+    bool refined = record.motion.z == 0.0 && gapTo(frame, center, size) < range * size;
+    bool reached = record.motion.w != 0.0 || gapTo(frame, parent, size * 2.0) < range * size * 2.0;
     return reached && !refined;
 }
 
@@ -206,7 +211,7 @@ void main(uint3 id: SV_DispatchThreadID) {
         return;
     }
     pose(frame, record, frame->time, false, output.rows);
-    bool hidden = outOfSeason(frame, record) || record.kind == 4 && !detailVisible(record, frame->eye.xz);
+    bool hidden = outOfSeason(frame, record) || record.kind == 4 && !detailVisible(frame, record);
     output.packed = hidden ? record.packed & 0xffffff : record.packed;
     output.flags = 1u << 24;
     output.blas = record.blas;

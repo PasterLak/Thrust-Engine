@@ -41,9 +41,10 @@ pub(super) enum Shader {
     ParticleStep,
     Glass,
     Boards,
+    Panes,
 }
 
-const COMPUTE: [&str; 33] = [
+const COMPUTE: [&str; 34] = [
     "sky_map",
     "gbuffer",
     "lighting",
@@ -77,6 +78,7 @@ const COMPUTE: [&str; 33] = [
     "particle_step",
     "glass",
     "boards",
+    "view_panes",
 ];
 const DRAWING: [(&str, Stage); 6] = [
     ("cluster_mesh", Stage::Mesh),

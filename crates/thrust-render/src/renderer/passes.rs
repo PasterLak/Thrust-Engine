@@ -1,4 +1,6 @@
 use super::Renderer;
+use super::eyes::SecondEye;
+use super::panes::MAX_PANES;
 use super::record::Work;
 use super::shaders::Shader;
 use crate::backdrops::NO_BACKDROP;
@@ -26,7 +28,7 @@ pub(super) fn images<const N: usize>(ids: [ImageId; N]) -> [Resource; N] {
 
 pub(super) struct Declaring<'a> {
     pub graph: &'a mut Graph<Work>,
-    pub world: [Resource; 10],
+    pub world: [Resource; 10 + MAX_PANES],
 }
 
 impl Declaring<'_> {
@@ -66,6 +68,9 @@ impl Renderer {
         let [animated, previous] = self.scene.as_ref().map_or([Resource::Scene; 2], |scene| {
             [scene.animated, scene.previous].map(Resource::Buffer)
         });
+        let screens = std::array::from_fn::<_, MAX_PANES, _>(|index| {
+            image(self.panes.get(index).map_or(targets.sky, SecondEye::screen))
+        });
         let mut declaring = Declaring {
             graph: &mut graph,
             world: [
@@ -79,6 +84,10 @@ impl Renderer {
                 image(waves[0]),
                 image(waves[1]),
                 image(waves[2]),
+                screens[0],
+                screens[1],
+                screens[2],
+                screens[3],
             ],
         };
         self.declare_surroundings(&mut declaring, data, frame);
@@ -89,6 +98,7 @@ impl Renderer {
                 renderer.declare_output(&mut declaring, data, *frame, light);
             });
         }
+        self.declare_panes(&mut declaring, frames, addresses);
         self.graph = graph;
     }
 
@@ -377,7 +387,7 @@ impl Renderer {
         if data.debug != 0 {
             post.reads(Usage::Compute, &images([light, f.light]));
         }
-        let eye = data.view.saturating_sub(1) as usize;
+        let eye = data.pane as usize;
         if !self.boards.is_empty(eye) {
             let screen = [image(self.screen())];
             declaring

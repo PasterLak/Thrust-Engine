@@ -247,7 +247,8 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
             across = float2(dot(dualU, footWide), dot(dualV, footWide)) * 0.7071;
         }
         if (material.albedo != NO_TEXTURE) {
-            surface.albedo *= (wide ? sampleStretched(material.albedo, uv, along, across) : sampleMap(material.albedo, uv, lod)).rgb;
+            float3 texel = (wide ? sampleStretched(material.albedo, uv, along, across) : sampleMap(material.albedo, uv, lod)).rgb;
+            surface.albedo *= (flags & FLAG_SCREEN) != 0 ? pow(max(texel, 0.0), 2.2) : texel;
         }
         if (material.arm != NO_TEXTURE) {
             float3 arm = (wide ? sampleStretched(material.arm, uv, along, across) : sampleMap(material.arm, uv, lod)).rgb;
@@ -417,7 +418,7 @@ float3 cachedIndirect(Frame* frame, Surface surface, out bool known) {
     float2 uv = projectPrevious(frame, surface.position);
     if (any(uv <= 0.0) || any(uv >= 1.0)) return fallback;
     uint2 pixel = uint2(uv * float2(frame->previousSize));
-    float expected = length(surface.position - frame->previousEye);
+    float expected = seenFrom(frame, frame->previousEye, surface.position);
     float stored = textures[frame->previousDepth][pixel].r;
     if (abs(stored - expected) > expected * 0.03 + 0.05) return fallback;
     known = true;

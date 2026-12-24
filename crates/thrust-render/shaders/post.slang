@@ -74,7 +74,7 @@ float3 smoothGlow(Frame* frame, float2 uv, float level) {
 [numthreads(8, 8, 1)]
 void main(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID, uint thread: SV_GroupIndex) {
     Frame* frame = push.frame;
-    if (!STUDIO && (frame->rain > 0.0 || frame->snowfall > 0.0)) {
+    if (!STUDIO && frame->parallel == 0 && (frame->rain > 0.0 || frame->snowfall > 0.0)) {
         findPrecipitation(frame, group.xy, thread);
         GroupMemoryBarrierWithGroupSync();
     }
@@ -101,7 +101,7 @@ void main(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID, uint thread: S
     }
     color = STUDIO ? color + bloom * 0.12 : lerp(color, bloom / 5.0, 0.055);
     if ((frame->features & USE_FLARE) != 0) color += lensFlare(frame, uv, aspect);
-    if (!STUDIO && (frame->rain > 0.0 || frame->snowfall > 0.0 || frame->tracks != nullptr)) {
+    if (!STUDIO && frame->parallel == 0 && (frame->rain > 0.0 || frame->snowfall > 0.0 || frame->tracks != nullptr)) {
         float3 direction = primaryDirection(frame, uv);
         uint2 inner = uint2(uv * float2(frame->size));
         float distance = images[frame->depth][inner].r;

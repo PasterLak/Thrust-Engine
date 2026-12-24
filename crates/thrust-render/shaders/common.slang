@@ -450,7 +450,7 @@ struct Frame {
     uint view;
     float2 ahead;
     float fovea;
-    uint spare;
+    uint parallel;
     uint* hidden;
     LampNode* lampNodes;
     float* lampProfiles;
@@ -471,6 +471,9 @@ struct Frame {
     float2 backdropTurn;
     float backdropStrength;
     uint backdropSpare[3];
+    float4 watchers[3];
+    uint pane;
+    uint paneSpare[3];
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;
@@ -530,6 +533,7 @@ static const uint FLAG_BIRCH = 262144;
 static const uint FLAG_SKIN = 1u << 19;
 static const uint FLAG_LIGHT = 1u << 20;
 static const uint FLAG_LAYERED = 1u << 21;
+static const uint FLAG_SCREEN = 1u << 22;
 static const uint FLAG_GLASS = 1u << 30;
 static const uint FLAG_GLOW = 1u << 24;
 static const uint FLAG_INK = 1u << 25;
@@ -733,8 +737,24 @@ float gust(Frame* frame, float2 p, float time) {
 }
 
 float3 primaryDirection(Frame* frame, float2 uv) {
+    if (frame->parallel != 0) return frame->forward;
     float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
     return normalize(frame->axis + frame->right * (ndc.x * frame->tanX) + frame->up * (ndc.y * frame->tanY));
+}
+
+float3 primaryOrigin(Frame* frame, float2 uv) {
+    if (frame->parallel == 0) return frame->eye;
+    float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+    return frame->eye + frame->right * (ndc.x * frame->tanX) + frame->up * (ndc.y * frame->tanY);
+}
+
+float seenFrom(Frame* frame, float3 eye, float3 position) {
+    return frame->parallel != 0 ? dot(position - eye, frame->forward) : length(position - eye);
+}
+
+float pixelCone(Frame* frame, float distance, uint rows) {
+    float cone = 2.0 * frame->tanY / float(rows);
+    return frame->parallel != 0 ? cone / max(distance, 1e-2) : cone;
 }
 
 float2 projectPrevious(Frame* frame, float3 position) {
@@ -775,7 +795,8 @@ float2 pixelUv(Frame* frame, uint2 pixel) {
 }
 
 float3 worldPosition(Frame* frame, uint2 pixel, float distance) {
-    return frame->eye + primaryDirection(frame, pixelUv(frame, pixel)) * distance;
+    float2 uv = pixelUv(frame, pixel);
+    return primaryOrigin(frame, uv) + primaryDirection(frame, uv) * distance;
 }
 
 float highlightRoom(Frame* frame, float3 color, float scene) {
@@ -795,14 +816,18 @@ bool covered(Frame* frame, uint2 pixel) {
     return all(pixel >= corner) && all(pixel - corner < frame->overlaySize);
 }
 
-float3 applyOverlay(Frame* frame, uint2 pixel, float3 color) {
-    if (frame->overlaySize.x == 0) return color;
-    uint2 corner = (frame->outputSize - frame->overlaySize) / 2;
+float3 blendOverlay(Frame* frame, uint2 pixel, uint2 size, uint2 panelSize, float3 color) {
+    uint2 corner = (size - panelSize) / 2;
     uint2 place = pixel - corner;
-    if (any(pixel < corner) || any(place >= frame->overlaySize)) return color * 0.6;
-    uint packed = frame->overlay[place.y * frame->overlaySize.x + place.x];
+    if (any(pixel < corner) || any(place >= panelSize)) return color * 0.6;
+    uint packed = frame->overlay[place.y * panelSize.x + place.x];
     float4 panel = float4(packed & 255, (packed >> 8) & 255, (packed >> 16) & 255, packed >> 24) / 255.0;
     return lerp(color, panel.rgb, panel.a);
+}
+
+float3 applyOverlay(Frame* frame, uint2 pixel, float3 color) {
+    if (frame->overlaySize.x == 0) return color;
+    return blendOverlay(frame, pixel, frame->outputSize, frame->overlaySize, color);
 }
 
 #endif

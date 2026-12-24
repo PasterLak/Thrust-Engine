@@ -51,7 +51,7 @@ float3 sunLight(Frame* frame, Surface surface, float3 direction, bool foliage, f
     float nv = max(dot(surface.shading, view), 1e-3);
     float shape = min(a * a / max(d * d, 1e-9) * 0.25 / max(lerp(2.0 * nl * nv, nl + nv, a) * 0.5, 1e-3) * nl, 60.0);
     float3 fresnel = f0 + (1.0 - f0) * pow(1.0 - saturate(dot(view, h)), 5.0);
-    float3 sparks = surface.snow > 0.5 ? snowGlitter(frame, surface.position, surface.shading, view, length(surface.position - frame->eye) * 2.0 * frame->tanY / float(frame->outputSize.y)) : float3(0.0);
+    float3 sparks = surface.snow > 0.5 ? snowGlitter(frame, surface.position, surface.shading, view, seenFrom(frame, frame->eye, surface.position) * pixelCone(frame, seenFrom(frame, frame->eye, surface.position), frame->outputSize.y)) : float3(0.0);
     return frame->lightColor * visible * (base * nl + shape * fresnel * gloss + sparks);
 }
 
@@ -213,8 +213,8 @@ void main(uint3 id: SV_DispatchThreadID) {
     float2 offset = random.next2() + random.next2() - 0.5;
     float2 uv = (float2(id.xy) + offset) / float2(frame->outputSize);
     float3 direction = primaryDirection(frame, uv);
-    float3 eye = frame->eye;
-    if (frame->aperture > 0.0) {
+    float3 eye = primaryOrigin(frame, uv);
+    if (frame->aperture > 0.0 && frame->parallel == 0) {
         float focused = frame->focus > 0.0 ? 1.0 / frame->focus : frame->exposure[1];
         float3 target = eye + direction / (max(focused, 1e-4) * dot(direction, frame->forward));
         float2 u = random.next2();
@@ -222,7 +222,8 @@ void main(uint3 id: SV_DispatchThreadID) {
         eye += (frame->right * cos(2.0 * PI * u.y) + frame->up * sin(2.0 * PI * u.y)) * radius;
         direction = normalize(target - eye);
     }
-    float spread = 2.0 * frame->tanY / float(frame->outputSize.y);
+    float spread = pixelCone(frame, 1.0, frame->outputSize.y);
+    if (frame->parallel != 0) spread = 0.0;
     Random fixedNoise = Random(id.xy, 0, 71);
     float3 color = follow(frame, eye, direction, uv, spread, fixedNoise.next2(), random);
     if (any(isnan(color)) || any(isinf(color))) color = float3(0.0);

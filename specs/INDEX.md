@@ -28,6 +28,7 @@
 | 025 | 025-gl-kit.md | OpenGL 3.3 building blocks for games with their own shaders |
 | 026 | 026-metal.md | Metal renderer for Macs |
 | 027 | 027-shared-raster.md | What OpenGL and Metal share: passes, shader formulas, render scale. How to add a feature once |
+| 028 | 028-panes.md | split screen, maps with an orthographic lens, camera pictures on materials |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

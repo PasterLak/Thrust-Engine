@@ -27,7 +27,7 @@ impl Renderer {
         };
         let (t, now) = (&self.targets, self.history().0);
         let pool = [Resource::Buffer(scene.particles.pool)];
-        if data.view < 2 {
+        if data.pane == 0 {
             if scene.particles.spawns().next().is_some() {
                 declaring
                     .graph

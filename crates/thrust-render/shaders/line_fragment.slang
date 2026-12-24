@@ -8,7 +8,7 @@ float4 main(Stroke stroke): SV_Target {
     Frame* frame = push.frame;
     float cover = saturate(stroke.reach + 0.5 - abs(stroke.across));
     if (cover <= 0.0) discard;
-    float distance = length(stroke.place - frame->eye);
+    float distance = seenFrom(frame, frame->eye, stroke.place);
     float2 uv = stroke.position.xy / float2(frame->outputSize);
     float opacity = stroke.color.a * cover * lerp(THROUGH, 1.0, openShare(frame, uv, distance * 0.996 - 0.01));
     float3 color = stroke.color.rgb;

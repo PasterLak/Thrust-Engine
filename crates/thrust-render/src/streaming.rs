@@ -1,5 +1,5 @@
 use crate::live::{Slots, limit, unknown};
-use crate::materials::{MaterialRecord, NO_TEXTURE};
+use crate::materials::{MaterialRecord, NO_TEXTURE, SCREEN};
 use crate::residency::{Need, Residency};
 use crate::scene::{Material, MaterialFlags};
 use std::collections::VecDeque;
@@ -35,6 +35,7 @@ pub(crate) struct TextureStreamer {
     residency: Residency,
     records: Vec<MaterialRecord>,
     slots: Vec<[Option<usize>; 4]>,
+    screens: Vec<(usize, u32)>,
     known: Vec<TextureJob>,
     opaque: Vec<bool>,
     live: Slots,
@@ -201,6 +202,7 @@ impl TextureStreamer {
             textures,
             records,
             slots,
+            screens: Vec::new(),
             known,
             opaque,
             glassy,
@@ -428,6 +430,19 @@ impl TextureStreamer {
         }
     }
 
+    pub fn show(&mut self, material: usize, screen: Option<ImageId>) -> Result<()> {
+        let record = self.records.get_mut(material);
+        let record = record.ok_or_else(|| Error::new("render.material", "no such material"))?;
+        record.flags &= !SCREEN;
+        self.screens.retain(|(shown, _)| *shown != material);
+        if let Some(screen) = screen {
+            record.flags |= SCREEN;
+            self.screens.push((material, screen.slot()));
+        }
+        self.changed = true;
+        Ok(())
+    }
+
     fn fill_records(&mut self) {
         for (record, slots) in self.records.iter_mut().zip(&self.slots) {
             record.textures = slots.map(|slot| {
@@ -441,6 +456,9 @@ impl TextureStreamer {
                     image.slot() | (shift as u32) << 16
                 })
             });
+        }
+        for (material, slot) in &self.screens {
+            self.records[*material].textures[0] = *slot;
         }
     }
 

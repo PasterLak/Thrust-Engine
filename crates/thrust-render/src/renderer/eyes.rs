@@ -1,3 +1,4 @@
+use super::projection::{parallel_projection, projection};
 use super::reservoirs::Reservoirs;
 use super::{FRAME_COPIES, LIGHT_LIMIT, Renderer, View};
 use crate::frame::FrameData;
@@ -5,7 +6,7 @@ use crate::sun::Environment;
 use crate::targets::EyeImages;
 use std::mem::swap;
 use thrust_core::bytemuck::cast_slice;
-use thrust_core::math::Vec3;
+use thrust_core::math::{Mat4, Vec3};
 use thrust_core::{Error, Eye, Result};
 use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, ImageId};
 
@@ -26,6 +27,8 @@ pub(crate) struct Camera {
     pub center: [f32; 2],
     pub half: [f32; 2],
     pub order: u32,
+    pub pane: u32,
+    pub parallel: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -43,6 +46,7 @@ pub(super) struct SecondEye {
     volumes: [BufferId; FRAME_COPIES],
     reservoirs: Option<Reservoirs>,
     previous: Option<FrameData>,
+    output: [u32; 2],
 }
 
 impl Camera {
@@ -58,6 +62,8 @@ impl Camera {
             center: [0.0; 2],
             half: [tan_y * aspect, tan_y],
             order: 0,
+            pane: 0,
+            parallel: false,
         }
     }
 
@@ -70,7 +76,22 @@ impl Camera {
             center: eye.fov.center(),
             half: eye.fov.half(),
             order: index as u32 + 1,
+            pane: index as u32,
+            parallel: false,
         }
+    }
+
+    pub fn projection(&self) -> Mat4 {
+        let ([x, y], [across, down]) = (self.center, self.half);
+        if self.parallel {
+            return parallel_projection(self.eye, self.right / across, self.up / down);
+        }
+        projection(
+            self.eye,
+            (self.right - self.forward * x) / across,
+            (self.up - self.forward * y) / down,
+            self.forward,
+        )
     }
 
     pub fn axis(&self) -> Vec3 {
@@ -90,7 +111,7 @@ impl Moment {
 }
 
 impl SecondEye {
-    fn new(gpu: &mut Gpu, size: [u32; 2], volume_bytes: u64) -> Result<Self> {
+    pub fn new(gpu: &mut Gpu, size: [u32; 2], volume_bytes: u64) -> Result<Self> {
         let mut pair = |bytes| -> Result<[BufferId; FRAME_COPIES]> {
             Ok([
                 gpu.create_buffer(bytes, BufferKind::Upload)?,
@@ -104,12 +125,30 @@ impl SecondEye {
             images: EyeImages::new(gpu, size)?,
             reservoirs: None,
             previous: None,
+            output: size,
         })
     }
 
     pub fn resize(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
+        if size == self.output {
+            return Ok(());
+        }
         self.previous = None;
+        self.output = size;
         self.images.resize(gpu, size)
+    }
+
+    pub fn screen(&self) -> ImageId {
+        self.images.screen
+    }
+
+    pub fn rest(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
+        if let Some(own) = self.reservoirs.take() {
+            for buffer in own.buffers {
+                gpu.release_buffer(buffer)?;
+            }
+        }
+        self.resize(gpu, size)
     }
 
     pub fn forget(&mut self) {
@@ -131,6 +170,7 @@ impl Renderer {
             debug: 0,
         };
         self.check_eyes()?;
+        self.leave_panes(gpu)?;
         match view.eyes {
             [eye] => self.render_cameras(gpu, &[Camera::of_eye(eye, 0)], &moment, environment),
             [left, right] => {
@@ -158,17 +198,17 @@ impl Renderer {
             (self.paths.wanted, "path tracing"),
             (self.settings.paper_white.is_some(), "HDR output"),
         ];
-        match single.iter().find(|(active, _)| *active) {
-            Some((_, name)) => Err(Error::new(
-                "render.eyes",
-                format!("{name} is only available for a monitor"),
-            )),
-            None => Ok(()),
-        }
+        unusable(&single, "render.eyes", "is only available for a monitor")
     }
 
-    pub(super) fn exchange_eyes(&mut self) {
-        if let Some(second) = &mut self.second {
+    pub(super) fn exchange_eyes(&mut self, index: usize) {
+        let other = if self.composed {
+            self.panes.get_mut(index)
+        } else {
+            self.second.as_mut()
+        };
+        if let Some(second) = other {
+            swap(&mut self.output, &mut second.output);
             self.targets.exchange(&mut second.images);
             swap(&mut self.exposure, &mut second.exposure);
             swap(&mut self.constants, &mut second.constants);
@@ -179,13 +219,20 @@ impl Renderer {
     }
 
     pub(super) fn for_eye<T>(&mut self, index: usize, work: impl FnOnce(&mut Self) -> T) -> T {
-        if index == 0 {
+        if index == 0 && !self.composed {
             return work(self);
         }
-        self.exchange_eyes();
+        self.exchange_eyes(index);
         let result = work(self);
-        self.exchange_eyes();
+        self.exchange_eyes(index);
         result
+    }
+}
+
+pub(super) fn unusable(active: &[(bool, &str)], code: &'static str, reason: &str) -> Result<()> {
+    match active.iter().find(|(active, _)| *active) {
+        Some((_, name)) => Err(Error::new(code, format!("{name} {reason}"))),
+        None => Ok(()),
     }
 }
 

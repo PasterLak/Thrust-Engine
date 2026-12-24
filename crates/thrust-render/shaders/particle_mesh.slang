@@ -26,13 +26,13 @@ void main(uint3 group: SV_GroupID, uint thread: SV_GroupIndex, OutputVertices<Co
     bool seen = particle.age < particle.life && ahead > NEAREST;
     float share = saturate(particle.age / particle.life);
     float radius = lerp(kind.size, kind.lastSize, share) * (0.7 + 0.6 * seed) * 0.5;
-    float pixel = ahead * frame->tanY * 2.0 / float(frame->size.y);
+    float pixel = ahead * pixelCone(frame, ahead, frame->size.y);
     float shown = max(radius, pixel * THINNEST);
     float cover = radius / max(shown, 1e-6);
     float3 along = float3(0.0);
     float tail = 0.0;
     if (kind.stretch > 0.0) {
-        float3 view = away / max(length(away), 1e-4);
+        float3 view = frame->parallel != 0 ? frame->forward : away / max(length(away), 1e-4);
         float3 swept = particle.velocity * kind.stretch;
         swept -= view * dot(swept, view);
         tail = length(swept) * 0.5;
@@ -51,7 +51,7 @@ void main(uint3 group: SV_GroupID, uint thread: SV_GroupIndex, OutputVertices<Co
     float strength = cover * saturate((1.0 - share) / kind.fade) * saturate((ahead - NEAREST) / (shown * 2.0 + 0.02));
     float3 tint = lerp(kind.color, kind.lastColor, share);
     float3 center = particle.position - along * tail;
-    float distance = length(away);
+    float distance = seenFrom(frame, frame->eye, particle.position);
     for (uint i = 0; i < 4; i++) {
         float2 place = float2(float(i & 1), float(i >> 1)) * 2.0 - 1.0;
         float3 world = center + side * (place.x * shown) + along * (place.y * (tail + shown));

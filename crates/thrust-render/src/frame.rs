@@ -119,7 +119,7 @@ pub(crate) struct FrameData {
     pub view: u32,
     pub ahead: Vec2,
     pub fovea: f32,
-    pub spare: u32,
+    pub parallel: u32,
     pub hidden: u64,
     pub lamp_nodes: u64,
     pub lamp_profiles: u64,
@@ -140,6 +140,9 @@ pub(crate) struct FrameData {
     pub backdrop_turn: Vec2,
     pub backdrop_strength: f32,
     pub backdrop_spare: [u32; 3],
+    pub watchers: [[f32; 4]; 3],
+    pub pane: u32,
+    pub pane_spare: [u32; 3],
     pub studio: StudioData,
 }
 

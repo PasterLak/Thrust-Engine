@@ -35,7 +35,7 @@ float scatterRadius(float u, float span) {
 
 float2 pixelAt(Frame* frame, float3 position) {
     float3 away = position - frame->eye;
-    float3 flat = away * (dot(frame->axis, frame->forward) / max(dot(away, frame->forward), 1e-4)) - frame->axis;
+    float3 flat = frame->parallel != 0 ? away : away * (dot(frame->axis, frame->forward) / max(dot(away, frame->forward), 1e-4)) - frame->axis;
     float2 ndc = float2(dot(flat, frame->right) / frame->tanX, dot(flat, frame->up) / frame->tanY);
     return float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * float2(frame->size) - 0.5 - frame->jitter;
 }
@@ -47,7 +47,7 @@ float3 arriving(Frame* frame, uint lit, uint2 pixel, float3 shading) {
 
 float3 scatteredLight(Frame* frame, uint lit, uint2 pixel, float3 position, float3 normal, float distance, float packed, float3 own, inout Random random) {
     float3 span = scatterSpan(packed);
-    float pixels = span.r * float(frame->size.y) / (2.0 * frame->tanY * distance);
+    float pixels = span.r * float(frame->size.y) / (2.0 * frame->tanY * (frame->parallel != 0 ? 1.0 : distance));
     if (pixels < 0.2) return own;
     float3 t, b;
     basis(normal, t, b);
