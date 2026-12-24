@@ -1,9 +1,13 @@
 mod canvas;
 mod clusters;
+mod decals;
 mod frame;
 mod guides;
+mod lamps;
 mod live;
 mod loading;
+mod materials;
+mod particles;
 mod renderer;
 mod residency;
 mod resolution;
@@ -15,9 +19,13 @@ mod studio;
 mod sun;
 mod targets;
 mod tracks;
+mod tree;
 mod volumes;
 
 pub use canvas::Canvas;
+pub use decals::Decal;
+pub use lamps::{Lamp, Panel, Spot};
+pub use particles::{Burst, Impact, ParticleKind, ParticleRoom, ParticleShape};
 pub use renderer::{Eyes, FrameStats, Renderer, RendererConfig, View};
 pub use scene::{
     Instance, LightSource, Material, MaterialFlags, Motion, Room, SceneDesc, SceneMesh, SceneRoom,

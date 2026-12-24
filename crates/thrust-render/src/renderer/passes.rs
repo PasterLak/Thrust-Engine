@@ -310,6 +310,23 @@ impl Renderer {
         if self.reconstructing() {
             compose.writes(Usage::Compute, &images(f.guides));
         }
+        if self.scene.as_ref().is_some_and(|scene| scene.textures.glassy()) {
+            declaring
+                .tracing("glass", Shader::Glass, push, size)
+                .reads(
+                    Usage::Compute,
+                    &images([
+                        depth,
+                        f.material,
+                        t.fog_sum,
+                        t.depth[before],
+                        t.light_history[before],
+                    ]),
+                )
+                .reads(Usage::Compute, &[exposure])
+                .writes(Usage::Compute, &[image(f.hdr)]);
+        }
+        self.declare_particles(declaring, data, push);
         self.declare_upscaling(declaring, data, push);
         self.declare_paths(declaring, push, resolved);
         declaring
@@ -339,6 +356,37 @@ impl Renderer {
         if self.neural_size.is_some() {
             self.declare_neural(declaring, data, push);
         }
+    }
+
+    fn declare_particles(&self, declaring: &mut Declaring<'_>, data: &FrameData, push: PushData) {
+        let Some(scene) = self.scene.as_ref().filter(|_| data.particle_count > 0) else {
+            return;
+        };
+        let (t, now) = (&self.targets, self.history().0);
+        let pool = [Resource::Buffer(scene.particles.pool)];
+        if data.view < 2 {
+            if scene.particles.spawns().next().is_some() {
+                declaring
+                    .graph
+                    .pass("particle_spawn", Work::SpawnParticles { push })
+                    .writes(Usage::Compute, &pool);
+            }
+            declaring
+                .tracing(
+                    "particle_step",
+                    Shader::ParticleStep,
+                    push,
+                    [scene.particles.groups(), 1],
+                )
+                .writes(Usage::Compute, &pool);
+        }
+        declaring
+            .graph
+            .pass("particle_draw", Work::DrawParticles { push })
+            .reads(Usage::Shade, &pool)
+            .reads(Usage::Shade, &images([t.depth[now], t.fog_sum]))
+            .reads(Usage::Shade, &[Resource::Buffer(self.exposure)])
+            .writes(Usage::Target, &[image(t.frame.hdr)]);
     }
 
     fn declare_upscaling(&self, declaring: &mut Declaring<'_>, data: &FrameData, push: PushData) {

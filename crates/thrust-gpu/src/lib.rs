@@ -34,7 +34,7 @@ pub use host::{DeviceHost, HostImage, NativeDevice};
 pub use neural::NeuralInputs;
 pub use pool::{PoolSize, PooledMesh, PooledPart};
 pub use ranges::Ranges;
-pub use raster::{MeshDraw, MeshPipeline, Raster};
+pub use raster::{MeshDraw, MeshPipeline, Overlay, Raster};
 pub use resources::{BufferId, BufferKind, Format, ImageDesc, ImageId};
 pub use stand_in::StandIn;
 pub use streaming::ImageUpload;

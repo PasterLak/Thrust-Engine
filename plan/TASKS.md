@@ -52,14 +52,14 @@ Format: state, id, specs, work, acceptance. States: space open, `~` active, `x` 
 
 ## Graphics ideas, by priority
 Blocks ordinary games:
-- [ ] X.4 | 002, 004 | Dynamic scene: add and remove instances, meshes, materials and lights after `load_scene` | Spawning and removing 1000 instances a frame leaks nothing and does not stall
+- [x] X.4 | 002, 004 | Dynamic scene: add and remove instances, meshes, materials and lights after `load_scene` | Spawning and removing 1000 instances a frame leaks nothing and does not stall
 - [x] X.5 | 004 | Skeletal animation and morph targets on the GPU, with glTF import, structure refit and motion vectors | 100 animated characters within a measured budget, no ghosting
-- [ ] X.6 | 004 | Local lights: spot, area and IES lights, lit by day as well as at night | Each type matches the path tracer within the error threshold
-- [ ] X.7 | 004 | Light grid or light tree in place of the loop over all lamps | 1000 lights cost close to 10 in a benchmark
-- [ ] X.8 | 004 | Emissive meshes sampled as light sources | A glowing mesh lights a room like the path tracer
-- [ ] X.9 | 004, 013 | GPU particles: sparks, debris, magic, tracers | A fixed pool of 100 000 particles, no allocation per frame
-- [ ] X.10 | 004 | General transparent material: glass with refraction, tint and roughness | Matches the path tracer within the error threshold
-- [ ] X.11 | 004 | Decals: bullet holes, dirt, blood, signs | Visible in primary rays and reflections, fixed limit
+- [x] X.6 | 004 | Local lights: spot, area and IES lights, lit by day as well as at night | Each type matches the path tracer within the error threshold
+- [x] X.7 | 004 | Light grid or light tree in place of the loop over all lamps | 1000 lights cost close to 10 in a benchmark
+- [x] X.8 | 004 | Emissive meshes sampled as light sources | A glowing mesh lights a room like the path tracer
+- [x] X.9 | 004, 013 | GPU particles: sparks, debris, magic, tracers | A fixed pool of 100 000 particles, no allocation per frame
+- [x] X.10 | 004 | General transparent material: glass with refraction, tint and roughness | Matches the path tracer within the error threshold
+- [x] X.11 | 004 | Decals: bullet holes, dirt, blood, signs | Visible in primary rays and reflections, fixed limit
 
 Widens the range of projects:
 - [ ] X.12 | 004 | Material layers: clearcoat, anisotropy, sheen | Unused layers cost nothing
@@ -80,4 +80,6 @@ Performance and hardware reach:
 - [ ] X.25 | 004 | Frame generation | Frame pacing and added latency measured
 - [ ] X.26 | 002 | Low-latency mode such as Reflex | Input latency measured before and after
 - [ ] X.28 | 018 | `load_scene` frees the memory of the scene before it | Loading a scene 20 times keeps memory constant
+- [ ] X.29 | 002 | Keep compiled pipelines in a cache file of the engine, because the driver drops its own when it is full | The second start of ThrustVillage compiles nothing, whatever the state of the driver cache
+- [ ] X.30 | 004 | Bloom without square edges around very bright small sources | The night picture of the `particles` example shows round halos
 - [ ] X.27 | 004 | Raster-only path with clustered lighting for GPUs without ray query | ThrustVillage runs with ray query disabled

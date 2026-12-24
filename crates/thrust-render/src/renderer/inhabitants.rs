@@ -1,6 +1,9 @@
 use super::Renderer;
+use crate::decals::Decal;
+use crate::lamps::Lamp;
 use crate::live::{Live, limit};
 use crate::loading::Scene;
+use crate::particles::{Burst, ParticleKind};
 use crate::scene::{Instance, Material, Motion, SceneMesh};
 use thrust_core::{Error, Result};
 use thrust_gpu::Gpu;
@@ -17,6 +20,9 @@ impl Renderer {
 
     pub fn add_mesh(&mut self, gpu: &mut Gpu, mesh: &SceneMesh) -> Result<usize> {
         let Scene { live, textures, .. } = self.inhabited()?;
+        if mesh.parts.iter().any(|(material, _)| textures.shines(*material)) {
+            return Err(fixed_light());
+        }
         room(live)?.add_mesh(gpu, mesh, |material| textures.opaque(material))
     }
 
@@ -25,7 +31,12 @@ impl Renderer {
     }
 
     pub fn add_instance(&mut self, instance: &Instance) -> Result<usize> {
-        let Scene { live, guides, .. } = self.inhabited()?;
+        let Scene {
+            live, guides, lamps, ..
+        } = self.inhabited()?;
+        if lamps.brightens(instance.mesh) {
+            return Err(fixed_light());
+        }
         let (slot, id) = room(live)?.add_instance(instance, guides.spawned())?;
         if instance.motion == Motion::Guided {
             guides.spawn(slot, instance.transform, instance.visibility.mask());
@@ -42,12 +53,57 @@ impl Renderer {
     }
 
     pub fn set_material(&mut self, id: usize, material: &Material) -> Result<()> {
-        self.inhabited()?.textures.set_material(id, material)
+        let scene = self.inhabited()?;
+        scene.textures.set_material(id, material)?;
+        scene.lamps.recolor(id, material);
+        Ok(())
     }
 
     pub fn remove_material(&mut self, id: usize) -> Result<()> {
         self.inhabited()?.textures.remove_material(id)
     }
+}
+
+impl Renderer {
+    pub fn set_lamp(&mut self, lamp: usize, look: &Lamp) -> Result<()> {
+        self.inhabited()?.lamps.set(lamp, look)
+    }
+
+    pub fn burst(&mut self, burst: &Burst) -> Result<()> {
+        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
+        scene.particles.burst(burst)
+    }
+
+    pub fn set_particle_kind(&mut self, kind: usize, look: &ParticleKind) -> Result<()> {
+        self.inhabited()?.particles.set_kind(kind, look)
+    }
+
+    pub fn set_decal(&mut self, decal: usize, opacity: f32) -> Result<()> {
+        self.inhabited()?.decals.set(decal, opacity)
+    }
+
+    pub fn add_decal(&mut self, decal: &Decal) -> Result<usize> {
+        self.inhabited()?.decals.add(decal)
+    }
+
+    pub fn remove_decal(&mut self, decal: usize) -> Result<()> {
+        self.inhabited()?.decals.remove(decal)
+    }
+
+    pub fn add_lamp(&mut self, lamp: &Lamp) -> Result<usize> {
+        self.inhabited()?.lamps.add(lamp)
+    }
+
+    pub fn remove_lamp(&mut self, lamp: usize) -> Result<()> {
+        self.inhabited()?.lamps.remove(lamp)
+    }
+}
+
+fn fixed_light() -> Error {
+    Error::new(
+        "render.light_mesh",
+        "a mesh that lights the scene must be part of it",
+    )
 }
 
 fn room(live: &mut Option<Live>) -> Result<&mut Live> {

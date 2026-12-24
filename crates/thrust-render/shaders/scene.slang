@@ -1,6 +1,7 @@
 #ifndef THRUST_SCENE
 #define THRUST_SCENE
 #include "terrain.slang"
+#include "decals.slang"
 #include "studio.slang"
 
 static const uint MASK_ALL = 7;
@@ -323,6 +324,10 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     if ((flags & FLAG_LAMP) != 0) {
         surface.emission = float3(1.0, 0.68, 0.36) * material.emissive * frame->night;
     }
+    if ((flags & FLAG_LIGHT) != 0) {
+        surface.emission = surface.albedo * material.emissive;
+        surface.albedo = float3(0.02);
+    }
     return surface;
 }
 
@@ -331,6 +336,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
 Surface resolveSurface(Frame* frame, Hit hit, float3 origin, float3 direction, float spread, bool detailed) {
     Surface surface = resolveMaterial(frame, hit, origin, direction, spread, detailed);
     if ((surface.flags & FLAG_WINDOW) != 0) glimpseRoom(frame, surface, paneAt(frame, hit));
+    if (frame->decalNodeCount > 0) applyDecals(frame, hit.instance, surface, hit.distance * spread, detailed);
     return surface;
 }
 
@@ -364,30 +370,6 @@ void lookBelow(Frame* frame, inout Surface surface, float3 direction, float spre
         }
     }
     surface.albedo = lerp(surface.albedo, float3(0.7, 0.73, 0.74), surface.foam);
-}
-
-float3 lampIrradiance(Frame* frame, uint index, float3 position, float3 normal, bool foliage, out float3 direction, out float distance) {
-    Light light = frame->lights[index];
-    float3 toLight = light.position - position;
-    float squared = max(dot(toLight, toLight), 0.05);
-    distance = sqrt(squared);
-    direction = toLight / distance;
-    float ratio = squared / (light.radius * light.radius);
-    float window = saturate(1.0 - ratio * ratio);
-    float facing = dot(normal, direction);
-    facing = foliage ? 0.35 + 0.65 * abs(facing) : saturate(facing);
-    return light.color * (frame->night * facing * window * window / (squared + 0.3));
-}
-
-float3 allLamps(Frame* frame, float3 position, float3 normal) {
-    float3 sum = float3(0.0);
-    if (frame->night <= 0.0) return sum;
-    for (uint i = 0; i < frame->lightCount; i++) {
-        float3 direction;
-        float distance;
-        sum += lampIrradiance(frame, i, position, normal, false, direction, distance);
-    }
-    return sum;
 }
 
 float3 cachedIndirect(Frame* frame, Surface surface, out bool known) {

@@ -69,10 +69,10 @@ impl Renderer {
             cloud_cover: environment.cloud_cover
                 + (0.97 - environment.cloud_cover) * environment.rain.max(environment.snowfall * 0.8),
             moon_direction: sky.moon,
-            light_count: scene.light_count,
+            light_count: scene.lamps.count(),
             geometries: gpu.address(scene.geometries)?,
             materials: gpu.address(scene.textures.materials)?,
-            lights: gpu.address(scene.lights)?,
+            lights: gpu.address(scene.lamps.lights)?,
             exposure: gpu.address(self.exposure)?,
             instances: gpu.address(scene.instances)?,
             animated: gpu.address(scene.animated)?,
@@ -166,6 +166,18 @@ impl Renderer {
                 Some(second) if camera.order == 2 => gpu.address(second.exposure)?,
                 _ => 0,
             },
+            lamp_nodes: gpu.address(scene.lamps.nodes)?,
+            lamp_profiles: gpu.address(scene.lamps.profiles)?,
+            shining: gpu.address(scene.lamps.shining)?,
+            lamp_node_count: scene.lamps.active_nodes(sky.night),
+            steady_lamps: scene.lamps.steady(),
+            particles: 0,
+            particle_kinds: 0,
+            particle_bursts: 0,
+            particle_count: 0,
+            decal_node_count: scene.decals.node_count(),
+            decals: gpu.address(scene.decals.buffer)?,
+            decal_nodes: gpu.address(scene.decals.nodes)?,
             guides: scene.guides.address(gpu)?,
             raster: match self.clusters() {
                 Some(clusters) => gpu.address(clusters.work)?,
@@ -180,6 +192,9 @@ impl Renderer {
             snowfall: environment.snowfall,
             studio: StudioData::zeroed(),
         };
+        if self.pipelines.particles.is_some() {
+            scene.particles.fill(gpu, &mut data)?;
+        }
         if let Some(studio) = &self.studio {
             studio.apply(&mut data);
         }

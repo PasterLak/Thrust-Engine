@@ -19,7 +19,7 @@ pub struct Stage {
     pub environment: Environment,
     pub eye: Vec3,
     pub target: Vec3,
-    folder: PathBuf,
+    pub folder: PathBuf,
     store: Arc<AssetStore>,
     readback: BufferId,
     frame: u32,

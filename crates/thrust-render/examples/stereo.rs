@@ -7,13 +7,17 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Instant;
 use support::{SIZE, Stage, Timing, colored, difference, floor};
 use thrust_asset::{Mesh, save_png};
-use thrust_core::math::{Affine3A, Vec3, vec3};
+use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Eye, Fov, Pose, Result};
 use thrust_gpu::{BufferId, BufferKind};
-use thrust_render::{Eyes, Instance, Material, Motion, SceneDesc, SceneMesh, Settings, View, Visibility};
+use thrust_render::{
+    Burst, Decal, Eyes, Instance, Material, MaterialFlags, Motion, ParticleKind, ParticleRoom, SceneDesc,
+    SceneMesh, Settings, View, Visibility,
+};
 
 const EYE_DISTANCE: f32 = 0.064;
 const FULL_RATE_ANGLE: f32 = 0.4;
+const SEARCH: f32 = 60.0;
 const LEFT: Fov = Fov {
     left: -1.376,
     right: 1.0,
@@ -101,10 +105,46 @@ fn scene() -> SceneDesc {
         });
         place(index + 2, *position);
     }
+    let glass = materials.len();
+    materials.push(Material {
+        flags: MaterialFlags::GLASS,
+        ..colored([0.9, 0.95, 0.9], 0.0)
+    });
+    materials.push(colored([0.7, 0.7, 0.1], 0.6));
+    meshes.push(SceneMesh {
+        parts: vec![(glass, cube(0.3))],
+        flexible: false,
+    });
+    instances.push(Instance {
+        mesh: meshes.len() - 1,
+        transform: Affine3A::from_rotation_translation(Quat::from_rotation_y(0.5), vec3(1.0, 1.0, -3.0)),
+        visibility: Visibility::Shadowless,
+        motion: Motion::Still,
+    });
+    let decals = vec![Decal {
+        transform: Affine3A::from_scale_rotation_translation(
+            vec3(1.5, 1.5, 0.5),
+            Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+            vec3(-0.6, 0.0, -4.0),
+        ),
+        material: glass + 1,
+        opacity: 1.0,
+    }];
+    let particles = ParticleRoom {
+        kinds: vec![ParticleKind {
+            size: [0.3; 2],
+            glow: 3.0,
+            gravity: 0.0,
+            ..ParticleKind::default()
+        }],
+        capacity: 256,
+    };
     SceneDesc {
         materials,
         meshes,
         instances,
+        decals,
+        particles,
         ..SceneDesc::default()
     }
 }
@@ -115,9 +155,13 @@ fn eyes(time: f32) -> [Eye; 2] {
     Eye::pair(Pose::looking(position, target), EYE_DISTANCE, LEFT)
 }
 
-fn center_of(pixels: &[u8], channel: usize) -> [f32; 2] {
+fn center_of(pixels: &[u8], channel: usize, near: [f32; 2]) -> [f32; 2] {
     let (mut sum, mut count) = ([0.0f64; 2], 0.0f64);
     for (index, pixel) in pixels.chunks(4).enumerate() {
+        let place = [index as u32 % SIZE[0], index as u32 / SIZE[0]];
+        if (0..2).any(|side| (place[side] as f32 - near[side] * SIZE[side] as f32).abs() > SEARCH) {
+            continue;
+        }
         let others = pixel[(channel + 1) % 3].max(pixel[(channel + 2) % 3]);
         if u32::from(pixel[channel]) > u32::from(others) * 2 + 24 {
             let (x, y) = (index % SIZE[0] as usize, index / SIZE[0] as usize);
@@ -172,6 +216,15 @@ impl Theatre {
         self.frame = 0;
         self.allocations[chosen.len() - 1] = 0;
         for frame in 0..89 {
+            if frame == 30 {
+                self.stage.renderer.burst(&Burst {
+                    count: 40,
+                    position: vec3(-1.4, 1.1, -3.0),
+                    speed: [0.0; 2],
+                    life: [1.0; 2],
+                    ..Burst::default()
+                })?;
+            }
             let before = ALLOCATIONS.load(Ordering::Relaxed);
             self.draw(chosen, None)?;
             if frame >= 60 {
@@ -236,8 +289,8 @@ impl Theatre {
         let mut worst = 0.0f32;
         let shown = eyes((self.frame - 1) as f32 / 90.0);
         for (channel, (position, _)) in TARGETS.iter().enumerate() {
-            let found = [0, 1].map(|eye| center_of(&both[eye], channel));
             let expected = shown.map(|eye| eye.project(*position).unwrap_or_default());
+            let found = [0, 1].map(|eye| center_of(&both[eye], channel, expected[eye]));
             let shift = found[0][0] - found[1][0];
             let wanted = (expected[0][0] - expected[1][0]) * SIZE[0] as f32;
             println!(

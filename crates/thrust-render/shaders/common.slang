@@ -40,13 +40,88 @@ struct Material {
     uint flags;
     float verge;
     uint base;
+    float ior;
+    uint padding;
 };
 
 struct Light {
     float3 position;
     float radius;
     float3 color;
-    float padding;
+    uint flags;
+    float clearance;
+    float bulb;
+    uint axis;
+    uint up;
+    float2 shape;
+    uint cookie;
+    uint profile;
+};
+
+struct Particle {
+    float3 position;
+    float life;
+    float3 velocity;
+    float age;
+    uint look;
+    uint light;
+    uint resting;
+    uint spare;
+};
+
+struct ParticleKind {
+    float3 color;
+    float size;
+    float3 lastColor;
+    float lastSize;
+    float glow;
+    float opacity;
+    float gravity;
+    float drag;
+    float wind;
+    float impact;
+    float stretch;
+    float spin;
+    float fade;
+    uint shape;
+    uint padding[2];
+};
+
+struct Burst {
+    float3 position;
+    float radius;
+    float3 direction;
+    float spread;
+    float2 speed;
+    float2 life;
+    uint kind;
+    uint first;
+    uint count;
+    uint capacity;
+};
+
+struct Decal {
+    float4 rows[3];
+    uint material;
+    float opacity;
+    uint axis;
+    uint side;
+};
+
+struct LampNode {
+    float3 low;
+    uint next;
+    float3 high;
+    uint lamp;
+};
+
+struct Emitter {
+    float* shares;
+    uint geometry;
+    uint instance;
+    uint count;
+    float area;
+    uint padding[2];
 };
 
 struct RoomRecord {
@@ -345,6 +420,18 @@ struct Frame {
     float2 ahead;
     float fovea;
     uint spare[3];
+    LampNode* lampNodes;
+    float* lampProfiles;
+    Emitter* shining;
+    uint lampNodeCount;
+    uint steadyLamps;
+    Particle* particles;
+    ParticleKind* particleKinds;
+    Burst* particleBursts;
+    uint particleCount;
+    uint decalNodeCount;
+    Decal* decals;
+    LampNode* decalNodes;
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;
@@ -378,6 +465,7 @@ struct Push {
 static const uint NO_TEXTURE = 0xffffffff;
 static const float WINDOW_KIND = 0.2;
 static const float SNOW_KIND = 0.15;
+static const float GLASS_KIND = 0.05;
 static const uint FLAG_FOLIAGE = 1;
 static const uint FLAG_WET = 2;
 static const uint FLAG_WINDOW = 4;
@@ -397,6 +485,8 @@ static const uint FLAG_CLOTH = 32768;
 static const uint FLAG_TARMAC = 65536;
 static const uint FLAG_WAX = 131072;
 static const uint FLAG_BIRCH = 262144;
+static const uint FLAG_LIGHT = 1u << 20;
+static const uint FLAG_GLASS = 1u << 30;
 static const uint FLAG_GLOW = 1u << 24;
 static const uint FLAG_INK = 1u << 25;
 static const uint FLAG_PIT = 1u << 26;

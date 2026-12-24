@@ -1,6 +1,6 @@
 #ifndef THRUST_RESAMPLE
 #define THRUST_RESAMPLE
-#include "scene.slang"
+#include "lights.slang"
 
 static const float SKY_REACH = 60000.0;
 static const float HISTORY_LIMIT = 14.0;
@@ -131,7 +131,7 @@ void reuse(Frame* frame, uint2 pixel, float distance, float3 position, float3 no
                 chosen.bounceKnown = false;
             }
         }
-        if (frame->night > 0.0 && stored.lamp < frame->lightCount) {
+        if (lampsLit(frame) && stored.lamp < frame->lightCount) {
             float3 toward;
             float span;
             float lampCount = min(float(stored.state >> 24), LAMP_LIMIT);
