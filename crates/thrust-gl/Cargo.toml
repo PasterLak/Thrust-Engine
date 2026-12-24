@@ -1,0 +1,22 @@
+[package]
+name = "thrust-gl"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+thrust-core.workspace = true
+thrust-asset.workspace = true
+thrust-scene.workspace = true
+thrust-platform = { workspace = true, features = ["gl"] }
+bytemuck.workspace = true
+glow.workspace = true
+
+[dev-dependencies]
+thrust-animation.workspace = true
+thrust-gpu.workspace = true
+thrust-render.workspace = true
+
+[lints]
+workspace = true

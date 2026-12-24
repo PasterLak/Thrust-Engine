@@ -40,19 +40,37 @@ A draw is one mesh part with all its visible instances. Parts are sorted by prog
 - `Blanket` motion and the tables `rooms` and `room_light` are ignored.
 
 ## Quality
-`Quality` is a plain struct. `Quality::desktop()` and `Quality::phone()` fill it: render scale, samples, shadow size, cascades and distance, lamps per cell, normal maps, texture side and texture megabytes.
+`Quality` is a plain struct. `Quality::desktop()` and `Quality::phone()` fill it: render scale, samples, shadow size, cascades and distance, lamps per cell, normal maps, texture side and texture megabytes. `Renderer::change_quality` releases the scene, so the caller loads it again.
 
 ## Limits
 - Fixed when the scene is loaded: instances, meshes, parts, materials, bones, vertices and indices, from the scene and `SceneRoom`, as in spec 018. Nothing is allocated per frame.
-- Textures: all of one size limit, halved until they fit into the texture budget. BC on desktop, ETC2 and EAC on ES 3.0, where they are always present, and plain RGBA if BC is missing. Each format is cooked once and kept in the asset cache. A release pack holds only the formats that were loaded before `export`.
+- Textures: all of one size limit, halved until they fit into the texture budget. BC on desktop, ETC2 and EAC on ES 3.0, where they are always present, and plain RGBA if BC is missing. Each format is cooked once and kept in the asset cache. `RendererConfig::coding` asks for one, so a PC can cook what phones need: a release pack holds only the formats that were loaded before `export`.
 - 64 lamps per frame. 4 morph targets per actor, the strongest ones.
 - Surfaces are drawn from both sides, because `SceneDesc` promises no winding.
+
+## Cost
+RTX 3060 Ti and i7-12700K, desktop context, 1280x720, medians. This says nothing about phones or old PCs. `village` has 20 000 grass tufts, 600 trees and 12 lamps, of which about 14 000 instances are in view.
+
+| Scene | CPU | GPU | Buffers, textures and targets |
+|---|---:|---:|---:|
+| `village` street, desktop quality | 0.75 ms | 1.32 ms | 86 MB |
+| `village` street, phone quality | 0.56 ms | 0.64 ms | 20 MB |
+| 100 actors with 6144 triangles each | 0.13 ms | 0.82 ms | - |
+| 8000 instances, 1000 added and removed per frame | 0.39 ms | 1.44 ms | constant |
+
+## Phones
+Nothing has run on a phone or on Linux yet. Missing for `aarch64-linux-android`:
+- The Rust target, and `CC` and the linker pointed at an NDK: `meshopt` and `zstd` build C and C++.
+- `winit` needs its feature `android-native-activity` or `android-game-activity`, and `thrust_platform::run` needs the `AndroidApp` of the program.
+- The window surface dies when the program goes to the background. `GlContext` has to drop and create it again.
+- Touch input, asset files from the package, and real numbers for `Quality::phone`.
 
 ## Errors
 `gl.context`, `gl.shader`, `gl.limit` (the device is below the baseline), `gl.memory`, `gl.scene`, and `render.room` as in spec 018.
 
 ## Acceptance
 - `cargo tree -p thrust-gl -e normal` contains neither `ash` nor `thrust-gpu` nor `thrust-shader`.
-- The `village` example of `thrust-gl` renders without a window with both contexts, reports no OpenGL errors or debug messages, and is close to the picture of `thrust-render`.
+- `village` renders without a window with both contexts (`--es`, `--phone`, `--etc2`, `--plain`) and reports no OpenGL errors.
+- `compare` finds a mean difference below 28 of 255 to `thrust-render`, over tiles of 16 pixels. Measured: 17 to 20.
 - Every shader variant passes `glslangValidator` for both languages.
-- Memory stays constant while instances come and go.
+- `moving`: a pose on the GPU equals the CPU, a spawned scene equals a loaded one, memory is constant and frames allocate nothing.

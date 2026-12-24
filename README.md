@@ -157,6 +157,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-reload` | Reloads project code while it runs, development only |
 | `thrust-agent` | Observe, control, save and replay a project |
 | `thrust-render` | Ray-traced renderer, shaders, settings |
+| `thrust-gl` | Simple raster renderer for OpenGL 3.3 and ES 3.0, takes the same scenes |
 | `thrust-graph` | Render graph: pass order, barriers and shared memory |
 | `thrust-physics` | Rigid bodies and cloth, headless |
 | `thrust-animation` | Skeleton poses: clips, blending and matrices, headless |
@@ -166,7 +167,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-ngx-relay` | Small helper library for NVIDIA NGX |
 | `thrust-reflect` | Type data for reading, changing and saving components |
 | `thrust-shader` | Slang compilation and shader cache |
-| `thrust-platform` | Window, input, default icon and other OS calls |
+| `thrust-platform` | Window, input, OpenGL contexts, default icon and other OS calls |
 | `thrust-audio` | Sound output, clips and synthesis |
 | `thrust-ecs` | World, queries, commands and system schedule, headless |
 | `thrust-spatial` | Spatial data structures |
@@ -185,6 +186,8 @@ The full design is in [`specs/`](specs/INDEX.md), and the reasons behind it are 
 - [x] Agent tooling: observe and control a running project
 - [x] Hot reload of project code and shaders
 - [x] Linux: builds, passes tests and opens windows
+- [x] Second renderer for OpenGL 3.3 and ES 3.0, tested on one Windows PC
+- [ ] OpenGL renderer on old PCs and phones
 - [ ] Linux on real GPUs
 - [ ] Multiplayer and VR
 

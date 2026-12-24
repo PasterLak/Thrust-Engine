@@ -1,0 +1,208 @@
+use crate::actors::{Actor, Actors, Rest};
+use crate::device::{Buffer, BufferKind, Device};
+use crate::lamps::Lamps;
+use crate::materials::Materials;
+use crate::meshes::Meshes;
+use crate::quality::Quality;
+use crate::ranges::Slots;
+use crate::world::World;
+use thrust_asset::{AssetStore, Vertex};
+use thrust_core::math::Affine3A;
+use thrust_core::{Error, Result};
+use thrust_scene::{Instance, Material, SceneDesc, SceneMesh, SceneStats};
+
+pub(crate) const COPIES: usize = 3;
+
+pub(crate) struct Scene {
+    pub materials: Materials,
+    pub meshes: Meshes,
+    pub actors: Actors,
+    pub world: World,
+    pub lamps: Lamps,
+    pub visible: Vec<Buffer>,
+    material_slots: Slots,
+    mesh_slots: Slots,
+    instance_slots: Slots,
+    alive: Vec<bool>,
+    pub stats: SceneStats,
+}
+
+fn full(what: &str) -> Error {
+    Error::new("render.room", format!("no room for another {what}"))
+}
+
+fn unknown(what: &str) -> Error {
+    Error::new("gl.scene", format!("unknown {what}"))
+}
+
+impl Scene {
+    pub fn new(device: &Device, desc: &SceneDesc, store: &AssetStore, quality: &Quality) -> Result<Self> {
+        let views = quality.shadow_cascades as usize + 1;
+        let rest = Rest::new(desc)?;
+        let materials = Materials::new(device, &desc.materials, desc.room.materials, store, quality)?;
+        let meshes = Meshes::new(device, desc, &materials, &rest)?;
+        let limit = desc.instances.len() + desc.room.instances;
+        let mut visible = Vec::new();
+        for _ in 0..COPIES {
+            visible.push(device.buffer(BufferKind::Vertices, limit * views * 4, true)?);
+        }
+        let triangles =
+            |mesh: &SceneMesh| -> usize { mesh.parts.iter().map(|(_, part)| part.triangle_count()).sum() };
+        let counts: Vec<_> = desc.meshes.iter().map(triangles).collect();
+        let instanced = desc
+            .instances
+            .iter()
+            .map(|instance| counts.get(instance.mesh).copied().unwrap_or(0));
+        let mut scene = Self {
+            stats: SceneStats {
+                unique_triangles: counts.iter().sum(),
+                instanced_triangles: instanced.sum(),
+                instances: desc.instances.len(),
+                textures: materials.texture_count(),
+            },
+            world: World::new(device, limit, meshes.shapes.len(), views)?,
+            actors: Actors::new(device, desc, &rest)?,
+            lamps: Lamps::new(&desc.lights, quality.lamps_per_cell),
+            material_slots: Slots::new(desc.materials.len(), desc.room.materials),
+            mesh_slots: Slots::new(desc.meshes.len(), desc.room.meshes),
+            instance_slots: Slots::new(desc.instances.len(), desc.room.instances),
+            alive: vec![false; limit],
+            materials,
+            meshes,
+            visible,
+        };
+        for (index, instance) in desc.instances.iter().enumerate() {
+            if instance.mesh >= desc.meshes.len() {
+                return Err(unknown("mesh of an instance"));
+            }
+            scene.put(index, instance);
+        }
+        Ok(scene)
+    }
+
+    fn put(&mut self, index: usize, instance: &Instance) {
+        let shape = &mut self.meshes.shapes[instance.mesh];
+        shape.users += 1;
+        let skin = self.actors.motion(index);
+        self.world.set(index, instance, shape, skin);
+        self.alive[index] = true;
+    }
+
+    fn instance(&self, id: usize) -> Option<usize> {
+        self.instance_slots
+            .find(id)
+            .filter(|index| self.alive.get(*index).copied().unwrap_or(false))
+    }
+
+    pub fn guide(&mut self, id: usize, transform: Option<Affine3A>) {
+        if let Some(index) = self.instance(id) {
+            let shape = self.meshes.shapes[self.world.mesh_of(index)];
+            self.world.guide(index, transform, &shape, true);
+        }
+    }
+
+    pub fn actor(&mut self, id: usize) -> Option<Actor<'_>> {
+        let index = self.instance(id)?;
+        self.actors.actor(index)
+    }
+
+    pub fn pose(&mut self, mesh: usize, part: usize) -> Option<&mut [Vertex]> {
+        self.meshes.pose(mesh, part)
+    }
+
+    pub fn add_material(&mut self, device: &Device, material: &Material) -> Result<usize> {
+        let (index, id) = self.material_slots.take().ok_or_else(|| full("material"))?;
+        if let Err(error) = self.materials.set(device, index, material) {
+            self.material_slots.give(index);
+            return Err(error);
+        }
+        Ok(id)
+    }
+
+    pub fn remove_material(&mut self, id: usize) -> Result<()> {
+        let index = self
+            .material_slots
+            .find(id)
+            .filter(|index| self.materials.exists(*index))
+            .ok_or_else(|| unknown("material"))?;
+        self.materials.clear(index);
+        self.material_slots.give(index);
+        Ok(())
+    }
+
+    pub fn add_mesh(&mut self, device: &Device, mesh: &SceneMesh) -> Result<usize> {
+        let mut parts = Vec::with_capacity(mesh.parts.len());
+        for (material, part) in &mesh.parts {
+            let index = self.material_slots.find(*material);
+            parts.push((index.ok_or_else(|| unknown("material"))?, part.clone()));
+        }
+        let (index, id) = self.mesh_slots.take().ok_or_else(|| full("mesh"))?;
+        let mesh = SceneMesh {
+            parts,
+            flexible: false,
+        };
+        if let Err(error) = self.meshes.place(device, index, &mesh, &self.materials, None) {
+            self.mesh_slots.give(index);
+            return Err(error);
+        }
+        self.meshes.sort();
+        Ok(id)
+    }
+
+    pub fn remove_mesh(&mut self, id: usize) -> Result<()> {
+        let index = self
+            .mesh_slots
+            .find(id)
+            .filter(|index| self.meshes.shapes.get(*index).is_some_and(|shape| shape.alive))
+            .ok_or_else(|| unknown("mesh"))?;
+        if self.meshes.shapes[index].users > 0 {
+            return Err(Error::new("gl.scene", "the mesh is still used by instances"));
+        }
+        self.meshes.remove(index);
+        self.mesh_slots.give(index);
+        Ok(())
+    }
+
+    pub fn add_instance(&mut self, instance: &Instance) -> Result<usize> {
+        let mesh = self
+            .mesh_slots
+            .find(instance.mesh)
+            .filter(|index| self.meshes.shapes.get(*index).is_some_and(|shape| shape.alive))
+            .ok_or_else(|| unknown("mesh"))?;
+        if self.actors.is_skinned(mesh) {
+            return Err(Error::new("gl.scene", "actors belong to the loaded scene"));
+        }
+        let (index, id) = self.instance_slots.take().ok_or_else(|| full("instance"))?;
+        self.put(index, &Instance { mesh, ..*instance });
+        Ok(id)
+    }
+
+    pub fn remove_instance(&mut self, id: usize) -> Result<()> {
+        let index = self.instance(id).ok_or_else(|| unknown("instance"))?;
+        let mesh = self.world.remove(index);
+        self.meshes.shapes[mesh].users -= 1;
+        self.alive[index] = false;
+        self.instance_slots.give(index);
+        Ok(())
+    }
+
+    pub fn buffer_bytes(&self) -> usize {
+        let visible = self.visible.iter().map(Buffer::size).sum::<usize>();
+        self.materials.buffer_bytes()
+            + self.meshes.buffer_bytes()
+            + self.actors.bytes()
+            + self.world.map().bytes
+            + visible
+    }
+
+    pub fn delete(self, device: &Device) {
+        device.without_attributes(0..6);
+        self.materials.delete(device);
+        self.meshes.delete(device);
+        self.actors.delete(device);
+        self.world.delete(device);
+        for buffer in self.visible {
+            device.delete_buffer(buffer);
+        }
+    }
+}
