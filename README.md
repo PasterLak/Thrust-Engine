@@ -119,13 +119,13 @@ ThrustVillage on an **RTX 3060 Ti**, 1920x1080 output, default settings, DLSS of
 
 The scene holds about 56 000 instances and 1.4 billion instanced triangles, and uses about 1.3 GB of VRAM. Dynamic resolution aims for 12.5 ms, so rays are traced at roughly 850x480 here and upscaled to 1080p. The gallery uses the Ultra preset at full resolution, which takes about 18 to 40 ms a frame.
 
-The raster renderer on a **MacBook Pro 16** (i7-9750H, Radeon Pro 5300M), example `village` at 1280x720 with 4 samples, median time until the GPU is done:
+The Metal renderer on a **MacBook Pro 16** (i7-9750H, Radeon Pro 5300M), example `village` at 1280x720 with 4 samples, median time until the GPU is done:
 
-| View | Metal | OpenGL |
+| View | Whole frame | GPU |
 |---|---:|---:|
-| Street | 7.1 ms | 8.2 ms |
-| Shore | 4.9 ms | 5.8 ms |
-| Night | 7.9 ms | 10.1 ms |
+| Street | 3.8 ms | 2.9 ms |
+| Shore | 2.7 ms | 1.8 ms |
+| Night | 4.1 ms | 3.2 ms |
 
 ## Getting started
 

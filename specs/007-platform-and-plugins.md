@@ -26,6 +26,8 @@ Input arrives as raw events with timestamps and becomes a snapshot per simulatio
 ## Sleeping programs
 `Host::frame` returns when it wants the next frame. `Flow::Continue` asks for it at once, as games do. `Flow::Wait` sleeps until something happens to the window: input, size, focus or damage. `Flow::WaitAtMost` also wakes after the given time. A program that waits uses no processor time.
 
+A window that is covered completely, minimized or not visible gets `Flow::Continue` frames about 30 times a second instead of as fast as possible: vertical sync does not hold it back, and macOS let it run at twice the rate of the screen. Covered windows are reported on macOS and X11, the rest is asked for on macOS only. Do not measure in a window while the screen is locked.
+
 `system_font` returns the bytes of a common sans-serif font of the system, or nothing.
 
 ## Gamepads

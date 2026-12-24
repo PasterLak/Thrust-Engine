@@ -113,6 +113,7 @@ impl Metal {
         pass.bind();
         fragment_texture(&encoder, Unit::Shadow, &self.shadows.map);
         encoder.setDepthStencilState(Some(&self.shaders.solid_depth));
+        pass.draw_early();
         pass.draw(0, false);
         encoder.setDepthStencilState(Some(&self.shaders.behind_depth));
         screen(&encoder, &self.pipelines.sky);

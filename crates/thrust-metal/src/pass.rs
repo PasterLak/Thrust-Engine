@@ -131,6 +131,21 @@ impl Pass<'_> {
         }
     }
 
+    pub fn draw_early(&self) {
+        let mut skinned = None;
+        for batch in self.frame.batches(0, false) {
+            let look = batch.part.look;
+            let Some(pipeline) = self.pipelines.early_of(look) else {
+                continue;
+            };
+            if skinned != Some(look.skinned) {
+                skinned = Some(look.skinned);
+                self.encoder.setRenderPipelineState(pipeline);
+            }
+            self.draw_batch(&batch);
+        }
+    }
+
     fn bind_surfaces(&self, material: u32) {
         let (surfaces, offset, _) = self.frame.surface(material);
         let slot = Slot::Surface as usize;

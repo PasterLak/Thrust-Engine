@@ -94,7 +94,7 @@ struct Actor {
 };
 
 struct MeshOut {
-    float4 position [[position]];
+    float4 position [[position, invariant]];
     float2 uv;
     float3 world;
     float3 normal;

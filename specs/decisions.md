@@ -66,6 +66,7 @@ Format: choice, reason, cost, and what would reverse it. Versions were checked o
 | D79 | Metal shaders compiled from source at start | The offline compiler comes only with Xcode | Start takes longer the first time, macOS keeps the result | Start-up time hurts |
 | D80 | GameController framework through `objc2-game-controller` for gamepads on macOS | Apple's own interface, knows the layout of all common pads and needs no permission. Raw HID would need a mapping per pad | Vibration needs CoreHaptics as well | Vibration on macOS is wanted |
 | D81 | `Painter` in `thrust-raster`, generic over `Canvas` | The same letters and quads for OpenGL and Metal, only about 150 lines per API | `thrust-raster` depends on `ab_glyph` | - |
+| D82 | Depth pass before shading in `thrust-metal` on Intel and AMD | Measured: 17 to 23 % less GPU time where grass and houses cover each other, no change on open water. Sorting instances from near to far gave 2 % and was dropped | Vertices of solid meshes are processed twice | A scene is limited by vertices |
 
 ## Candidates to confirm when first needed
 `gpu-allocator` for GPU memory, `winit` for windows (0.31 is still beta, so compare the stable release and direct Win32), `glam` for math, `meshopt` for meshlets, `gltf` for import, `tracy-client` for profiling, `rapier3d` for physics.

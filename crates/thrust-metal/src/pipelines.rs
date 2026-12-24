@@ -6,10 +6,11 @@ use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_foundation::{NSError, NSString};
 use objc2_metal::{
-    MTLBlendFactor, MTLCompareFunction, MTLDataType, MTLDepthStencilDescriptor, MTLDepthStencilState,
-    MTLDevice, MTLFunction, MTLFunctionConstantValues, MTLLibrary, MTLPixelFormat, MTLPrimitiveTopologyClass,
-    MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLSamplerAddressMode, MTLSamplerDescriptor,
-    MTLSamplerMinMagFilter, MTLSamplerMipFilter, MTLSamplerState,
+    MTLBlendFactor, MTLColorWriteMask, MTLCompareFunction, MTLCompileOptions, MTLDataType,
+    MTLDepthStencilDescriptor, MTLDepthStencilState, MTLDevice, MTLFunction, MTLFunctionConstantValues,
+    MTLGPUFamily, MTLLibrary, MTLPixelFormat, MTLPrimitiveTopologyClass, MTLRenderPipelineDescriptor,
+    MTLRenderPipelineState, MTLSamplerAddressMode, MTLSamplerDescriptor, MTLSamplerMinMagFilter,
+    MTLSamplerMipFilter, MTLSamplerState,
 };
 use std::ptr::NonNull;
 use thrust_core::{Error, Result};
@@ -39,6 +40,7 @@ pub(crate) struct Shaders {
 }
 
 pub(crate) struct Pipelines {
+    early: Vec<Pipeline>,
     solid: Vec<Pipeline>,
     shadow: Vec<Pipeline>,
     pub water: Pipeline,
@@ -76,8 +78,10 @@ pub(crate) fn failed(name: &str) -> impl FnOnce(Retained<NSError>) -> Error {
 impl Shaders {
     pub fn new(gpu: &Gpu) -> Result<Self> {
         let source = NSString::from_str(SOURCE);
+        let options = MTLCompileOptions::new();
+        options.setPreserveInvariance(true);
         let library = gpu
-            .newLibraryWithSource_options_error(&source, None)
+            .newLibraryWithSource_options_error(&source, Some(&options))
             .map_err(failed("library"))?;
         let depth = |compare, write| {
             let descriptor = MTLDepthStencilDescriptor::new();
@@ -134,6 +138,9 @@ impl Shaders {
         if let Some(format) = plan.color {
             let color = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
             color.setPixelFormat(format);
+            if plan.fragment.is_none() {
+                color.setWriteMask(MTLColorWriteMask::None);
+            }
             color.setBlendingEnabled(plan.blended);
             color.setSourceRGBBlendFactor(MTLBlendFactor::SourceAlpha);
             color.setDestinationRGBBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
@@ -167,6 +174,20 @@ impl Pipelines {
                 ..lit
             })
         });
+        let hides_covered = gpu.supportsFamily(MTLGPUFamily::Apple1);
+        let early = [false, true]
+            .into_iter()
+            .filter(|_| !hides_covered)
+            .map(|skinned| {
+                build(Plan {
+                    fragment: None,
+                    variant: Variant {
+                        skinned,
+                        ..Variant::default()
+                    },
+                    ..lit
+                })
+            });
         let shadow = (0..4).map(|index| {
             let cutout = index & 1 != 0;
             build(Plan {
@@ -184,6 +205,7 @@ impl Pipelines {
             })
         });
         Ok(Self {
+            early: early.collect::<Result<_>>()?,
             solid: solid.collect::<Result<_>>()?,
             shadow: shadow.collect::<Result<_>>()?,
             water: build(Plan {
@@ -213,6 +235,13 @@ impl Pipelines {
             return &self.water;
         }
         &self.solid[usize::from(look.skinned) * 4 + usize::from(look.cutout) * 2 + usize::from(look.bumpy)]
+    }
+
+    pub fn early_of(&self, look: Look) -> Option<&Pipeline> {
+        if look.cutout {
+            return None;
+        }
+        self.early.get(usize::from(look.skinned))
     }
 
     pub fn shadow_of(&self, look: Look) -> &Pipeline {

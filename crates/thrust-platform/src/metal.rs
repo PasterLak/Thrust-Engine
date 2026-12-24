@@ -4,6 +4,7 @@ use crate::Window;
 use objc2::rc::Retained;
 use objc2_app_kit::NSView;
 use objc2_core_foundation::CGSize;
+use objc2_core_graphics::{CGColorSpace, kCGColorSpaceSRGB};
 use objc2_quartz_core::CAMetalLayer;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use thrust_core::{Error, Result};
@@ -23,6 +24,8 @@ impl MetalSurface {
         };
         let view = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
         let layer = CAMetalLayer::new();
+        let colors = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }));
+        layer.setColorspace(colors.as_deref());
         view.setLayer(Some(&layer));
         view.setWantsLayer(true);
         let surface = Self {
