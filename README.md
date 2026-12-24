@@ -10,7 +10,7 @@
 ![Rust](https://img.shields.io/badge/Rust-2024_edition-F0401F?style=for-the-badge&logo=rust&logoColor=white)
 ![Vulkan](https://img.shields.io/badge/Vulkan-ray_queries-AC162C?style=for-the-badge&logo=vulkan&logoColor=white)
 ![Slang](https://img.shields.io/badge/Shaders-Slang-2F6BFF?style=for-the-badge)
-![Platform](https://img.shields.io/badge/Windows-x64-0B7BD1?style=for-the-badge)
+![Platform](https://img.shields.io/badge/Windows_%7C_Linux-x64-0B7BD1?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-MIT-3BA55D?style=for-the-badge)
 
 <img src="docs/media/hero.jpg" alt="A Norwegian village by a fjord at sunset, seen through spruce branches" width="100%">
@@ -71,7 +71,7 @@ All pictures are 1080p captures of ThrustVillage, the engine's demo scene. The o
 
 ### 🎞️ Image
 - Built-in temporal upscaler with dynamic resolution
-- Optional **NVIDIA DLSS** Super Resolution, DLAA and **Ray Reconstruction**, switchable at run time
+- Optional **NVIDIA DLSS** Super Resolution, DLAA and **Ray Reconstruction**, switchable at run time (Windows only)
 - Experimental NVIDIA neural rendering pass
 - HDR output, motion blur, depth of field, RCAS sharpening and up to 16x anisotropic filtering
 - Nine picture filters, from Natural and Cinematic to Noir
@@ -106,9 +106,11 @@ The scene holds about 56 000 instances and 1.4 billion instanced triangles, and 
 ## Getting started
 
 **You need**
-- Windows 10 or 11, x64
+- Windows 10 or 11, or Linux with X11 or Wayland, x64
 - A GPU and driver with Vulkan ray query support
-- Rust stable (MSVC), Git Bash and Python 3.11+
+- Rust stable and Python 3.11+
+- On Windows: the MSVC toolchain and Git Bash
+- On Ubuntu: `build-essential pkg-config libasound2-dev libxkbcommon-x11-0 curl xz-utils git python3`
 
 ```bash
 git clone https://github.com/PasterLak/Thrust-Engine.git
@@ -120,6 +122,9 @@ bash tools/test.sh
 ```
 
 `setup-sdk.sh` puts the Vulkan SDK with the Slang compiler into `third_party/`. `doctor.sh` lists anything that is still missing. The demo scene is a separate project and is not published yet.
+
+> [!NOTE]
+> Windows is the main system. On Linux the engine builds, passes its tests and opens windows, but so far it has only run on Mesa's software driver, not on a real GPU. Details are in [`specs/007-platform-and-plugins.md`](specs/007-platform-and-plugins.md).
 
 ## Agent tooling
 
@@ -165,7 +170,8 @@ The full design is in [`specs/`](specs/INDEX.md), and the reasons behind it are 
 - [ ] Render graph and GPU-driven raster path
 - [x] Agent tooling: observe and control a running project
 - [ ] Hot reload of project code
-- [ ] Linux
+- [x] Linux: builds, passes tests and opens windows
+- [ ] Linux on real GPUs
 - [ ] Multiplayer and VR
 
 Milestones and their exit checks are in [`plan/ROADMAP.md`](plan/ROADMAP.md).
