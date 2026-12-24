@@ -1,5 +1,4 @@
-use crate::device::Device;
-use crate::texture::{Filter, Pixels, Texture, TextureLayout};
+use crate::backend::{Backend, Filter, Pixels, TextureLayout};
 use std::f32::consts::PI;
 use thrust_core::math::{Vec2, Vec3};
 use thrust_core::{Result, bytemuck};
@@ -21,8 +20,8 @@ const NIGHT_GLOW: Vec3 = Vec3::new(0.0016, 0.0028, 0.0062);
 
 type Texel = [f32; 3];
 
-pub(crate) struct SkyLight {
-    textures: Vec<Texture>,
+pub(crate) struct SkyLight<B: Backend> {
+    textures: Vec<B::Texture>,
     current: usize,
     depths: Vec<Vec3>,
     working: Vec<Texel>,
@@ -94,8 +93,8 @@ fn decode(x: usize, y: usize) -> Vec3 {
     Vec3::new(p.x, 1.0 - p.x.abs() - p.y.abs(), p.y).normalize()
 }
 
-impl SkyLight {
-    pub fn new(device: &Device) -> Result<Self> {
+impl<B: Backend> SkyLight<B> {
+    pub fn new(device: &B) -> Result<Self> {
         let texture = || {
             device.texture(TextureLayout {
                 levels: LEVELS,
@@ -124,12 +123,12 @@ impl SkyLight {
         })
     }
 
-    pub fn texture(&self) -> &Texture {
+    pub fn texture(&self) -> &B::Texture {
         &self.textures[self.current]
     }
 
     pub fn bytes(&self) -> usize {
-        self.textures.iter().map(|texture| texture.bytes).sum()
+        self.textures.iter().map(B::texture_bytes).sum()
     }
 
     fn toward_light(&self, height: f32, cosine: f32) -> Vec3 {
@@ -179,7 +178,7 @@ impl SkyLight {
 
     pub fn update(
         &mut self,
-        device: &Device,
+        device: &B,
         environment: &Environment,
         sky: &Sky,
         reset: bool,
@@ -223,7 +222,7 @@ impl SkyLight {
         Ok(exposure)
     }
 
-    fn publish(&mut self, device: &Device) -> Result<()> {
+    fn publish(&mut self, device: &B) -> Result<()> {
         let (mut total, mut slope, mut area) = (Vec3::ZERO, [Vec3::ZERO; 3], 0.0);
         for y in 0..SIDE {
             for x in 0..SIDE {

@@ -49,7 +49,7 @@ impl Quality {
         }
     }
 
-    pub(crate) fn checked(mut self, samples: u32, largest: u32) -> Self {
+    pub fn checked(mut self, samples: u32, largest: u32) -> Self {
         self.render_scale = self.render_scale.clamp(0.25, 1.0);
         self.samples = self.samples.clamp(1, samples);
         self.shadow_side = self.shadow_side.clamp(256, largest.min(4096));
@@ -62,7 +62,7 @@ impl Quality {
         self
     }
 
-    pub(crate) fn lamp_layers(&self) -> u32 {
+    pub fn lamp_layers(&self) -> u32 {
         self.lamps_per_cell / 4
     }
 }

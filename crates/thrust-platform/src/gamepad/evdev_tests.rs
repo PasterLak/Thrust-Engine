@@ -29,6 +29,17 @@ fn requests_match_the_kernel_header() {
 
 #[test]
 #[cfg(target_pointer_width = "64")]
+fn effects_have_the_layout_of_the_kernel() {
+    assert_eq!(effect_request(), 0x4030_4580);
+    let bytes = effect(-1, [0x1234, 0x5678]);
+    let at = |place: usize| u16::from_ne_bytes([bytes[place], bytes[place + 1]]);
+    assert_eq!([0, 2, 10, 16, 18].map(at), [0x50, 0xffff, 1000, 0x1234, 0x5678]);
+    let bytes = play(3, true);
+    assert_eq!(bytes[STAMP..], [0x15, 0, 3, 0, 1, 0, 0, 0]);
+}
+
+#[test]
+#[cfg(target_pointer_width = "64")]
 fn capabilities_tell_gamepads_from_keyboards() {
     assert!(has_bit(XBOX_KEYS, BTN_SOUTH));
     let keyboard = "402000000 3803078f800d001 feffffdfffefffff fffffffffffffffe";

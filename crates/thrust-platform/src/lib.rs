@@ -1,15 +1,21 @@
+mod font;
 mod gamepad;
 #[cfg(feature = "gl")]
 mod gl;
 mod headset;
 mod input;
 mod message;
+#[cfg(all(feature = "metal", target_os = "macos"))]
+mod metal;
 mod window;
 
-pub use gamepad::{Button, GAMEPADS, Gamepad, GamepadState};
+pub use font::system_font;
+pub use gamepad::{Button, GAMEPADS, Gamepad, GamepadState, Rumble};
 #[cfg(feature = "gl")]
 pub use gl::{GlConfig, GlContext, GlFlavor};
 pub use headset::headset_runtime;
 pub use input::{Input, Key};
 pub use message::show_error;
+#[cfg(all(feature = "metal", target_os = "macos"))]
+pub use metal::MetalSurface;
 pub use window::{Flow, Host, Window, WindowConfig, run};

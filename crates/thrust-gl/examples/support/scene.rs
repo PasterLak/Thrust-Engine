@@ -3,7 +3,7 @@ use std::path::Path;
 use thrust_asset::{Mesh, Vertex, encode_normal, save_png};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Random, Result};
-use thrust_gl::{
+use thrust_raster::{
     Environment, Instance, LightSource, Material, MaterialFlags, Motion, SceneDesc, SceneMesh, Visibility,
 };
 

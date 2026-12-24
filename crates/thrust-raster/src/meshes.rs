@@ -1,18 +1,17 @@
 use crate::actors::Rest;
-use crate::device::{Attribute, Buffer, BufferKind, Device, Format};
-use crate::materials::Materials;
-use crate::programs::Look;
+use crate::backend::{Backend, BufferKind, BufferUse};
+use crate::materials::{Look, Materials};
 use crate::ranges::Ranges;
 use thrust_asset::{Influence, Mesh, Vertex, bounding_sphere};
 use thrust_core::math::Vec3;
 use thrust_core::{Error, Result, bytemuck};
 use thrust_scene::{SceneDesc, SceneMesh};
 
-const VERTEX: usize = size_of::<Vertex>();
-const INFLUENCE: usize = size_of::<Influence>();
-const INDEX: usize = 2;
+pub const VERTEX: usize = size_of::<Vertex>();
+pub const INFLUENCE: usize = size_of::<Influence>();
+pub const INDEX: usize = 2;
 
-pub(crate) struct Part {
+pub struct Part {
     pub mesh: u32,
     pub material: u32,
     pub look: Look,
@@ -24,6 +23,12 @@ pub(crate) struct Part {
     pub wide: bool,
     pub influences: u32,
     pub morphs: [i32; 4],
+}
+
+pub struct Batch<'a> {
+    pub part: &'a Part,
+    pub start: u32,
+    pub count: u32,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -42,13 +47,13 @@ struct Flexible {
     changed: bool,
 }
 
-pub(crate) struct Meshes {
+pub(crate) struct Meshes<B: Backend> {
     pub shapes: Vec<Shape>,
     pub parts: Vec<Part>,
     part_limit: usize,
-    vertices: Buffer,
-    indices: Buffer,
-    influences: Buffer,
+    pub vertices: B::Buffer,
+    pub indices: B::Buffer,
+    pub influences: B::Buffer,
     free_vertices: Ranges,
     free_indices: Ranges,
     flexible: Vec<Flexible>,
@@ -60,16 +65,23 @@ fn units(mesh: &Mesh) -> (bool, usize) {
     (wide, units.next_multiple_of(2))
 }
 
+fn narrow(mesh: &Mesh, units: usize) -> Vec<u16> {
+    let mut indices = Vec::with_capacity(units);
+    indices.extend(mesh.indices.iter().map(|index| *index as u16));
+    indices.resize(units, 0);
+    indices
+}
+
 fn sound(mesh: &Mesh) -> Result<()> {
     let most = mesh.indices.iter().copied().max().unwrap_or(0) as usize;
     if most >= mesh.vertices.len().max(1) || !mesh.indices.len().is_multiple_of(3) {
-        return Err(Error::new("gl.scene", "indices of a mesh are out of range"));
+        return Err(Error::new("raster.scene", "indices of a mesh are out of range"));
     }
     Ok(())
 }
 
-impl Meshes {
-    pub fn new(device: &Device, desc: &SceneDesc, materials: &Materials, rest: &Rest) -> Result<Self> {
+impl<B: Backend> Meshes<B> {
+    pub fn new(device: &B, desc: &SceneDesc, materials: &Materials<B>, rest: &Rest) -> Result<Self> {
         let parts = || desc.meshes.iter().flat_map(|mesh| &mesh.parts);
         let reserve = (desc.room.megabytes as usize) << 20;
         let vertex_count =
@@ -77,13 +89,21 @@ impl Meshes {
         let index_units = parts().map(|(_, mesh)| units(mesh).1).sum::<usize>() + reserve / 3 / INDEX;
         let influences = bytemuck::cast_slice::<_, u8>(&rest.influences);
         let part_limit = parts().count() + desc.room.parts;
+        let changes = reserve > 0 || desc.meshes.iter().any(|mesh| mesh.flexible);
+        let usage = |changes| {
+            if changes {
+                BufferUse::Patched
+            } else {
+                BufferUse::Fixed
+            }
+        };
         let mut output = Self {
             shapes: Vec::with_capacity(desc.meshes.len() + desc.room.meshes),
             parts: Vec::with_capacity(part_limit),
             part_limit,
-            vertices: device.buffer(BufferKind::Vertices, vertex_count * VERTEX, reserve > 0)?,
-            indices: device.buffer(BufferKind::Indices, index_units * INDEX, reserve > 0)?,
-            influences: device.buffer(BufferKind::Vertices, influences.len(), false)?,
+            vertices: device.buffer(BufferKind::Vertices, vertex_count * VERTEX, usage(changes))?,
+            indices: device.buffer(BufferKind::Indices, index_units * INDEX, usage(reserve > 0))?,
+            influences: device.buffer(BufferKind::Vertices, influences.len(), BufferUse::Fixed)?,
             free_vertices: Ranges::new(vertex_count as u32),
             free_indices: Ranges::new(index_units as u32),
             flexible: Vec::new(),
@@ -125,7 +145,7 @@ impl Meshes {
         Some(&mut found.vertices)
     }
 
-    pub fn flush(&mut self, device: &Device) -> Result<()> {
+    pub fn flush(&mut self, device: &B) -> Result<()> {
         for entry in &mut self.flexible {
             if std::mem::take(&mut entry.changed) {
                 let bytes = bytemuck::cast_slice(&entry.vertices);
@@ -137,10 +157,10 @@ impl Meshes {
 
     pub fn place(
         &mut self,
-        device: &Device,
+        device: &B,
         index: usize,
         mesh: &SceneMesh,
-        materials: &Materials,
+        materials: &Materials<B>,
         rest: Option<&Rest>,
     ) -> Result<()> {
         if self.parts.len() + mesh.parts.len() > self.part_limit {
@@ -149,7 +169,7 @@ impl Meshes {
         for (material, part) in &mesh.parts {
             sound(part)?;
             if !materials.exists(*material) {
-                return Err(Error::new("gl.scene", "a mesh uses a missing material"));
+                return Err(Error::new("raster.scene", "a mesh uses a missing material"));
             }
         }
         let first = self.parts.len();
@@ -166,7 +186,7 @@ impl Meshes {
                     self.free_indices.give(start, units as u32);
                 }
                 self.release(first);
-                return Err(Error::new("gl.memory", "no room for the vertices of a mesh"));
+                return Err(Error::new("raster.memory", "no room for the vertices of a mesh"));
             };
             let skin = rest.and_then(|rest| rest.part(index, number));
             let look = materials.look(*material, skin.is_some());
@@ -198,8 +218,7 @@ impl Meshes {
             if wide {
                 device.write_buffer(&self.indices, offset, bytemuck::cast_slice(&part.indices))?;
             } else {
-                let narrow: Vec<u16> = part.indices.iter().map(|index| *index as u16).collect();
-                device.write_buffer(&self.indices, offset, bytemuck::cast_slice(&narrow))?;
+                device.write_buffer(&self.indices, offset, bytemuck::cast_slice(&narrow(part, units)))?;
             }
         }
         let vertices = mesh.parts.iter().flat_map(|(_, part)| &part.vertices);
@@ -233,56 +252,31 @@ impl Meshes {
             .sort_unstable_by_key(|part| (part.look, part.material, part.mesh, part.first_index));
     }
 
-    pub fn bind_indices(&self, device: &Device) {
-        device.bind_indices(&self.indices);
-    }
-
-    pub fn bind_part(&self, device: &Device, part: &Part, shadow: bool) {
-        let start = part.first_vertex as usize * VERTEX;
-        let vertex = |slot, count, format, offset| Attribute {
-            slot,
-            count,
-            format,
-            stride: VERTEX as i32,
-            offset: start + offset,
-            per_instance: false,
-        };
-        device.attribute(&self.vertices, &vertex(0, 3, Format::Float, 0));
-        if !shadow {
-            device.attribute(&self.vertices, &vertex(1, 2, Format::SignedUnit16, 12));
-        }
-        device.attribute(&self.vertices, &vertex(2, 2, Format::Float, 16));
-        if part.look.skinned {
-            let start = part.influences as usize * INFLUENCE;
-            let influence = |slot, format, offset| Attribute {
-                slot,
-                count: 4,
-                format,
-                stride: INFLUENCE as i32,
-                offset: start + offset,
-                per_instance: false,
-            };
-            device.attribute(&self.influences, &influence(4, Format::Integer16, 0));
-            device.attribute(&self.influences, &influence(5, Format::Unit16, 8));
-        }
-    }
-
-    pub fn draw(&self, device: &Device, part: &Part, instances: u32) {
-        device.draw_indexed(
-            part.indices,
-            part.first_index as usize * INDEX,
-            part.wide,
-            instances,
-        );
-    }
-
     pub fn buffer_bytes(&self) -> usize {
-        self.vertices.size() + self.indices.size() + self.influences.size()
+        B::buffer_bytes(&self.vertices) + B::buffer_bytes(&self.indices) + B::buffer_bytes(&self.influences)
     }
 
-    pub fn delete(self, device: &Device) {
+    pub fn delete(self, device: &B) {
         for buffer in [self.vertices, self.indices, self.influences] {
             device.delete_buffer(buffer);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn narrow_indices_fill_whole_words() {
+        for triangles in 1..4 {
+            let mesh = Mesh {
+                vertices: vec![bytemuck::Zeroable::zeroed(); 3],
+                indices: [0, 1, 2].repeat(triangles),
+            };
+            let (wide, units) = units(&mesh);
+            let bytes = narrow(&mesh, units).len() * INDEX;
+            assert!(!wide && bytes.is_multiple_of(4) && bytes >= triangles * 3 * INDEX);
         }
     }
 }

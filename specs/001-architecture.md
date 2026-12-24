@@ -11,12 +11,12 @@ A crate may use only crates from lower layers.
 | L0 | `thrust-core` handles, arenas, math, errors, tracing. `thrust-jobs` scheduler |
 | L1 | `thrust-platform` window, input, files, time. `thrust-gpu` Vulkan. `thrust-ecs` world. `thrust-spatial` spatial queries |
 | L2 | `thrust-app` app, plugins, schedule. `thrust-graph` render graph. `thrust-shader` Slang. `thrust-asset` loading. `thrust-reflect` type data |
-| L2 to L3 | `thrust-scene` scene description, shared by both renderers |
-| L3 | `thrust-render`, `thrust-gl`, `thrust-rt`, `thrust-upscale`, `thrust-audio`, `thrust-physics`, `thrust-animation`, `thrust-net`, `thrust-xr`, `thrust-voxel`, `thrust-agent`, `thrust-reload` |
+| L2 to L3 | `thrust-scene` scene description, shared by all renderers. `thrust-raster` CPU side of the raster renderers |
+| L3 | `thrust-render`, `thrust-gl`, `thrust-metal`, `thrust-gl-kit`, `thrust-rt`, `thrust-upscale`, `thrust-audio`, `thrust-physics`, `thrust-animation`, `thrust-net`, `thrust-xr`, `thrust-voxel`, `thrust-agent`, `thrust-reload` |
 | L4 | `thrust` facade with features and prelude |
 | Binaries | `thrust-cook` asset cooker, `thrust-mcp` agent bridge |
 
-Crates in the same layer do not depend on each other, with one exception: `thrust-rt` and `thrust-upscale` add passes through types defined in `thrust-graph`, never through `thrust-render`. `thrust-scene` uses `thrust-asset` and is used by L3. Crates are created when their milestone starts, not before.
+Crates in the same layer do not depend on each other, with one exception: `thrust-rt` and `thrust-upscale` add passes through types defined in `thrust-graph`, never through `thrust-render`. `thrust-scene` uses `thrust-asset` and is used by L3. `thrust-raster` uses `thrust-scene` and is used by `thrust-gl` and `thrust-metal`. Crates are created when their milestone starts, not before.
 
 ## Patterns
 | Problem | Pattern |

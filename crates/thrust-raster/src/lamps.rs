@@ -4,14 +4,14 @@ use thrust_core::math::Vec3;
 use thrust_scene::LightSource;
 
 pub(crate) const LAMPS: usize = 64;
-pub(crate) const CELLS: [usize; 3] = [16, 9, 16];
+pub const CELLS: [usize; 3] = [16, 9, 16];
 const NEAR: f32 = 0.5;
 const FAR: f32 = 120.0;
 const EMPTY: u8 = 255;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
-pub(crate) struct LampData {
+pub struct LampData {
     pub places: [[f32; 4]; LAMPS],
     pub colors: [[f32; 4]; LAMPS],
 }

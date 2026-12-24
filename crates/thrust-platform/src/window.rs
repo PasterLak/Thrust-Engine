@@ -1,11 +1,14 @@
 use crate::gamepad::Pads;
-use crate::{Input, Key};
+use crate::{GAMEPADS, Input, Key, Rumble};
 use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
 use std::sync::Arc;
+use std::time::Duration;
 use thrust_core::{Error, Result};
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
-use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event::{
+    DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent,
+};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, OwnedDisplayHandle};
 use winit::keyboard::{KeyCode, PhysicalKey};
 #[cfg(windows)]
@@ -31,6 +34,8 @@ struct Shared {
 #[derive(PartialEq, Eq)]
 pub enum Flow {
     Continue,
+    Wait,
+    WaitAtMost(Duration),
     Exit,
 }
 
@@ -40,11 +45,18 @@ pub trait Host {
     fn menu_open(&self) -> Option<bool> {
         None
     }
+    fn rumble(&self, _slot: usize) -> Rumble {
+        Rumble::default()
+    }
 }
 
 impl Window {
     pub fn size(&self) -> [u32; 2] {
         self.0.window.inner_size().into()
+    }
+
+    pub fn scale(&self) -> f64 {
+        self.0.window.scale_factor()
     }
 
     pub fn set_title(&self, title: &str) {
@@ -93,6 +105,7 @@ struct Runner<'a, H: Host> {
     pads: Pads,
     focused: bool,
     menu_was_open: bool,
+    waiting: bool,
     outcome: Result<()>,
 }
 
@@ -107,6 +120,7 @@ pub fn run<H: Host>(config: WindowConfig, host: &mut H) -> Result<()> {
         pads: Pads::default(),
         focused: true,
         menu_was_open: false,
+        waiting: false,
         outcome: Ok(()),
     };
     events
@@ -140,6 +154,12 @@ impl<H: Host> Runner<'_, H> {
         Ok(())
     }
 
+    fn wake(&self) {
+        if let Some(window) = self.window.as_ref().filter(|_| self.waiting) {
+            window.0.window.request_redraw();
+        }
+    }
+
     fn read_gamepads(&mut self) {
         for (slot, state) in self.pads.poll().into_iter().enumerate() {
             if self.focused {
@@ -147,6 +167,17 @@ impl<H: Host> Runner<'_, H> {
             } else {
                 self.input.mute_gamepad(slot, state);
             }
+        }
+    }
+
+    fn shake_gamepads(&mut self) {
+        for slot in 0..GAMEPADS {
+            let wanted = if self.focused {
+                self.host.rumble(slot)
+            } else {
+                Rumble::default()
+            };
+            self.pads.rumble(slot, wanted);
         }
     }
 
@@ -173,9 +204,18 @@ impl<H: Host> Runner<'_, H> {
         }
         let result = self.host.frame(window, &self.input);
         self.input.end_frame();
-        window.0.window.request_redraw();
+        let sleep = match result {
+            Ok(Flow::Wait) => Some(ControlFlow::Wait),
+            Ok(Flow::WaitAtMost(time)) => Some(ControlFlow::wait_duration(time)),
+            _ => None,
+        };
+        self.waiting = sleep.is_some();
+        target.set_control_flow(sleep.unwrap_or(ControlFlow::Poll));
+        if !self.waiting {
+            window.0.window.request_redraw();
+        }
         match result {
-            Ok(Flow::Continue) => {}
+            Ok(Flow::Continue | Flow::Wait | Flow::WaitAtMost(_)) => self.shake_gamepads(),
             Ok(Flow::Exit) => target.exit(),
             Err(error) => self.finish(target, Err(error)),
         }
@@ -183,6 +223,12 @@ impl<H: Host> Runner<'_, H> {
 }
 
 impl<H: Host> ApplicationHandler for Runner<'_, H> {
+    fn new_events(&mut self, _: &ActiveEventLoop, cause: StartCause) {
+        if matches!(cause, StartCause::ResumeTimeReached { .. }) {
+            self.wake();
+        }
+    }
+
     fn resumed(&mut self, target: &ActiveEventLoop) {
         if self.window.is_none()
             && let Err(error) = self.create(target)
@@ -192,12 +238,16 @@ impl<H: Host> ApplicationHandler for Runner<'_, H> {
     }
 
     fn window_event(&mut self, target: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        if !matches!(event, WindowEvent::RedrawRequested) {
+            self.wake();
+        }
         match event {
             WindowEvent::CloseRequested => target.exit(),
             WindowEvent::RedrawRequested => self.redraw(target),
             WindowEvent::Focused(true) => self.focused = true,
             WindowEvent::Focused(false) => {
                 self.focused = false;
+                self.shake_gamepads();
                 self.input.release_all();
                 if let Some(window) = &self.window {
                     self.input.captured = window.capture_cursor(false);

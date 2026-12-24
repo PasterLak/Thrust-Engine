@@ -13,10 +13,21 @@ Contain operating system differences in one crate and make development reloads f
 - The GPU keeps the window and the display connection alive until it is destroyed, because closing a surface after the connection crashes Wayland drivers.
 - X11 cannot lock the pointer, so it is confined to the window there.
 - Mesa 25.2.8 loses instances or crashes when their mask changes between zero and another value from one frame to the next. Outside Windows `PARK_HIDDEN` keeps hidden instances in the tree, tiny and far below the scene, with a mask bit no ray uses.
-- The feature `gl` adds `GlContext` on `glutin`: WGL on Windows, EGL elsewhere. Without a window, Windows uses a hidden one and EGL needs none.
+- The feature `gl` adds `GlContext` on `glutin`: WGL on Windows, CGL on macOS, EGL elsewhere. Without a window, Windows uses a hidden one, CGL and EGL need none.
 - Mesa's software driver `lvp` runs the engine at a few frames per second, which is enough for checks without a GPU: `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`. No real GPU has been tested on Linux yet.
 
+### macOS
+- `thrust-gl` and `thrust-metal` run, `thrust-render` compiles but needs a Vulkan driver with ray query, which macOS does not have. Tested on an Intel Mac with macOS 26.
+- The feature `metal` adds `MetalSurface`, a `CAMetalLayer` in the view of a window. Sizes are in pixels, not points.
+- An OpenGL context needs the main thread. Elsewhere `GlContext` returns an error instead of waiting for ever, so tests that need one are skipped on macOS.
+- Gamepads are not read yet.
+
 Input arrives as raw events with timestamps and becomes a snapshot per simulation step. Actions map to devices by code. Recorded input is stored at the snapshot level.
+
+## Sleeping programs
+`Host::frame` returns when it wants the next frame. `Flow::Continue` asks for it at once, as games do. `Flow::Wait` sleeps until something happens to the window: input, size, focus or damage. `Flow::WaitAtMost` also wakes after the given time. A program that waits uses no processor time.
+
+`system_font` returns the bytes of a common sans-serif font of the system, or nothing.
 
 ## Gamepads
 `Input` holds up to four gamepads in fixed slots. `gamepad(slot)` is one of them, `any_gamepad()` joins all for games with one player, `uses_gamepad()` tells which device was used last, so that a game can show fitting hints. A gamepad that was just connected counts as used.
@@ -26,7 +37,8 @@ Input arrives as raw events with timestamps and becomes a snapshot per simulatio
 - State is read once per frame before `Host::frame`. A window without focus sees gamepads at rest, and a button held when the focus returns counts only after it was released.
 - Linux reads `/dev/input/event*` without `libudev`. Only devices whose capabilities in `/sys/class/input` contain the gamepad button block are opened, because closing an input device is slow. The folder time is checked once a second for new devices, and a device that cannot be opened yet is tried ten times. Pads that report themselves as plain joysticks are not supported.
 - Windows reads XInput. One empty slot is probed every 250 ms, because asking for missing gamepads is slow. Pads without XInput, such as PlayStation ones, need a translation layer such as Steam Input.
-- Vibration, motion sensors and battery state are not covered.
+- `Host::rumble(slot)` is asked after every frame how strong the slow and the fast motor should run. Without an answer they stand still, as they do in a window without focus. Changes are sent in 16 steps, a running level is repeated every 500 ms. On Linux an effect ends by itself after a second, so a program that hangs does not leave a gamepad shaking.
+- Motion sensors and battery state are not covered.
 
 ## Application icon
 Every Windows program that links `thrust-platform` gets the engine icon, for the file, the window and the taskbar. `build.rs` turns `icon.ico` into a resource with id 32000, without a resource compiler. A project replaces it by linking its own icon resource with id 1: Windows and the window code both prefer the lower id.

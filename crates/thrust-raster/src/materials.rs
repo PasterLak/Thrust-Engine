@@ -1,7 +1,5 @@
-use crate::device::{Block, Buffer, BufferKind, Device, Unit};
-use crate::programs::Look;
+use crate::backend::{Backend, BufferKind, BufferUse, Filter, Pixels, TextureLayout};
 use crate::quality::Quality;
-use crate::texture::{Filter, Pixels, Texture, TextureLayout};
 use std::collections::HashMap;
 use thrust_asset::{AssetStore, TextureCoding, TextureJob, TextureKind, load_texture_as};
 use thrust_core::bytemuck::{self, Pod, Zeroable};
@@ -14,7 +12,7 @@ const LEAST_SIDE: u32 = 64;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
-struct SurfaceData {
+pub struct SurfaceData {
     tint: [f32; 3],
     emissive: f32,
     roughness: f32,
@@ -25,6 +23,14 @@ struct SurfaceData {
     padding: [u32; 3],
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct Look {
+    pub water: bool,
+    pub skinned: bool,
+    pub cutout: bool,
+    pub bumpy: bool,
+}
+
 #[derive(Clone, Copy)]
 struct Entry {
     textures: [Option<usize>; 3],
@@ -32,14 +38,14 @@ struct Entry {
     hidden: bool,
 }
 
-pub(crate) struct Materials {
+pub(crate) struct Materials<B: Backend> {
     entries: Vec<Option<Entry>>,
     known: HashMap<TextureJob, usize>,
-    textures: Vec<Texture>,
-    white: Texture,
-    flat: Texture,
-    surfaces: Buffer,
-    stride: usize,
+    textures: Vec<B::Texture>,
+    white: B::Texture,
+    flat: B::Texture,
+    pub surfaces: B::Buffer,
+    pub stride: usize,
     bumpy: bool,
     pub texture_bytes: usize,
     pub texture_side: u32,
@@ -81,15 +87,15 @@ fn largest_side(sources: &[([u32; 2], TextureKind)], coding: TextureCoding, side
     limit
 }
 
-impl Materials {
+impl<B: Backend> Materials<B> {
     pub fn new(
-        device: &Device,
+        device: &B,
         materials: &[Material],
         room: usize,
         store: &AssetStore,
         quality: &Quality,
     ) -> Result<Self> {
-        let coding = device.can.coding;
+        let coding = device.limits().coding;
         let mut known = HashMap::new();
         let mut wanted = Vec::new();
         for job in materials
@@ -127,16 +133,16 @@ impl Materials {
             let layout = TextureLayout::plain(Pixels::Rgba8, [1, 1], Filter::Smooth, Some(&color));
             device.texture(layout)
         };
-        let stride = size_of::<SurfaceData>().next_multiple_of(device.can.uniform_alignment);
+        let stride = size_of::<SurfaceData>().next_multiple_of(device.limits().uniform_alignment);
         let count = materials.len() + room;
         let mut output = Self {
             entries: vec![None; count],
             known,
-            texture_bytes: textures.iter().map(|texture| texture.bytes).sum(),
+            texture_bytes: textures.iter().map(B::texture_bytes).sum(),
             textures,
             white: single([255; 4])?,
             flat: single([128, 128, 255, 255])?,
-            surfaces: device.buffer(BufferKind::Uniforms, count * stride, false)?,
+            surfaces: device.buffer(BufferKind::Uniforms, count * stride, BufferUse::Patched)?,
             stride,
             bumpy: quality.normal_maps,
             texture_side: side,
@@ -147,13 +153,13 @@ impl Materials {
         Ok(output)
     }
 
-    pub fn set(&mut self, device: &Device, index: usize, material: &Material) -> Result<()> {
+    pub fn set(&mut self, device: &B, index: usize, material: &Material) -> Result<()> {
         let mut textures = [None; 3];
         for (slot, job) in textures.iter_mut().zip(jobs(material, self.bumpy)) {
             if let Some(job) = job {
                 let place = self.known.get(&job).ok_or_else(|| {
                     let text = format!("the loaded scene does not know the texture {}", job.path);
-                    Error::new("gl.scene", text)
+                    Error::new("raster.scene", text)
                 })?;
                 *slot = Some(*place);
             }
@@ -198,19 +204,14 @@ impl Materials {
         self.entries.get(index).is_some_and(Option::is_some)
     }
 
-    pub fn bind(&self, device: &Device, index: usize, whole: bool) {
-        let Some(entry) = self.entries[index] else {
-            return;
-        };
-        let offset = index * self.stride;
-        device.bind_block(Block::Surface, &self.surfaces, offset, size_of::<SurfaceData>());
-        let texture =
-            |slot: usize, missing| entry.textures[slot].map_or(missing, |slot| &self.textures[slot]);
-        device.bind_texture(Unit::Albedo, texture(0, &self.white));
-        if whole {
-            device.bind_texture(Unit::Arm, texture(1, &self.white));
-            device.bind_texture(Unit::Normal, texture(2, &self.flat));
-        }
+    pub fn textures(&self, index: usize) -> [&B::Texture; 3] {
+        let chosen = self.entries[index].map_or([None; 3], |entry| entry.textures);
+        let texture = |slot: usize, missing| chosen[slot].map_or(missing, |slot| &self.textures[slot]);
+        [
+            texture(0, &self.white),
+            texture(1, &self.white),
+            texture(2, &self.flat),
+        ]
     }
 
     pub fn texture_count(&self) -> usize {
@@ -218,10 +219,10 @@ impl Materials {
     }
 
     pub fn buffer_bytes(&self) -> usize {
-        self.surfaces.size()
+        B::buffer_bytes(&self.surfaces)
     }
 
-    pub fn delete(self, device: &Device) {
+    pub fn delete(self, device: &B) {
         for texture in self.textures {
             device.delete_texture(texture);
         }

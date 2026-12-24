@@ -62,7 +62,7 @@ impl Input {
         f32::from(u8::from(self.held(positive))) - f32::from(u8::from(self.held(negative)))
     }
 
-    pub(crate) fn set(&mut self, key: Key, down: bool) {
+    pub fn set(&mut self, key: Key, down: bool) {
         let slot = key as usize;
         self.pressed[slot] |= down && !self.held[slot];
         self.held[slot] = down;
@@ -99,7 +99,7 @@ impl Input {
         self.gamepad_last |= connected || gamepad.active();
     }
 
-    pub(crate) fn end_frame(&mut self) {
+    pub fn end_frame(&mut self) {
         self.pressed = [false; KEY_COUNT];
         self.gamepads.iter_mut().flatten().for_each(Gamepad::end_frame);
         self.look = [0.0; 2];

@@ -4,7 +4,8 @@ const REACH: f32 = 300.0;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Volume {
-    pub planes: [Vec4; 5],
+    sides: [Vec4; 4],
+    front: Vec4,
     pub smallest: f32,
     pub shadow: bool,
 }
@@ -25,9 +26,23 @@ pub(crate) struct Cascade {
 }
 
 impl Volume {
+    fn new([front, a, b, c, d]: [Vec4; 5], smallest: f32, shadow: bool) -> Self {
+        let sides = Mat4::from_cols(a, b, c, d).transpose();
+        Self {
+            sides: [sides.x_axis, sides.y_axis, sides.z_axis, sides.w_axis],
+            front,
+            smallest,
+            shadow,
+        }
+    }
+
+    #[inline]
     pub fn touches(&self, center: Vec3, radius: f32) -> bool {
-        let point = center.extend(1.0);
-        self.planes.iter().all(|plane| plane.dot(point) > -radius)
+        let [x, y, z, w] = self.sides;
+        let sides = x * center.x + y * center.y + z * center.z + w;
+        let front = self.front;
+        let ahead = front.x * center.x + front.y * center.y + front.z * center.z + front.w;
+        sides.cmpgt(Vec4::splat(-radius)).all() & (ahead > -radius)
     }
 }
 
@@ -36,17 +51,17 @@ impl Eye {
         let plane = |normal: Vec3| normal.extend(-normal.dot(self.place));
         let side = |axis: Vec3, tan: f32| (self.forward * tan + axis).normalize();
         let [x, y] = self.tan;
-        Volume {
-            planes: [
+        Volume::new(
+            [
                 plane(self.forward),
                 plane(side(self.right, x)),
                 plane(side(-self.right, x)),
                 plane(side(self.up, y)),
                 plane(side(-self.up, y)),
             ],
-            smallest: 0.0,
-            shadow: false,
-        }
+            0.0,
+            false,
+        )
     }
 
     pub fn matrix(&self, near: f32, far: f32) -> Mat4 {
@@ -105,17 +120,17 @@ pub(crate) fn cascade(eye: &Eye, light: Vec3, side: u32, near: f32, far: f32) ->
         matrix,
         end: far,
         texel,
-        volume: Volume {
-            planes: [
+        volume: Volume::new(
+            [
+                light.extend(-back),
                 across.extend(radius - x),
                 (-across).extend(radius + x),
                 upward.extend(radius - y),
                 (-upward).extend(radius + y),
-                light.extend(-back),
             ],
-            smallest: texel * 0.75,
-            shadow: true,
-        },
+            texel * 0.75,
+            true,
+        ),
     }
 }
 

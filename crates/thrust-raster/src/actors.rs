@@ -1,5 +1,4 @@
-use crate::device::{Device, Unit};
-use crate::texture::{Filter, Pixels, Texture, TextureLayout};
+use crate::backend::{Backend, Filter, Pixels, TextureLayout};
 use std::collections::HashMap;
 use std::ops::Range;
 use thrust_asset::{Influence, MorphDelta};
@@ -43,14 +42,14 @@ struct SkinBounds {
     bones: Vec<(Vec3, f32)>,
 }
 
-pub(crate) struct Actors {
+pub(crate) struct Actors<B: Backend> {
     members: Vec<Member>,
     bounds: Vec<SkinBounds>,
     bones: Vec<Affine3A>,
     morphs: Vec<f32>,
     texels: Vec<[f32; 4]>,
-    maps: Vec<Texture>,
-    deltas: Texture,
+    maps: Vec<B::Texture>,
+    deltas: B::Texture,
     copy: usize,
     stale: usize,
 }
@@ -59,7 +58,12 @@ impl Rest {
     pub fn new(desc: &SceneDesc) -> Result<Self> {
         let mut output = Self::default();
         for skin in &desc.skins {
-            let broken = || Error::new("gl.scene", format!("the skin of mesh {} does not fit", skin.mesh));
+            let broken = || {
+                Error::new(
+                    "raster.scene",
+                    format!("the skin of mesh {} does not fit", skin.mesh),
+                )
+            };
             let mesh = desc.meshes.get(skin.mesh).ok_or_else(broken)?;
             if mesh.parts.len() != skin.parts.len() {
                 return Err(broken());
@@ -101,10 +105,10 @@ fn rows(texels: usize) -> usize {
     texels.div_ceil(WIDTH).max(1)
 }
 
-fn map(device: &Device, texels: usize, data: Option<&[u8]>) -> Result<Texture> {
+fn map<B: Backend>(device: &B, texels: usize, data: Option<&[u8]>) -> Result<B::Texture> {
     let size = [WIDTH as u32, rows(texels) as u32];
-    if size[1] > device.can.largest_texture {
-        return Err(Error::new("gl.limit", "too many bones or morph targets"));
+    if size[1] > device.limits().largest_texture {
+        return Err(Error::new("raster.limit", "too many bones or morph targets"));
     }
     device.texture(TextureLayout::plain(Pixels::Rows, size, Filter::Exact, data))
 }
@@ -141,8 +145,8 @@ fn bounds(desc: &SceneDesc, skin: &Skin) -> SkinBounds {
     }
 }
 
-impl Actors {
-    pub fn new(device: &Device, desc: &SceneDesc, rest: &Rest) -> Result<Self> {
+impl<B: Backend> Actors<B> {
+    pub fn new(device: &B, desc: &SceneDesc, rest: &Rest) -> Result<Self> {
         let mut bytes = bytemuck::cast_slice::<_, u8>(&rest.deltas).to_vec();
         bytes.resize(rows(rest.deltas.len()) * WIDTH * 16, 0);
         let deltas = map(device, rest.deltas.len(), Some(&bytes))?;
@@ -209,7 +213,7 @@ impl Actors {
         })
     }
 
-    pub fn flush(&mut self, device: &Device, mut moved: impl FnMut(usize, Vec3, f32)) -> Result<()> {
+    pub fn flush(&mut self, device: &B, mut moved: impl FnMut(usize, Vec3, f32)) -> Result<()> {
         if self.members.is_empty() || self.stale == 0 {
             return Ok(());
         }
@@ -237,18 +241,15 @@ impl Actors {
         )
     }
 
-    pub fn bind(&self, device: &Device) {
-        if !self.members.is_empty() {
-            device.bind_texture(Unit::Bones, &self.maps[self.copy]);
-            device.bind_texture(Unit::Morphs, &self.deltas);
-        }
+    pub fn maps(&self) -> [&B::Texture; 2] {
+        [&self.maps[self.copy], &self.deltas]
     }
 
     pub fn bytes(&self) -> usize {
-        self.maps.iter().map(|map| map.bytes).sum::<usize>() + self.deltas.bytes
+        self.maps.iter().map(B::texture_bytes).sum::<usize>() + B::texture_bytes(&self.deltas)
     }
 
-    pub fn delete(self, device: &Device) {
+    pub fn delete(self, device: &B) {
         for map in self.maps {
             device.delete_texture(map);
         }

@@ -1,6 +1,7 @@
 use crate::device::{Device, Program};
-use crate::quality::Quality;
 use thrust_core::Result;
+use thrust_raster::Quality;
+use thrust_raster::backend::Look;
 
 const FRAME: &str = include_str!("../shaders/frame.glsl");
 const SHADE: &str = include_str!("../shaders/shade.glsl");
@@ -12,6 +13,8 @@ const WATER_FRAGMENT: &str = include_str!("../shaders/water.frag.glsl");
 const SCREEN_VERTEX: &str = include_str!("../shaders/screen.vert.glsl");
 const SKY_FRAGMENT: &str = include_str!("../shaders/sky.frag.glsl");
 const COPY_FRAGMENT: &str = include_str!("../shaders/copy.frag.glsl");
+const PAINT_VERTEX: &str = include_str!("../shaders/paint.vert.glsl");
+const PAINT_FRAGMENT: &str = include_str!("../shaders/paint.frag.glsl");
 const DESKTOP: &str = "#version 330 core\n";
 const EMBEDDED: &str = "#version 300 es
 precision highp float;
@@ -20,14 +23,6 @@ precision highp sampler2D;
 precision highp usampler2D;
 precision highp sampler2DArrayShadow;
 ";
-
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub(crate) struct Look {
-    pub water: bool,
-    pub skinned: bool,
-    pub cutout: bool,
-    pub bumpy: bool,
-}
 
 pub(crate) struct Source {
     pub name: String,
@@ -51,6 +46,10 @@ fn source(name: String, embedded: bool, defines: &str, vertex: &[&str], fragment
         vertex: join(vertex),
         fragment: join(fragment),
     }
+}
+
+pub(crate) fn paint_source(embedded: bool) -> Source {
+    source("paint".into(), embedded, "", &[PAINT_VERTEX], &[PAINT_FRAGMENT])
 }
 
 pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
@@ -177,7 +176,10 @@ mod tests {
         std::fs::create_dir_all(&folder).expect("folder");
         for embedded in [false, true] {
             for (level, quality) in [("desktop", Quality::desktop()), ("phone", Quality::phone())] {
-                for source in sources(embedded, &quality) {
+                for source in sources(embedded, &quality)
+                    .into_iter()
+                    .chain([paint_source(embedded)])
+                {
                     let stem = format!("{}-{level}-{embedded}", source.name);
                     let paths = ["vert", "frag"].map(|stage| folder.join(format!("{stem}.{stage}")));
                     std::fs::write(&paths[0], &source.vertex).expect("vertex");

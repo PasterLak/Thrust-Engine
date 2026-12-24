@@ -1,14 +1,16 @@
 #![allow(dead_code)]
 
+pub mod moving;
 pub mod scene;
+pub mod window;
 
+use scene::{shots, village, write_textures};
 use std::path::PathBuf;
 use std::time::Instant;
 use thrust_asset::{AssetStore, TextureCoding, save_png};
 use thrust_core::math::Vec3;
 use thrust_core::{Error, Result};
-use thrust_gl::{Environment, Quality, Renderer, RendererConfig, SceneDesc, View};
-use thrust_platform::{GlConfig, GlContext, GlFlavor};
+use thrust_raster::{Backend, Environment, Quality, Renderer, RendererConfig, SceneDesc, View};
 
 pub const SIZE: [u32; 2] = [1280, 720];
 
@@ -24,8 +26,38 @@ pub fn cache(name: &str) -> Result<PathBuf> {
     Ok(folder)
 }
 
-pub struct Stage {
-    pub renderer: Renderer,
+pub fn show<B: Backend>(stage: &mut Stage<B>, suffix: &str) -> Result<()> {
+    let measured = asked("--measure");
+    write_textures(&stage.folder)?;
+    println!("{}", stage.renderer.device_name()?);
+    stage.load(&village(20_000, 600))?;
+    println!(
+        "memory {:?}, texture side {}",
+        stage.renderer.memory(),
+        stage.renderer.texture_side()
+    );
+    for shot in shots() {
+        (stage.eye, stage.target, stage.environment) = (shot.eye, shot.target, shot.environment);
+        stage.frame = 0;
+        if measured {
+            let mut timing = Timing::default();
+            for frame in 0..460 {
+                stage.draw((frame >= 60).then_some(&mut timing))?;
+            }
+            timing.report(shot.name);
+            println!("  {:?}", stage.renderer.stats());
+        } else {
+            for _ in 0..3 {
+                stage.draw(None)?;
+            }
+            stage.picture(&format!("{}-{suffix}", shot.name))?;
+        }
+    }
+    stage.finish()
+}
+
+pub struct Stage<B: Backend> {
+    pub renderer: Renderer<B>,
     pub environment: Environment,
     pub eye: Vec3,
     pub target: Vec3,
@@ -38,15 +70,11 @@ pub struct Stage {
 pub struct Timing {
     pub cpu: Vec<f32>,
     pub gpu: Vec<f32>,
+    pub whole: Vec<f32>,
 }
 
-impl Stage {
-    pub fn new(folder: PathBuf, flavor: GlFlavor, quality: Quality, debug: bool) -> Result<Self> {
-        let context = GlContext::offscreen(GlConfig {
-            flavor,
-            debug,
-            vertical_sync: false,
-        })?;
+impl<B: Backend> Stage<B> {
+    pub fn new(folder: PathBuf, context: B::Context, quality: Quality) -> Result<Self> {
         let config = RendererConfig {
             output: SIZE,
             quality,
@@ -98,6 +126,7 @@ impl Stage {
         if let Some(timing) = timing {
             timing.cpu.push(start.elapsed().as_secs_f32() * 1000.0);
             self.renderer.wait_idle()?;
+            timing.whole.push(start.elapsed().as_secs_f32() * 1000.0);
             timing.gpu.extend(self.renderer.stats().gpu_milliseconds);
         }
         Ok(())
@@ -112,9 +141,9 @@ impl Stage {
 
     pub fn finish(&self) -> Result<()> {
         let problems = self.renderer.problems()?;
-        println!("OpenGL errors and debug messages: {problems}");
+        println!("errors and debug messages: {problems}");
         if problems > 0 {
-            return Err(Error::new("example.problems", "OpenGL reported problems"));
+            return Err(Error::new("example.problems", "the driver reported problems"));
         }
         Ok(())
     }
@@ -128,8 +157,9 @@ impl Timing {
             [values.len() / 2, last * 99 / 100].map(|index| values.get(index).copied().unwrap_or(0.0))
         };
         let ([cpu, slow_cpu], [gpu, slow_gpu]) = (middle(&mut self.cpu), middle(&mut self.gpu));
+        let [whole, slow_whole] = middle(&mut self.whole);
         println!(
-            "{label}: cpu {cpu:.3} ms (99 % {slow_cpu:.3}), gpu {gpu:.3} ms (99 % {slow_gpu:.3}), median of {}",
+            "{label}: whole {whole:.3} ms (99 % {slow_whole:.3}), cpu {cpu:.3} ms (99 % {slow_cpu:.3}), gpu {gpu:.3} ms (99 % {slow_gpu:.3}), median of {}",
             self.cpu.len()
         );
     }

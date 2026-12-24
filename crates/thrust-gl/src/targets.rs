@@ -1,7 +1,8 @@
 use crate::device::{Device, Target};
-use crate::quality::Quality;
-use crate::texture::{Filter, Pixels, Texture, TextureLayout};
+use crate::texture::Texture;
 use thrust_core::Result;
+use thrust_raster::Quality;
+use thrust_raster::backend::{Filter, Pixels, TextureLayout};
 
 pub(crate) struct Targets {
     pub inner: [u32; 2],
