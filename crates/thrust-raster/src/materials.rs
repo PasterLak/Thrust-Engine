@@ -84,6 +84,7 @@ impl Look {
 struct Entry {
     textures: [Option<usize>; 3],
     look: Look,
+    thin: bool,
     hidden: bool,
     values: [f32; 8],
 }
@@ -271,6 +272,7 @@ impl<B: Backend> Materials<B> {
                 layered: !glass && data.layers != [0.0; 3],
                 shader: before.map_or(0, |entry| entry.look.shader),
             },
+            thin: material.flags.contains(MaterialFlags::GRASS),
             hidden: material.flags.contains(MaterialFlags::DRIP),
             values,
         });
@@ -296,6 +298,10 @@ impl<B: Backend> Materials<B> {
             skinned,
             ..entry.look
         })
+    }
+
+    pub fn is_thin(&self, index: usize) -> bool {
+        self.entries[index].is_some_and(|entry| entry.thin)
     }
 
     pub fn exists(&self, index: usize) -> bool {
