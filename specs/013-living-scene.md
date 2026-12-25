@@ -42,7 +42,7 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - `Environment::rainbow` (0 to 1) shows a bow at 42 degrees and a faint one at 52 opposite the sun, laid into fog, so near things stay in front of it and water mirrors it.
 
 ## Northern lights
-- `Environment::aurora` is the brightness of curtains marched in the sky map, seen only when the sun is below the horizon. Water, bounce light and clouds receive them from the map.
+- `Environment::aurora` is the brightness of curtains marched in the sky map, seen only when the sun is below the horizon. Water, bounce light and clouds receive them from the map. The curtains bend, and their sharp side softens with distance, so one seen along its plane does not end in a straight cut.
 
 ## Snow
 - `Environment::snow` (0 to 1) covers every surface open to the sky by its slope, `Environment::snowfall` draws flakes fixed to world cells like rain. No scene data changes with the season.
