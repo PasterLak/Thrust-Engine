@@ -1,8 +1,8 @@
 use crate::device::{Device, Program};
 use thrust_core::Result;
-use thrust_raster::Quality;
 use thrust_raster::backend::{Look, Step};
 use thrust_raster::shaders;
+use thrust_raster::{Quality, SurfaceShader};
 
 const DIALECT: &str = include_str!("../shaders/dialect.glsl");
 const PLACE_MAPS: &str = include_str!("../shaders/place.maps.glsl");
@@ -12,8 +12,10 @@ const SCREEN_VERTEX: &str = include_str!("../shaders/screen.vert.glsl");
 const BOARD_VERTEX: &str = include_str!("../shaders/board.vert.glsl");
 const SPECK_VERTEX: &str = include_str!("../shaders/speck.vert.glsl");
 const FRAGMENT: &str = include_str!("../shaders/main.frag.glsl");
+const GROUND_VERTEX: &str = include_str!("../shaders/ground.vert.glsl");
 const PAINT_VERTEX: &str = include_str!("../shaders/paint.vert.glsl");
 const PAINT_FRAGMENT: &str = include_str!("../shaders/paint.frag.glsl");
+const GLOBES: &str = "#define GLOBES\n";
 const DESKTOP: &str = "#version 330 core\n";
 const EMBEDDED: &str = "#version 300 es
 precision highp float;
@@ -40,9 +42,11 @@ pub(crate) struct Programs {
     clear: Program,
     pub paint: Program,
     pub speck: Program,
+    pub ground: Program,
     pub overlay: Program,
     pub board: Program,
     pub sky: Program,
+    own: Vec<[Program; 2]>,
     pub copy: Program,
 }
 
@@ -60,25 +64,67 @@ pub(crate) fn paint_source(embedded: bool) -> Source {
     source("canvas".into(), embedded, "", &[PAINT_VERTEX], &[PAINT_FRAGMENT])
 }
 
+fn defines(quality: &Quality, kind: &str, shadow: bool, look: Look) -> String {
+    format!(
+        "#define {kind}\nconst bool SHADOW = {shadow};\nconst bool SKINNED = {};\nconst bool CUTOUT = {};\nconst bool NORMAL_MAP = {};\nconst bool LAYERED = {};\nconst int CASCADES = {};\nconst int SHADOW_TAPS = {};\nconst int LAMP_LAYERS = {};\nconst bool STUDIO = {};\nconst bool VEIL = {};\nconst bool SHELTER = {};\nconst bool REFLECTIONS = {};\nconst bool MIRRORS = {};\nconst bool LAMP_SHADOWS = {};\n",
+        look.skinned,
+        look.cutout,
+        look.bumpy,
+        look.layered,
+        quality.shadow_cascades,
+        quality.shadow_taps,
+        quality.lamp_layers(),
+        quality.studio,
+        look.veil,
+        quality.roofs && !quality.studio,
+        quality.reflections > 0,
+        quality.mirror_scale > 0.0,
+        quality.lamp_shadows > 0
+    )
+}
+
+fn own_sources(embedded: bool, quality: &Quality, shader: &SurfaceShader) -> [Source; 2] {
+    let mesh = [
+        DIALECT,
+        shaders::BLOCKS,
+        shaders::NOISE,
+        PLACE_MAPS,
+        shaders::PLACE,
+        MESH_VERTEX,
+    ];
+    let fragment = [
+        DIALECT,
+        shaders::BLOCKS,
+        shaders::NOISE,
+        MAPS,
+        shaders::SHADE,
+        shaders::STUDIO,
+        shaders::LIGHT,
+        shaders::LAYERS,
+        shaders::REFLECT,
+        shaders::DRESS,
+        "#line 1\n",
+        &shader.source,
+        "\n",
+        shaders::SURFACE,
+        FRAGMENT,
+    ];
+    [false, true].map(|skinned| {
+        let look = Look {
+            skinned,
+            cutout: true,
+            bumpy: quality.normal_maps,
+            layered: true,
+            ..Look::numbered(0)
+        };
+        let defines = defines(quality, "SOLID\n#define DRESSED", false, look);
+        let name = format!("surface shader {}", shader.name);
+        source(name, embedded, &defines, &mesh, &fragment)
+    })
+}
+
 pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
-    let defines = |kind: &str, shadow: bool, look: Look| {
-        format!(
-            "#define {kind}\nconst bool SHADOW = {shadow};\nconst bool SKINNED = {};\nconst bool CUTOUT = {};\nconst bool NORMAL_MAP = {};\nconst bool LAYERED = {};\nconst int CASCADES = {};\nconst int SHADOW_TAPS = {};\nconst int LAMP_LAYERS = {};\nconst bool STUDIO = {};\nconst bool VEIL = {};\nconst bool SHELTER = {};\nconst bool REFLECTIONS = {};\nconst bool MIRRORS = {};\nconst bool LAMP_SHADOWS = {};\n",
-            look.skinned,
-            look.cutout,
-            look.bumpy,
-            look.layered,
-            quality.shadow_cascades,
-            quality.shadow_taps,
-            quality.lamp_layers(),
-            quality.studio,
-            look.veil,
-            quality.roofs && !quality.studio,
-            quality.reflections > 0,
-            quality.mirror_scale > 0.0,
-            quality.lamp_shadows > 0
-        )
-    };
+    let defines = |kind: &str, shadow: bool, look: Look| defines(quality, kind, shadow, look);
     let mesh = [
         DIALECT,
         shaders::BLOCKS,
@@ -113,7 +159,21 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
     let overlay = painted(&[]);
     let depth = painted(&[shaders::CUTOUT]);
     let water = painted(&[shaders::SHADE, shaders::LIGHT, shaders::WATER]);
-    let sky = painted(&[shaders::SHADE, shaders::STUDIO, shaders::SKY]);
+    let sky = painted(&[
+        shaders::SHADE,
+        shaders::STUDIO,
+        GLOBES,
+        shaders::GLOBES,
+        shaders::SKY,
+    ]);
+    let ground = painted(&[
+        shaders::SHADE,
+        shaders::STUDIO,
+        shaders::LIGHT,
+        GLOBES,
+        shaders::GLOBES,
+        shaders::GROUND,
+    ]);
     let copy = painted(&[shaders::COPY]);
     let looks = (0..Look::COUNT).map(Look::numbered);
     let mut output = Vec::new();
@@ -167,11 +227,32 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
         &[DIALECT, shaders::BLOCKS, SPECK_VERTEX],
         &speck,
     ));
+    let soil = [
+        DIALECT,
+        shaders::BLOCKS,
+        shaders::NOISE,
+        PLACE_MAPS,
+        shaders::PLACE,
+        GROUND_VERTEX,
+    ];
+    output.push(source(
+        "ground".into(),
+        embedded,
+        &plain("GROUND"),
+        &soil,
+        &ground,
+    ));
     output
 }
 
+fn own_programs(device: &Device, quality: &Quality, shader: &SurfaceShader) -> Result<[Program; 2]> {
+    let [still, skinned] = own_sources(device.can.embedded, quality, shader)
+        .map(|source| device.program(&source.name, &source.vertex, &source.fragment));
+    Ok([still?, skinned?])
+}
+
 impl Programs {
-    pub fn new(device: &Device, quality: &Quality) -> Result<Self> {
+    pub fn new(device: &Device, quality: &Quality, shaders: &[SurfaceShader]) -> Result<Self> {
         let sources = sources(device.can.embedded, quality);
         let mut programs = sources
             .iter()
@@ -187,7 +268,9 @@ impl Programs {
                 .next()
                 .unwrap_or_else(|| Err(thrust_core::Error::new("gl.shader", "a program is missing")))
         };
+        let own = shaders.iter().map(|shader| own_programs(device, quality, shader));
         Ok(Self {
+            own: own.collect::<Result<_>>()?,
             solid,
             shadow,
             early,
@@ -201,7 +284,13 @@ impl Programs {
             clear: one()?,
             paint: one()?,
             speck: one()?,
+            ground: one()?,
         })
+    }
+
+    pub fn add(&mut self, device: &Device, quality: &Quality, shader: &SurfaceShader) -> Result<()> {
+        self.own.push(own_programs(device, quality, shader)?);
+        Ok(())
     }
 
     pub fn delete(self, device: &Device) {
@@ -216,8 +305,10 @@ impl Programs {
             self.clear,
             self.paint,
             self.speck,
+            self.ground,
         ];
         let many = self.solid.into_iter().chain(self.shadow).chain(self.early);
+        let many = many.chain(self.own.into_iter().flatten());
         for program in many.chain(single) {
             device.delete_program(program);
         }
@@ -231,6 +322,9 @@ impl Programs {
             Step::Glass => &self.clear,
             _ if look.water => &self.water,
             _ if look.veil => &self.veil,
+            Step::Solid | Step::Paint if look.shader > 0 => {
+                &self.own[usize::from(look.shader) - 1][usize::from(look.skinned)]
+            }
             _ => &self.solid[look.index()],
         }
     }
@@ -277,9 +371,19 @@ mod tests {
         ];
         for embedded in [false, true] {
             for (level, quality) in levels {
+                let own = SurfaceShader::new(
+                    "glow",
+                    "void dressSurface(inout Dress dress) { dress.glow = surface.values[0].xyz * fbm(dress.uv); }",
+                );
+                let own = own_sources(embedded, &quality, &own).into_iter().enumerate();
+                let own = own.map(|(index, source)| Source {
+                    name: format!("own{index}"),
+                    ..source
+                });
                 for source in sources(embedded, &quality)
                     .into_iter()
                     .chain([paint_source(embedded)])
+                    .chain(own)
                 {
                     let stem = format!("{}-{level}-{embedded}", source.name);
                     let paths = ["vert", "frag"].map(|stage| folder.join(format!("{stem}.{stage}")));

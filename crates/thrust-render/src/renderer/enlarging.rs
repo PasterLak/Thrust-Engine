@@ -11,6 +11,21 @@ impl Renderer {
         let (now, before) = self.history();
         let resolved = image(t.resolved[now]);
         if self.dlss_size.is_none() {
+            if data.size == self.output && !self.headset {
+                let old = images([t.depth[before], t.resolved[before]]);
+                declaring
+                    .compute(
+                        "upscale",
+                        Shader::Smooth,
+                        push,
+                        self.output.map(|side| side.div_ceil(16)),
+                    )
+                    .reads(Usage::Compute, &images([f.hdr, t.depth[now], f.motion]))
+                    .reads(Usage::Compute, &old)
+                    .reads(Usage::Compute, &[Resource::Buffer(self.exposure)])
+                    .writes(Usage::Compute, &[resolved]);
+                return;
+            }
             let output = self.output.map(|side| side.div_ceil(8));
             let around = PushData {
                 source: f.filter_b.slot(),

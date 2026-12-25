@@ -1,7 +1,8 @@
 use super::Renderer;
 use super::passes::{Declaring, image, images};
+use super::pipelines::Flat;
 use super::record::Work;
-use super::shaders::{Flat, Shader};
+use super::shaders::Shader;
 use crate::frame::{FrameData, PushData};
 use crate::ripples::SIDE;
 use crate::{Lines, Sheet};

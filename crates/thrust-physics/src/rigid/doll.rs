@@ -22,6 +22,13 @@ pub struct Doll {
     limp: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BoneState {
+    pub place: Place,
+    pub velocity: Vec3,
+    pub spin: Vec3,
+}
+
 impl Doll {
     pub fn new(sets: Sets<'_>, bones: &[Bone], groups: InteractionGroups) -> Self {
         let mut handles = Vec::with_capacity(bones.len());
@@ -78,6 +85,38 @@ impl Doll {
             let rate = delta.max(1e-4);
             body.set_linvel(vector((middle(now) - middle(before)) / rate), true);
             body.set_angvel(vector(muscles::turning(now, before, rate)), true);
+        }
+    }
+
+    pub fn states(&self, bodies: &RigidBodySet) -> impl Iterator<Item = BoneState> {
+        self.handles.iter().filter_map(|handle| {
+            let body = bodies.get(*handle)?;
+            let now = body.position();
+            Some(BoneState {
+                place: (
+                    Quat::from_array(now.rotation.to_array()),
+                    Vec3::from_array(now.translation.to_array()),
+                ),
+                velocity: Vec3::from_array(body.linvel().to_array()),
+                spin: Vec3::from_array(body.angvel().to_array()),
+            })
+        })
+    }
+
+    pub fn is_limp(&self) -> bool {
+        self.limp
+    }
+
+    pub fn restore(&mut self, bodies: &mut RigidBodySet, states: &[BoneState], limp: bool) {
+        self.awake = true;
+        self.limp = limp;
+        for (handle, state) in self.handles.iter().zip(states) {
+            if let Some(body) = bodies.get_mut(*handle) {
+                body.set_enabled(true);
+                body.set_position(pose(state.place.0, state.place.1), true);
+                body.set_linvel(vector(state.velocity), true);
+                body.set_angvel(vector(state.spin), true);
+            }
         }
     }
 
@@ -177,8 +216,17 @@ mod tests {
         for handle in doll.handles() {
             assert!(world.bodies[*handle].linvel().length() < 0.02);
         }
+        let states: Vec<_> = doll.states(&world.bodies).collect();
         doll.stow(&mut world.bodies);
         world.step();
         assert!(!doll.is_awake());
+        doll.restore(&mut world.bodies, &states, true);
+        assert!(doll.states(&world.bodies).eq(states.iter().copied()));
+        (0..60).for_each(|_| world.step());
+        let mut later = places;
+        doll.places(&world.bodies, &mut later);
+        for (place, later) in places.iter().zip(&later) {
+            assert!(place.1.distance(later.1) < 0.01);
+        }
     }
 }

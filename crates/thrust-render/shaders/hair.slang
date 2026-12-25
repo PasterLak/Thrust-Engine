@@ -7,7 +7,7 @@ static const float HAIR_KIND = 45.0 / 255.0;
 static const float HAIR_LAYER = 1.5;
 
 bool isHair(float kind) {
-    return abs(kind - HAIR_KIND) < 0.004;
+    return has(FLAG_LAYERED, FLAG_LAYERED) && abs(kind - HAIR_KIND) < 0.004;
 }
 
 bool isHair(Layers layers) {

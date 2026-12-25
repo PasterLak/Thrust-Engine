@@ -1,6 +1,7 @@
 use crate::backend::{Backend, BufferKind, BufferUse, Filter, Pixels, TextureLayout};
 use crate::quality::Quality;
 use std::collections::HashMap;
+use std::mem::offset_of;
 use thrust_asset::{AssetStore, TextureCoding, TextureJob, TextureKind, load_texture_as};
 use thrust_core::bytemuck::{self, Pod, Zeroable};
 use thrust_core::{Error, Result, parallel};
@@ -21,6 +22,7 @@ pub struct SurfaceData {
     cutoff: f32,
     flags: u32,
     layers: [f32; 3],
+    values: [f32; 8],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -32,6 +34,7 @@ pub struct Look {
     pub cutout: bool,
     pub bumpy: bool,
     pub layered: bool,
+    pub shader: u8,
 }
 
 impl Look {
@@ -47,6 +50,7 @@ impl Look {
             skinned: index & 2 != 0,
             bumpy: index & 4 != 0,
             layered: index & 8 != 0,
+            shader: 0,
         }
     }
 
@@ -82,6 +86,7 @@ struct Entry {
     textures: [Option<usize>; 3],
     look: Look,
     hidden: bool,
+    values: [f32; 8],
 }
 
 pub(crate) struct Materials<B: Backend> {
@@ -236,14 +241,17 @@ impl<B: Backend> Materials<B> {
             }
         }
         let glass = self.clear && material.flags.contains(MaterialFlags::GLASS);
+        let before = self.entries[index];
+        let values = before.map_or([0.0; 8], |entry| entry.values);
         let data = SurfaceData {
+            values,
             tint: material.color,
             emissive: material.emissive,
             roughness: material.roughness,
             metal: material.metal,
             uv_scale: material.uv_scale,
             cutoff: 0.5,
-            flags: material.flags.0,
+            flags: material.flags.0 as u32,
             layers: if glass {
                 [material.ior.max(1.0), 0.0, 0.0]
             } else {
@@ -262,10 +270,21 @@ impl<B: Backend> Materials<B> {
                 bumpy: textures[2].is_some(),
                 glass,
                 layered: !glass && data.layers != [0.0; 3],
+                shader: before.map_or(0, |entry| entry.look.shader),
             },
             hidden: material.flags.contains(MaterialFlags::DRIP),
+            values,
         });
         Ok(())
+    }
+
+    pub fn dress(&mut self, device: &B, index: usize, shader: u8, values: [f32; 8]) -> Result<()> {
+        if let Some(entry) = &mut self.entries[index] {
+            entry.look.shader = shader;
+            entry.values = values;
+        }
+        let offset = index * self.stride + offset_of!(SurfaceData, values);
+        device.write_buffer(&self.surfaces, offset, bytemuck::bytes_of(&values))
     }
 
     pub fn clear(&mut self, index: usize) {

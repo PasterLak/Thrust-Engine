@@ -37,11 +37,16 @@ impl Renderer {
         if lamps.brightens(instance.mesh) {
             return Err(fixed_light());
         }
-        let (slot, id) = room(live)?.add_instance(instance, guides.spawned())?;
+        let added = room(live)?.add_instance(instance, guides.spawned())?;
         if instance.motion == Motion::Guided {
-            guides.spawn(slot, instance.transform, instance.visibility.mask());
+            guides.spawn(
+                added.slot,
+                instance.transform,
+                added.shape,
+                instance.visibility.mask(),
+            );
         }
-        Ok(id)
+        Ok(added.id)
     }
 
     pub fn remove_instance(&mut self, instance: usize) -> Result<()> {
@@ -51,11 +56,24 @@ impl Renderer {
         Ok(())
     }
 
+    fn drawable(&self, material: &Material) -> Result<()> {
+        let needs = material.needs();
+        if self.pipelines.features().contains(needs) {
+            return Ok(());
+        }
+        Err(Error::new(
+            "render.features",
+            format!("the material needs {needs:?}, more than the renderer was prepared for"),
+        ))
+    }
+
     pub fn add_material(&mut self, material: &Material) -> Result<usize> {
+        self.drawable(material)?;
         self.inhabited()?.textures.add_material(material)
     }
 
     pub fn set_material(&mut self, id: usize, material: &Material) -> Result<()> {
+        self.drawable(material)?;
         let scene = self.inhabited()?;
         scene.textures.set_material(id, material)?;
         scene.lamps.recolor(id, material);

@@ -66,6 +66,7 @@ BLOCK(Frame) {
     PACKED beamColor;
     float beamHeight;
     vec4 anchor;
+    vec4 space;
 } NAMED(frame);
 
 BLOCK(Surface) {
@@ -79,6 +80,7 @@ BLOCK(Surface) {
     float coat;
     float sheen;
     float brushed;
+    vec4 values[2];
 } NAMED(surface);
 
 BLOCK(Lamps) {

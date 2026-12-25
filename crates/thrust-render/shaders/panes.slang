@@ -4,10 +4,10 @@
 #include "rooms.slang"
 
 float3 tintRoom(Surface seen, float seed) {
-    if ((seen.flags & FLAG_CLOTH) != 0) {
+    if (has(seen.flags, FLAG_CLOTH)) {
         return seen.albedo * choose(pick(seed, 83.1), float3(1.0, 0.94, 0.84), float3(0.8, 0.42, 0.34), float3(0.5, 0.64, 0.72), float3(0.86, 0.74, 0.46));
     }
-    if ((seen.flags & FLAG_TINTED) != 0) {
+    if (has(seen.flags, FLAG_TINTED)) {
         return seen.albedo * choose(pick(seed, 7.31), float3(1.0, 0.9, 0.7), float3(0.66, 0.8, 0.74), float3(0.95, 0.72, 0.6), float3(0.82, 0.88, 0.95));
     }
     return seen.albedo;
@@ -115,20 +115,20 @@ void shadeWindow(Frame* frame, inout Surface surface, Pane pane, float3 directio
         float reach = max(hit.distance, 0.01);
         travelled += reach;
         Surface seen = resolveMaterial(frame, hit, start, ray, spread * travelled / reach, true);
-        if ((seen.flags & FLAG_LAMP) != 0) {
+        if (has(seen.flags, FLAG_LAMP)) {
             total += kept * (max(power, warm * 0.004) * 2.6 + sky * 0.2);
             break;
         }
-        if ((seen.flags & FLAG_WINDOW) != 0) {
+        if (has(seen.flags, FLAG_WINDOW)) {
             total += kept * sky * 0.8;
             break;
         }
-        bool wax = (seen.flags & FLAG_WAX) != 0;
+        bool wax = has(seen.flags, FLAG_WAX);
         if (wax) total += kept * seen.emission * max(on, 0.0);
         float3 color = tintRoom(seen, seed);
         float3 normal = seen.shading;
         float3 view = -ray;
-        bool cloth = wax || (seen.flags & FLAG_CLOTH) != 0;
+        bool cloth = wax || has(seen.flags, FLAG_CLOTH);
         float3 origin = offsetOrigin(seen.position, seen.normal, 1.0);
         float3 fromLamp;
         float3 fromSky;

@@ -49,7 +49,7 @@
 | **Views** | VR, split screen, orthographic maps and camera pictures on materials |
 | **2D** | Sprites, shapes and sharp text at any size. 10 000 sprites take 0.14 ms on an RTX 3060 Ti |
 
-Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3.3 / ES 3.0** and **Metal**.
+Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3.3 / ES 3.0** and **Metal**. With OpenGL a game can give materials its own shaders.
 
 ### Engine
 
@@ -58,7 +58,7 @@ Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3
 | **ECS and jobs** | Archetype chunks, change detection, plain functions as systems, work stealing |
 | **Physics** | Rigid bodies on top of Rapier, buoyancy, a walking capsule, deterministic cloth |
 | **Animation** | glTF skeletons and morph targets on the GPU, smooth states, layers, root motion, inverse kinematics for limbs, feet and gaze, spring bones, retargeting, ragdolls with muscles |
-| **Large worlds** | Exact places at any distance and an origin that moves without a visible jump, for physics, cloth and the OpenGL renderer |
+| **Large worlds** | Exact places at any distance and an origin that moves without a visible jump, for physics, cloth and the OpenGL renderer. There also planets, moons, rings and suns at true size and distance, with landing from orbit to the ground without a loading screen |
 | **Assets** | glTF import, texture compression, mesh simplification, disk cache |
 | **Input** | Keyboard, mouse, touch and up to four gamepads |
 | **Audio** | Low-latency output, clips and procedural sound |

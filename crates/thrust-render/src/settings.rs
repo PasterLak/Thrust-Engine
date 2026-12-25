@@ -23,8 +23,26 @@ pub enum PictureFilter {
     Noir,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Shadows {
+    None,
+    #[default]
+    Mapped,
+    Traced,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Lighting {
+    #[default]
+    Traced,
+    Direct {
+        shadows: Shadows,
+    },
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Settings {
+    pub lighting: Lighting,
     pub upscaler: Upscaler,
     pub ray_reconstruction: bool,
     pub resampling: bool,
@@ -33,12 +51,17 @@ pub struct Settings {
     pub volumetric_light: bool,
     pub traced_reflections: bool,
     pub global_illumination: u32,
+    pub shared_bounce: bool,
+    pub lean: bool,
+    pub sky_rate: Option<f32>,
+    pub sea_rate: Option<f32>,
     pub contact_occlusion: bool,
     pub edge_smoothing: bool,
     pub fog: f32,
     pub relief: bool,
     pub lens_flare: bool,
     pub brightness: f32,
+    pub fill: f32,
     pub neural: Option<f32>,
     pub neural_strength: f32,
     pub neural_style: u32,
@@ -55,9 +78,14 @@ pub struct Settings {
     pub shared_light: bool,
 }
 
+const SIMPLE_SKY_RATE: f32 = 15.0;
+const SIMPLE_SEA_RATE: f32 = 60.0;
+const SIMPLE_ANISOTROPY: u32 = 4;
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            lighting: Lighting::Traced,
             upscaler: Upscaler::BuiltIn,
             ray_reconstruction: false,
             resampling: false,
@@ -66,12 +94,17 @@ impl Default for Settings {
             volumetric_light: true,
             traced_reflections: true,
             global_illumination: 1,
+            shared_bounce: false,
+            lean: false,
+            sky_rate: None,
+            sea_rate: None,
             contact_occlusion: true,
             edge_smoothing: true,
             fog: 1.0,
             relief: true,
             lens_flare: true,
             brightness: 1.0,
+            fill: 0.0,
             neural: None,
             neural_strength: 1.0,
             neural_style: 1,
@@ -91,6 +124,36 @@ impl Default for Settings {
 }
 
 impl Settings {
+    pub fn simple() -> Self {
+        Self {
+            lighting: Lighting::Direct {
+                shadows: Shadows::Mapped,
+            },
+            volumetric_light: false,
+            traced_reflections: false,
+            global_illumination: 0,
+            sky_rate: Some(SIMPLE_SKY_RATE),
+            sea_rate: Some(SIMPLE_SEA_RATE),
+            edge_smoothing: false,
+            anisotropy: SIMPLE_ANISOTROPY,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn maps_shadows(&self) -> bool {
+        let shadows = Shadows::Mapped;
+        self.lighting == Lighting::Direct { shadows }
+    }
+
+    pub(crate) fn traces_shadows(&self) -> bool {
+        let shadows = Shadows::Traced;
+        self.lighting == Lighting::Direct { shadows }
+    }
+
+    pub fn uses_rays(&self) -> bool {
+        self.lighting == Lighting::Traced || self.traced_reflections || self.traces_shadows()
+    }
+
     pub(crate) fn sampler(&self) -> u32 {
         match self.anisotropy {
             0 | 1 => 0,
@@ -119,6 +182,27 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_simple_preset_needs_no_rays() {
+        assert!(Settings::default().uses_rays());
+        assert!(!Settings::simple().uses_rays());
+    }
+
+    #[test]
+    fn single_effects_bring_rays_to_direct_light() {
+        let mirrors = Settings {
+            traced_reflections: true,
+            ..Settings::simple()
+        };
+        let shadows = Shadows::Traced;
+        let sharp = Settings {
+            lighting: Lighting::Direct { shadows },
+            ..Settings::simple()
+        };
+        assert!(mirrors.uses_rays() && mirrors.maps_shadows());
+        assert!(sharp.uses_rays() && !sharp.maps_shadows());
+    }
 
     #[test]
     fn anisotropy_selects_a_sampler() {

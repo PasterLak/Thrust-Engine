@@ -49,6 +49,43 @@ float3 smoothEdges(Frame* frame, int2 pixel, float2 uv, float3 color) {
     return check < low || check > high ? near : far;
 }
 
+float shroudValue(Shroud* shroud, float2 p) {
+    float2 uv = (p - shroud->origin) * shroud->inverse;
+    float2 inside = saturate(uv);
+    int2 last = int2(shroud->cells) - 1;
+    float2 at = inside * float2(shroud->cells) - 0.5;
+    int2 cell = int2(floor(at));
+    float2 part = at - float2(cell);
+    float corners[4];
+    for (int i = 0; i < 4; i++) {
+        int2 there = clamp(cell + int2(i & 1, i >> 1), int2(0), last);
+        uint index = uint(there.y) * shroud->cells.x + uint(there.x);
+        corners[i] = float((shroud->values[index >> 2] >> ((index & 3) * 8)) & 255) / 255.0;
+    }
+    float value = lerp(lerp(corners[0], corners[1], part.x), lerp(corners[2], corners[3], part.x), part.y);
+    float outside = length((uv - inside) / shroud->inverse);
+    return lerp(value, shroud->outsideValue, saturate(outside / max(shroud->outsideFade, 1e-3)));
+}
+
+float3 applyShroud(Frame* frame, float2 uv, float3 color) {
+    Shroud* shroud = frame->shroud;
+    float3 direction = primaryDirection(frame, uv);
+    int2 corner = int2(floor(uv * float2(frame->size) - 0.5));
+    float value = 0.0;
+    for (int i = 0; i < 4; i++) {
+        int2 pixel = clamp(corner + int2(i & 1, i >> 1), int2(0), int2(frame->size) - 1);
+        float distance = images[frame->depth][pixel].r;
+        value += distance >= FAR ? 1.0 : shroudValue(shroud, (frame->eye + direction * distance).xz);
+    }
+    value *= 0.25;
+    float known = smoothstep(0.05, 0.42, value);
+    float seen = smoothstep(0.58, 0.95, value);
+    float grey = dot(color, float3(0.299, 0.587, 0.114));
+    float lifted = grey > 1e-4 ? pow(grey, shroud->dimGamma) / grey : 1.0;
+    float3 dim = lerp(float3(grey), color, shroud->dimSaturation) * (shroud->dimBrightness * lifted);
+    return lerp(lerp(color * shroud->darkBrightness, dim, known), color, seen);
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void main(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID, uint thread: SV_GroupIndex) {
@@ -88,6 +125,7 @@ void main(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID, uint thread: S
     float2 centered = uv - 0.5;
     if (!STUDIO && frame->view == 0) color *= 1.0 - dot(centered, centered) * 0.45;
     float level = frame->exposure[0] * frame->brightness;
+    if (frame->shroud != nullptr) color = applyShroud(frame, uv, color * level) / max(level, 1e-6);
     float scene = luminance(color) * level;
     color = STUDIO ? pow(saturate(color * level), 1.0 / 2.2) : agx(color * level);
     if (frame->pictureFilter != 0) color = applyFilter(frame, color, agx(bloom / 5.0 * level), uv, id.xy);

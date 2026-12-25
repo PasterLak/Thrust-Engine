@@ -2,9 +2,8 @@ use crate::scene::{Material, MaterialFlags};
 use thrust_core::bytemuck::{Pod, Zeroable};
 
 pub(crate) const NO_TEXTURE: u32 = u32::MAX;
-const LAYERED: u32 = 1 << 21;
 const HAIR: f32 = 2.0;
-pub(crate) const SCREEN: u32 = 1 << 22;
+pub(crate) const SCREEN: u32 = MaterialFlags::SCREEN.0 as u32;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -23,6 +22,7 @@ pub(crate) struct MaterialRecord {
     pub coat: f32,
     pub sheen: f32,
     pub brushed: f32,
+    pub finish: u32,
 }
 
 impl MaterialRecord {
@@ -34,12 +34,7 @@ impl MaterialRecord {
             roughness: material.roughness,
             metal: material.metal,
             uv_scale: material.uv_scale,
-            flags: material.flags.0
-                | if material.coat > 0.0 || material.sheen > 0.0 || material.brushed != 0.0 || material.hair {
-                    LAYERED
-                } else {
-                    0
-                },
+            flags: material.traits().0 as u32,
             verge: material.verge,
             base: if material.flags.contains(MaterialFlags::WINDOW) {
                 (material.rooms.start | material.rooms.len() << 16) as u32
@@ -55,6 +50,7 @@ impl MaterialRecord {
             } else {
                 material.brushed.clamp(-1.0, 1.0)
             },
+            finish: (material.flags.0 >> 32) as u32,
         }
     }
 }

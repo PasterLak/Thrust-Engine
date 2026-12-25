@@ -1,4 +1,4 @@
-use crate::device::{Attribute, Block, Buffer, Device, Format, Target, Unit};
+use crate::device::{Block, Buffer, Device, Target, Unit};
 use crate::extras::Extras;
 use crate::finish::{cover, finish};
 use crate::programs::Programs;
@@ -8,10 +8,10 @@ use thrust_core::math::Mat4;
 use thrust_core::{Error, HostLayer, Result};
 use thrust_platform::GlContext;
 use thrust_raster::backend::{
-    Aim, Backend, Batch, BufferKind, BufferUse, Filter, Frame, FrameData, INDEX, INFLUENCE, LampData, Limits,
+    Aim, Backend, Batch, BufferKind, BufferUse, Filter, Frame, FrameData, GlobeData, INDEX, LampData, Limits,
     Look, Paint, Part, Pixels, Step, Target as Pass, TextureLayout,
 };
-use thrust_raster::{Quality, RendererConfig};
+use thrust_raster::{Quality, RendererConfig, SurfaceShader};
 
 const SHADOW_OFFSET: [f32; 2] = [1.6, 2.0];
 const MOST_LAYERS: usize = 16;
@@ -31,6 +31,8 @@ pub struct OpenGl {
     aim: Aim,
     layers: Vec<(HostLayer, Target)>,
     stand_ins: Vec<Texture>,
+    surface_shaders: Vec<SurfaceShader>,
+    quality: Quality,
 }
 
 impl Backend for OpenGl {
@@ -45,7 +47,7 @@ impl Backend for OpenGl {
             .quality
             .checked(device.can.samples, device.can.largest_texture);
         Ok(Self {
-            programs: Programs::new(&device, &quality)?,
+            programs: Programs::new(&device, &quality, &[])?,
             targets: Targets::new(&device, config.output, &quality)?,
             shadows: Shadows::new(&device, &quality)?,
             extras: Extras::new(&device, &quality)?,
@@ -58,6 +60,8 @@ impl Backend for OpenGl {
             aim: Aim::default(),
             layers: Vec::with_capacity(MOST_LAYERS),
             stand_ins: Vec::new(),
+            surface_shaders: Vec::new(),
+            quality,
             device,
         })
     }
@@ -79,7 +83,7 @@ impl Backend for OpenGl {
 
     fn change_quality(&mut self, quality: &Quality) -> Result<()> {
         let device = &self.device;
-        let programs = Programs::new(device, quality)?;
+        let programs = Programs::new(device, quality, &self.surface_shaders)?;
         let targets = Targets::new(device, self.targets.output, quality)?;
         let shadows = Shadows::new(device, quality)?;
         let extras = Extras::new(device, quality)?;
@@ -88,6 +92,7 @@ impl Backend for OpenGl {
         std::mem::replace(&mut self.targets, targets).delete(device);
         std::mem::replace(&mut self.shadows, shadows).delete(device);
         self.shadow_side = quality.shadow_side;
+        self.quality = *quality;
         Ok(())
     }
 
@@ -157,6 +162,7 @@ impl Backend for OpenGl {
     fn begin_drawing(&mut self, frame: &Frame<Self>) {
         let device = &self.device;
         device.bind_block(Block::Frame, frame.frame(), 0, size_of::<FrameData>());
+        device.bind_block(Block::Globes, frame.globes(), 0, size_of::<GlobeData>());
         device.bind_block(Block::Lamps, frame.lamps(), 0, size_of::<LampData>());
         device.bind_texture(Unit::Sky, frame.sky());
         device.bind_texture(Unit::Cells, frame.cells());
@@ -168,6 +174,7 @@ impl Backend for OpenGl {
         device.bind_indices(frame.indices());
         device.bind_texture(Unit::Probe, &self.extras.nothing);
         device.bind_texture(Unit::LampShadow, &self.extras.lamps.map);
+        device.bind_texture(Unit::Shadow, &self.shadows.map);
         if let Some(mirror) = &self.targets.mirror {
             device.bind_texture(Unit::Mirror, &mirror.picture);
         }
@@ -305,6 +312,33 @@ impl Backend for OpenGl {
         self.paint_part(frame, part, instance);
     }
 
+    fn add_surface_shader(&mut self, shader: &SurfaceShader) -> Result<()> {
+        self.programs.add(&self.device, &self.quality, shader)?;
+        self.surface_shaders.push(shader.clone());
+        Ok(())
+    }
+
+    fn has_ground(&self) -> bool {
+        true
+    }
+
+    fn begin_ground(&mut self, indices: &Buffer, lens: Mat4) {
+        self.start_ground(indices, lens);
+    }
+
+    fn draw_patch(&mut self, vertices: &Buffer, start: usize, rows: [[f32; 4]; 3], count: u32) {
+        self.put_patch(vertices, start, rows, count);
+    }
+
+    fn end_ground(&mut self, frame: &Frame<Self>) {
+        self.device.without_attributes(0..6);
+        self.device.bind_indices(frame.indices());
+    }
+
+    fn forget_depth(&mut self) {
+        self.device.clear_depth();
+    }
+
     fn draw_particles(&mut self, specks: &Buffer, kinds: &Buffer, count: u32) {
         self.throw_specks(specks, kinds, count);
     }
@@ -438,36 +472,5 @@ impl Backend for OpenGl {
 
     fn problems(&self) -> u32 {
         self.device.problems()
-    }
-}
-
-impl OpenGl {
-    fn bind_vertices(&self, frame: &Frame<Self>, step: Step, batch: &Batch) {
-        let (device, part) = (&self.device, batch.part);
-        self.bind_corners(frame, part, !step.depth_only());
-        if part.look.skinned {
-            let start = part.influences as usize * INFLUENCE;
-            let influence = |slot, format, offset| Attribute {
-                slot,
-                count: 4,
-                format,
-                stride: INFLUENCE as i32,
-                offset: start + offset,
-                per_instance: false,
-            };
-            device.attribute(frame.influences(), &influence(4, Format::Integer16, 0));
-            device.attribute(frame.influences(), &influence(5, Format::Unit16, 8));
-        }
-        device.attribute(
-            frame.visible(),
-            &Attribute {
-                slot: 3,
-                count: 1,
-                format: Format::Integer32,
-                stride: 4,
-                offset: batch.start as usize * 4,
-                per_instance: true,
-            },
-        );
     }
 }

@@ -13,12 +13,14 @@ mod muscles;
 mod quiet;
 mod ragdoll;
 mod shifting;
+mod tiles;
 
 pub use barring::Spot;
-pub use doll::{Doll, Sets};
+pub use doll::{BoneState, Doll, Sets};
 pub use holding::{Contact, Surroundings};
 pub use muscles::Bone;
 pub use ragdoll::Ragdoll;
+pub use tiles::GroundTiles;
 
 pub type Place = (Quat, Vec3);
 

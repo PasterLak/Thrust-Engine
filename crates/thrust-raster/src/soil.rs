@@ -1,0 +1,140 @@
+use crate::backend::{Backend, BufferKind, BufferUse};
+use crate::cascades::Eye;
+use thrust_core::math::{DVec3, Mat4, Vec3};
+use thrust_core::world::Place;
+use thrust_core::{Error, Result};
+use thrust_scene::{Forest, Globe, Ground, GroundVertex, PATCH_INDICES, PATCH_VERTICES, patch_indices};
+
+const NEAR_END: f64 = 6000.0;
+const FAR_START: f64 = 3000.0;
+const SMALLEST: f64 = 1e-3;
+
+struct Patch {
+    slot: usize,
+    place: Vec3,
+    radius: f32,
+    fades: f32,
+    from: f64,
+    to: f64,
+}
+
+pub(crate) struct Soil<B: Backend> {
+    forest: Forest,
+    radius: f64,
+    vertices: B::Buffer,
+    indices: B::Buffer,
+    patches: Vec<Patch>,
+    turn: [f32; 4],
+    span: [f32; 2],
+}
+
+fn local(globe: &Globe, eye: Place) -> DVec3 {
+    let turn = globe.turn.as_dquat().normalize();
+    turn.inverse() * (eye - globe.place)
+}
+
+impl<B: Backend> Soil<B> {
+    pub fn new(device: &B, ground: &Ground, globe: &Globe) -> Result<Self> {
+        if !device.has_ground() {
+            return Err(Error::new("raster.ground", "this renderer draws no ground"));
+        }
+        let bytes = ground.patches * PATCH_VERTICES * size_of::<GroundVertex>();
+        let indices = patch_indices();
+        let list = device.buffer(BufferKind::Indices, indices.len() * 2, BufferUse::Fixed)?;
+        device.write_buffer(&list, 0, bytemuck::cast_slice(&indices))?;
+        Ok(Self {
+            forest: Forest::new(ground.clone(), globe.radius)?,
+            radius: globe.radius,
+            vertices: device.buffer(BufferKind::Vertices, bytes, BufferUse::PerFrame)?,
+            indices: list,
+            patches: Vec::with_capacity(ground.patches),
+            turn: globe.turn.to_array(),
+            span: [1.0, 2.0],
+        })
+    }
+
+    pub fn globe(&self) -> usize {
+        self.forest.ground().globe
+    }
+
+    pub fn is_behind(&self) -> bool {
+        self.forest.is_behind()
+    }
+
+    pub fn bytes(&self) -> usize {
+        B::buffer_bytes(&self.vertices) + B::buffer_bytes(&self.indices)
+    }
+
+    pub fn follow(&mut self, device: &B, globe: &Globe, eye: Place, head: Vec3, whole: bool) -> Result<()> {
+        self.patches.clear();
+        let eye = local(globe, eye);
+        if self.radius / eye.length().max(1.0) < SMALLEST {
+            return Ok(());
+        }
+        let vertices = &self.vertices;
+        let write = |slot: usize, values: &[GroundVertex]| {
+            let start = slot * PATCH_VERTICES * size_of::<GroundVertex>();
+            device.write_buffer(vertices, start, bytemuck::cast_slice(values))
+        };
+        if whole {
+            self.forest.finish(eye, write)?;
+        } else {
+            self.forest.follow(eye, write)?;
+        }
+        self.turn = globe.turn.normalize().to_array();
+        let turn = globe.turn.as_dquat().normalize();
+        let (mut nearest, mut farthest) = (f64::MAX, FAR_START * 2.0);
+        for shown in self.forest.shown() {
+            let away = shown.way.length();
+            let patch = Patch {
+                slot: shown.slot,
+                place: (turn * shown.way + head.as_dvec3()).as_vec3(),
+                radius: shown.radius as f32,
+                fades: shown.fades as f32,
+                from: away - shown.radius,
+                to: away + shown.radius,
+            };
+            (nearest, farthest) = (nearest.min(patch.from), farthest.max(patch.to));
+            self.patches.push(patch);
+        }
+        self.patches.sort_unstable_by(|a, b| a.from.total_cmp(&b.from));
+        self.span = [(nearest * 0.7).max(FAR_START) as f32, farthest as f32 * 1.01];
+        Ok(())
+    }
+
+    pub fn draw(&self, device: &mut B, eye: &Eye, matrix: Mat4, far: bool) {
+        let lens = if far {
+            eye.matrix(self.span[0], self.span[1])
+        } else {
+            matrix
+        };
+        let volume = eye.volume();
+        device.begin_ground(&self.indices, lens);
+        for patch in &self.patches {
+            let wanted = if far {
+                patch.to > FAR_START
+            } else {
+                patch.from < NEAR_END
+            };
+            if wanted && volume.touches(patch.place, patch.radius) {
+                let place = patch.place.extend(patch.fades).to_array();
+                let start = patch.slot * PATCH_VERTICES * size_of::<GroundVertex>();
+                device.draw_patch(
+                    &self.vertices,
+                    start,
+                    [self.turn, place, [patch.radius, 0.0, 0.0, 0.0]],
+                    PATCH_INDICES as u32,
+                );
+            }
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.patches.is_empty()
+    }
+
+    pub fn delete(self, device: &B) {
+        device.delete_buffer(self.vertices);
+        device.delete_buffer(self.indices);
+    }
+}

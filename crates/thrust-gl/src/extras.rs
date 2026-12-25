@@ -3,8 +3,11 @@ use crate::device::{Attribute, Block, Buffer, Device, Format, Target, Unit};
 use crate::targets::Shadows;
 use crate::texture::Texture;
 use thrust_core::Result;
+use thrust_core::math::Mat4;
 use thrust_raster::Quality;
-use thrust_raster::backend::{Frame, KindData, Paint, Part, Pixels, Speck, VERTEX};
+use thrust_raster::backend::{
+    Batch, Frame, GroundVertex, INFLUENCE, KindData, Paint, Part, Pixels, Speck, Step, VERTEX,
+};
 
 const SMALL: u32 = 4;
 
@@ -122,5 +125,66 @@ impl OpenGl {
         }
         device.draw_quads(count);
         device.without_attributes(0..6);
+    }
+
+    pub(crate) fn start_ground(&self, indices: &Buffer, lens: Mat4) {
+        let program = &self.programs.ground;
+        self.device.use_program(program);
+        self.device.set_lens(program, lens);
+        self.device.bind_indices(indices);
+    }
+
+    pub(crate) fn put_patch(&self, vertices: &Buffer, start: usize, rows: [[f32; 4]; 3], count: u32) {
+        let device = &self.device;
+        device.set_paint(&self.programs.ground, rows, 0.0);
+        let parts = [
+            (4, Format::SignedUnit16, 0),
+            (4, Format::SignedUnit16, 8),
+            (4, Format::SignedUnit16, 16),
+            (4, Format::Unit16, 24),
+        ];
+        for (slot, (count, format, offset)) in parts.into_iter().enumerate() {
+            let attribute = Attribute {
+                slot: slot as u32,
+                count,
+                format,
+                stride: size_of::<GroundVertex>() as i32,
+                offset: start + offset,
+                per_instance: false,
+            };
+            device.attribute(vertices, &attribute);
+        }
+        device.draw_indexed(count, 0, false, 1);
+    }
+}
+
+impl OpenGl {
+    pub(crate) fn bind_vertices(&self, frame: &Frame<Self>, step: Step, batch: &Batch) {
+        let (device, part) = (&self.device, batch.part);
+        self.bind_corners(frame, part, !step.depth_only());
+        if part.look.skinned {
+            let start = part.influences as usize * INFLUENCE;
+            let influence = |slot, format, offset| Attribute {
+                slot,
+                count: 4,
+                format,
+                stride: INFLUENCE as i32,
+                offset: start + offset,
+                per_instance: false,
+            };
+            device.attribute(frame.influences(), &influence(4, Format::Integer16, 0));
+            device.attribute(frame.influences(), &influence(5, Format::Unit16, 8));
+        }
+        device.attribute(
+            frame.visible(),
+            &Attribute {
+                slot: 3,
+                count: 1,
+                format: Format::Integer32,
+                stride: 4,
+                offset: batch.start as usize * 4,
+                per_instance: true,
+            },
+        );
     }
 }

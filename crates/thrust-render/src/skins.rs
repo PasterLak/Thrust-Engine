@@ -265,6 +265,10 @@ impl Cast {
 }
 
 impl Actors {
+    pub fn is_empty(&self) -> bool {
+        self.members.is_empty()
+    }
+
     pub fn shape(&self, instance: usize) -> Option<(BlasId, u32)> {
         let member = &self.members[self.find(instance)?];
         Some((member.blas, member.geometry))
