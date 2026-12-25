@@ -140,6 +140,7 @@ try {
     await changed("nothing");
     await keys("w");
     await changed("key W");
+    if (![...lines.keys()].some((line) => /: sound /.test(line))) lines.set("no sound was mixed after a key", 1);
     await touch([900, 400], [1000, 400]);
     await changed("finger");
     await size(900, 600);

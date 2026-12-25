@@ -65,7 +65,7 @@ zstd = { version = "0.13", default-features = false }
 gilrs = "0.11"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["Document", "Element", "HtmlCanvasElement", "Location", "Performance", "Response", "WebGl2RenderingContext", "Window", "console"] }
+web-sys = { version = "0.3", features = ["AudioBuffer", "AudioBufferSourceNode", "AudioContext", "AudioContextState", "AudioDestinationNode", "Document", "Element", "HtmlCanvasElement", "Location", "Performance", "Response", "WebGl2RenderingContext", "Window", "console"] }
 web-time = "1.1"
 winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita"] }
 

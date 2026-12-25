@@ -2603,8 +2603,11 @@ name = "thrust-audio"
 version = "0.1.0"
 dependencies = [
  "cpal",
+ "js-sys",
  "thrust-core",
  "thrust-spatial",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -2653,6 +2656,7 @@ dependencies = [
  "thrust-platform",
  "thrust-raster",
  "thrust-render",
+ "thrust-spatial",
 ]
 
 [[package]]

@@ -1,4 +1,5 @@
 mod clip;
+#[cfg_attr(target_family = "wasm", path = "output_web.rs")]
 mod output;
 mod space;
 mod synth;

@@ -1,9 +1,12 @@
 #[path = "support/scene.rs"]
 #[allow(dead_code)]
 mod scene;
+#[path = "support/street_sound.rs"]
+mod street_sound;
 
 use scene::{shots, village, write_textures};
 use std::path::PathBuf;
+use street_sound::StreetSound;
 use thrust_asset::{AssetStore, TextureCoding, write_plain_pack};
 use thrust_core::math::{Vec3, vec3};
 use thrust_core::{Error, Result};
@@ -30,6 +33,7 @@ enum Stage {
 
 struct Walk {
     renderer: Option<Renderer>,
+    sound: Option<StreetSound>,
     download: Option<Download>,
     store: Option<AssetStore>,
     stage: Stage,
@@ -203,6 +207,13 @@ impl Host for Walk {
         log(&renderer.device_name()?);
         self.fetch(renderer.coding(), "first");
         self.renderer = Some(renderer);
+        self.sound = match StreetSound::start(shots()[0].target) {
+            Ok(sound) => Some(sound),
+            Err(error) => {
+                log(&format!("no sound: {error}"));
+                None
+            }
+        };
         Ok(())
     }
 
@@ -218,6 +229,13 @@ impl Host for Walk {
             return Ok(Flow::Continue);
         }
         self.steer(input, delta.min(0.05));
+        if let Some(told) = self
+            .sound
+            .as_mut()
+            .and_then(|sound| sound.update(self.eye, self.turn[0], delta))
+        {
+            log(&told);
+        }
         let [street, ..] = shots();
         let view = View {
             eye: self.eye,
@@ -267,6 +285,7 @@ fn main() -> Result<()> {
     let forward = (street.target - street.eye).normalize();
     let mut walk = Walk {
         renderer: None,
+        sound: None,
         download: None,
         store: None,
         stage: Stage::First,
