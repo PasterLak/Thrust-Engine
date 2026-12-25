@@ -89,6 +89,7 @@ pub(crate) struct Walker {
     pub best: f32,
     pub depth: f32,
     pub waited: f32,
+    pub stalls: u32,
     pub trades: u32,
     pub state: State,
 }
@@ -195,6 +196,7 @@ impl Crowd {
             best: f32::INFINITY,
             depth: 0.0,
             waited: 0.0,
+            stalls: 0,
             trades: 0,
             state: State::Standing,
         };
@@ -292,7 +294,8 @@ impl Crowd {
             (walker.state, walker.count, walker.waited) = (State::Searching, 0, 0.0);
         }
         (walker.aim, walker.goal, walker.group) = (Aim::Way, goal, 0);
-        (walker.depth, walker.best, walker.trades) = (0.0, f32::INFINITY, 0);
+        (walker.depth, walker.best) = (0.0, f32::INFINITY);
+        (walker.trades, walker.stalls) = (0, 0);
         self.ask(id.slot);
     }
 

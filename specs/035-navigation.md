@@ -31,7 +31,7 @@ A crate of its own, because `thrust-spatial` knows no walkers, and games with th
   3. The change is eased and limited, so bodies do not shake.
 - Who is stuck behind a stuck first one steps back. Who is blocked by strangers or standing walkers turns more and more to one side.
 - Standing walkers are not pushed. In a group, someone blocked by one that has arrived trades goals with it. Who has the same goal as others arrives next to them, in a circle that grows with their number.
-- Who made no progress for 2 s counts as arrived within one body width of its place, and trades goals over a gap of 0.5 m instead of 0.25 m. Before, one walker could stand wedged between settled ones for ever: 10 of 46 crowds of 110 to 200 walkers behind a door never finished, now 2 of 46 (Linux, 2026-12-25). Those two are open.
+- Who made no progress for 2 s counts as arrived within one body width of its place, and trades goals over a gap of 0.5 m instead of 0.25 m. After three waits of 4 s without progress it stays where it is, if a settled one of its group stands next to it. Before, one walker could stand wedged between settled ones for ever: 10 of 46 crowds of 110 to 200 walkers behind a door never finished, now none of 91 (Linux, 2026-12-25).
 - `Obstacle` is anything else that moves.
 - Searches of all walkers share one budget per step, in the order they were asked.
 - `State::Jumping` tells the game to do the jump, `land` ends it.
