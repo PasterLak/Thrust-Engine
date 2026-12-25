@@ -7,6 +7,9 @@ mod context;
 mod device;
 #[cfg(all(feature = "dlss", windows))]
 mod dlss;
+mod extras;
+#[cfg(all(feature = "upscalers", windows))]
+mod fsr;
 mod heap;
 mod host;
 mod memory;
@@ -25,6 +28,9 @@ mod streaming;
 mod swapchain;
 mod sync;
 mod upload;
+mod upscaler;
+#[cfg(all(feature = "upscalers", windows))]
+mod xess;
 
 pub use accel::{BlasGeometry, BlasId};
 pub use commands::{Commands, Dispatch, Groups, PassTiming, Resource};
@@ -47,6 +53,7 @@ pub use streaming::ImageUpload;
 pub use swapchain::Pacing;
 pub use sync::{Usage, UsageSet};
 pub use upload::Uploader;
+pub use upscaler::{UpscalerInputs, UpscalerQuality, UpscalerVendor};
 
 use ash::vk;
 use thrust_core::Error;

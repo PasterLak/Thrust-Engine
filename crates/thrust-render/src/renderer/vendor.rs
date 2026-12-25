@@ -1,4 +1,5 @@
 use super::Renderer;
+#[cfg(all(feature = "dlss", windows))]
 use crate::settings::Upscaler;
 #[cfg(all(feature = "dlss", windows))]
 use std::path::PathBuf;
@@ -31,16 +32,26 @@ impl Renderer {
     }
 
     #[cfg(all(feature = "dlss", windows))]
-    pub(super) fn start_upscaler(&mut self, gpu: &mut Gpu) -> Result<()> {
+    pub(super) fn find_dlss(gpu: &mut Gpu) -> Result<()> {
+        gpu.start_dlss(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../third_party/sdk/dlss/bin"))
+    }
+
+    #[cfg(not(all(feature = "dlss", windows)))]
+    pub(super) fn find_dlss(_: &mut Gpu) -> Result<()> {
+        Err(Error::new("render.dlss", "built without DLSS"))
+    }
+
+    #[cfg(all(feature = "dlss", windows))]
+    pub(super) fn start_dlss(&mut self, gpu: &mut Gpu) -> Result<()> {
         use thrust_gpu::DlssMode;
         let mode = match self.settings.upscaler {
-            Upscaler::BuiltIn => return Ok(()),
             Upscaler::DlssNative => DlssMode::Native,
             Upscaler::DlssQuality => DlssMode::Quality,
             Upscaler::DlssBalanced => DlssMode::Balanced,
             Upscaler::DlssPerformance => DlssMode::Performance,
+            _ => return Ok(()),
         };
-        gpu.start_dlss(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../third_party/sdk/dlss/bin"))?;
+        Self::find_dlss(gpu)?;
         let mut outcome = Ok(());
         if self.settings.ray_reconstruction {
             match gpu.configure_dlss(mode, self.output, true) {
@@ -58,10 +69,7 @@ impl Renderer {
     }
 
     #[cfg(not(all(feature = "dlss", windows)))]
-    pub(super) fn start_upscaler(&mut self, _: &mut Gpu) -> Result<()> {
-        match self.settings.upscaler {
-            Upscaler::BuiltIn => Ok(()),
-            _ => Err(Error::new("render.dlss", "built without DLSS")),
-        }
+    pub(super) fn start_dlss(&mut self, gpu: &mut Gpu) -> Result<()> {
+        Self::find_dlss(gpu)
     }
 }

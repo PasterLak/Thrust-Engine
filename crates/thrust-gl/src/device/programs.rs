@@ -57,6 +57,12 @@ impl Device {
         Ok(program)
     }
 
+    pub fn compile_in_parallel(&self, threads: u32) {
+        if self.can.parallel_compile {
+            unsafe { self.gl.max_shader_compiler_threads(threads) };
+        }
+    }
+
     pub fn start_program(&self, program: &Program) -> Result<()> {
         self.parts(program).map(|_| ())
     }
@@ -142,6 +148,9 @@ impl Device {
                 };
                 self.delete_shaders(shaders);
                 return Err(failed(&program.name)(log));
+            }
+            for shader in shaders {
+                gl.detach_shader(raw, shader);
             }
             self.delete_shaders(shaders);
             gl.use_program(Some(raw));

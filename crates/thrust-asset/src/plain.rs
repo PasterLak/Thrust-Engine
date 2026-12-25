@@ -1,5 +1,5 @@
 use crate::store::{key, read_table, table};
-use crate::texture::{cooked_texture, texture_settings};
+use crate::texture::{cooked_texture, settings};
 use crate::{AssetStore, TextureCoding, TextureJob};
 use std::path::Path;
 use thrust_core::{Error, Result, parallel};
@@ -15,7 +15,7 @@ pub fn write_plain_pack(
 ) -> Result<usize> {
     let mut entries = parallel::map(jobs, |job| {
         let bytes = cooked_texture(job, store, side, coding)?;
-        Ok((key(&job.path, &texture_settings(job.kind, coding)), bytes))
+        Ok((key(&job.path, &settings(job, coding)), bytes))
     })?;
     entries.sort_unstable_by_key(|(key, _)| *key);
     let sizes: Vec<_> = entries
@@ -39,7 +39,7 @@ impl AssetStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{TextureKind, load_texture_as, save_png};
+    use crate::{TextureKind, load_texture_as, save_png, texture_size};
 
     #[test]
     fn a_plain_pack_holds_textures_up_to_its_side() {
@@ -61,6 +61,7 @@ mod tests {
             let store = AssetStore::memory(bytes).unwrap();
             let texture = load_texture_as(&job, &store, limit, coding).unwrap();
             assert_eq!(texture.size, [expected; 2]);
+            assert_eq!(texture_size(&job, &store, coding).unwrap(), [side.min(64); 2]);
             assert!(whole.data.ends_with(&texture.data));
             assert!(load_texture_as(&job, &store, limit, TextureCoding::Etc2).is_err());
         }

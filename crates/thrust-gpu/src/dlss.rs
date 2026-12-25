@@ -473,21 +473,4 @@ impl Commands<'_> {
         self.bind_resources();
         check("evaluate", status)
     }
-
-    pub(crate) fn convert(&self, images: &[ImageId], from: vk::ImageLayout, to: vk::ImageLayout) {
-        let barriers: [_; MAX_SOURCES] = std::array::from_fn(|index| {
-            let image = images[index % images.len()];
-            vk::ImageMemoryBarrier2::default()
-                .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
-                .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
-                .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
-                .dst_access_mask(vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::MEMORY_WRITE)
-                .old_layout(from)
-                .new_layout(to)
-                .image(self.gpu.images[image.0 as usize].raw)
-                .subresource_range(color_range(0, 1))
-        });
-        let info = vk::DependencyInfo::default().image_memory_barriers(&barriers[..images.len()]);
-        unsafe { self.gpu.context.device.cmd_pipeline_barrier2(self.raw, &info) };
-    }
 }

@@ -2,13 +2,14 @@ use crate::backend::{Backend, BufferKind, BufferUse, Filter, Pixels, TextureLayo
 use crate::quality::Quality;
 use std::collections::HashMap;
 use std::mem::offset_of;
-use thrust_asset::{AssetStore, Texture, TextureCoding, TextureJob, TextureKind, load_texture_as};
+use thrust_asset::{
+    AssetStore, Texture, TextureCoding, TextureJob, TextureKind, load_texture_as, texture_size,
+};
 use thrust_core::bytemuck::{self, Pod, Zeroable};
 use thrust_core::{Error, Result, parallel};
 use thrust_scene::{Material, MaterialFlags};
 
 const BATCH: usize = 8;
-const GLANCE: u32 = 16;
 const LEAST_SIDE: u32 = 64;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -85,6 +86,7 @@ impl Look {
 struct Entry {
     textures: [Option<usize>; 3],
     look: Look,
+    thin: bool,
     hidden: bool,
     values: [f32; 8],
 }
@@ -188,7 +190,7 @@ fn fitting_side(
     quality: &Quality,
 ) -> Result<u32> {
     let glances = parallel::map(jobs, |job| {
-        load_texture_as(job, store, GLANCE, coding).map(|texture| (texture.source, job.kind))
+        texture_size(job, store, coding).map(|size| (size, job.kind))
     })?;
     let budget = (quality.texture_megabytes as usize) << 20;
     Ok(largest_side(&glances, coding, quality.texture_side, budget))
@@ -323,6 +325,7 @@ impl<B: Backend> Materials<B> {
                 layered: !glass && data.layers != [0.0; 3],
                 shader: before.map_or(0, |entry| entry.look.shader),
             },
+            thin: material.flags.contains(MaterialFlags::GRASS),
             hidden: material.flags.contains(MaterialFlags::DRIP),
             values,
         });
@@ -348,6 +351,10 @@ impl<B: Backend> Materials<B> {
             skinned,
             ..entry.look
         })
+    }
+
+    pub fn is_thin(&self, index: usize) -> bool {
+        self.entries[index].is_some_and(|entry| entry.thin)
     }
 
     pub fn exists(&self, index: usize) -> bool {

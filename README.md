@@ -46,6 +46,7 @@
 | **Geometry** | Render graph, mesh shaders, two-phase occlusion culling, texture streaming within a fixed budget |
 | **Image** | Built-in temporal upscaler, dynamic resolution, HDR, motion blur, depth of field, picture filters |
 | **NVIDIA** | Optional DLSS Super Resolution, DLAA and Ray Reconstruction, and an experimental neural pass (Windows only, libraries not included) |
+| **Any vendor** | Optional FSR 3.1 and XeSS upscaling, switched at run time (feature `upscalers`, Windows only, `tools/setup-upscalers.sh` fetches the libraries) |
 | **Views** | VR, split screen, orthographic maps and camera pictures on materials |
 | **2D** | Sprites, shapes and sharp text at any size. 10 000 sprites take 0.14 ms on an RTX 3060 Ti |
 

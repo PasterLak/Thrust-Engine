@@ -15,6 +15,7 @@ libloading = { workspace = true, optional = true }
 
 [features]
 dlss = ["dep:libloading"]
+upscalers = ["dep:libloading"]
 
 [lints]
 workspace = true

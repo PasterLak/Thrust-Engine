@@ -91,6 +91,7 @@ pub(crate) struct Capabilities {
     timers: bool,
     pub starts_later: bool,
     invalidate: bool,
+    parallel_compile: bool,
 }
 
 pub(crate) struct Attribute {
@@ -180,6 +181,7 @@ impl Device {
             samples: get(glow::MAX_SAMPLES).max(1) as u32,
             starts_later: WEB,
             timers: !embedded || has("EXT_disjoint_timer_query_webgl2"),
+            parallel_compile: has("GL_KHR_parallel_shader_compile") || has("GL_ARB_parallel_shader_compile"),
             invalidate: embedded || version >= (4, 3) || has("GL_ARB_invalidate_subdata"),
         };
         if get(glow::MAX_VERTEX_TEXTURE_IMAGE_UNITS) < 3 {

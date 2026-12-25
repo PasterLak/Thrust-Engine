@@ -153,20 +153,46 @@ impl AssetStore {
         write_atomically(path, &output)
     }
 
-    fn packed(&self, key: u64, name: &str) -> Result<Vec<u8>> {
+    pub fn packed_start<const LENGTH: usize>(&self, source: &str, settings: &str) -> Result<[u8; LENGTH]> {
+        let wrap = || Error::wrap("asset.pack", source);
+        let key = key(source, settings);
+        if let Some(bytes) = self.in_memory(key, source)? {
+            let damaged = || Error::new("asset.pack", format!("{source} is damaged"));
+            return bytes.first_chunk().copied().ok_or_else(damaged);
+        }
+        let (file, range, _) = self.find(key, source)?;
+        let mut start = [0; LENGTH];
+        unpack_start(file.take(range.end - range.start), &mut start).map_err(wrap())?;
+        Ok(start)
+    }
+
+    fn in_memory(&self, key: u64, name: &str) -> Result<Option<&[u8]>> {
+        let Source::Memory { bytes, entries } = &self.0 else {
+            return Ok(None);
+        };
         let missing = || Error::new("asset.missing", format!("{name} is not in the pack"));
-        let (path, entries) = match &self.0 {
-            Source::Folder { .. } => return Err(missing()),
-            Source::Pack { path, entries } => (path, entries),
-            Source::Memory { bytes, entries } => {
-                let (range, _) = entries.get(&key).ok_or_else(missing)?;
-                return Ok(bytes[range.start as usize..range.end as usize].to_vec());
-            }
+        let (range, _) = entries.get(&key).ok_or_else(missing)?;
+        Ok(Some(&bytes[range.start as usize..range.end as usize]))
+    }
+
+    fn find(&self, key: u64, name: &str) -> Result<(File, &Range<u64>, &usize)> {
+        let missing = || Error::new("asset.missing", format!("{name} is not in the pack"));
+        let Source::Pack { path, entries } = &self.0 else {
+            return Err(missing());
         };
         let (range, size) = entries.get(&key).ok_or_else(missing)?;
         let wrap = || Error::wrap("asset.pack", name);
         let mut file = File::open(path).map_err(wrap())?;
         file.seek(SeekFrom::Start(range.start)).map_err(wrap())?;
+        Ok((file, range, size))
+    }
+
+    fn packed(&self, key: u64, name: &str) -> Result<Vec<u8>> {
+        if let Some(bytes) = self.in_memory(key, name)? {
+            return Ok(bytes.to_vec());
+        }
+        let (mut file, range, size) = self.find(key, name)?;
+        let wrap = || Error::wrap("asset.pack", name);
         let mut packed = vec![0; (range.end - range.start) as usize];
         file.read_exact(&mut packed).map_err(wrap())?;
         let bytes = unpack(&packed, *size).map_err(wrap())?;
@@ -186,6 +212,16 @@ fn pack(bytes: &[u8]) -> std::io::Result<Vec<u8>> {
 #[cfg(not(target_family = "wasm"))]
 fn unpack(bytes: &[u8], size: usize) -> std::io::Result<Vec<u8>> {
     zstd::bulk::decompress(bytes, size)
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn unpack_start(packed: impl Read, start: &mut [u8]) -> std::io::Result<()> {
+    zstd::stream::read::Decoder::new(packed)?.read_exact(start)
+}
+
+#[cfg(target_family = "wasm")]
+fn unpack_start(_: impl Read, _: &mut [u8]) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
 }
 
 #[cfg(target_family = "wasm")]
@@ -304,6 +340,8 @@ mod tests {
         let pack = AssetStore::pack(&file).unwrap();
         assert_eq!(pack.cooked("a.txt", "x", |_| Ok(Vec::new())).unwrap(), cooked);
         assert_eq!(pack.embedded("shader").unwrap(), [1, 2, 3]);
+        assert_eq!(pack.packed_start::<4>("a.txt", "x").unwrap(), [7; 4]);
+        assert!(pack.packed_start::<4>("a.txt", "y").is_err());
         for source in [&store, &pack] {
             let part = source.cooked_part(
                 "a.txt",

@@ -16,6 +16,7 @@ const GROUND_VERTEX: &str = include_str!("../shaders/ground.vert.glsl");
 const PAINT_VERTEX: &str = include_str!("../shaders/paint.vert.glsl");
 const PAINT_FRAGMENT: &str = include_str!("../shaders/paint.frag.glsl");
 const FIRST: [&str; 7] = ["solid0", "solid1", "shadow0", "shadow1", "sky", "copy", "water"];
+const COMPILERS: u32 = 3;
 const GLOBES: &str = "#define GLOBES\n";
 const FAR_SHADE: &str = "#define FAR_SHADE 0.000488\n";
 const DESKTOP: &str = "#version 330 core\n";
@@ -253,6 +254,11 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
     output
 }
 
+pub(crate) fn share_programs(one: &Quality, other: &Quality) -> bool {
+    let defined = |quality| defines(quality, "", false, Look::numbered(0));
+    one.normal_maps == other.normal_maps && defined(one) == defined(other)
+}
+
 fn own_programs(device: &Device, quality: &Quality, shader: &SurfaceShader) -> Result<[Program; 2]> {
     let [still, skinned] = own_sources(device.can.embedded, quality, shader)
         .map(|source| device.program(&source.name, source.vertex, source.fragment));
@@ -286,6 +292,7 @@ impl Programs {
             .into_iter()
             .map(|source| Program::new(&source.name, source.vertex, source.fragment))
             .collect();
+        device.compile_in_parallel(COMPILERS);
         begin(device, &programs)?;
         let mut programs = programs.into_iter().map(Ok);
         let mut take = |count: usize| programs.by_ref().take(count).collect::<Result<Vec<_>>>();

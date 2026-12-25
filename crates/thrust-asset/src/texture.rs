@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use thrust_core::{Error, Result, parallel};
 
 const HEADER_BYTES: usize = 12;
+const GLANCE: u32 = 16;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum TextureKind {
@@ -86,6 +87,22 @@ pub fn load_texture(job: &TextureJob, store: &AssetStore, limit: u32) -> Result<
     load_texture_as(job, store, limit, TextureCoding::Bc)
 }
 
+pub(crate) fn settings(job: &TextureJob, coding: TextureCoding) -> String {
+    match coding {
+        TextureCoding::Bc => format!("{:?}", job.kind),
+        _ => format!("{:?} {coding:?}", job.kind),
+    }
+}
+
+pub fn texture_size(job: &TextureJob, store: &AssetStore, coding: TextureCoding) -> Result<[u32; 2]> {
+    if !store.is_pack() {
+        return load_texture_as(job, store, GLANCE, coding).map(|texture| texture.source);
+    }
+    let header = store.packed_start::<HEADER_BYTES>(&job.path, &settings(job, coding))?;
+    let damaged = || Error::new("asset.cache", format!("{} is damaged", job.path));
+    parse(&header).map(|(size, _)| size).ok_or_else(damaged)
+}
+
 pub fn load_texture_as(
     job: &TextureJob,
     store: &AssetStore,
@@ -101,8 +118,7 @@ pub fn load_texture_as(
                 .sum(),
         )
     };
-    let settings = texture_settings(job.kind, coding);
-    let mut data = store.cooked_part(&job.path, &settings, HEADER_BYTES, skip, |path| {
+    let mut data = store.cooked_part(&job.path, &settings(job, coding), HEADER_BYTES, skip, |path| {
         cook(path, job.kind, coding)
     })?;
     let damaged = || Error::new("asset.cache", format!("{} is damaged", job.path));
@@ -115,13 +131,6 @@ pub fn load_texture_as(
         mips: mips - first,
         data,
     })
-}
-
-pub(crate) fn texture_settings(kind: TextureKind, coding: TextureCoding) -> String {
-    match coding {
-        TextureCoding::Bc => format!("{kind:?}"),
-        _ => format!("{kind:?} {coding:?}"),
-    }
 }
 
 pub(crate) fn cooked_texture(
@@ -259,5 +268,43 @@ mod tests {
         mixed[4..8].copy_from_slice(&[0, 0, 0, 0]);
         let result = halve(&mixed, 2, 2, TextureKind::ColorCutout);
         assert!(result[0] > 190);
+    }
+
+    #[test]
+    #[ignore = "timing"]
+    fn sizes_from_a_pack() {
+        let root = std::env::temp_dir().join(format!("thrust-sizes-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let store = AssetStore::folder(&root, &root.join("cache"));
+        let jobs: Vec<_> = (0..24)
+            .map(|index| TextureJob {
+                path: format!("{index}.png"),
+                kind: TextureKind::Color,
+            })
+            .collect();
+        parallel::map(&jobs, |job| {
+            let wave =
+                |x: u32, y: u32| ((x * y / 64) ^ (x.wrapping_mul(y).wrapping_mul(2_654_435_761) >> 27)) as u8;
+            let picture = image::RgbaImage::from_fn(2048, 2048, |x, y| {
+                image::Rgba([wave(x, y), wave(y, x + 9), wave(x + 5, y), 255])
+            });
+            picture
+                .save(root.join(&job.path))
+                .map_err(Error::wrap("test", "save"))?;
+            load_texture(job, &store, 2048).map(|_| ())
+        })
+        .unwrap();
+        store.export(&root.join("all.pak")).unwrap();
+        let pack = AssetStore::pack(&root.join("all.pak")).unwrap();
+        for _ in 0..5 {
+            let start = std::time::Instant::now();
+            let old = parallel::map(&jobs, |job| load_texture(job, &pack, GLANCE)).unwrap();
+            let middle = std::time::Instant::now();
+            let new = parallel::map(&jobs, |job| texture_size(job, &pack, TextureCoding::Bc)).unwrap();
+            let end = middle.elapsed();
+            assert!(old.iter().map(|texture| texture.source).eq(new));
+            println!("whole textures {:?}, only headers {end:?}", middle - start);
+        }
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

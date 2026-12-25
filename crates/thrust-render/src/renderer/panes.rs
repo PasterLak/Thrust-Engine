@@ -239,7 +239,7 @@ impl Renderer {
         }
         let single = [
             (self.studio.is_some(), "the studio"),
-            (self.dlss_size.is_some(), "DLSS"),
+            (self.dlss_size.is_some(), "a vendor upscaler"),
             (self.neural_size.is_some(), "neural rendering"),
             (
                 self.paths.wanted && panes.len() > 1,
