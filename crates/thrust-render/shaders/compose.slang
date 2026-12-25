@@ -165,7 +165,7 @@ void main(uint3 id: SV_DispatchThreadID) {
         low = groundShare(shading, mirror, roughness);
     }
     float3 reflected = (frame->steadyLamps > 0 ? light.rgb * min(1.0, luminance(above) / max(luminance(light.rgb), 1e-6)) : above * min(openness, 1.0)) * material.w;
-    if (!STUDIO) reflected = lerp(reflected, ground * material.w, low);
+    if (!STUDIO && !foliage) reflected = lerp(reflected, ground * material.w, low);
     float sharp = gathered ? 1.0 - smoothstep(0.34, 0.52, roughness) : 1.0 - smoothstep(0.16, 0.34, roughness);
     float3 coated = reflected;
     float glossy = layers.coat > 0.0 ? COAT_ROUGHNESS : roughness;
