@@ -2,6 +2,7 @@ mod actors;
 pub mod backend;
 mod boards;
 mod cascades;
+mod cook;
 mod crowd;
 mod decals;
 mod floors;
@@ -31,6 +32,7 @@ mod world;
 
 pub use actors::Actor;
 pub use backend::Backend;
+pub use cook::cook_textures;
 pub use crowd::Crowd;
 pub use materials::texture_jobs;
 pub use painter::{Canvas, Painter, Quad};

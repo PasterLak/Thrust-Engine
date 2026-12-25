@@ -144,6 +144,10 @@ void main(uint3 id: SV_DispatchThreadID) {
     float time = frame->skyTime;
     uint2 size;
     images[frame->sky].GetDimensions(size.x, size.y);
+    if (frame->air <= 0.0) {
+        images[frame->sky][pixel] = float4(0.0, 0.0, 0.0, 1.0);
+        return;
+    }
     float3 direction = decodeSky((float2(pixel) + 0.5) / float2(size));
     float3 sun = frame->sunDirection;
     float3 sky = atmosphere(direction, sun, 22.0);

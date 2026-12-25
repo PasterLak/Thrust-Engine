@@ -3,6 +3,7 @@
 mod drawing;
 mod images;
 mod programs;
+mod tiles;
 
 use glow::HasContext;
 pub(crate) use programs::Program;
@@ -37,6 +38,7 @@ const WEB: bool = cfg!(target_family = "wasm");
 const TIMERS: usize = if WEB { 8 } else { 4 };
 const WHOLE_NUMBERS: [u32; 2] = [3, 4];
 const UNMASKED_RENDERER: u32 = 0x9246;
+const TIMER_EXTENSIONS: [&str; 2] = ["GL_EXT_disjoint_timer_query", "EXT_disjoint_timer_query_webgl2"];
 const SHOWN_MESSAGES: u32 = 20;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -90,6 +92,7 @@ pub(crate) struct Capabilities {
     pub samples: u32,
     timers: bool,
     pub starts_later: bool,
+    tile_samples: Option<tiles::Storage>,
     invalidate: bool,
     parallel_compile: bool,
 }
@@ -180,7 +183,10 @@ impl Device {
             uniform_alignment: get(glow::UNIFORM_BUFFER_OFFSET_ALIGNMENT).max(16) as usize,
             samples: get(glow::MAX_SAMPLES).max(1) as u32,
             starts_later: WEB,
-            timers: !embedded || has("EXT_disjoint_timer_query_webgl2"),
+            timers: !embedded || TIMER_EXTENSIONS.into_iter().any(&has),
+            tile_samples: (embedded && has(tiles::EXTENSION))
+                .then(|| tiles::storage(context.function(c"glRenderbufferStorageMultisampleEXT")))
+                .flatten(),
             parallel_compile: has("GL_KHR_parallel_shader_compile") || has("GL_ARB_parallel_shader_compile"),
             invalidate: embedded || version >= (4, 3) || has("GL_ARB_invalidate_subdata"),
         };
@@ -252,6 +258,10 @@ impl Device {
         }
         self.can.coding = coding;
         Ok(())
+    }
+
+    pub fn has_timers(&self) -> bool {
+        self.can.timers
     }
 
     pub fn has_window(&self) -> bool {

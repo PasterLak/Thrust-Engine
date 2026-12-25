@@ -2452,6 +2452,7 @@ dependencies = [
  "glow",
  "thrust-animation",
  "thrust-asset",
+ "thrust-audio",
  "thrust-core",
  "thrust-gpu",
  "thrust-platform",

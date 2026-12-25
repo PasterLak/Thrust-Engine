@@ -39,6 +39,7 @@
 | 037 | 037-spatial-audio.md | sound around the head, walls, doors, echo, voices |
 | 038 | 038-vendor-upscalers.md | FSR and XeSS: libraries, inputs, render sizes, measured cost |
 | 039 | 039-pacing.md | low latency, frame limit, frame generation |
+| 040 | 040-android.md | Android: entry, life cycle, package script, emulator, tile-based GPUs |
 | 041 | 041-web.md | programs in a browser: WebAssembly, WebGL 2, downloads, packs, what is missing |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |

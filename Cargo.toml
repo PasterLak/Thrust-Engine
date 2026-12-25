@@ -11,6 +11,7 @@ publish = false
 [workspace.dependencies]
 thrust-animation = { path = "crates/thrust-animation" }
 thrust-agent = { path = "crates/thrust-agent" }
+thrust-audio = { path = "crates/thrust-audio" }
 thrust-core = { path = "crates/thrust-core" }
 thrust-ecs = { path = "crates/thrust-ecs" }
 thrust-gl = { path = "crates/thrust-gl" }

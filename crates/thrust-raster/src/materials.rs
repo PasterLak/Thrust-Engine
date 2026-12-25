@@ -127,7 +127,7 @@ fn layers(material: &Material) -> [f32; 3] {
     }
 }
 
-fn jobs(material: &Material, bumpy: bool) -> [Option<TextureJob>; 3] {
+pub(crate) fn jobs(material: &Material, bumpy: bool) -> [Option<TextureJob>; 3] {
     let color = if material.cutout {
         TextureKind::ColorCutout
     } else {

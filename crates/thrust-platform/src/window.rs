@@ -1,9 +1,10 @@
 use crate::Instant;
 use crate::cursor::{CursorId, CursorImage, Cursors};
+use crate::entry;
 use crate::gamepad::Pads;
 #[cfg(windows)]
 use crate::icons::with_icons;
-use crate::keys::map_key;
+use crate::keys::{map_key, physical_key};
 use crate::picture;
 use crate::typing::strokes;
 use crate::{GAMEPADS, Input, Key, Layout, Rumble};
@@ -16,7 +17,7 @@ use winit::dpi::PhysicalSize;
 use winit::event::{
     DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent,
 };
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, OwnedDisplayHandle};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, OwnedDisplayHandle};
 use winit::keyboard::PhysicalKey;
 #[cfg(target_os = "ios")]
 use winit::platform::ios::WindowAttributesExtIOS;
@@ -89,7 +90,7 @@ impl Window {
             let size = window.inner_size();
             return [left, top, size.width, size.height];
         }
-        [0, 0, width, height]
+        entry::safe_area([width, height]).unwrap_or([0, 0, width, height])
     }
 
     pub fn scale(&self) -> f64 {
@@ -184,7 +185,7 @@ struct Runner<'a, H: Host> {
 }
 
 pub fn run<H: Host>(config: WindowConfig, host: &mut H) -> Result<()> {
-    let events = EventLoop::new().map_err(Error::wrap("platform.events", "event loop"))?;
+    let events = entry::event_loop().map_err(Error::wrap("platform.events", "event loop"))?;
     events.set_control_flow(ControlFlow::Poll);
     let mut runner = Runner {
         config,
@@ -204,6 +205,7 @@ pub fn run<H: Host>(config: WindowConfig, host: &mut H) -> Result<()> {
     events
         .run_app(&mut runner)
         .map_err(Error::wrap("platform.events", "event loop"))?;
+    entry::release_surfaces();
     runner.outcome
 }
 
@@ -354,10 +356,13 @@ impl<H: Host> ApplicationHandler for Runner<'_, H> {
     }
 
     fn resumed(&mut self, target: &ActiveEventLoop) {
-        if self.window.is_none()
-            && let Err(error) = self.create(target)
-        {
+        let outcome = match &self.window {
+            Some(window) => entry::restore_surfaces(window),
+            None => self.create(target),
+        };
+        if let Err(error) = outcome {
             self.finish(target, Err(error));
+            return;
         }
         if std::mem::take(&mut self.paused) {
             self.host.pause(false);
@@ -379,6 +384,7 @@ impl<H: Host> ApplicationHandler for Runner<'_, H> {
         self.paused = true;
         self.input.release_all();
         self.host.pause(true);
+        entry::release_surfaces();
         target.set_control_flow(ControlFlow::Wait);
     }
 
@@ -462,7 +468,7 @@ impl<H: Host> ApplicationHandler for Runner<'_, H> {
                 let modifiers = self.input.modifiers;
                 let input = &mut self.input;
                 strokes(&event, modifiers, |stroke| input.stroke(stroke));
-                if let PhysicalKey::Code(code) = event.physical_key
+                if let PhysicalKey::Code(code) = physical_key(&event)
                     && let Some(key) = map_key(code)
                 {
                     self.input.set(key, down);

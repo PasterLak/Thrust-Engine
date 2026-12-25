@@ -88,7 +88,8 @@ Performance and hardware reach:
 - [ ] X.29 | 002 | Keep compiled pipelines in a cache file of the engine (done: `pipelines.bin`, without a proof that a start with an empty driver cache compiles nothing), because the driver drops its own when it is full | The second start of ThrustVillage compiles nothing, whatever the state of the driver cache
 - [x] X.30 | 004 | Bloom without square edges around very bright small sources | The night picture of the `particles` example shows round halos
 - [x] X.31 | 022 | `thrust-gl`: lamps, decals, glass and particles of `SceneDesc` | A scene with each of them is recognizable next to the Vulkan picture
-- [ ] X.32 | 022 | Run `thrust-gl` on an Android phone and an old PC | The village street runs on both, with measured frame times
+- [ ] X.32 | 022 | Run `thrust-gl` on an Android phone and an old PC | The village street runs on both, with measured frame times. The Android package is ready: `040-android.md`
+- [x] X.60 | 040 | Android: package script, entry, touch, sound, life cycle, tested in the emulator | `tools/android.sh run thrust-gl phone` passes
 - [x] X.35 | 026 | `thrust-metal`: the raster renderer on Metal | `metal_compare` below 1 of 255, `metal_moving` passes with Metal validation
 - [ ] X.43 | 041 | Build for the web: WebAssembly with SIMD and threads, WebGPU with WebGL 2 as fallback, small download, streaming assets | An example starts in Chrome, Edge and Firefox, with measured size, start time and frame time next to the native build
 - [ ] X.36 | 026 | Run `thrust-metal` on an Apple GPU | `metal_village`, `metal_moving` and `metal_window` pass, with measured frame times

@@ -26,18 +26,29 @@ pub(crate) struct Shadows {
     pub layers: Vec<Target>,
 }
 
+fn scene_targets(
+    device: &Device,
+    size: [u32; 2],
+    picture: &Texture,
+    samples: u32,
+) -> Result<(Target, Option<Target>)> {
+    if samples == 1 {
+        return Ok((device.picture_target(size, Some(picture), true, 1)?, None));
+    }
+    if let Some(scene) = device.tile_target(size, picture, samples) {
+        return Ok((scene, None));
+    }
+    let scene = device.picture_target(size, None, true, samples)?;
+    Ok((scene, Some(device.picture_target(size, Some(picture), false, 1)?)))
+}
+
 impl Targets {
     pub fn new(device: &Device, output: [u32; 2], quality: &Quality) -> Result<Self> {
         let output = output.map(|side| side.max(1));
         let inner = output.map(|side| ((side as f32 * quality.render_scale).round() as u32).max(1));
         let picture = |size, filter| device.texture(TextureLayout::plain(Pixels::Rgba8, size, filter, None));
         let color = picture(inner, Filter::Smooth)?;
-        let (scene, resolved) = if quality.samples > 1 {
-            let scene = device.picture_target(inner, None, true, quality.samples)?;
-            (scene, Some(device.picture_target(inner, Some(&color), false, 1)?))
-        } else {
-            (device.picture_target(inner, Some(&color), true, 1)?, None)
-        };
+        let (scene, resolved) = scene_targets(device, inner, &color, quality.samples)?;
         let screen = if !device.has_window() && inner != output {
             let texture = picture(output, Filter::Exact)?;
             Some((device.picture_target(output, Some(&texture), false, 1)?, texture))
@@ -95,15 +106,7 @@ impl Mirror {
         let size = inner.map(|side| ((side as f32 * quality.mirror_scale).round() as u32).max(1));
         let layout = TextureLayout::plain(Pixels::Rgba8, size, Filter::Smooth, None);
         let picture = device.texture(layout)?;
-        let (scene, resolved) = if quality.samples > 1 {
-            let scene = device.picture_target(size, None, true, quality.samples)?;
-            (
-                scene,
-                Some(device.picture_target(size, Some(&picture), false, 1)?),
-            )
-        } else {
-            (device.picture_target(size, Some(&picture), true, 1)?, None)
-        };
+        let (scene, resolved) = scene_targets(device, size, &picture, quality.samples)?;
         Ok(Self {
             size,
             scene,

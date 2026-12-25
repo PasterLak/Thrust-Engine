@@ -31,12 +31,17 @@ Contain operating system differences in one crate and make development reloads f
 - UIKit forgets a frame that is asked for while drawing, and iOS 17 sleeps after one asked for later. So the next frame is asked for after drawing, and a timer wakes the loop once.
 - The simulator has no ray tracing and shows the speed of the Mac, not of a phone.
 
+### Android
+See `040-android.md`.
+
 Input arrives as raw events with timestamps and becomes a snapshot per simulation step. Actions map to devices by code. Recorded input is stored at the snapshot level.
 
 ## Sleeping programs
 `Host::frame` returns when it wants the next frame. `Flow::Continue` asks for it at once, as games do. `Flow::Wait` sleeps until something happens to the window: input, size, focus or damage. `Flow::WaitAtMost` also wakes after the given time. A program that waits uses no processor time.
 
 A window that is covered completely, minimized or not visible gets `Flow::Continue` frames about 30 times a second instead of as fast as possible: vertical sync does not hold it back, and macOS let it run at twice the rate of the screen. Covered windows are reported on macOS and X11, the rest is asked for on macOS only. Do not measure in a window while the screen is locked.
+
+`fast_cores` counts the processors that are at least half as fast as the best one. On Windows, macOS and iOS it counts all.
 
 `system_font` returns the bytes of a common sans-serif font of the system, or nothing.
 
@@ -48,7 +53,7 @@ On Windows a window is black from the moment it appears until the first frame, a
 `Host::start` blocks the window. A program that loads for longer shows its first picture there, makes the `Gpu`, because only the thread of the window may ask for its handle, and moves it to a thread that loads the rest. `Host::frame` shows the progress with `Flow::WaitAtMost` and takes the `Gpu` back.
 
 ## Touch
-`Input::touches` lists up to ten fingers with place, start and movement since the last frame, as parts of the window like `Input::cursor`. A finger stays in the list for the frame in which it is lifted, so a short tap is never missed. The first finger also moves the cursor and holds `Key::Click`, so menus made for a mouse work. Nothing in it is special to iOS.
+`Input::touches` lists up to ten fingers with place, start and movement since the last frame, as parts of the window like `Input::cursor`. A finger stays in the list for the frame in which it is lifted, so a short tap is never missed. The first finger also moves the cursor and holds `Key::Click`, so menus made for a mouse work. Nothing in it is special to iOS or Android.
 
 ## Typing
 `Input::typed` lists what was typed since the last frame, in order and with key repeat, at most 64 strokes. Text follows the keyboard layout. With Control or Alt a letter arrives as `Shortcut` and is named by its place on a US keyboard, so shortcuts work in every layout. Control and Alt together are AltGr and give text. On a Mac Command counts as Control, and Option gives text. There is no input method for scripts that need one. `Input::modifiers` holds the keys held now, for clicks. Programs that need the plain key use `presses`: every key press of the frame in order, with repeats and `held_modifiers`, at most 32. `text` joins what was typed, at most 256 bytes.

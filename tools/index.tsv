@@ -15,3 +15,4 @@ worktree.sh add|remove <name> | list	Separate branch and folder for a parallel a
 gpu.sh share|measure [--limit SECONDS] <command> | list	Run a program on the GPU in turn with other sessions: share for pictures and tests, measure for timings alone
 ios.sh	Build an example or program as an iOS app, run it in the simulator, or build it for a device
 web.sh <example> [--build | --try chrome|edge|firefox [query]] [--port N]	Build an example for the browser, serve it on localhost or try it in a headless browser
+android.sh build|run <package> <program> [--abi arm64|x86|all] [--assets FOLDER]	Build a signed Android package of an example or library, and test it in an own emulator

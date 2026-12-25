@@ -14,6 +14,7 @@ pub use thrust_raster::{
     Haze, Impact, Instance, Lamp, LightSource, Material, MaterialFlags, MemoryUse, Motion, Overlay,
     ParticleKind, ParticleRoom, ParticleShape, Quality, Relief, RendererConfig, Ring, Room, Rough, SceneDesc,
     SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Space, Studio, SurfaceShader, View, Visibility,
+    cook_textures,
 };
 
 pub type Painter = thrust_raster::Painter<GlCanvas>;

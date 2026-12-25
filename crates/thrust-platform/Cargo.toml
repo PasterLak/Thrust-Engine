@@ -20,6 +20,9 @@ wasm-bindgen-futures.workspace = true
 web-sys.workspace = true
 web-time.workspace = true
 
+[target.'cfg(target_os = "android")'.dependencies]
+winit = { workspace = true, features = ["android-native-activity"] }
+
 [target.'cfg(windows)'.dependencies]
 gilrs.workspace = true
 
