@@ -12,7 +12,7 @@ A crate may use only crates from lower layers.
 | L1 | `thrust-platform` window, input, files, time. `thrust-gpu` Vulkan. `thrust-ecs` world. `thrust-spatial` spatial queries |
 | L2 | `thrust-app` app, plugins, schedule. `thrust-graph` render graph. `thrust-shader` Slang. `thrust-asset` loading. `thrust-reflect` type data. `thrust-navigation` ways and crowds |
 | L2 to L3 | `thrust-scene` scene description, shared by all renderers. `thrust-raster` CPU side, passes and shader formulas of the raster renderers |
-| L3 | `thrust-render`, `thrust-gl`, `thrust-metal`, `thrust-gl-kit`, `thrust-rt`, `thrust-upscale`, `thrust-audio`, `thrust-physics`, `thrust-animation`, `thrust-net`, `thrust-xr`, `thrust-voxel`, `thrust-agent`, `thrust-reload` |
+| L3 | `thrust-render`, `thrust-gl`, `thrust-metal`, `thrust-gl-kit`, `thrust-rt`, `thrust-upscale`, `thrust-audio`, `thrust-video`, `thrust-physics`, `thrust-animation`, `thrust-net`, `thrust-xr`, `thrust-voxel`, `thrust-agent`, `thrust-reload` |
 | L3 to L4 | `thrust-character` third-person person from animation and physics |
 | L4 | `thrust` facade with features and prelude |
 | Binaries | `thrust-cook` asset cooker, `thrust-mcp` agent bridge |

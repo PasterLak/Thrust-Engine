@@ -65,7 +65,7 @@ Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3
 | **Large worlds** | Exact places at any distance and an origin that moves without a visible jump, for physics, cloth, sound and the Vulkan and OpenGL renderers. Planets, moons, rings and suns at true size and distance, and landing from orbit to the ground without a loading screen, with shadows of mountains and the gravity of each body |
 | **Assets** | glTF import, texture compression, mesh simplification, disk cache |
 | **Input** | Keyboard, mouse, touch and up to four gamepads |
-| **Audio** | Low-latency output, clips and procedural sound. Up to hundreds of sounds around the head for headphones and VR, with Doppler shift, dull behind walls, heard from open doors, echo by size and material of the room |
+| **Audio and video** | Low-latency output, clips and procedural sound. AV1 video on screens in the world and in the interface. Up to hundreds of sounds around the head for headphones and VR, with Doppler shift, dull behind walls, heard from open doors, echo by size and material of the room |
 | **VR** | OpenXR with controllers and haptics. The second eye adds about 60 % to the frame, foveation is optional |
 | **Tools** | Hot reload of code and shaders, debug drawing, spatial queries, MCP server |
 
@@ -185,6 +185,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-shader` | Slang compilation and shader cache |
 | `thrust-platform` | Window, keyboard, mouse and gamepad input, OpenGL contexts, Metal layers, default icon and other OS calls |
 | `thrust-audio` | Sound output, clips and synthesis. Sound around the head, dull behind walls, heard from open doors, with the echo of the room, for hundreds of sounds |
+| `thrust-video` | AV1 clips for screens and the interface, decoded on a thread of their own |
 | `thrust-ecs` | World, queries, commands and system schedule, headless |
 | `thrust-spatial` | Spatial data structures |
 | `thrust-jobs` | Work-stealing job system |

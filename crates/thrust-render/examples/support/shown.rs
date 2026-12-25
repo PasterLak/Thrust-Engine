@@ -8,7 +8,7 @@ use thrust_platform::Window;
 use thrust_render::{Environment, Renderer, RendererConfig, SceneDesc, Style, View};
 
 pub const FIELD: f32 = 1.05;
-const FONTS: [&str; 3] = [
+pub const FONTS: [&str; 3] = [
     "C:/Windows/Fonts/segoeui.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/System/Library/Fonts/Supplemental/Arial.ttf",

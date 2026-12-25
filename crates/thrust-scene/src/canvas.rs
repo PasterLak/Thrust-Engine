@@ -145,6 +145,21 @@ impl Canvas {
         }
     }
 
+    pub fn copy(&mut self, pixels: &[u32], [width, height]: [u32; 2], [x, y]: [i32; 2]) {
+        let left = x.clamp(0, self.size[0] as i32);
+        let right = (x + width as i32).clamp(left, self.size[0] as i32);
+        if left >= right {
+            return;
+        }
+        let [first, last] = self.rows.map(|row| row as i32);
+        for row in y.max(first)..(y + height as i32).min(last) {
+            let from = ((row - y) as u32 * width) as usize;
+            let to = row as usize * self.size[0] as usize;
+            let own = &pixels[from + (left - x) as usize..from + (right - x) as usize];
+            self.pixels[to + left as usize..to + right as usize].copy_from_slice(own);
+        }
+    }
+
     pub fn picture(&mut self, picture: &Picture, [x, y, width, height]: [i32; 4], opacity: f32) {
         let exact = picture.size == [width.max(0) as u32, height.max(0) as u32];
         for row in y.max(0)..(y + height).min(self.size[1] as i32) {
@@ -273,6 +288,20 @@ mod tests {
         part.limit_rows(Some([40, 80]));
         draw(&mut part);
         assert!(whole.pixels == part.pixels);
+    }
+
+    #[test]
+    fn copied_pixels_are_cut_at_the_edges() {
+        let Some(mut canvas) = canvas() else { return };
+        let whole: Vec<u32> = (0..12).collect();
+        let [wide, tall] = canvas.size.map(|side| side as i32);
+        for place in [[-1, -1], [wide - 2, tall - 1], [-9, 0], [wide, 0], [0, tall]] {
+            canvas.copy(&whole, [4, 3], place);
+        }
+        let row = wide as usize;
+        assert_eq!(canvas.pixels[..3], [5, 6, 7]);
+        assert_eq!(canvas.pixels[row..row + 3], [9, 10, 11]);
+        assert_eq!(canvas.pixels[canvas.pixels.len() - 2..], [0, 1]);
     }
 
     #[test]

@@ -49,6 +49,7 @@
 | 047 | 047-soft-bodies.md | jelly, rubber and metal that dents |
 | 048 | 048-cutscenes.md | timeline of cameras, clips, sounds and events |
 | 049 | 049-water.md | water that pours, fills vessels and carries things |
+| 050 | 050-video.md | clips on screens and in the interface |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |
