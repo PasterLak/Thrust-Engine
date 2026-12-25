@@ -58,4 +58,4 @@ The generated picture is 1.93 of 255 off the rendered middle one, where two runs
 ## Acceptance
 - `cargo run --release -p thrust-render --example pacing` prints the time from input to screen for all modes, GPU-bound and CPU-bound.
 - `cargo run --release -p thrust-render --example between -- --validation` compares generated pictures with rendered ones and fails when they are not closer than plain blending.
-- No heap allocation per frame, no validation messages.
+- No heap allocation per frame, counted by `pacing` over all threads, no validation messages. A switch of generation declares the passes again and allocates once.

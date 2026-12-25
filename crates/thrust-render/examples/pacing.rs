@@ -1,7 +1,12 @@
+#![allow(unsafe_code)]
+
 mod support;
 
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 use support::yard;
 use thrust_asset::AssetStore;
@@ -19,6 +24,30 @@ const WINDOW: [u32; 2] = [640, 360];
 const WARMUP: Duration = Duration::from_millis(900);
 const PER_ROW: Duration = Duration::from_millis(2600);
 const SYNCS: [Pacing; 3] = [Pacing::Latest, Pacing::Steady, Pacing::Immediate];
+
+struct Counting;
+
+static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
+
+thread_local! {
+    static OUTSIDE: Cell<bool> = const { Cell::new(false) };
+}
+
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        if !OUTSIDE.get() {
+            ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
+        }
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
+        unsafe { System.dealloc(pointer, layout) };
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: Counting = Counting;
 
 #[derive(Clone, Copy)]
 struct Load {
@@ -49,6 +78,7 @@ struct Bench {
     last: Instant,
     fresh: bool,
     frames: u32,
+    allocations: usize,
     records: Vec<PresentRecord>,
     shown: Option<Shown>,
     outcome: Result<()>,
@@ -165,7 +195,13 @@ impl Shown {
         println!("{}, present times: {watched}", gpu.caps().name);
         println!(
             "{:<10} {:<8} {:<14} {:>5} {:>6} | {:>13} | {:>21}",
-            "load", "sync", "low latency", "fps", "shown", "latency 50 99", "interval 5 50 95 dev"
+            "load",
+            "sync",
+            "low latency",
+            "fps",
+            "shown",
+            "latency 50 99",
+            "interval 5 50 95 dev | allocations"
         );
         Ok(Self {
             window,
@@ -214,11 +250,15 @@ impl Bench {
         let now = Instant::now();
         let delta = now.duration_since(self.last).as_secs_f32().clamp(0.001, 0.05);
         self.last = now;
-        shown.draw(&row, now.duration_since(self.first).as_secs_f32(), delta)?;
+        OUTSIDE.set(false);
+        let drawn = shown.draw(&row, now.duration_since(self.first).as_secs_f32(), delta);
+        OUTSIDE.set(true);
+        drawn?;
         if self.started.elapsed() < WARMUP {
             shown.gpu.take_presents(&mut self.records);
             self.records.clear();
             self.frames = 0;
+            self.allocations = ALLOCATIONS.load(Ordering::Relaxed);
             return Ok(true);
         }
         self.frames += 1;
@@ -227,14 +267,15 @@ impl Bench {
             return Ok(true);
         }
         let vendor = shown.gpu.has_vendor_pacing();
-        self.report(&row, vendor);
+        let allocations = ALLOCATIONS.load(Ordering::Relaxed) - self.allocations;
+        self.report(&row, vendor, allocations);
         self.records.clear();
         self.row += 1;
         self.fresh = true;
         Ok(self.row < self.rows.len())
     }
 
-    fn report(&self, row: &Row, vendor: bool) {
+    fn report(&self, row: &Row, vendor: bool, allocations: usize) {
         let real = self.records.iter().filter(|record| !record.generated);
         let mut latency: Vec<_> = real
             .map(|record| record.shown.duration_since(record.input).as_secs_f32() * 1000.0)
@@ -257,7 +298,7 @@ impl Bench {
         };
         let mode = format!("{mode}{}", if row.generate { " x2" } else { "" });
         println!(
-            "{:<10} {:<8} {mode:<14} {:>5.0} {:>6.0} | {:>6.1} {:>6.1} | {:>5.1} {:>5.1} {:>5.1} {:>4.1}",
+            "{:<10} {:<8} {mode:<14} {:>5.0} {:>6.0} | {:>6.1} {:>6.1} | {:>5.1} {:>5.1} {:>5.1} {:>4.1} | {allocations:>6}",
             row.load.name,
             format!("{:?}", row.pacing),
             self.frames as f32 / seconds,
@@ -308,6 +349,7 @@ impl ApplicationHandler for Bench {
 
 fn main() -> Result<()> {
     let events = EventLoop::new().map_err(Error::wrap("pacing.events", "event loop"))?;
+    OUTSIDE.set(true);
     events.set_control_flow(ControlFlow::Poll);
     let now = Instant::now();
     let mut bench = Bench {
@@ -318,6 +360,7 @@ fn main() -> Result<()> {
         last: now,
         fresh: true,
         frames: 0,
+        allocations: 0,
         records: Vec::with_capacity(4096),
         shown: None,
         outcome: Ok(()),
