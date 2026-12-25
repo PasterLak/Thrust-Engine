@@ -14,10 +14,13 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 ## Cloth
 - `thrust-physics` is headless and deterministic. `Cloth` is a grid with position-based constraints, fixed substeps of 1/480 s and one attached edge. `ClothDesc::edge` points along that edge: down a pole for a flag, along a line for washing.
 - Forces: gravity, pressure along the surface normal and friction from the air speed relative to each cell. Gusts and travelling eddies approximate vortex shedding, no fluid is solved.
-- A reach limit per row stops stretch. The pole is a cylinder collider. Self-collision is not handled.
-- `Cloth::advance_among` lets cloth lie on, wrap and push everything in `RigidBodies`: walls, bodies of any shape and pushers such as fingers. Once a frame each particle near a thing gets a contact plane that moves with it, at most three for each particle. Friction holds cloth in place. Bodies get the opposite push by their mass, with a weak recoil, so a sheet catches a ball.
+- A reach limit per row stops stretch. The pole is a cylinder collider.
+- `Cloth::advance_among` lets cloth lie on, wrap and push everything in `RigidBodies`: walls, bodies of any shape and pushers such as fingers. Once a frame each particle and each cell middle near a thing gets a contact plane that moves with it, at most three for each. A point found inside a thing leaves through the side it came in by, so corners neither hold cloth nor let it through. Friction holds cloth in place. Bodies get the opposite push by their mass, with a weak recoil, so a sheet catches a ball.
+- Loosened cloth stays within 1.03 of its flat distance from every pin. `Cloth::slack` tells how far a hand has to give way for that.
+- Loosened cloth keeps off itself: once a frame a grid of cells finds up to four triangles for each particle, each substep keeps the particle 8 mm on its side of them. `Cloth::keep_off_itself` turns this on for a flag.
+- `RigidBodies::way` moves a set of balls, such as a hand, from one place to another and slides it along fixed walls. `RigidBodies::squeeze` tells how deep it is in a movable body, `RigidBodies::lag` how far a held body stays behind the hand.
 - `Cloth::loosen` frees the attached edge, `Cloth::pin` holds any particle at a place, `Cloth::nearest` finds the one under a hand. Cloth that lies still without wind rests and costs only the contact search.
-- A sheet of 625 particles over a table and a ball costs 0.24 ms per frame, 0.01 ms of it for contacts (`cost_among_things`).
+- A sheet of 625 particles over a table and a ball costs 0.58 ms per frame, 0.03 ms of it for finding contacts (`cost_among_things`).
 - Cost: about 0.8 ms of CPU per frame for 1485 particles on an i7-12700K. `cost_per_frame` in the tests prints it. The demo pauses cloth beyond 100 m.
 - `SceneMesh::flexible` marks a deforming mesh, `Renderer::pose` gives its vertices, the GPU copies them, refits the structure and keeps old positions for motion vectors. A pose that nobody asks for costs nothing: after `pose` a mesh is uploaded, copied and refitted for two frames, the second clears its motion. Ask only for the meshes that change.
 

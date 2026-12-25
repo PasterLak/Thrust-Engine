@@ -1,8 +1,11 @@
 mod contact;
+mod itself;
+mod reach;
 
 pub(crate) use contact::{Mover, Touch};
 use contact::{Pin, Rest};
-use thrust_core::math::{Vec2, Vec3, vec2, vec3};
+use itself::Itself;
+use thrust_core::math::{Vec2, Vec3, Vec4, vec2, vec3};
 
 const SUBSTEP: f32 = 1.0 / 480.0;
 const LONGEST_FRAME: f32 = 1.0 / 20.0;
@@ -49,6 +52,9 @@ pub struct Cloth {
     pins: Vec<Pin>,
     touches: Vec<Touch>,
     movers: Vec<Mover>,
+    samples: Vec<Vec3>,
+    outside: Vec<Vec4>,
+    itself: Itself,
     rest: Rest,
     tethered: bool,
     threads: usize,
@@ -113,6 +119,9 @@ impl Cloth {
             pins: Vec::new(),
             touches: Vec::new(),
             movers: Vec::new(),
+            samples: Vec::new(),
+            outside: Vec::new(),
+            itself: Itself::default(),
             rest: Rest::default(),
             tethered: true,
             inverse_mass: 1.0 / mass,
@@ -134,6 +143,7 @@ impl Cloth {
         self.pending += delta.clamp(0.0, LONGEST_FRAME);
         let whole = (self.pending / SUBSTEP).floor().max(1.0);
         let mut done = 0.0;
+        self.find_meetings();
         while self.pending >= SUBSTEP {
             self.pending -= SUBSTEP;
             done += 1.0;
@@ -169,7 +179,10 @@ impl Cloth {
         if self.tethered {
             self.hold_reach();
             self.leave_pole();
+        } else {
+            self.hold_together();
         }
+        self.leave_itself();
         self.leave_things(left);
         for index in 0..self.positions.len() {
             self.velocities[index] = (self.positions[index] - self.previous[index]) / SUBSTEP;

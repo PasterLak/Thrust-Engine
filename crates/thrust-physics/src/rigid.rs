@@ -5,11 +5,21 @@ use rapier3d::prelude::{
 };
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 
+mod barring;
+mod doll;
 mod feeling;
 mod holding;
+mod muscles;
 mod quiet;
+mod ragdoll;
 
+pub use barring::Spot;
+pub use doll::{Doll, Sets};
 pub use holding::{Contact, Surroundings};
+pub use muscles::Bone;
+pub use ragdoll::Ragdoll;
+
+pub type Place = (Quat, Vec3);
 
 const STEP: f32 = 1.0 / 120.0;
 const LONGEST_FRAME: f32 = 1.0 / 20.0;
@@ -17,6 +27,9 @@ const HULL_DIRECTIONS: usize = 96;
 const GRAVITY: f32 = 9.81;
 const WATER_DRAG: f32 = 2.2;
 const FASTEST: f32 = 9.0;
+const SLOW: f32 = 0.15;
+const SLOW_TURN: f32 = 1.0;
+const SETTLING: f32 = 0.9;
 const WALKER: Group = Group::GROUP_1;
 const REST: Group = Group::GROUP_2;
 
@@ -56,6 +69,7 @@ struct Body {
     shape: SharedShape,
     held: Option<holding::Held>,
     calm: quiet::Calm,
+    limp: bool,
 }
 
 pub struct RigidBodies {
@@ -198,6 +212,7 @@ impl RigidBodies {
             shape: shape.shape.clone(),
             held: None,
             calm: quiet::Calm::at(place),
+            limp: false,
         });
         self.changed = true;
         self.bodies.len() - 1
@@ -254,7 +269,7 @@ impl RigidBodies {
                     continue;
                 };
                 body.before = body.now;
-                if !state.is_sleeping() {
+                if !state.is_sleeping() && state.is_enabled() {
                     let place = state.position();
                     body.now = (
                         Quat::from_array(place.rotation.to_array()),
@@ -298,6 +313,10 @@ impl RigidBodies {
             if speed > self.surroundings.fastest {
                 let slower = state.linvel() * (self.surroundings.fastest / speed);
                 state.set_linvel(slower, false);
+            }
+            if body.limp && speed < SLOW && state.angvel().length() < SLOW_TURN {
+                state.set_linvel(state.linvel() * SETTLING, false);
+                state.set_angvel(state.angvel() * SETTLING, false);
             }
             let Some(water) = self.surroundings.water else {
                 continue;

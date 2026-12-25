@@ -1,4 +1,4 @@
-# 031 Direct light
+# 033 Direct light
 
 ## Goal
 A game that does not need traced light gets an ordinary, cheap picture from the same scene, materials and calls. It is one setting, changed at any time.

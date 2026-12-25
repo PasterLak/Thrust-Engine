@@ -33,7 +33,7 @@ No level of detail is needed: dense distant meshes are traced.
 - Without mesh shaders the setting has no effect and every primary ray is traced.
 - Both faces of a triangle are visible, as in ray tracing, so there is no cone or back-face culling.
 
-`031-direct-light.md` describes the path without rays. Clustered lighting is not built, and the device must offer ray query even when no ray is cast.
+`033-direct-light.md` describes the path without rays. Clustered lighting is not built, and the device must offer ray query even when no ray is cast.
 
 ## Contract for temporal techniques
 Every view provides jitter, unjittered matrices for the current and previous frames, motion vectors for all moving geometry, linear depth, exposure and a reset flag. Render and output resolution are always separate values. `Renderer::resize` changes the output size at run time, with the GPU idle. This contract exists from M4, because adding it later means touching every material.

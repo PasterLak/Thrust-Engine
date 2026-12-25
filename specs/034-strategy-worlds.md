@@ -1,4 +1,4 @@
-# 032 Strategy worlds
+# 034 Strategy worlds
 
 What a game needs that shows thousands of painted models on a large blended map.
 
