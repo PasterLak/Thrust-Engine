@@ -63,6 +63,9 @@
 | 061 | 061-interface.md | menus: widgets, focus, text fields, looks |
 | 062 | 062-music.md | compressed music: loops, layers, changes on the bar, ducking |
 | 063 | 063-actions.md | actions instead of keys, chosen by the player |
+| 064 | 064-saves.md | save slots: damage, versions, writing in the background |
+| 065 | 065-phrases.md | translations: values, plural forms, numbers, the language of the player |
+| 066 | 066-ropes.md | ropes that carry, tear and are cut |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

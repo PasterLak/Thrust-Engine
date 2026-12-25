@@ -41,6 +41,7 @@ pub struct Touch {
 pub struct Touches {
     pub partners: Vec<Partner>,
     pub list: Vec<Touch>,
+    thick: f32,
 }
 
 impl Partner {
@@ -82,6 +83,18 @@ impl Partner {
     pub fn go(&mut self, delta: f32) {
         self.moved[0] += self.velocity * delta;
         self.moved[1] += self.spin * delta;
+    }
+
+    pub fn fall(&mut self, speed: Vec3) {
+        self.velocity += speed;
+    }
+
+    pub fn handle(&self) -> Option<RigidBodyHandle> {
+        self.handle
+    }
+
+    pub fn asleep(&self) -> Option<f32> {
+        self.asleep
     }
 
     pub fn moves(&self) -> bool {
@@ -152,6 +165,13 @@ pub fn nearest(collider: &Collider, from: Vec3, reach: f32) -> Option<(Vec3, Vec
 }
 
 impl Touches {
+    pub fn thick(thick: f32) -> Self {
+        Self {
+            thick,
+            ..Self::default()
+        }
+    }
+
     pub fn clear(&mut self) {
         self.partners.clear();
         self.list.clear();
@@ -165,19 +185,20 @@ impl Touches {
         collider: &Collider,
         bodies: &RigidBodySet,
     ) {
+        let reach = REACH + self.thick;
         let bounds = collider.compute_aabb();
-        let (low, high) = (plain(bounds.mins) - REACH, plain(bounds.maxs) + REACH);
+        let (low, high) = (plain(bounds.mins) - reach, plain(bounds.maxs) + reach);
         let partner = self.partners.len() as u16;
         let before = self.list.len();
         for (feeler, place) in places.iter().enumerate().take(feelers.len()) {
             if place.cmplt(low).any() || place.cmpgt(high).any() {
                 continue;
             }
-            if let Some((surface, normal)) = nearest(collider, *place, REACH) {
+            if let Some((surface, normal)) = nearest(collider, *place, reach) {
                 self.list.push(Touch {
                     feeler: feeler as u16,
                     partner,
-                    place: surface + normal * SKIN,
+                    place: surface + normal * (SKIN + self.thick),
                     normal,
                     grip: (grip * collider.friction()).sqrt(),
                     bounce: bounce.max(collider.restitution()),

@@ -21,6 +21,7 @@ mod headset;
 mod icons;
 mod input;
 mod keys;
+mod languages;
 mod layout;
 mod message;
 #[cfg(all(feature = "metal", any(target_os = "macos", target_os = "ios")))]
@@ -28,6 +29,7 @@ mod metal;
 mod names;
 mod packaged;
 mod picture;
+mod saves;
 mod touch;
 mod typing;
 #[cfg(target_family = "wasm")]
@@ -50,11 +52,13 @@ pub use gamepad::{Button, GAMEPADS, Gamepad, GamepadState, Rumble};
 pub use gl::{GlConfig, GlContext, GlFlavor};
 pub use headset::headset_runtime;
 pub use input::{Input, Key, Press};
+pub use languages::languages;
 pub use layout::{DEFAULT_BUTTONS, Layout, MENU_BUTTONS};
 pub use message::show_error;
 #[cfg(all(feature = "metal", any(target_os = "macos", target_os = "ios")))]
 pub use metal::MetalSurface;
 pub use packaged::PackagedFile;
+pub use saves::{Entry, Loaded, Save, Saves, Upgrade};
 pub use touch::Touch;
 pub use typing::{Modifiers, Stroke, Typed};
 pub use window::{Flow, Host, Window, WindowConfig, run};

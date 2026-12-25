@@ -60,7 +60,7 @@ A card with mesh shaders but no ray tracing draws open worlds with the main rend
 | | |
 |---|---|
 | **ECS and jobs** | Archetype chunks, change detection, plain functions as systems, work stealing |
-| **Physics** | Rigid bodies on top of Rapier, vehicles with springs and tyres, walls, glass and crates that break into pieces, soft bodies and metal that keeps its dents, water that pours, fills vessels and carries things, buoyancy, a walking capsule, deterministic cloth |
+| **Physics** | Rigid bodies on top of Rapier, vehicles with springs and tyres, walls, glass and crates that break into pieces, soft bodies and metal that keeps its dents, water that pours, fills vessels and carries things, buoyancy, ropes that carry, tear and are cut, a walking capsule, deterministic cloth |
 | **Animation** | glTF skeletons and morph targets on the GPU, smooth states, gaits that follow the speed without sliding feet, motion matching, layers, root motion, inverse kinematics for limbs, feet and gaze, spring bones, retargeting, ragdolls with muscles, compressed clips, cutscenes that can be scrubbed, lips that follow the sound of speech. Crowds of thousands that share poses and coarser bodies with distance |
 | **Navigation** | Walkable ground from collision meshes in tiles that can be rebuilt while the game runs, ways with jumps and costly areas, crowds that avoid each other and gather, sight, patrol, flight and search |
 | **Large worlds** | Exact places at any distance and an origin that moves without a visible jump, for physics, cloth, sound and the Vulkan and OpenGL renderers. Planets, moons, rings and suns at true size and distance, and landing from orbit to the ground without a loading screen, with shadows of mountains and the gravity of each body |
@@ -71,6 +71,7 @@ A card with mesh shaders but no ray tracing draws open worlds with the main rend
 | **Multiplayer** | A server decides, the own player reacts at once and is corrected. Two programs stay in step at 100 ms each way and 5 % loss. Snapshots send only what changed, 50 KB/s for 301 things. For duels, rollback without a server: both guess the other's keys and step again when wrong, 2.9 KB/s. Lockstep too. Packets can be encrypted, with the Noise protocol. Players meet by a room code or in the local network, and a small broker finds the direct way through their routers |
 | **Assets** | glTF import, texture compression, mesh simplification, disk cache |
 | **Input** | Keyboard, mouse, touch and up to four gamepads. Actions with keys and buttons that players choose themselves |
+| **Saves and languages** | Save slots that survive a power cut and old versions, also in browsers. Translations with the plural forms and numbers of each language |
 | **Audio and video** | Low-latency output, clips and procedural sound. AV1 video on screens in the world and in the interface. Up to hundreds of sounds around the head for headphones and VR, with Doppler shift, dull behind walls, heard from open doors, echo by size and material of the room |
 | **VR** | OpenXR with controllers and haptics. The second eye adds about 60 % to the frame, foveation is optional |
 | **Tools** | Hot reload of code and shaders, debug drawing, spatial queries, MCP server |
@@ -192,7 +193,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-shader` | Slang compilation and shader cache |
 | `thrust-platform` | Window, keyboard, mouse and gamepad input, OpenGL contexts, Metal layers, default icon and other OS calls |
 | `thrust-audio` | Sound output, clips and synthesis. Sound around the head, dull behind walls, heard from open doors, with the echo of the room, for hundreds of sounds. Music from Ogg, MP3 and FLAC with seamless loops, layers and changes on the bar |
-| `thrust-text` | Order, joining and fallback fonts for the scripts of the world |
+| `thrust-text` | Order, joining and fallback fonts for the scripts of the world. Translations with plural forms |
 | `thrust-ui` | Widgets for menus, without a renderer or a window |
 | `thrust-video` | AV1 clips for screens and the interface, decoded on a thread of their own |
 | `thrust-ecs` | World, queries, commands and system schedule, headless |

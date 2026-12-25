@@ -36,6 +36,7 @@ A stereo song of 1 to 4 layers so takes about 0.3 to 1 % of a core. Memory is th
 
 ## Limits
 - No Opus, AAC or tracker files. A file is held in memory as a whole.
+- The decoders add about 240 kB to the download of a browser game. A tone was decoded there in Chrome and Firefox, a whole song was not heard yet.
 - `bar` is a fixed length. Songs that change their tempo need several `Song`s.
 - When a frame takes longer than half a second in a browser, music has a gap. `gaps` counts them.
 

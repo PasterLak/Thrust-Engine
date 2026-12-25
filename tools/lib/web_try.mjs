@@ -139,6 +139,8 @@ try {
     before = after;
   };
   if (passed) {
+    for (const expected of ["save kept true"])
+      if (![...lines.keys()].some((line) => line.endsWith(expected))) lines.set(`missing: ${expected}`, 1);
     await changed("nothing");
     await keys("w");
     await changed("key W");

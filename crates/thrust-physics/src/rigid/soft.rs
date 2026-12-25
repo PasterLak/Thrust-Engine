@@ -1,5 +1,5 @@
-mod lattice;
-mod solve;
+pub(super) mod lattice;
+pub(super) mod solve;
 pub(super) mod touch;
 
 use super::{RigidBodies, STEP, vector};

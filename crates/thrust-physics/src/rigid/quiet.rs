@@ -17,6 +17,10 @@ impl Calm {
         Self { anchor, time: 0.0 }
     }
 
+    pub fn is_calm(&self) -> bool {
+        self.time >= PATIENCE
+    }
+
     pub fn shift(&mut self, way: Vec3) {
         self.anchor.1 -= way;
     }
@@ -57,7 +61,7 @@ impl RigidBodies {
             let up = Vec3::Y * (center.y - walker.y).clamp(-half, half);
             passes(center, reach + radius, self.walker_from + up, walker + up)
         };
-        if self.changed || !self.softs_rest(near) || !self.waters_rest() {
+        if self.changed || !self.softs_rest(near) || !self.ropes_rest(near) || !self.waters_rest() {
             return false;
         }
         self.bodies.iter().all(|body| {

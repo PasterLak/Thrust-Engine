@@ -1,3 +1,5 @@
+#[path = "support/keeping.rs"]
+mod keeping;
 #[path = "support/scene.rs"]
 #[allow(dead_code)]
 mod scene;
@@ -220,6 +222,9 @@ impl Host for Walk {
         log(&renderer.device_name()?);
         self.fetch(renderer.coding(), "first");
         self.renderer = Some(renderer);
+        if let Err(error) = keeping::try_out() {
+            log(&format!("nothing kept: {error}"));
+        }
         self.sound = match StreetSound::start(shots()[0].target) {
             Ok(sound) => Some(sound),
             Err(error) => {

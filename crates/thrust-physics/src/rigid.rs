@@ -14,8 +14,9 @@ mod holding;
 mod muscles;
 mod quiet;
 mod ragdoll;
+mod rope;
 mod shifting;
-mod soft;
+pub(crate) mod soft;
 mod tiles;
 mod water;
 
@@ -26,6 +27,7 @@ pub use driving::{Controls, VehicleDesc, WheelDesc, WheelState};
 pub use holding::{Contact, Surroundings};
 pub use muscles::Bone;
 pub use ragdoll::Ragdoll;
+pub use rope::{Hold, RopeDesc};
 pub use soft::SoftDesc;
 pub use tiles::GroundTiles;
 pub use water::{Skin, SkinDesc, WaterDesc};
@@ -102,6 +104,7 @@ pub struct RigidBodies {
     breakables: Vec<breaking::Breakable>,
     vehicles: Vec<driving::Vehicle>,
     softs: Vec<soft::Soft>,
+    ropes: Vec<rope::Rope>,
     waters: Vec<water::Water>,
 }
 
@@ -177,6 +180,7 @@ impl RigidBodies {
             breakables: Vec::new(),
             vehicles: Vec::new(),
             softs: Vec::new(),
+            ropes: Vec::new(),
             waters: Vec::new(),
         }
     }
@@ -193,6 +197,7 @@ impl RigidBodies {
             }
         }
         self.wake_softs();
+        self.wake_ropes();
         self.changed = true;
     }
 
@@ -307,6 +312,7 @@ impl RigidBodies {
             self.float();
             self.roll_vehicles();
             self.step_softs();
+            self.step_ropes();
             self.step_waters();
             self.world.step();
             self.feel_hits();

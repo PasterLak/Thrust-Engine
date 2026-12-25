@@ -123,3 +123,6 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.89 | 061 | Interface: widgets for menus on every renderer, by mouse, keys and gamepad | Same picture with OpenGL and Vulkan, no allocation, headless tests
 - [x] X.90 | 062 | Music from compressed files, groups of sounds | Seamless loops in three formats, a change exact on the bar, nothing allocated in the audio thread
 - [x] X.91 | 063 | Actions with keys and buttons the player chooses | Rebinding with rivals, kept as text, headless tests
+- [x] X.92 | 064 | Save slots with a copy before, versions and writing in the background | Every damaged byte is noticed and the copy is read
+- [x] X.93 | 065 | Translations with plural forms and numbers | Forms of 13 rules, mistakes named by line, headless tests
+- [x] X.94 | 066 | Ropes between places and bodies, winches, cutting and tearing | 200 kg on 0.2 kg of rope within 2 cm, the time of a pendulum within 3 %
