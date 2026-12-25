@@ -291,3 +291,19 @@ impl Known {
         })
     }
 }
+
+#[cfg(all(test, feature = "upscalers", windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_library_is_an_error_with_its_path() {
+        let error = open("gpu.fsr", Path::new("nowhere/missing.dll")).unwrap_err();
+        assert!(error.to_string().contains("missing.dll"));
+    }
+
+    #[test]
+    fn float8_features_match_the_vulkan_header() {
+        assert_eq!(size_of::<Float8Features>(), 24);
+    }
+}

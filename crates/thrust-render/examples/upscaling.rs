@@ -19,7 +19,7 @@ const WARM: u32 = 40;
 const CROP: usize = 320;
 const PLACES: [[usize; 2]; 2] = [[430, 380], [1120, 520]];
 const PASSES: [&str; 6] = ["dilate", "upscale", "dlss_inputs", "dlss", "fsr", "xess"];
-const MODES: [(&str, Upscaler, f32); 10] = [
+const MODES: [(&str, Upscaler, f32); 11] = [
     ("native", Upscaler::BuiltIn, 1.0),
     ("builtin67", Upscaler::BuiltIn, 0.667),
     ("dlss_quality", Upscaler::DlssQuality, 1.0),
@@ -28,6 +28,7 @@ const MODES: [(&str, Upscaler, f32); 10] = [
     ("dlss_performance", Upscaler::DlssPerformance, 1.0),
     ("fsr_performance", Upscaler::FsrPerformance, 1.0),
     ("xess_performance", Upscaler::XessPerformance, 1.0),
+    ("dlss_native", Upscaler::DlssNative, 1.0),
     ("fsr_native", Upscaler::FsrNative, 1.0),
     ("xess_native", Upscaler::XessNative, 1.0),
 ];

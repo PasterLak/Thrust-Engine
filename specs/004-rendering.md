@@ -106,6 +106,8 @@ Vendor SDK libraries are loaded at run time, are optional, and are never committ
 - Both read the same images as DLSS: linear HDR colour before tone mapping, reversed depth without a far plane (near plane 0.05 m), motion from the current to the previous frame as a share of the picture, scaled to render pixels. The jitter they expect moves the picture, the one of the engine moves the sample, so its sign is turned. Exposure is measured by the library.
 - The engine's own denoiser runs before them, and `ray_reconstruction` has no effect. Their own sharpening stays off, `Settings::sharpness` follows as with every upscaler.
 - Render sizes come from the library. FSR divides each side by 1, 1.5, 1.7 and 2, XeSS by 1, 1.7, 2 and 2.3 for native, quality, balanced and performance.
+- `upscaling` example, 1920x1080 on an RTX 3060 Ti, SDK 2.4 and 3.0.2 (which report FSR 3.1.6 and XeSS 2.0.2). GPU time of the pass at quality and performance: FSR 0.73 and 0.63 ms, XeSS 1.39 and 1.34 ms, DLSS 1.17 and 2.14 ms. Video memory: FSR 84 and 70 MB, XeSS 80 MB. FSR 4 runs only on AMD cards and is untested.
+- The shaders inside the FSR library declare 32-bit formats for images it creates with 16 bits. The validation layer reports it, the engine cannot change it, and nothing hides it. XeSS and the engine itself report nothing.
 - An error leaves the built-in upscaler running and is returned by `Renderer::apply`. They are for a monitor only, like DLSS.
 
 ## Vendor features on older GPUs
