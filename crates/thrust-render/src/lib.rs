@@ -59,8 +59,9 @@ pub use ruts::{Rut, Ruts, RutsDesc};
 pub use scene::{
     Beam, Board, Burst, Canvas, Decal, EffectStage, Globe, Ground, GroundLook, GuiseRoom, Haze, Impact,
     Instance, Interior, Lamp, LightSource, Material, MaterialFlags, Motion, Panel, ParticleKind,
-    ParticleRoom, ParticleShape, Picture, Relief, Ring, Room, Rough, SceneDesc, SceneMesh, SceneRoom,
-    SceneStats, ScreenEffect, Skin, SkinPart, Space, Spot, Studio, SurfaceShader, View, Visibility,
+    ParticleRoom, ParticleShape, Picture, Planted, Relief, Ring, Road, Roads, Room, Rough, Rule, SceneDesc,
+    SceneMesh, SceneRoom, SceneStats, ScreenEffect, Skin, SkinPart, Space, Spot, Studio, SurfaceShader,
+    TileDesc, TileHost, TileSpot, Tiles, View, Visibility, rolling, turf,
 };
 pub use settings::{Lighting, PictureFilter, Settings, Shadows, Upscaler};
 pub use sheet::{MAX_MARKS, Shape, Sheet, Sprite, Style};

@@ -52,6 +52,7 @@
 | 050 | 050-video.md | clips on screens and in the interface |
 | 051 | 051-faces.md | lips that follow speech, recorded expressions |
 | 052 | 052-scripts.md | Arabic, Hindi and other joined scripts, fallback fonts |
+| 053 | 053-open-worlds.md | tiles around the eye, roads, rules for plants |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

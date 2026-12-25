@@ -41,6 +41,7 @@ pub use renderer::{FrameStats, MemoryUse, Renderer, RendererConfig};
 pub use thrust_scene::{
     Beam, Board, Burst, Canvas as Overlay, Decal, Environment, Eyes, Globe, Ground, GroundLook, GuiseRoom,
     Haze, Impact, Instance, Lamp, LightSource, Material, MaterialFlags, Motion, ParticleKind, ParticleRoom,
-    ParticleShape, Relief, Ring, Room, Rough, SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart,
-    Space, Studio, SurfaceShader, View, Visibility,
+    ParticleShape, Planted, Relief, Ring, Road, Roads, Room, Rough, Rule, SceneDesc, SceneMesh, SceneRoom,
+    SceneStats, Skin, SkinPart, Space, Studio, SurfaceShader, TileDesc, TileHost, TileSpot, Tiles, View,
+    Visibility, rolling, turf,
 };

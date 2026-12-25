@@ -5,12 +5,17 @@ mod globe_table;
 mod ground;
 mod interior;
 mod lamps;
+#[cfg(test)]
+mod open_tests;
 mod particles;
+mod planting;
+mod roads;
 mod scene;
 mod shader;
 mod space;
 mod studio;
 mod sun;
+mod tiles;
 mod view;
 
 pub use boards::Board;
@@ -24,6 +29,8 @@ pub use ground::{
 pub use interior::Interior;
 pub use lamps::{Lamp, Panel, Spot};
 pub use particles::{Burst, Impact, ParticleKind, ParticleRoom, ParticleShape};
+pub use planting::{Planted, Rule, rolling, turf};
+pub use roads::{Road, Roads};
 pub use scene::{
     GuiseRoom, Instance, LightSource, Material, MaterialFlags, Motion, Room, SceneDesc, SceneMesh, SceneRoom,
     SceneStats, Skin, SkinPart, Visibility,
@@ -32,4 +39,5 @@ pub use shader::{EffectStage, MOST_SCREEN_EFFECTS, MOST_SURFACE_SHADERS, ScreenE
 pub use space::{Globe, MOST_GLOBES, Ring, SeenGlobe, Space, VACUUM_LIGHT};
 pub use studio::{Beam, Haze, Studio};
 pub use sun::{Environment, Sky};
+pub use tiles::{TileDesc, TileHost, TileSpot, Tiles};
 pub use view::{Eyes, View};
