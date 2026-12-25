@@ -10,6 +10,7 @@ use crate::meshes::{Batch, Part};
 use crate::probe::FACES;
 use crate::scene::Scene;
 use crate::sky::SkyLight;
+use crate::soil::Soil;
 use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable};
 use thrust_core::math::{Mat4, Vec2, Vec3, Vec4};
@@ -98,6 +99,7 @@ pub struct Frame<'a, B: Backend> {
     pub(crate) first_lamp_face: usize,
     pub(crate) boards: &'a Boards<B>,
     pub(crate) globes: &'a Globes<B>,
+    pub(crate) soil: Option<&'a Soil<B>>,
     pub(crate) eye: &'a Eye,
     pub(crate) matrix: Mat4,
     pub(crate) size: [u32; 2],

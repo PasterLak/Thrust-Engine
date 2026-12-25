@@ -9,6 +9,7 @@ publish.workspace = true
 thrust-core.workspace = true
 thrust-asset.workspace = true
 fontdue.workspace = true
+bytemuck.workspace = true
 
 [dev-dependencies]
 thrust-platform.workspace = true

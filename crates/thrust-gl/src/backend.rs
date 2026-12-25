@@ -169,6 +169,7 @@ impl Backend for OpenGl {
         device.bind_indices(frame.indices());
         device.bind_texture(Unit::Probe, &self.extras.nothing);
         device.bind_texture(Unit::LampShadow, &self.extras.lamps.map);
+        device.bind_texture(Unit::Shadow, &self.shadows.map);
         if let Some(mirror) = &self.targets.mirror {
             device.bind_texture(Unit::Mirror, &mirror.picture);
         }
@@ -304,6 +305,27 @@ impl Backend for OpenGl {
 
     fn draw_painted(&mut self, frame: &Frame<Self>, part: &Part, instance: u32) {
         self.paint_part(frame, part, instance);
+    }
+
+    fn has_ground(&self) -> bool {
+        true
+    }
+
+    fn begin_ground(&mut self, indices: &Buffer, lens: Mat4) {
+        self.start_ground(indices, lens);
+    }
+
+    fn draw_patch(&mut self, vertices: &Buffer, start: usize, rows: [[f32; 4]; 3], count: u32) {
+        self.put_patch(vertices, start, rows, count);
+    }
+
+    fn end_ground(&mut self, frame: &Frame<Self>) {
+        self.device.without_attributes(0..6);
+        self.device.bind_indices(frame.indices());
+    }
+
+    fn forget_depth(&mut self) {
+        self.device.clear_depth();
     }
 
     fn draw_particles(&mut self, specks: &Buffer, kinds: &Buffer, count: u32) {

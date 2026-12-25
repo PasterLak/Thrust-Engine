@@ -24,6 +24,7 @@ mod scene;
 pub mod shaders;
 mod shelter;
 mod sky;
+mod soil;
 mod world;
 
 pub use actors::Actor;
@@ -32,7 +33,8 @@ pub use painter::{Canvas, Painter, Quad};
 pub use quality::Quality;
 pub use renderer::{FrameStats, MemoryUse, Renderer, RendererConfig};
 pub use thrust_scene::{
-    Beam, Board, Burst, Canvas as Overlay, Decal, Environment, Eyes, Globe, Haze, Impact, Instance, Lamp,
-    LightSource, Material, MaterialFlags, Motion, ParticleKind, ParticleRoom, ParticleShape, Ring, Room,
-    SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Space, Studio, View, Visibility,
+    Beam, Board, Burst, Canvas as Overlay, Decal, Environment, Eyes, Globe, Ground, GroundLook, Haze, Impact,
+    Instance, Lamp, LightSource, Material, MaterialFlags, Motion, ParticleKind, ParticleRoom, ParticleShape,
+    Relief, Ring, Room, Rough, SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Space, Studio,
+    View, Visibility,
 };

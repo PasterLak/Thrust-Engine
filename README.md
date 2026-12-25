@@ -58,7 +58,7 @@ Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3
 | **ECS and jobs** | Archetype chunks, change detection, plain functions as systems, work stealing |
 | **Physics** | Rigid bodies on top of Rapier, buoyancy, a walking capsule, deterministic cloth |
 | **Animation** | glTF skeletons and morph targets on the GPU, smooth states, layers, root motion, inverse kinematics for limbs, feet and gaze, spring bones, retargeting, ragdolls with muscles |
-| **Large worlds** | Exact places at any distance and an origin that moves without a visible jump, for physics, cloth and the OpenGL renderer. There also planets, moons, rings and suns at true size and distance |
+| **Large worlds** | Exact places at any distance and an origin that moves without a visible jump, for physics, cloth and the OpenGL renderer. There also planets, moons, rings and suns at true size and distance, with landing from orbit to the ground without a loading screen |
 | **Assets** | glTF import, texture compression, mesh simplification, disk cache |
 | **Input** | Keyboard, mouse, touch and up to four gamepads |
 | **Audio** | Low-latency output, clips and procedural sound |

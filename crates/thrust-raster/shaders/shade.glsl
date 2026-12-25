@@ -27,7 +27,7 @@ vec3 agx(vec3 color) {
 }
 
 vec3 applyFog(vec3 color, vec3 direction, float away, float height) {
-    float density = 0.00047 + frame.mist * 0.00035 + frame.rain * 0.0057 + frame.snowfall * 0.0056;
+    float density = (frame.space.z > 0.0 ? 0.00004 : 0.00047) + frame.mist * 0.00035 + frame.rain * 0.0057 + frame.snowfall * 0.0056;
     float slope = abs(direction.y) < 1e-3 ? 1e-3 : direction.y;
     float rise = clamp(away * slope / 7.0, -20.0, 20.0);
     float low = frame.mist * 0.009 * exp(-max(height, 0.0) / 7.0) * (1.0 - exp(-rise)) / slope * 7.0;

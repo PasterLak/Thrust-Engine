@@ -25,6 +25,7 @@ pub(crate) struct Globes<B: Backend> {
     space: Option<Space>,
     data: Box<GlobeData>,
     buffers: Vec<B::Buffer>,
+    slots: [usize; MOST_GLOBES],
 }
 
 impl GlobeData {
@@ -65,6 +66,7 @@ impl<B: Backend> Globes<B> {
         let buffers = (0..COPIES).map(|_| device.buffer(BufferKind::Uniforms, size, BufferUse::PerFrame));
         Ok(Self {
             space: None,
+            slots: [0; MOST_GLOBES],
             data: Box::new(GlobeData::zeroed()),
             buffers: buffers.collect::<Result<_>>()?,
         })
@@ -93,11 +95,20 @@ impl<B: Backend> Globes<B> {
         self.space.as_ref()
     }
 
-    pub fn place(&self) -> [f32; 4] {
+    pub fn slot(&self, globe: usize) -> usize {
+        self.slots.get(globe).copied().unwrap_or(0)
+    }
+
+    pub fn place(&self, ground: usize) -> [f32; 4] {
         let Some(space) = &self.space else {
             return [0.0, 1.0, 0.0, 0.0];
         };
-        [space.globes.len() as f32, space.air.clamp(0.0, 1.0), 1.0, 0.0]
+        [
+            space.globes.len() as f32,
+            space.air.clamp(0.0, 1.0),
+            1.0,
+            self.slot(ground) as f32,
+        ]
     }
 
     pub fn write(&mut self, device: &B, copy: usize, eye: Place) -> Result<()> {
@@ -111,6 +122,7 @@ impl<B: Backend> Globes<B> {
         let order = &mut order[..space.globes.len()];
         order.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
         for (slot, (_, index)) in order.iter().enumerate() {
+            self.slots[*index] = slot;
             self.data.put(slot, &space.globes[*index], space, eye);
         }
         device.write_buffer(&self.buffers[copy], 0, bytes_of(&*self.data))

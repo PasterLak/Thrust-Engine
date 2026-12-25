@@ -1,6 +1,7 @@
 mod boards;
 mod canvas;
 mod decals;
+mod ground;
 mod lamps;
 mod particles;
 mod scene;
@@ -12,6 +13,10 @@ mod view;
 pub use boards::Board;
 pub use canvas::Canvas;
 pub use decals::Decal;
+pub use ground::{
+    Forest, Ground, GroundLook, GroundVertex, PATCH_INDICES, PATCH_VERTICES, Relief, Rough, SPLIT_REACH,
+    ShownPatch, patch_indices,
+};
 pub use lamps::{Lamp, Panel, Spot};
 pub use particles::{Burst, Impact, ParticleKind, ParticleRoom, ParticleShape};
 pub use scene::{

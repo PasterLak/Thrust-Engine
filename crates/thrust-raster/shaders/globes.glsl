@@ -42,6 +42,13 @@ float roughNoise(vec3 p, float fine) {
     return sum * 1.016;
 }
 
+float cloudShare(int i, vec3 local, float rough, float fine) {
+    float clouds = globes.sizes[i].w;
+    float cap = ramp(0.86, 0.95, abs(local.y - 9.0) + (rough - 0.5) * 0.2);
+    float body = roughNoise(local * vec3(3.0, 5.0, 3.0) + 4.0 * rough, fine * 5.0);
+    return max(cap, ramp(0.62 - clouds * 0.25, 0.78 - clouds * 0.2, body));
+}
+
 vec3 groundColor(int i, vec3 normal, float fine) {
     vec3 local = turnBack(globes.turns[i], normal) + 9.0;
     float bands = globes.sizes[i].z;
@@ -53,12 +60,7 @@ vec3 groundColor(int i, vec3 normal, float fine) {
         share = mix(0.5, wave, 1.0 - ramp(0.2, 0.8, fine * bands));
     }
     vec3 color = mix(globes.grounds[i].rgb, globes.seconds[i].rgb, share) * (0.8 + 0.4 * roughNoise(local * 7.0, fine * 7.0));
-    float clouds = globes.sizes[i].w;
-    if (clouds > 0.0) {
-        float cap = ramp(0.86, 0.95, abs(local.y - 9.0) + (rough - 0.5) * 0.2);
-        float body = roughNoise(local * vec3(3.0, 5.0, 3.0) + 4.0 * rough, fine * 5.0);
-        color = mix(color, vec3(0.75), max(cap, ramp(0.62 - clouds * 0.25, 0.78 - clouds * 0.2, body)));
-    }
+    if (globes.sizes[i].w > 0.0) color = mix(color, vec3(0.75), cloudShare(i, local, rough, fine));
     return color;
 }
 

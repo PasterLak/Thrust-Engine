@@ -9,6 +9,7 @@ use crate::particles::Around;
 use crate::passes;
 use crate::scene::COPIES;
 use crate::sky::Indoors;
+use crate::soil::Soil;
 use crate::world::Moment;
 use thrust_core::math::{Mat4, Vec3, Vec3Swizzles, Vec4};
 use thrust_core::{Error, HostLayer, Result, bytemuck};
@@ -138,6 +139,7 @@ impl<B: Backend> Renderer<B> {
         self.emit(shot, environment, &sky)?;
         let eye = self.origin.place(shot.eyes[0].place);
         self.globes.write(&self.device, self.index, eye)?;
+        self.follow_ground(shot.eyes[0].place, false)?;
         let whole = match shot.eyes {
             [alone] => *alone,
             eyes => Eye::around(eyes),
@@ -299,18 +301,21 @@ impl<B: Backend> Renderer<B> {
                 shadow_side: self.quality.shadow_side,
                 studio: &self.studio,
                 anchor: self.origin.anchor(),
-                space: self.globes.place(),
+                space: self.globes.place(self.soil.as_ref().map_or(0, Soil::globe)),
             });
             device.write_buffer(&copy.frame, 0, bytemuck::bytes_of(&data))?;
         }
 
         let scene = &*scene;
+        let soil = self.soil.as_ref();
+        let soil = soil.filter(|soil| !soil.is_empty() && self.globes.slot(soil.globe()) == 0);
         let mut started = false;
         for (slot, angle) in angles.iter().flatten().enumerate() {
             let frame = Frame {
                 scene,
                 copy: &self.copies[self.index + slot * COPIES],
                 globes: &self.globes,
+                soil: soil.filter(|_| self.globes.space().is_some()),
                 sky: self.sky.texture(),
                 index: self.index,
                 view: angle.view,

@@ -7,6 +7,10 @@ in vec3 glowing;
 in vec3 lighted;
 in float opacity;
 flat in int form;
+#elif defined(GROUND)
+in vec3 worldPosition;
+in vec3 worldNormal;
+in vec4 soil;
 #else
 in vec2 surfaceUv;
 in vec3 worldPosition;
@@ -66,6 +70,8 @@ void main() {
     picture = shadeSurface(uv / surface.uvScale, worldPosition, worldNormal, origin);
     picture.a = cover;
     if (max(max(abs(local.x), abs(local.y)), abs(local.z)) > 0.5) discard;
+#elif defined(GROUND)
+    picture = shadeGround(worldPosition, worldNormal, soil);
 #elif defined(TINT)
     picture = shadeTint(worldPosition, worldNormal);
 #elif defined(CLEAR)
