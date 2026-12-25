@@ -11,6 +11,7 @@ struct Surface {
     float depth;
     float foam;
     float3 position;
+    float3 place;
     float3 normal;
     float3 smooth;
     float3 shading;
@@ -29,7 +30,7 @@ struct Surface {
 };
 
 float2 rainRings(Frame* frame, float2 p) {
-    float near = saturate(1.6 - length(p - frame->eye.xz) * 0.07);
+    float near = saturate(1.6 - length(p - anchored(frame->eye).xz) * 0.07);
     float2 slope = float2(0.0);
     if (near <= 0.0) return slope;
     for (int layer = 0; layer < 4; layer++) {
@@ -74,7 +75,7 @@ void applyRain(Frame* frame, inout Surface surface) {
 }
 
 void applyWater(Frame* frame, inout Surface surface, float height, float2 uv) {
-    float2 p = surface.position.xz;
+    float2 p = surface.place.xz;
     float open = openToSky(frame, surface.position + float3(0.0, 0.1, 0.0));
     float level = (fbm(p * 0.21 + 3.7, 3) - 0.53) * 4.0;
     float flat = smoothstep(0.9925, 0.9995, surface.smooth.y);
@@ -89,7 +90,7 @@ void applyWater(Frame* frame, inout Surface surface, float height, float2 uv) {
     surface.roughness = lerp(surface.roughness, surface.roughness * 0.5, damped);
     float2 slope = float2(cos(dot(p, float2(3.1, 1.7)) + frame->time * 1.3), cos(dot(p, float2(-2.3, 4.1)) + frame->time * 1.7)) * 0.003;
     if (frame->rain > 0.0) slope += rainRings(frame, p) * open * cover;
-    if (cover > 0.0) slope += splashRings(frame, p) * cover;
+    if (cover > 0.0) slope += splashRings(frame, surface.position.xz) * cover;
     float flow = valueNoise(float2(uv.x * 14.0, uv.y * 3.0 - frame->time * 2.6)) - 0.5;
     float ripple = valueNoise(float2(uv.x * 9.0 + 7.0, uv.y * 7.0 - frame->time * 3.4)) - 0.5;
     float3 still = normalize(float3(-slope.x, 1.0, -slope.y));
@@ -104,7 +105,7 @@ void applyWater(Frame* frame, inout Surface surface, float height, float2 uv) {
 }
 
 void applyWear(Frame* frame, inout Surface surface, float3 paint, float base) {
-    float3 p = surface.position;
+    float3 p = surface.place;
     float3 side = normalize(cross(float3(0.0, 1.0, 0.0), surface.normal) + float3(1e-4, 0.0, 0.0));
     float along = dot(p, side);
     float height = p.y - base;
@@ -125,7 +126,7 @@ void applyWear(Frame* frame, inout Surface surface, float3 paint, float base) {
     float moss = smoothstep(0.62, 0.8, fbm(float2(along, p.y + p.x * 0.3) * 1.9 + 4.0, 4) * 0.8 + damp * 0.28) * lerp(1.0, 0.3, smoothstep(0.86, 0.97, surface.normal.y));
     moss *= lerp(1.0, smoothstep(1.3, 0.35, height + (broad - 0.5)), wall);
     if (moss > 0.0) {
-        float near = saturate(1.6 - length(p - frame->eye) * 0.08);
+        float near = saturate(1.6 - length(surface.position - frame->eye) * 0.08);
         float tufts = lerp(0.5, valueNoise3(p * 31.0) * 0.45 + valueNoise3(p * 83.0) * 0.55, near);
         float clumps = valueNoise3(p * 9.0);
         moss = saturate((moss * 1.5 - 1.05 + clumps * 0.6 + (tufts - 0.5) * 1.1) * lerp(1.1, 2.6, near)) * lerp(0.6, 1.0, moss);
@@ -139,7 +140,7 @@ void applyWear(Frame* frame, inout Surface surface, float3 paint, float base) {
 }
 
 void applyMoss(Frame* frame, inout Surface surface) {
-    float3 p = surface.position;
+    float3 p = surface.place;
     float3 n = surface.normal;
     float lumps = fbm(p.xz * 2.3 + p.y * 1.7, 4);
     float fuzz = valueNoise3(p * 95.0) * 0.6 + valueNoise3(p * 41.0) * 0.4;
@@ -303,15 +304,16 @@ float3 seaBed(Frame* frame, uint index, float2 p, float depth, float3 direction,
 }
 
 void shadeSea(Frame* frame, uint index, inout Surface surface, float depth, float cone, float3 direction) {
-    float2 p = surface.position.xz;
+    float2 p = surface.place.xz;
+    float2 here = surface.position.xz;
     float shelter = 0.35 + 0.65 * smoothstep(-1.0, 6.0, depth);
     float lost;
     float crest;
     float2 slope = waveSlope(frame, p, direction, cone, shelter, lost, crest);
     if (frame->rain > 0.0 && cone < 0.05) slope += rainRings(frame, p);
-    if (cone < 0.05) slope += splashRings(frame, p);
+    if (cone < 0.05) slope += splashRings(frame, here);
     float churned;
-    slope += rippleSlope(frame, p, cone, churned);
+    slope += rippleSlope(frame, here, cone, churned);
     surface.normal = float3(0.0, 1.0, 0.0);
     surface.shading = normalize(float3(-slope.x, 1.0, -slope.y));
     if (dot(surface.shading, direction) > -0.02) surface.shading = normalize(surface.shading - direction * (dot(surface.shading, direction) + 0.02));
@@ -320,7 +322,7 @@ void shadeSea(Frame* frame, uint index, inout Surface surface, float depth, floa
     surface.depth = max(depth, 0.0);
     surface.albedo = depth < 7.0 ? seaBed(frame, index, p, surface.depth, direction, slope, cone) : surface.body * seaBody(depth, 0.0);
     surface.foam = max(seaFoam(frame, p, surface.depth, cone), crestFoam(frame, p, max(crest, churned * 1.1), cone));
-    if (cone < 0.05) surface.foam = max(surface.foam, splashFoam(frame, p));
+    if (cone < 0.05) surface.foam = max(surface.foam, splashFoam(frame, here));
     surface.roughness = lerp(surface.roughness, 0.7, surface.foam * 0.8);
     surface.occlusion = 1.0;
     surface.water = true;

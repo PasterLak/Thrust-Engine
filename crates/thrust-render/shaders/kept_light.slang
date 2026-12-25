@@ -24,7 +24,7 @@ struct KeptPlace {
         uint level = uint(max(log2(length(position - frame->eye) / KEPT_NEAR), 0.0));
         float size = KEPT_SIZE * float(1u << min(level, 8u));
         along = uint2((axis + 1) % 3, (axis + 2) % 3);
-        float3 place = position / size;
+        float3 place = anchored(position) / size;
         float3 low = floor(place - 0.5);
         part = float2(place[along.x] - 0.5 - low[along.x], place[along.y] - 0.5 - low[along.y]);
         low[axis] = floor(place[axis] + sign(normal[axis]) * 0.25);

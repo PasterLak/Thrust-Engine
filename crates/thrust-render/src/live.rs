@@ -75,7 +75,7 @@ impl Slots {
 pub(crate) struct Table<T> {
     buffer: BufferId,
     first: usize,
-    records: Vec<T>,
+    pub(crate) records: Vec<T>,
     dirty: Vec<u32>,
     marked: Vec<bool>,
 }
@@ -135,7 +135,7 @@ pub(crate) struct LiveBuffers {
 
 pub(crate) struct Live {
     slots: Slots,
-    instances: Table<InstanceRecord>,
+    pub(crate) instances: Table<InstanceRecord>,
     owners: Vec<Option<usize>>,
     mesh_slots: Slots,
     meshes: Vec<LiveMesh>,

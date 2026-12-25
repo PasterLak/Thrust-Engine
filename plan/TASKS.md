@@ -75,7 +75,7 @@ Widens the range of projects:
 - [x] X.17 | 006 | Debug lines and shapes | Costs nothing when unused
 - [x] X.18 | 028 | Orthographic camera, split screen and render to texture | A sample shows two views and a minimap
 - [x] X.19 | 004, 008 | HDRI environment maps | A loaded map lights the scene and shows in reflections
-- [ ] X.20 | 004 | Large worlds by origin shifting per view, open question Q5 | No jitter 100 km from the origin
+- [x] X.20 | 004 | Large worlds by origin shifting per view, open question Q5 | No jitter 100 km from the origin
 
 Performance and hardware reach:
 - [x] X.21 | 002, 004 | Opacity micromaps for leaves and other cutouts (measured and not built, D88) | Measured in ThrustVillage, kept only if faster

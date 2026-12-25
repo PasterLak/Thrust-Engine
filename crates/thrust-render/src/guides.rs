@@ -4,7 +4,7 @@ use thrust_core::bytemuck::{self, Pod, Zeroable};
 use thrust_core::math::Affine3A;
 use thrust_gpu::{BufferId, BufferKind, Gpu};
 
-const COPIES: u32 = 2;
+pub(crate) const COPIES: u32 = 2;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -32,18 +32,18 @@ impl GuideRecord {
 
 #[derive(Default)]
 pub(crate) struct GuideList {
-    records: Vec<GuideRecord>,
+    pub(crate) records: Vec<GuideRecord>,
     instances: Vec<u32>,
 }
 
 pub(crate) struct Guides {
-    list: GuideList,
+    pub(crate) list: GuideList,
     packed: Vec<u32>,
     shapes: Vec<Option<(u64, u32)>>,
     spawned: usize,
     members: usize,
     buffers: [BufferId; COPIES as usize],
-    stale: u32,
+    pub(crate) stale: u32,
     used: usize,
 }
 

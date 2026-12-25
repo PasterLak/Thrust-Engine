@@ -21,7 +21,7 @@ float displaced(Frame* frame, float2 p, float3 place, float radius, float time) 
     float2 away = (p - place.xz) / radius;
     float gap = dot(away, away);
     if (gap > 4.0) return 0.0;
-    float depth = clamp(swell(frame, place.xz, time) - place.y + radius, 0.0, 2.0 * radius);
+    float depth = clamp(swell(frame, anchored(place).xz, time) - (place.y - frame->home.y) + radius, 0.0, 2.0 * radius);
     return depth * exp(-gap * 1.6) * clamp(0.45 / radius, 1.0, 3.0);
 }
 

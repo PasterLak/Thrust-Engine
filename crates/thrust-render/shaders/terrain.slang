@@ -92,8 +92,8 @@ float3 heathColor(float3 p, float3 tint, float cone, out float2 bump) {
 }
 
 void washShore(Frame* frame, inout Surface surface, float cone, bool detailed) {
-    float height = surface.position.y;
-    float2 p = surface.position.xz;
+    float height = surface.place.y;
+    float2 p = surface.place.xz;
     float ragged = (valueNoise(p * 0.9) - 0.5) * 0.22;
     float damp = smoothstep(0.62, 0.08, height + ragged);
     surface.albedo *= lerp(1.0, 0.5, damp);
@@ -116,10 +116,10 @@ void washShore(Frame* frame, inout Surface surface, float cone, bool detailed) {
 }
 
 void shadeTerrain(Frame* frame, uint index, inout Surface surface, float cone, bool detailed, float3 direction) {
-    float3 p = surface.position;
+    float3 p = surface.place;
     float3 n = surface.shading;
     float2 q = p.xz;
-    float range = length(p - frame->eye);
+    float range = length(surface.position - frame->eye);
     float fine = valueNoise(q * 0.7) * 0.5 + valueNoise(q * 2.9) * 0.3;
     float detail = fbm(q * 0.11 + p.y * 0.05, 4) - 0.5;
     float outcrop = smoothstep(0.52, 0.74, fbm(float2(q.x + q.y * 0.4, p.y * 1.6 + q.y * 0.3) * 0.045, 5)) * smoothstep(0.985, 0.9, n.y);
@@ -221,7 +221,7 @@ float scannedCracks(Material scan, float2 p, float cone) {
 
 void wearTarmac(Frame* frame, uint index, inout Surface surface, float cone, bool detailed) {
     Material material = frame->materials[index];
-    float2 q = surface.position.xz;
+    float2 q = surface.place.xz;
     float meters = 1.0 / material.uvScale;
     float2 turned = float2(q.x * 0.81 - q.y * 0.59, q.x * 0.59 + q.y * 0.81) * 0.83 + 7.3;
     float mixed = smoothstep(0.35, 0.65, valueNoise(q * 0.9 + 21.0) * 0.6 + valueNoise(q * 2.7) * 0.4);
@@ -237,7 +237,7 @@ void wearTarmac(Frame* frame, uint index, inout Surface surface, float cone, boo
 }
 
 float blendVerge(Frame* frame, Material material, inout Surface surface, float edge, float cone, bool detailed, float3 direction) {
-    float2 q = surface.position.xz;
+    float2 q = surface.place.xz;
     float broad = fbm(q * 0.38 + 9.0, 3) - 0.5;
     float ragged = fbm(q * 1.9, 3) - 0.5;
     float outer = edge - material.verge + broad * 1.1 + ragged * 0.4;

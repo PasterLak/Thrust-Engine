@@ -11,8 +11,8 @@ pub(crate) const MAX_DECALS: usize = 1024;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
-struct DecalRecord {
-    rows: [[f32; 4]; 3],
+pub(crate) struct DecalRecord {
+    pub(crate) rows: [[f32; 4]; 3],
     material: u32,
     opacity: f32,
     axis: u32,
@@ -20,12 +20,12 @@ struct DecalRecord {
 }
 
 pub(crate) struct Decals {
-    records: Vec<DecalRecord>,
-    places: Vec<Option<Bounds>>,
-    bounds: Vec<Option<Bounds>>,
+    pub(crate) records: Vec<DecalRecord>,
+    pub(crate) places: Vec<Option<Bounds>>,
+    pub(crate) bounds: Vec<Option<Bounds>>,
     slots: Slots,
     tree: Tree,
-    changed: bool,
+    pub(crate) changed: bool,
     pub buffer: BufferId,
     pub nodes: BufferId,
 }
