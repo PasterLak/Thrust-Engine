@@ -27,6 +27,26 @@ float2 rippled(float2 place) {
     return float2(soilNoise(place + float2(0.35, 0.0)) - middle, soilNoise(place + float2(0.0, 0.35)) - middle);
 }
 
+static const uint SWELLS = 12;
+
+float3 swell(float2 place, float time, float away) {
+    float2 bent = place + (float2(soilNoise(place * 0.043), soilNoise(place * 0.043 + 71.0)) - 0.5) * 9.0;
+    float3 found = float3(0.0);
+    float wide = 23.0;
+    for (uint index = 0; index < SWELLS; ++index) {
+        float angle = 0.6 + sin(float(index) * 2.4) * 1.15;
+        float2 way = float2(cos(angle), sin(angle));
+        float rate = 6.2831853 / wide;
+        float phase = dot(way, bent) * rate - sqrt(9.81 * rate) * time + float(index) * 1.9;
+        float kept = 1.0 - smoothstep(0.15, 0.5, away * 0.004 / wide);
+        float steep = 0.045;
+        found.xy += way * (cos(phase) * exp(sin(phase) - 1.0) * 1.7 * steep * kept);
+        found.z += steep * steep * 0.5 * (1.0 - kept);
+        wide *= 0.69;
+    }
+    return found;
+}
+
 void shadeSoil(Frame* frame, Triangle triangle, float3 weights, float away, inout Surface surface) {
     float4 look = soilLook(triangle.a) * weights.x + soilLook(triangle.b) * weights.y + soilLook(triangle.c) * weights.z;
     float water = smoothstep(0.35, 0.65, look.a);
@@ -43,13 +63,15 @@ void shadeSoil(Frame* frame, Triangle triangle, float3 weights, float away, inou
         mottled += (soilNoise(spot * 1.7) - 0.5) * 0.5 * near + (soilNoise(spot * 9.0) - 0.5) * 0.4 * near * near;
         bumps += (rippled(spot * 2.1) * 0.5 + rippled(spot * 8.0) * 0.4) * near;
     }
+    float rough = 0.95;
     if (water > 0.0) {
-        float2 waves = (rippled(spot * 0.31 + frame->time * 0.11) + rippled(spot * 1.3 - frame->time * 0.3) * near) * 0.12 * middle;
-        bumps = lerp(bumps, waves, water);
+        float3 waves = swell(spot, frame->time, away);
+        bumps = lerp(bumps, waves.xy, water);
+        rough = lerp(rough, sqrt(sqrt(0.0001 + waves.z * 2.0)), water);
     }
     surface.albedo = look.rgb * lerp(mottled, 1.0, water);
     surface.shading = normalize(surface.smooth - float3(bumps.x, 0.0, bumps.y));
-    surface.roughness = lerp(0.95, 0.12, water);
+    surface.roughness = rough;
     surface.metal = 0.0;
 }
 

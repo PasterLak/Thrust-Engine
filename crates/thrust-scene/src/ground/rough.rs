@@ -20,6 +20,8 @@ pub struct Rough {
     pub water: Vec3,
 }
 
+const DRY: f64 = 0.001;
+
 fn corner(cell: I64Vec3, seed: u64) -> f64 {
     let mut value = seed
         ^ (cell.x as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
@@ -95,7 +97,7 @@ impl Relief for Rough {
     }
 
     fn look(&self, direction: DVec3, height: f64, level: f64) -> GroundLook {
-        if self.sea && height <= 0.0 {
+        if self.sea && height < DRY {
             return GroundLook {
                 color: self.water,
                 water: 1.0,
@@ -159,5 +161,19 @@ impl Rough {
             peak: Vec3::new(0.32, 0.315, 0.305),
             water: Vec3::ZERO,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_calm_sea_has_no_sand() {
+        let earth = Rough::earth(6.371e6, 11);
+        for height in [0.0, 1.0e-9, -1.0e-9] {
+            assert_eq!(earth.look(DVec3::Y, height, 1.0).water, 1.0);
+        }
+        assert_eq!(earth.look(DVec3::Y, 0.5, 1.0).water, 0.0);
     }
 }

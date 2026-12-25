@@ -5,6 +5,24 @@ vec2 rippled(vec2 place) {
     return vec2(valueNoise(place + vec2(0.35, 0.0)) - middle, valueNoise(place + vec2(0.0, 0.35)) - middle);
 }
 
+const int SWELLS = 12;
+
+vec2 swell(vec2 place, float time, float away) {
+    vec2 bent = place + (vec2(valueNoise(place * 0.043), valueNoise(place * 0.043 + 71.0)) - 0.5) * 9.0;
+    vec2 found = vec2(0.0);
+    float wide = 23.0;
+    for (int index = 0; index < SWELLS; ++index) {
+        float angle = 0.6 + sin(float(index) * 2.4) * 1.15;
+        vec2 way = vec2(cos(angle), sin(angle));
+        float rate = 6.2831853 / wide;
+        float phase = dot(way, bent) * rate - sqrt(9.81 * rate) * time + float(index) * 1.9;
+        float kept = 1.0 - ramp(0.15, 0.5, away * 0.004 / wide);
+        found += way * (cos(phase) * exp(sin(phase) - 1.0) * 0.0765 * kept);
+        wide *= 0.69;
+    }
+    return found;
+}
+
 vec4 shadeGround(vec3 place, vec3 facing, vec4 look) {
     int i = int(frame.space.w);
     float air = frame.space.y;
@@ -37,7 +55,7 @@ vec4 shadeGround(vec3 place, vec3 facing, vec4 look) {
         bumps += (rippled(spot * 2.1) * 0.5 + rippled(spot * 8.0) * 0.4) * near;
     }
     albedo *= mix(mottled, 1.0, water);
-    bumps = mix(bumps, (rippled(spot * 0.31 + frame.time * 0.11) + rippled(spot * 1.3 - frame.time * 0.3) * near) * 0.12 * middle, water);
+    if (water > 0.0) bumps = mix(bumps, swell(spot, frame.time, away), water);
     normal = normalize(mix(normal, up, water) - vec3(bumps.x, 0.0, bumps.y));
 
     float veil = 0.0;
