@@ -2730,6 +2730,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "thrust-net"
+version = "0.1.0"
+dependencies = [
+ "thrust-core",
+]
+
+[[package]]
 name = "thrust-ngx-relay"
 version = "0.1.0"
 

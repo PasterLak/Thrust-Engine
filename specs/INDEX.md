@@ -56,6 +56,7 @@
 | 054 | 054-virtual-textures.md | pages of large textures in fixed memory |
 | 055 | 055-virtual-geometry.md | patches of huge models in fixed memory |
 | 056 | 056-baked-light.md | light that bounces, prepared for renderers without rays |
+| 057 | 057-multiplayer.md | server and players: snapshots, prediction, correction, delivery |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

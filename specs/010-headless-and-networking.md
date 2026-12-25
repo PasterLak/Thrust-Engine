@@ -30,7 +30,7 @@ The agent protocol is optional here too. Headless mode does not depend on the `a
 | Lockstep | Commands only | Strategy with thousands of units | Full determinism |
 | Rollback | Commands only, replays past ticks | Fast games with few players | Full determinism, cheap snapshots |
 
-Replication is the default and is built first, then prediction, lockstep and rollback. Unused models are not linked.
+Replication is the default and is built first, then prediction, lockstep and rollback. Unused models are not linked. Replication and prediction exist, see `057-multiplayer.md`.
 
 - State is delta-compressed against the last acknowledged state, quantized, and filtered by relevance to each client.
 - Lockstep peers exchange state hashes. A mismatch saves both snapshots and reports the first differing component.
