@@ -1,0 +1,312 @@
+use crate::Pose;
+use crate::travel::{Root, Travel};
+use thrust_asset::{Clip, Skeleton};
+use thrust_core::math::{Quat, Vec2, Vec3};
+
+pub const MOST_CLIPS: usize = 16;
+const LEAST: f32 = 1e-3;
+
+#[derive(Clone, Debug)]
+pub enum Motion {
+    Clip(usize),
+    Line(Vec<(f32, usize)>),
+    Plane(Vec<(Vec2, usize)>),
+}
+
+#[derive(Clone, Debug)]
+pub struct State {
+    pub motion: Motion,
+    pub speed: f32,
+    pub looped: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Cue {
+    pub clip: usize,
+    pub time: f32,
+    pub name: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Step {
+    pub offset: Vec3,
+    pub yaw: f32,
+    pub ended: bool,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Carry {
+    place: [Vec3; 2],
+    turn: [Vec3; 2],
+}
+
+struct Shown {
+    pose: Pose,
+    before: Pose,
+    delta: f32,
+    frames: u32,
+}
+
+pub struct Player {
+    states: Vec<State>,
+    cues: Vec<Cue>,
+    root: Option<Root>,
+    state: usize,
+    phase: f32,
+    aim: Vec2,
+    shares: [(usize, f32); MOST_CLIPS],
+    scratch: Pose,
+    ahead: Pose,
+    shown: Shown,
+    carry: Vec<Carry>,
+    fade: [f32; 2],
+    switched: bool,
+}
+
+fn damped(start: Vec3, speed: Vec3, fade: f32) -> Vec3 {
+    let keep = |start: f32, speed: f32| {
+        if start * speed >= 0.0 {
+            0.0
+        } else {
+            speed.clamp(-5.0 * start.abs() / fade, 5.0 * start.abs() / fade)
+        }
+    };
+    Vec3::new(
+        keep(start.x, speed.x),
+        keep(start.y, speed.y),
+        keep(start.z, speed.z),
+    )
+}
+
+fn decay(share: f32, fade: f32) -> [f32; 2] {
+    let (two, three) = (share * share, share * share * share);
+    let (four, five) = (two * two, two * three);
+    [
+        1.0 - 10.0 * three + 15.0 * four - 6.0 * five,
+        (share - 6.0 * three + 8.0 * four - 3.0 * five) * fade,
+    ]
+}
+
+fn apart(from: Quat, to: Quat) -> Vec3 {
+    let turned = to * from.inverse();
+    let turned = if turned.w < 0.0 { -turned } else { turned };
+    turned.to_scaled_axis()
+}
+
+impl Motion {
+    fn shares(&self, aim: Vec2, output: &mut [(usize, f32); MOST_CLIPS]) {
+        output.fill((0, 0.0));
+        match self {
+            Self::Clip(clip) => output[0] = (*clip, 1.0),
+            Self::Line(points) => {
+                let after = points.partition_point(|(place, _)| *place <= aim.x);
+                let last = points.len() - 1;
+                let (low, high) = (after.saturating_sub(1), after.min(last));
+                let span = points[high].0 - points[low].0;
+                let part = if span > 0.0 {
+                    ((aim.x - points[low].0) / span).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                output[0] = (points[low].1, 1.0 - part);
+                output[1] = (points[high].1, part);
+            }
+            Self::Plane(points) => {
+                let mut whole = 0.0;
+                for (index, (place, clip)) in points.iter().take(MOST_CLIPS).enumerate() {
+                    let share = points.iter().enumerate().filter(|(other, _)| *other != index);
+                    let share = share
+                        .map(|(_, (other, _))| {
+                            let way = *other - *place;
+                            1.0 - (aim - *place).dot(way) / way.length_squared().max(1e-9)
+                        })
+                        .fold(1.0, f32::min)
+                        .max(0.0);
+                    output[index] = (*clip, share);
+                    whole += share;
+                }
+                output.iter_mut().for_each(|(_, share)| *share /= whole.max(1e-9));
+            }
+        }
+    }
+}
+
+impl Player {
+    pub fn new(skeleton: &Skeleton, states: Vec<State>, cues: Vec<Cue>, root: Option<usize>) -> Self {
+        let rest = Pose::rest(skeleton);
+        Self {
+            states,
+            cues,
+            root: root.map(|joint| Root::new(skeleton, joint)),
+            state: 0,
+            phase: 0.0,
+            aim: Vec2::ZERO,
+            shares: [(0, 0.0); MOST_CLIPS],
+            scratch: rest.clone(),
+            ahead: rest.clone(),
+            shown: Shown {
+                before: rest.clone(),
+                pose: rest,
+                delta: 0.0,
+                frames: 0,
+            },
+            carry: vec![Carry::default(); skeleton.joints.len()],
+            fade: [1.0, 0.0],
+            switched: false,
+        }
+    }
+
+    pub fn state(&self) -> usize {
+        self.state
+    }
+
+    pub fn phase(&self) -> f32 {
+        self.phase
+    }
+
+    pub fn aim(&mut self, aim: Vec2) {
+        self.aim = aim;
+    }
+
+    pub fn go(&mut self, state: usize, fade: f32) {
+        if state != self.state {
+            self.start(state, fade, 0.0);
+        }
+    }
+
+    pub fn start(&mut self, state: usize, fade: f32, phase: f32) {
+        self.state = state;
+        self.phase = phase;
+        self.fade = [0.0, fade];
+        self.switched = fade > 0.0;
+    }
+
+    pub fn resume(&mut self, from: &Pose, state: usize, fade: f32) {
+        self.shown.pose.copy_from(from);
+        self.shown.before.copy_from(from);
+        self.shown.frames = 1;
+        self.start(state, fade, 0.0);
+    }
+
+    fn sample(&mut self, skeleton: &Skeleton, clips: &[Clip], phase: f32, pose: &mut Pose) {
+        let mut sum = 0.0;
+        for (clip, share) in self.shares.iter().filter(|(_, share)| *share > LEAST) {
+            let clip = &clips[*clip];
+            sum += share;
+            let first = sum == *share;
+            let target = if first { &mut *pose } else { &mut self.scratch };
+            target.reset(skeleton);
+            target.sample(clip, phase * clip.duration);
+            if let Some(root) = &self.root {
+                root.strip(target);
+            }
+            if !first {
+                pose.blend(&self.scratch, share / sum);
+            }
+        }
+    }
+
+    pub fn advance(
+        &mut self,
+        skeleton: &Skeleton,
+        clips: &[Clip],
+        delta: f32,
+        pose: &mut Pose,
+        mut heard: impl FnMut(u32),
+    ) -> Step {
+        let state = &self.states[self.state];
+        state.motion.shares(self.aim, &mut self.shares);
+        let used = || self.shares.iter().filter(|(_, share)| *share > LEAST);
+        let length: f32 = used().map(|(clip, share)| clips[*clip].duration * share).sum();
+        let (from, rate) = (self.phase, state.speed / length.max(1e-4));
+        let to = from + delta * rate;
+        let ended = !state.looped && !(0.0..1.0).contains(&to);
+        self.phase = if state.looped {
+            to.rem_euclid(1.0)
+        } else {
+            to.clamp(0.0, 1.0)
+        };
+        let mut step = Step {
+            ended,
+            ..Step::default()
+        };
+        if let Some(root) = &self.root {
+            for (clip, share) in used() {
+                let clip = &clips[*clip];
+                let ends = [from * clip.duration, self.phase * clip.duration];
+                let travel = if state.speed >= 0.0 {
+                    root.between(clip, ends[0], ends[1])
+                } else {
+                    let forward = root.between(clip, ends[1], ends[0]);
+                    Travel {
+                        offset: Quat::from_rotation_y(-forward.yaw) * -forward.offset,
+                        yaw: -forward.yaw,
+                    }
+                };
+                step.offset += travel.offset * *share;
+                step.yaw += travel.yaw * share;
+            }
+        }
+        let main = used().max_by(|a, b| a.1.total_cmp(&b.1)).map(|(clip, _)| *clip);
+        let (low, high) = (from.min(to), from.max(to));
+        for cue in self.cues.iter().filter(|cue| Some(cue.clip) == main) {
+            let at = cue.time / clips[cue.clip].duration.max(1e-4);
+            let next = if state.looped { at + (low - at).ceil() } else { at };
+            if next >= low && next < high {
+                heard(cue.name);
+            }
+        }
+        self.sample(skeleton, clips, self.phase, pose);
+        if std::mem::take(&mut self.switched) {
+            self.pick_up(skeleton, clips, rate, pose);
+        }
+        self.fade[0] += delta;
+        self.settle(pose);
+        std::mem::swap(&mut self.shown.before, &mut self.shown.pose);
+        self.shown.pose.copy_from(pose);
+        self.shown.delta = delta;
+        self.shown.frames = (self.shown.frames + 1).min(2);
+        step
+    }
+
+    fn pick_up(&mut self, skeleton: &Skeleton, clips: &[Clip], rate: f32, pose: &Pose) {
+        let known = self.shown.frames;
+        if known == 0 {
+            self.fade[1] = 0.0;
+            return;
+        }
+        let delta = self.shown.delta.max(1e-4);
+        let mut ahead = std::mem::replace(&mut self.ahead, Pose::empty());
+        let next = (self.phase + rate * delta).min(1.0);
+        self.sample(skeleton, clips, next, &mut ahead);
+        let fade = self.fade[1];
+        for (index, carry) in self.carry.iter_mut().enumerate() {
+            let (new, soon) = (&pose.joints[index], &ahead.joints[index]);
+            let (old, older) = (&self.shown.pose.joints[index], &self.shown.before.joints[index]);
+            let place = old.position - new.position;
+            let turn = apart(new.rotation, old.rotation);
+            let moves = if known > 1 { 1.0 / delta } else { 0.0 };
+            let speed = (old.position - older.position) - (soon.position - new.position);
+            let spin = apart(older.rotation, old.rotation) - apart(new.rotation, soon.rotation);
+            carry.place = [place, damped(place, speed * moves, fade)];
+            carry.turn = [turn, damped(turn, spin * moves, fade)];
+        }
+        self.ahead = ahead;
+    }
+
+    fn settle(&self, pose: &mut Pose) {
+        let [passed, fade] = self.fade;
+        if passed >= fade {
+            return;
+        }
+        let [kept, moved] = decay(passed / fade, fade);
+        for (joint, carry) in pose.joints.iter_mut().zip(&self.carry) {
+            joint.position += carry.place[0] * kept + carry.place[1] * moved;
+            let turn = carry.turn[0] * kept + carry.turn[1] * moved;
+            joint.rotation = (Quat::from_scaled_axis(turn) * joint.rotation).normalize();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

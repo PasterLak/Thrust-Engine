@@ -57,7 +57,7 @@ Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3
 |---|---|
 | **ECS and jobs** | Archetype chunks, change detection, plain functions as systems, work stealing |
 | **Physics** | Rigid bodies on top of Rapier, buoyancy, a walking capsule, deterministic cloth |
-| **Animation** | glTF skeletons, blending and morph targets, deformed on the GPU |
+| **Animation** | glTF skeletons and morph targets on the GPU, smooth states, layers, root motion, inverse kinematics for limbs, feet and gaze, spring bones, retargeting, ragdolls with muscles |
 | **Assets** | glTF import, texture compression, mesh simplification, disk cache |
 | **Input** | Keyboard, mouse, touch and up to four gamepads |
 | **Audio** | Low-latency output, clips and procedural sound |
@@ -147,8 +147,8 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-raster` | What both raster renderers share: culling, lamps, sky, meshes, order of the passes, shader formulas |
 | `thrust-gl-kit` | OpenGL 3.3 building blocks for games with their own shaders: buffers, bloom, vector text, automatic render scale |
 | `thrust-graph` | Render graph: pass order, barriers and shared memory |
-| `thrust-physics` | Rigid bodies and cloth, headless |
-| `thrust-animation` | Skeleton poses: clips, blending and matrices, headless |
+| `thrust-physics` | Rigid bodies, ragdolls and cloth, headless |
+| `thrust-animation` | Skeleton poses: clips, players, inverse kinematics, spring bones, headless |
 | `thrust-scene` | Scene description, camera and weather, shared by the renderers |
 | `thrust-asset` | Models, animated rigs, textures, simplification, cache |
 | `thrust-gpu` | The only crate that touches Vulkan |

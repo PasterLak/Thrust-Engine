@@ -1,4 +1,4 @@
-use super::{GRAVITY, RigidBodies, STEP, groups, pose, vector};
+use super::{GRAVITY, Place, RigidBodies, STEP, groups, pose, vector};
 use rapier3d::prelude::{
     ColliderBuilder, Group, QueryFilter, Ray, RigidBodyBuilder, RigidBodyHandle, SharedShape, Vector,
 };
@@ -31,8 +31,6 @@ pub(super) struct Pusher {
     pub radius: f32,
     pub present: bool,
 }
-
-type Place = (Quat, Vec3);
 
 #[derive(Clone, Copy)]
 pub(super) struct Held {

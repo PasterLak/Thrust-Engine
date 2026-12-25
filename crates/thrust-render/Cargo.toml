@@ -17,6 +17,7 @@ ab_glyph.workspace = true
 
 [dev-dependencies]
 thrust-animation.workspace = true
+thrust-physics = { path = "../thrust-physics" }
 thrust-platform = { path = "../thrust-platform" }
 
 [features]
