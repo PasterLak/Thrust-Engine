@@ -40,8 +40,8 @@ impl Input {
         };
         let over = matches!(phase, TouchPhase::Ended | TouchPhase::Cancelled);
         let touch = &mut self.touches[index];
-        for axis in 0..2 {
-            touch.moved[axis] += place[axis] - touch.place[axis];
+        for ((moved, new), old) in touch.moved.iter_mut().zip(&place).zip(&touch.place) {
+            *moved += new - old;
         }
         touch.place = place;
         touch.ended = over;

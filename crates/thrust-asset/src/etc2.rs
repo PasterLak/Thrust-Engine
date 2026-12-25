@@ -86,18 +86,18 @@ fn color(block: &Block) -> [u8; 8] {
         let near = (0..3).all(|channel| (-4..4).contains(&(fine[1][channel] - fine[0][channel])));
         let (head, bases) = if near {
             let mut head = 1u64 << 33;
-            for channel in 0..3 {
+            for (channel, (first, second)) in fine[0].iter().zip(&fine[1]).enumerate() {
                 let shift = 56 - channel as u32 * 8;
-                let step = fine[1][channel] - fine[0][channel];
-                head |= ((fine[0][channel] as u64) << 3 | (step & 7) as u64) << shift;
+                let step = second - first;
+                head |= ((*first as u64) << 3 | (step & 7) as u64) << shift;
             }
             (head, fine.map(|base| base.map(|value| value << 3 | value >> 2)))
         } else {
             let coarse = sums.map(|sum| sum.map(|value| (value * 15 + 1020) / 2040));
             let mut head = 0;
-            for channel in 0..3 {
+            for (channel, (first, second)) in coarse[0].iter().zip(&coarse[1]).enumerate() {
                 let shift = 56 - channel as u32 * 8;
-                head |= ((coarse[0][channel] as u64) << 4 | coarse[1][channel] as u64) << shift;
+                head |= ((*first as u64) << 4 | *second as u64) << shift;
             }
             (head, coarse.map(|base| base.map(|value| value * 17)))
         };
