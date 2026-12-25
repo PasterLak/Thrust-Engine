@@ -78,6 +78,11 @@ pub(crate) struct Program {
     paint: Option<glow::NativeUniformLocation>,
 }
 
+pub(crate) struct StartedProgram {
+    raw: glow::NativeProgram,
+    shaders: Vec<glow::NativeShader>,
+}
+
 pub(crate) struct Target {
     pub framebuffer: glow::NativeFramebuffer,
     pub renderbuffers: Vec<glow::NativeRenderbuffer>,
@@ -95,6 +100,7 @@ pub(crate) struct Capabilities {
     pub samples: u32,
     timers: bool,
     invalidate: bool,
+    parallel_compile: bool,
 }
 
 pub(crate) struct Attribute {
@@ -174,6 +180,7 @@ impl Device {
             uniform_alignment: get(glow::UNIFORM_BUFFER_OFFSET_ALIGNMENT).max(16) as usize,
             samples: get(glow::MAX_SAMPLES).max(1) as u32,
             timers: !embedded,
+            parallel_compile: has("GL_KHR_parallel_shader_compile") || has("GL_ARB_parallel_shader_compile"),
             invalidate: embedded || version >= (4, 3) || has("GL_ARB_invalidate_subdata"),
         };
         if get(glow::MAX_VERTEX_TEXTURE_IMAGE_UNITS) < 3 {
@@ -288,23 +295,49 @@ impl Device {
     }
 
     pub fn program(&self, name: &str, vertex: &str, fragment: &str) -> Result<Program> {
+        self.finish_program(name, &self.start_program(name, vertex, fragment)?)
+    }
+
+    pub fn compile_in_parallel(&self, threads: u32) {
+        if self.can.parallel_compile {
+            unsafe { self.gl.max_shader_compiler_threads(threads) };
+        }
+    }
+
+    pub fn start_program(&self, name: &str, vertex: &str, fragment: &str) -> Result<StartedProgram> {
         let failed = |log: String| Error::new("gl.shader", format!("{name}: {log}"));
         let gl = &self.gl;
         unsafe {
             let raw = gl.create_program().map_err(failed)?;
+            let mut shaders = Vec::with_capacity(2);
             for (stage, source) in [(glow::VERTEX_SHADER, vertex), (glow::FRAGMENT_SHADER, fragment)] {
                 let shader = gl.create_shader(stage).map_err(failed)?;
                 gl.shader_source(shader, source);
                 gl.compile_shader(shader);
-                if !gl.get_shader_compile_status(shader) {
-                    return Err(failed(gl.get_shader_info_log(shader)));
-                }
                 gl.attach_shader(raw, shader);
-                gl.delete_shader(shader);
+                shaders.push(shader);
             }
             gl.link_program(raw);
+            Ok(StartedProgram { raw, shaders })
+        }
+    }
+
+    pub fn finish_program(&self, name: &str, started: &StartedProgram) -> Result<Program> {
+        let failed = |log: String| Error::new("gl.shader", format!("{name}: {log}"));
+        let gl = &self.gl;
+        let raw = started.raw;
+        unsafe {
             if !gl.get_program_link_status(raw) {
-                return Err(failed(gl.get_program_info_log(raw)));
+                let broken = |shader: &&glow::NativeShader| !gl.get_shader_compile_status(**shader);
+                let log = match started.shaders.iter().find(broken) {
+                    Some(shader) => gl.get_shader_info_log(*shader),
+                    None => gl.get_program_info_log(raw),
+                };
+                return Err(failed(log));
+            }
+            for shader in &started.shaders {
+                gl.detach_shader(raw, *shader);
+                gl.delete_shader(*shader);
             }
             gl.use_program(Some(raw));
             for (binding, block) in BLOCKS.iter().enumerate() {

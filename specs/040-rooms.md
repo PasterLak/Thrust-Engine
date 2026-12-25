@@ -1,4 +1,4 @@
-# 038 Rooms
+# 040 Rooms
 
 ## Goal
 Closed, dark rooms at night, lit by lamps, candles, fire and a torch in the hand. There is no sun, no weather and no terrain. Used by Lightmare.
@@ -8,6 +8,7 @@ Closed, dark rooms at night, lit by lamps, candles, fire and a torch in the hand
 - Rooms have their own entry shaders `interior_*.slang` for the surfaces, the light and the picture. They exist only in this mode, while the shaders of the open world are not compiled. Lamps, reuse of light samples, decals, cloth, varnish, upscaling and the picture effects are shared with the other modes.
 - `Interior` holds the flat sky behind the windows, ambient light, exposure, haze, vignette, grain, saturation, bloom, warm dust in a menu, ground fog, hot air above a fire and floating specks. `beam` names the lamp that is the torch: its cone is drawn sharply and is not part of the resampled light.
 - A lamp that jumps in brightness shortens the memory of the light samples to 5 frames, so a switched lamp does not leave a ghost. The torch does not count.
+- Rooms know point and spot lamps with cookies. Panels, shining meshes and light profiles belong to the open world. There is no sky map and no rain shelter to compute.
 - `hold` puts a guided instance in front of everything and out of all shadows.
 
 ## Finishes

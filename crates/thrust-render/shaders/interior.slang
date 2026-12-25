@@ -4,6 +4,11 @@
 
 static const float FINEST = INTERIOR ? -4.0 : 0.0;
 static bool seekingPane = false;
+#ifdef THRUST_ROOM_LIGHT
+static const bool PRECISE = false;
+#else
+static const bool PRECISE = true;
+#endif
 
 bool isRich(Frame* frame) {
     return INTERIOR && (frame->features & USE_DIRECT) == 0;
@@ -49,6 +54,10 @@ bool passesRoom(Frame* frame, Material material, float2 uv, float3 direction, ou
     passes = seekingPane && pane;
     if (seekingPane || pane) return true;
     if (!finished(material.finish, FINISH_FLAME)) return false;
+    if (!PRECISE) {
+        passes = abs(frac(uv.x) - 0.5) < 0.2 * uv.y;
+        return true;
+    }
     passes = flameHeat(frame, uv) * 1.6 > hash31(direction * 1511.0 + float(frame->index % 61) * 7.31);
     return true;
 }

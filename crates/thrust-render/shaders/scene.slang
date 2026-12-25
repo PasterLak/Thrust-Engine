@@ -373,7 +373,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
         if (terrain) surface = ground;
         else coverWithGround(surface, ground, hidden);
     }
-    bool wintry = frame->snow > 0.0;
+    bool wintry = !INTERIOR && frame->snow > 0.0;
     float puddled = has(flags, FLAG_WET) ? (material.height != NO_TEXTURE ? sampleMap(material.height, uv, lod).r : 0.5) : 0.0;
     if (wintry && has(flags, FLAG_WET)) applyWater(frame, surface, puddled, rawUv);
     if (has(flags, FLAG_BLENDED) && material.verge > 0.0) surface.ruts = wheelRuts(surface.place.xz, rawUv.x);
@@ -391,8 +391,8 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
         outward -= smooth * dot(smooth, outward);
         surface.shading = normalize(surface.shading + normalize(outward + 1e-6) * (wall * surface.snow));
     }
-    if (detailed) applyTracks(frame, surface, cone);
-    if (frame->wetness > 0.0 && !has(flags, FLAG_LAMP | FLAG_DRIP)) applyRain(frame, surface);
+    if (detailed && !INTERIOR) applyTracks(frame, surface, cone);
+    if (!INTERIOR && frame->wetness > 0.0 && !has(flags, FLAG_LAMP | FLAG_DRIP)) applyRain(frame, surface);
     if (terrain) return surface;
     if (!STUDIO && frame->sea[0] != 0 && surface.place.y < 0.7 && surface.place.y > -0.5 && !has(flags, FLAG_LAMP)) {
         float soaked = smoothstep(0.4, 0.1, surface.place.y + (valueNoise(surface.place.xz * 3.0 + surface.place.y) - 0.5) * 0.18) * smoothstep(-0.5, -0.1, surface.place.y);
@@ -435,7 +435,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
 
 void finishSurface(Frame* frame, Hit hit, inout Surface surface, float spread, bool detailed) {
     if (has(surface.flags, FLAG_WINDOW)) glimpseRoom(frame, surface, paneAt(frame, hit));
-    if (frame->decalNodeCount > 0) applyDecals(frame, hit.instance, surface, hit.distance * spread, detailed);
+    if (frame->decalNodeCount > 0 && (detailed || !INTERIOR)) applyDecals(frame, hit.instance, surface, hit.distance * spread, detailed);
 }
 
 Surface resolveSurface(Frame* frame, Hit hit, float3 origin, float3 direction, float spread, bool detailed) {

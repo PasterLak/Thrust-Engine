@@ -45,6 +45,11 @@ impl Lane {
             taken: AtomicBool::new(false),
         }
     }
+
+    fn register_thief(&self) {
+        debug_assert!(self.queue.is_empty());
+        let _ = self.stealer.steal();
+    }
 }
 
 struct Shared {
@@ -86,6 +91,7 @@ impl Jobs {
             sleep: Sleep::default(),
             stop: Latch::new(1),
         });
+        shared.lanes[0].register_thief();
         let mut jobs = Self {
             shared,
             threads: Vec::with_capacity(spawned),
@@ -96,6 +102,7 @@ impl Jobs {
                 .name(format!("thrust-job-{index}"))
                 .spawn(move || {
                     CURRENT.set((Arc::as_ptr(&shared), guests + index));
+                    shared.lanes[guests + index].register_thief();
                     Seat::new(&shared, guests + index).work_until(&shared.stop);
                 })
                 .map_err(JobsError::Spawn)?;

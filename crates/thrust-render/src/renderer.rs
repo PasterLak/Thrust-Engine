@@ -1,4 +1,5 @@
 mod bake;
+mod between;
 mod direct;
 mod drawn;
 mod effects;
@@ -21,6 +22,7 @@ mod room_light;
 mod rooms;
 mod shaders;
 mod surface;
+mod upscaling;
 mod vendor;
 
 use crate::Studio;
@@ -59,7 +61,7 @@ use thrust_core::bytemuck::{Zeroable, bytes_of};
 use thrust_core::math::Vec3;
 use thrust_core::world::Origin;
 use thrust_core::{Error, Result};
-use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, PassTiming, Scope};
+use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, PassTiming, Scope, UpscalerVendor};
 use thrust_graph::Graph;
 
 const LIGHT_LIMIT: usize = 64;
@@ -71,6 +73,7 @@ pub use panes::{Lens, MAX_PANES, Pane, Panes};
 #[cfg(test)]
 pub(crate) use projection::projection;
 pub use thrust_scene::Eyes;
+pub use upscaling::UpscalerSupport;
 
 pub struct RendererConfig {
     pub output: [u32; 2],
@@ -142,6 +145,7 @@ pub struct Renderer {
     line_records: Option<u64>,
     hidden: Hidden,
     ripples: Option<Ripples>,
+    between: Option<between::Generation>,
 }
 
 impl Renderer {
@@ -247,6 +251,7 @@ impl Renderer {
             line_records: None,
             hidden: Hidden::default(),
             ripples: None,
+            between: None,
         })
     }
 
@@ -278,6 +283,7 @@ impl Renderer {
         }
         let wide = settings.paper_white.is_some() != self.settings.paper_white.is_some();
         self.apply_upscaling(gpu, settings)?;
+        self.switch_generation(gpu)?;
         if wide && !self.switch_range(gpu)? {
             self.settings.paper_white = None;
             return Err(Error::new(
@@ -323,7 +329,9 @@ impl Renderer {
     }
 
     fn reconstructing(&self) -> bool {
-        self.settings.ray_reconstruction && self.dlss_size.is_some()
+        self.settings.ray_reconstruction
+            && self.dlss_size.is_some()
+            && self.settings.upscaler.vendor() == Some(UpscalerVendor::Dlss)
     }
 
     pub fn render<'a>(
@@ -401,6 +409,7 @@ impl Renderer {
             })?;
         }
         let frames = &frames[..cameras.len()];
+        self.prepare_generation(gpu, &frames[0])?;
         self.restart = false;
         if let Some(scene) = &mut self.scene {
             scene.stir(gpu)?;
@@ -423,6 +432,7 @@ impl Renderer {
         self.graph.execute(&mut commands, |commands, name, work| {
             self.record(commands, name, work, &frames[0])
         })?;
+        self.offer_picture(&mut commands);
         if let Some(scene) = &mut self.scene {
             scene.textures.collect(&mut commands)?;
             scene.settle();

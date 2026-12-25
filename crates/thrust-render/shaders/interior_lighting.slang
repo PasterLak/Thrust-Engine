@@ -1,3 +1,4 @@
+#define THRUST_ROOM_LIGHT
 #include "resampled.slang"
 #include "interior_pixel.slang"
 #include "occlusion.slang"

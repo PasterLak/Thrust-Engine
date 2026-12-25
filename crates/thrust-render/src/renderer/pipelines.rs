@@ -31,7 +31,14 @@ const INDOORS: [Shader; 5] = [
     Shader::InteriorShade,
     Shader::LampCasters,
 ];
-const ON_DEMAND: [Shader; 3] = [Shader::Windows, Shader::Path, Shader::PathFilter];
+const ON_DEMAND: [Shader; 6] = [
+    Shader::Windows,
+    Shader::Path,
+    Shader::PathFilter,
+    Shader::Keep,
+    Shader::Flow,
+    Shader::Between,
+];
 
 #[derive(Clone, Copy)]
 pub(super) enum Flat {

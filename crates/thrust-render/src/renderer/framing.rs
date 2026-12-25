@@ -149,7 +149,7 @@ impl Renderer {
             sky_row: self.sky_pace.first * 8,
             sky_time: self.sky_pace.time,
             overlay_size: overlay
-                .filter(|_| !self.composed)
+                .filter(|_| !self.composed && !self.keeps_pictures())
                 .map_or([0; 2], |(_, size)| size),
             neural_size: self.neural_size.unwrap_or([0; 2]),
             neural_color: neural[0],

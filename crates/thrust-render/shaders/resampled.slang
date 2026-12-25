@@ -3,7 +3,7 @@
 #include "resample.slang"
 
 bool shines(Frame* frame, uint lamp) {
-    return (frame->lights[lamp].flags & LAMP_SHINING) != 0;
+    return !INTERIOR && (frame->lights[lamp].flags & LAMP_SHINING) != 0;
 }
 
 void resampledLight(Frame* frame, uint2 pixel, float distance, float3 position, float3 origin, float3 normal, float3 shading, bool foliage, Bounce fresh, float total, uint rays, inout Random random, out float3 indirect, out float3 lamps) {

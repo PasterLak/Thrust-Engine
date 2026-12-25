@@ -62,9 +62,12 @@ pub(super) enum Shader {
     InteriorCompose,
     InteriorShade,
     LampCasters,
+    Keep,
+    Flow,
+    Between,
 }
 
-pub(super) const COMPUTE: [&str; 54] = [
+pub(super) const COMPUTE: [&str; 57] = [
     "sky_map",
     "gbuffer",
     "lighting",
@@ -119,6 +122,9 @@ pub(super) const COMPUTE: [&str; 54] = [
     "interior_compose",
     "interior_shade",
     "lamp_casters",
+    "keep",
+    "flow",
+    "between",
 ];
 pub(super) const DRAWING: [(&str, Stage); 18] = [
     ("cluster_mesh", Stage::Mesh),

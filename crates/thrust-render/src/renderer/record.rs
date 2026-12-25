@@ -57,10 +57,11 @@ pub(super) enum Work {
     Rebuild(BlasId),
     BuildScene,
     Dlss,
+    Enlarge,
     Neural,
     ClearRoomShadows,
     RoomShadows(u64),
-    Quads(QuadPush, u32, bool),
+    Quads(QuadPush, u32, bool, ImageId),
     Sprites(Layer),
     Ruts(Press),
 }
@@ -192,12 +193,13 @@ impl Renderer {
                 Ok(())
             }
             Work::Dlss => self.run_dlss(commands, data),
+            Work::Enlarge => self.run_upscaler(commands, name, data),
             Work::Neural => self.run_neural(commands, data),
-            Work::Quads(push, instances, clear) => {
+            Work::Quads(push, instances, clear, screen) => {
                 commands.draw(&Drawing {
                     name,
                     pipeline: self.pipelines.quads(self.settings.paper_white.is_some()),
-                    color: self.screen(),
+                    color: *screen,
                     size: self.output,
                     clear: *clear,
                     push: bytes_of(push),

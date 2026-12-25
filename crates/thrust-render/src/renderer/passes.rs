@@ -121,6 +121,7 @@ impl Renderer {
             });
         }
         self.declare_panes(&mut declaring, frames, addresses);
+        self.declare_generation(&mut declaring, data, frame);
         self.declare_sheet(&mut declaring, frame);
         self.graph = graph;
     }
@@ -196,6 +197,9 @@ impl Renderer {
     }
 
     fn declare_surroundings(&self, declaring: &mut Declaring<'_>, data: &FrameData, frame: u64) {
+        if self.rooms.is_some() {
+            return;
+        }
         let (t, push, complete) = (&self.targets, plain(frame), data.reset != 0);
         if let Some(sea) = t.sea.as_ref().filter(|_| self.sea_pace.due) {
             let push = PushData {

@@ -29,5 +29,5 @@ pub use simplify::simplify_surface;
 pub use store::AssetStore;
 pub use texture::{
     Texture, TextureCoding, TextureJob, TextureKind, decode_heights, decode_picture, load_texture,
-    load_texture_as, load_textures,
+    load_texture_as, load_textures, texture_size,
 };

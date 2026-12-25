@@ -1,5 +1,5 @@
-use crate::context::has_ray_query;
 use crate::failed;
+use crate::features::has_ray_query;
 use crate::host::{DeviceHost, handle, pointer};
 use ash::{khr, vk};
 use thrust_core::{Error, Result};

@@ -73,6 +73,7 @@ impl Renderer {
         }
         self.forget_paths(gpu)?;
         self.output = output;
+        self.resize_generation(gpu)?;
         self.previous = None;
         self.restart = true;
         if self.dlss_size.take().is_some() {
@@ -164,10 +165,14 @@ impl Renderer {
             return Ok(());
         }
         let push = quads.push_data(gpu, self.output, self.settings.paper_white)?;
-        let screen = Resource::Image(self.screen());
-        self.graph
-            .pass("quads", Work::Quads(push, count, clear))
-            .writes(Usage::Target, &[screen]);
+        for screen in [Some(self.screen()), self.generated_picture()]
+            .into_iter()
+            .flatten()
+        {
+            self.graph
+                .pass("quads", Work::Quads(push, count, clear, screen))
+                .writes(Usage::Target, &[Resource::Image(screen)]);
+        }
         Ok(())
     }
 
@@ -176,6 +181,7 @@ impl Renderer {
         if let Some(quads) = &mut self.quads {
             quads.upload(gpu)?;
         }
+        self.rest_generation();
         self.graph.begin();
         self.declare_quads(gpu, true)?;
         self.graph.prepare(gpu)?;

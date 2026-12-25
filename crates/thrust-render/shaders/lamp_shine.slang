@@ -8,6 +8,10 @@ static const uint LAMP_SPOT = 2;
 static const uint LAMP_PANEL = 4;
 static const uint LAMP_SHINING = 8;
 static const uint NO_LAMP = 0xffffffff;
+bool lampIs(Light light, uint kind) {
+    return !INTERIOR && (light.flags & kind) != 0;
+}
+
 static const uint2 PROFILE_SIZE = uint2(32, 64);
 
 float lampPower(Frame* frame, Light light) {
@@ -26,7 +30,7 @@ float profileStrength(Frame* frame, uint profile, float3 away, float3 axis, floa
     return lerp(above, below, part.y);
 }
 
-float3 lampShine(Frame* frame, Light light, float3 away) {
+float3 lampShine(Frame* frame, Light light, float3 away, bool textured = true) {
     float3 color = light.color * lampPower(frame, light);
     if ((light.flags & LAMP_SPOT) != 0) {
         float3 axis = decodeVertexNormal(light.axis);
@@ -34,16 +38,16 @@ float3 lampShine(Frame* frame, Light light, float3 away) {
         float share = saturate((along - light.shape.x) * light.shape.y);
         if (share <= 0.0) return float3(0.0);
         color *= share * share;
-        if (light.cookie != NO_LAMP) {
+        if (textured && light.cookie != NO_LAMP) {
             float3 up = decodeVertexNormal(light.up);
             float edge = max(light.shape.x, 0.05);
             float spread = edge / sqrt(max(1.0 - edge * edge, 1e-4));
             float2 uv = float2(dot(away, cross(axis, up)), -dot(away, up)) * (spread * 0.5 / max(along, 1e-3)) + 0.5;
-            if (isRich(frame) && frame->interior.beam != 0 && all(light.position == frame->lights[frame->interior.beam - 1].position)) color *= torchPattern(uv);
+            if (PRECISE && isRich(frame) && frame->interior.beam != 0 && all(light.position == frame->lights[frame->interior.beam - 1].position)) color *= torchPattern(uv);
             color *= sampleMap(frame->materials[light.cookie].albedo, uv, 1.0).rgb;
         }
     }
-    if (light.profile != NO_LAMP) {
+    if (!INTERIOR && light.profile != NO_LAMP) {
         color *= profileStrength(frame, light.profile, away, decodeVertexNormal(light.axis), decodeVertexNormal(light.up));
     }
     return color;
