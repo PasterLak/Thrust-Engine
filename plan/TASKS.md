@@ -96,3 +96,4 @@ Performance and hardware reach:
 - [x] X.33 | 023 | Glass pass below 2 ms with two eyes, now 3.0 ms in a room full of panes | `thrust-vr-lab --tour shots --measure 0.45 --only glass`
 - [ ] X.34 | 021 | A long run in a worn headset, with times per pass and the lens mask on and off | 10 minutes without a missed frame at the rate of the headset
 - [ ] X.27 | 004 | Raster-only path with clustered lighting for GPUs without ray query | ThrustVillage runs with ray query disabled
+- [x] X.50 | 035 | `thrust-navigation`: walkable mesh, search, avoidance in groups, simple behaviour | 200 walkers pass a narrow door, 1000 walkers cost less than 1 ms a step

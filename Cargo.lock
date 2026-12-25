@@ -2420,6 +2420,7 @@ dependencies = [
  "thrust-asset",
  "thrust-core",
  "thrust-gl",
+ "thrust-navigation",
  "thrust-physics",
  "thrust-platform",
  "thrust-reflect",
@@ -2520,6 +2521,14 @@ dependencies = [
  "thrust-gl",
  "thrust-platform",
  "thrust-raster",
+]
+
+[[package]]
+name = "thrust-navigation"
+version = "0.1.0"
+dependencies = [
+ "thrust-core",
+ "thrust-spatial",
 ]
 
 [[package]]

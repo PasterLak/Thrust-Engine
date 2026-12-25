@@ -35,6 +35,7 @@
 | 032 | 032-character.md | third-person person: movement, camera, live animation, falling, mannequin |
 | 033 | 033-direct-light.md | cheap picture without rays, shadow maps, single ray effects on top |
 | 034 | 034-strategy-worlds.md | painted models, blended ground, tints, shroud, ruts |
+| 035 | 035-navigation.md | ways for characters moved by the computer: walkable ground, search, avoidance, simple behaviour |
 | 037 | 037-spatial-audio.md | sound around the head, walls, doors, echo, voices |
 | 038 | 038-vendor-upscalers.md | FSR and XeSS: libraries, inputs, render sizes, measured cost |
 | - | decisions.md | choices made, open questions |
