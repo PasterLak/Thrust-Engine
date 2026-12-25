@@ -10,9 +10,14 @@ use thrust_graph::Graph;
 const FEWEST_PIXELS: u32 = 1_000_000;
 
 impl Renderer {
+    pub(super) fn shares_bounce(&self) -> bool {
+        self.settings.shared_bounce && self.reservoirs.is_none() && self.studio.is_none()
+    }
+
     pub(super) fn clusters(&self) -> Option<&ClusterBuffers> {
         let [width, height] = self.internal_size();
-        if !self.settings.raster || width * height < FEWEST_PIXELS {
+        let worthwhile = self.settings.raster && width * height >= FEWEST_PIXELS;
+        if !worthwhile && !self.lights_directly() {
             return None;
         }
         self.pipelines.clusters?;

@@ -39,6 +39,7 @@ fn floor() -> SceneDesc {
         meshes: vec![SceneMesh {
             parts: vec![(0, mesh)],
             flexible: false,
+            reach: 0.0,
         }],
         instances: vec![Instance {
             mesh: 0,

@@ -61,7 +61,12 @@ void main(uint3 id: SV_DispatchThreadID) {
     float phase = (forward * 0.75 + 0.35) / (4.0 * PI);
     float3 light = float3(0.0);
     if (density > 0.0002) {
-        float visible = traceVisibility(frame, position, key, 300.0) * cloudShadow(frame, position);
+#ifdef THRUST_NO_RAYS
+        float visible = sunMap(frame, position, key);
+#else
+        float visible = traceVisibility(frame, position, key, 300.0);
+#endif
+        visible *= cloudShadow(frame, position);
         light += frame->lightColor * PI * phase * visible;
     }
     light += skyRadiance(frame, float3(0.0, 1.0, 0.0), 8.0) * 0.55;

@@ -17,6 +17,7 @@ pub struct Compiler {
 pub enum Stage {
     Compute,
     Mesh,
+    Vertex,
     Fragment,
 }
 
@@ -25,6 +26,7 @@ impl Stage {
         match self {
             Self::Compute => "compute",
             Self::Mesh => "mesh",
+            Self::Vertex => "vertex",
             Self::Fragment => "fragment",
         }
     }

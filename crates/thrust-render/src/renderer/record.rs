@@ -4,9 +4,12 @@ use super::projection::view_matrices;
 use super::shaders::Shader;
 use crate::clusters::ClusterBuffers;
 use crate::frame::{FrameData, PushData};
+use crate::quads::QuadPush;
+use crate::ruts::Press;
+use crate::sprites::Layer;
 use thrust_core::Result;
 use thrust_core::bytemuck::bytes_of;
-use thrust_gpu::{BlasId, Commands, Dispatch, Groups, ImageId, MeshDraw, Raster};
+use thrust_gpu::{BlasId, Commands, Dispatch, Drawing, Groups, ImageId, MeshDraw, Raster};
 
 #[derive(Clone, Copy)]
 pub(super) enum Work {
@@ -16,6 +19,8 @@ pub(super) enum Work {
         groups: Groups,
     },
     ClearRaster,
+    ClearShadows,
+    Shadow(u32, u64),
     Draw {
         push: PushData,
     },
@@ -30,6 +35,9 @@ pub(super) enum Work {
     BuildScene,
     Dlss,
     Neural,
+    Quads(QuadPush, u32, bool),
+    Sprites(Layer),
+    Ruts(Press),
 }
 
 impl Renderer {
@@ -43,17 +51,22 @@ impl Renderer {
         match work {
             Work::Dispatch { shader, push, groups } => commands.dispatch(&Dispatch {
                 name,
-                pipeline: self.pipelines.compute(*shader),
+                pipeline: self.pipelines.compute(*shader)?,
                 push: bytes_of(push),
                 groups: *groups,
             }),
             Work::ClearRaster => match self.clusters() {
                 Some(clusters) => {
                     commands.clear_buffer(clusters.work, ClusterBuffers::closeness())?;
-                    commands.write_buffer(clusters.work, clusters.head())
+                    commands.write_buffer(clusters.work, bytes_of(&clusters.head(self.lights_directly())))
                 }
                 None => Ok(()),
             },
+            Work::ClearShadows => match self.maps() {
+                Some(shadows) => commands.write_buffer(shadows.work, shadows.head()),
+                None => Ok(()),
+            },
+            Work::Shadow(view, frame) => self.draw_shadow(commands, name, *view, *frame),
             Work::Draw { push } => self.draw(commands, name, push, data),
             Work::Deform { push } => self.deform(commands, name, push),
             Work::Mips(image) => {
@@ -68,7 +81,7 @@ impl Renderer {
             }
             Work::Refit => {
                 if let Some(scene) = &self.scene {
-                    commands.refit_blas(name, &scene.flexible);
+                    commands.refit_blas(name, &scene.stirred);
                 }
                 Ok(())
             }
@@ -81,11 +94,50 @@ impl Renderer {
                 Ok(())
             }
             Work::BuildScene => {
-                commands.build_tlas(name);
+                commands.build_tlas(name, data.instance_count);
                 Ok(())
             }
             Work::Dlss => self.run_dlss(commands, data),
             Work::Neural => self.run_neural(commands, data),
+            Work::Quads(push, instances, clear) => {
+                commands.draw(&Drawing {
+                    name,
+                    pipeline: self.pipelines.quads(self.settings.paper_white.is_some()),
+                    color: self.screen(),
+                    size: self.output,
+                    clear: *clear,
+                    push: bytes_of(push),
+                    vertices: 6,
+                    instances: *instances,
+                });
+                Ok(())
+            }
+            Work::Sprites(layer) => {
+                commands.draw(&Drawing {
+                    name,
+                    pipeline: self.pipelines.sprites[usize::from(layer.covers)],
+                    color: self.targets.frame.hdr,
+                    size: data.size,
+                    clear: false,
+                    push: bytes_of(&layer.push),
+                    vertices: 6,
+                    instances: layer.count,
+                });
+                Ok(())
+            }
+            Work::Ruts(press) => {
+                commands.draw(&Drawing {
+                    name,
+                    pipeline: self.pipelines.ruts[usize::from(press.fades)],
+                    color: press.picture,
+                    size: press.size,
+                    clear: press.clear,
+                    push: bytes_of(&press.push),
+                    vertices: 6,
+                    instances: press.count,
+                });
+                Ok(())
+            }
         }
     }
 
@@ -106,7 +158,7 @@ impl Renderer {
         });
         commands.raster(&Raster {
             name,
-            color: self.targets.frame.visibility,
+            color: Some(self.targets.frame.visibility),
             depth: self.targets.frame.drawn_depth,
             size: data.size,
             clear: push.source == 0,
@@ -117,8 +169,9 @@ impl Renderer {
     }
 
     fn deform(&self, commands: &mut Commands<'_>, name: &'static str, push: &PushData) -> Result<()> {
-        let groups = self.scene.iter().flat_map(|scene| &scene.deform_groups);
-        for (index, groups) in groups.enumerate().filter(|(_, groups)| **groups > 0) {
+        let scene = self.scene.iter();
+        let work = scene.flat_map(|scene| scene.poses.iter().zip(&scene.deform_groups));
+        for (index, (_, groups)) in work.enumerate().filter(|(_, (pose, _))| pose.stale > 0) {
             let push = PushData {
                 source: index as u32,
                 target: commands.frame_slot() as u32,
@@ -126,7 +179,7 @@ impl Renderer {
             };
             commands.dispatch(&Dispatch {
                 name,
-                pipeline: self.pipelines.compute(Shader::Deform),
+                pipeline: self.pipelines.compute(Shader::Deform)?,
                 push: bytes_of(&push),
                 groups: Groups::Count([*groups, 1]),
             })?;

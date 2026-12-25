@@ -21,6 +21,7 @@ impl ImageId {
 pub enum BufferKind {
     Device,
     Upload,
+    Shared,
     Readback,
     AccelStorage,
 }
@@ -123,7 +124,7 @@ pub(crate) struct Image {
     pub storage_view: vk::ImageView,
     pub desc: ImageDesc,
     pub streamed: Option<StreamSlice>,
-    pub dedicated: Option<Slice>,
+    pub owned: Option<Slice>,
 }
 
 impl Buffer {
@@ -156,7 +157,7 @@ impl Buffer {
         let coherent = vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
         let flags = match kind {
             BufferKind::Device | BufferKind::AccelStorage => vk::MemoryPropertyFlags::DEVICE_LOCAL,
-            BufferKind::Upload => coherent,
+            BufferKind::Upload | BufferKind::Shared => coherent,
             BufferKind::Readback => coherent | vk::MemoryPropertyFlags::HOST_CACHED,
         };
         let size = size.max(16);
@@ -164,7 +165,16 @@ impl Buffer {
         let raw = unsafe { context.device.create_buffer(&info, None) }.map_err(failed("create buffer"))?;
         let mut needs = unsafe { context.device.get_buffer_memory_requirements(raw) };
         needs.alignment = needs.alignment.max(context.scratch_alignment).max(256);
-        let slice = memory.allocate(context, needs, flags, true, transient)?;
+        let near = match kind {
+            BufferKind::Shared => memory
+                .allocate_near(context, needs, flags | vk::MemoryPropertyFlags::DEVICE_LOCAL)
+                .ok(),
+            _ => None,
+        };
+        let slice = match near {
+            Some(slice) => slice,
+            None => memory.allocate(context, needs, flags, true, transient)?,
+        };
         unsafe { context.device.bind_buffer_memory(raw, slice.memory, slice.offset) }
             .map_err(failed("bind buffer"))?;
         let address = unsafe {
@@ -182,7 +192,7 @@ impl Buffer {
 
     pub fn destroy(&self, context: &Context, memory: &mut Memory) {
         unsafe { context.device.destroy_buffer(self.raw, None) };
-        memory.release_dedicated(context, self.slice);
+        memory.release(context, self.slice);
     }
 }
 
@@ -197,7 +207,9 @@ impl Image {
             false,
             false,
         )?;
-        Self::bind(context, raw, desc, slice, None)
+        let mut image = Self::bind(context, raw, desc, slice, None)?;
+        image.owned = Some(slice);
+        Ok(image)
     }
 
     pub fn target(context: &Context, memory: &mut Memory, desc: ImageDesc) -> Result<Self> {
@@ -205,7 +217,7 @@ impl Image {
         let needs = unsafe { context.device.get_image_memory_requirements(raw) };
         let slice = memory.allocate(context, needs, vk::MemoryPropertyFlags::DEVICE_LOCAL, false, true)?;
         let mut image = Self::bind(context, raw, desc, slice, None)?;
-        image.dedicated = Some(slice);
+        image.owned = Some(slice);
         Ok(image)
     }
 
@@ -231,7 +243,7 @@ impl Image {
             storage_view: vk::ImageView::null(),
             desc,
             streamed: None,
-            dedicated: None,
+            owned: None,
         }
     }
 
@@ -263,7 +275,7 @@ impl Image {
             storage_view,
             desc,
             streamed,
-            dedicated: None,
+            owned: None,
         })
     }
 
@@ -283,7 +295,9 @@ pub(crate) fn create_raw(context: &Context, desc: ImageDesc) -> Result<vk::Image
     }
     match desc.format {
         Format::Depth32Float => usage |= vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
-        Format::R32Uint => usage |= vk::ImageUsageFlags::COLOR_ATTACHMENT,
+        Format::R32Uint | Format::Rgba8Unorm | Format::Rgba16Float | Format::Rg16Float => {
+            usage |= vk::ImageUsageFlags::COLOR_ATTACHMENT
+        }
         _ => {}
     }
     let info = vk::ImageCreateInfo::default()

@@ -143,7 +143,9 @@ impl Gpu {
         for raw in raws {
             unsafe { self.context.accel.destroy_acceleration_structure(raw, None) };
         }
-        self.accels.extend(compact.into_iter().map(|accel| (accel, None)));
+        for accel in compact {
+            self.add_blas(accel, None);
+        }
         Ok(())
     }
 

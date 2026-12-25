@@ -12,6 +12,11 @@ static const uint USE_EDGES = 64;
 static const uint USE_MORE_RAYS = 128;
 static const uint USE_RECONSTRUCTION = 256;
 static const uint USE_RESAMPLING = 512;
+static const uint USE_LEAN = 1024;
+static const uint USE_DIRECT = 2048;
+static const uint USE_SHADOW_RAYS = 4096;
+static const uint SHADOW_VIEWS = 4;
+static const uint ROOF_VIEW = 3;
 static const float FAR = 20000.0;
 
 struct Vertex {
@@ -67,6 +72,8 @@ struct InstanceRecord {
     uint packed;
     uint kind;
     float4 motion;
+    uint tint;
+    uint padding[3];
 };
 
 struct AnimatedInstance {
@@ -79,8 +86,9 @@ struct AnimatedInstance {
 struct GuideRecord {
     float4 now[3];
     float4 before[3];
-    uint mask;
-    uint padding[3];
+    uint packed;
+    uint tint;
+    uint2 blas;
 };
 
 struct DeformRecord {
@@ -158,7 +166,10 @@ struct MeshRecord {
     uint firstCluster;
     uint clusterCount;
     uint triangles;
-    uint drips;
+    uint traits;
+    uint coarseCluster;
+    uint coarseCount;
+    uint2 padding;
 };
 
 struct ClusterRef {
@@ -186,6 +197,27 @@ struct RasterHead {
     uint* closeness;
 };
 
+struct ShadowView {
+    float4 rows[3];
+    float texel;
+    float scale;
+    uint map;
+    uint due;
+};
+
+struct ShadowHead {
+    uint groups[4];
+    uint draws[24];
+    uint drawn[8];
+    ShadowView views[SHADOW_VIEWS];
+    ClusterRef* items;
+    ClusterRef* candidates;
+    uint limit;
+    uint candidateCount;
+    uint candidateLimit;
+    uint padding;
+};
+
 struct VolumeRecord {
     float3 position;
     float reach;
@@ -203,6 +235,61 @@ struct VolumeRecord {
     float detail;
     float lightStep;
     uint padding;
+};
+
+struct Shroud {
+    float2 origin;
+    float2 inverse;
+    uint2 cells;
+    float dimBrightness;
+    float dimSaturation;
+    float dimGamma;
+    float darkBrightness;
+    float outsideValue;
+    float outsideFade;
+    uint* values;
+};
+
+struct Rut {
+    float2 place;
+    float2 heading;
+    float2 half;
+    float kind;
+    float strength;
+};
+
+struct Ruts {
+    float2 origin;
+    float2 inverse;
+    float2 texel;
+    uint picture;
+    float strength;
+    float faintest;
+    uint snowy;
+    uint loose;
+    uint padding;
+    float2 fade;
+    Rut* list;
+};
+
+struct Sprite {
+    float3 position;
+    float size;
+    float3 color;
+    float opacity;
+    float4 axis;
+    uint shape;
+    float seed;
+    float age;
+    float heat;
+};
+
+struct Sprites {
+    Sprite* list;
+    uint noise;
+    float glow;
+    float haze;
+    uint padding[3];
 };
 
 struct Frame {
@@ -314,7 +401,15 @@ struct Frame {
     float aurora;
     float snow;
     float snowfall;
-    uint spare[2];
+    Shroud* shroud;
+    Ruts* ruts;
+    Sprites* sprites;
+    ShadowHead* shadows;
+    uint2 spare;
+    float fill;
+    uint skyTurn;
+    uint skyRow;
+    float skyTime;
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;
@@ -348,6 +443,7 @@ struct Push {
 static const uint NO_TEXTURE = 0xffffffff;
 static const float WINDOW_KIND = 0.2;
 static const float SNOW_KIND = 0.15;
+static const float GILDED_KIND = 0.05;
 static const uint FLAG_FOLIAGE = 1;
 static const uint FLAG_WET = 2;
 static const uint FLAG_WINDOW = 4;
@@ -367,6 +463,11 @@ static const uint FLAG_CLOTH = 32768;
 static const uint FLAG_TARMAC = 65536;
 static const uint FLAG_WAX = 131072;
 static const uint FLAG_BIRCH = 262144;
+static const uint FLAG_PAINTED = 524288;
+static const uint FLAG_LAYERED = 1048576;
+static const uint FLAG_RUSTED = 2097152;
+static const uint FLAG_SHEER = 4194304;
+static const uint FLAG_GILDED = 8388608;
 static const uint FLAG_GLOW = 1u << 24;
 static const uint FLAG_INK = 1u << 25;
 static const uint FLAG_PIT = 1u << 26;
@@ -375,7 +476,14 @@ static const uint FLAG_SHELL = 1u << 28;
 static const uint FLAG_VEIL = 1u << 29;
 [vk::constant_id(0)] const bool STUDIO = false;
 [vk::constant_id(1)] const bool PARK_HIDDEN = false;
+[vk::constant_id(3)] const uint FEATURES = 0xffffffff;
+static const uint FEATURE_TEXTURED = 1u << 30;
 static const float MATTE_KIND = 0.1;
+
+bool has(uint flags, uint wanted) {
+    return (FEATURES & wanted) != 0 && (flags & wanted) != 0;
+}
+
 static const uint FLAG_LEAFY = FLAG_FOLIAGE | FLAG_GRASS | FLAG_NEEDLES;
 static const float SHELTER_EXTENT = 256.0;
 static const uint2 FOG_TILE = uint2(128, 72);
@@ -534,6 +642,14 @@ float4 sampleFog(uint slot, float2 uv, float slice) {
     float2 a = (texel + float2(uint2(near % FOG_GRID.x, near / FOG_GRID.x) * FOG_TILE)) / extent;
     float2 b = (texel + float2(uint2(far % FOG_GRID.x, far / FOG_GRID.x) * FOG_TILE)) / extent;
     return lerp(textures[slot].SampleLevel(samplers[1], a, 0.0), textures[slot].SampleLevel(samplers[1], b, 0.0), level - float(near));
+}
+
+bool mirrorsScene(Frame* frame) {
+#ifdef THRUST_NO_RAYS
+    return false;
+#else
+    return (frame->features & (USE_DIRECT | USE_REFLECTIONS)) != USE_DIRECT;
+#endif
 }
 
 float openToSky(Frame* frame, float3 position) {

@@ -16,8 +16,8 @@ float snowRelief(float2 p, float cone) {
 
 float snowCover(Frame* frame, Surface surface, float cone, float lumps) {
     float3 p = surface.position;
-    bool grass = (surface.flags & FLAG_GRASS) != 0;
-    bool leafy = (surface.flags & FLAG_LEAFY) != 0;
+    bool grass = has(surface.flags, FLAG_GRASS);
+    bool leafy = has(surface.flags, FLAG_LEAFY);
     float shore = smoothstep(0.18, 0.6, p.y + (lumps - 0.5) * 0.35);
     float open = openToSky(frame, p + float3(0.0, leafy ? 0.3 : 0.12, 0.0));
     float reached = smoothstep(0.1, 0.75, open + (lumps - 0.5) * 0.5) * shore;
@@ -31,14 +31,14 @@ float snowCover(Frame* frame, Surface surface, float cone, float lumps) {
 
 void applySnow(Frame* frame, inout Surface surface, float cone, bool detailed) {
     if (STUDIO || frame->snow <= 0.0 || surface.position.y < 0.0) return;
-    if ((surface.flags & (FLAG_LAMP | FLAG_DRIP | FLAG_WAX | FLAG_CLOTH)) != 0) return;
+    if (has(surface.flags, FLAG_LAMP | FLAG_DRIP | FLAG_WAX | FLAG_CLOTH)) return;
     float3 p = surface.position;
     float2 q = p.xz + p.y * 0.31;
     float near = saturate(1.7 - cone * 2.5);
     float lumps = lerp(fbm(q * 0.11, 4), fbm(q * 1.9, 3), near);
     float cover = snowCover(frame, surface, cone, lumps);
     if (cover <= 0.0) return;
-    bool leafy = (surface.flags & FLAG_LEAFY) != 0;
+    bool leafy = has(surface.flags, FLAG_LEAFY);
     float3 packed = lerp(SNOW_COLOR, float3(0.5, 0.5, 0.52), surface.ruts * 0.8);
     surface.albedo = lerp(surface.albedo, packed, cover);
     surface.roughness = lerp(surface.roughness, 0.92, cover);

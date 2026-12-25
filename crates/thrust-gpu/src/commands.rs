@@ -1,7 +1,7 @@
 use crate::device::{FrameSlot, Gpu, MAX_PASSES, PUSH_BYTES, PipelineId};
 use crate::failed;
 use crate::resources::{BufferId, ImageId, color_layer, color_range};
-use crate::swapchain::{Swapchain, wide_range_format};
+use crate::swapchain::{Pacing, Swapchain, wide_range_format};
 use ash::vk;
 use thrust_core::{Error, Result};
 
@@ -123,10 +123,9 @@ impl Commands<'_> {
     pub(crate) fn bind_resources(&self) {
         let gpu = &self.gpu;
         let points = [vk::PipelineBindPoint::COMPUTE, vk::PipelineBindPoint::GRAPHICS];
-        let count = 1 + usize::from(gpu.context.mesh.is_some());
-        for point in &points[..count] {
+        for point in points {
             let device = &gpu.context.device;
-            unsafe { device.cmd_bind_descriptor_sets(self.raw, *point, gpu.layout, 0, &[gpu.set], &[]) };
+            unsafe { device.cmd_bind_descriptor_sets(self.raw, point, gpu.layout, 0, &[gpu.set], &[]) };
         }
     }
 
@@ -377,6 +376,17 @@ impl Gpu {
         Ok(granted)
     }
 
+    pub fn set_pacing(&mut self, pacing: Pacing) -> Result<()> {
+        if pacing == self.pacing {
+            return Ok(());
+        }
+        self.pacing = pacing;
+        match &self.swapchain {
+            Some(chain) => self.recreate_swapchain([chain.extent.width, chain.extent.height]),
+            None => Ok(()),
+        }
+    }
+
     fn ensure_swapchain(&mut self, size: [u32; 2]) -> Result<()> {
         let fits = self
             .swapchain
@@ -392,7 +402,7 @@ impl Gpu {
     fn recreate_swapchain(&mut self, size: [u32; 2]) -> Result<()> {
         self.wait_idle()?;
         let old = self.swapchain.take();
-        let new = Swapchain::new(&self.context, size, old.as_ref(), self.wide_range)?;
+        let new = Swapchain::new(&self.context, size, old.as_ref(), self.wide_range, self.pacing)?;
         if let Some(old) = old {
             old.destroy(&self.context);
         }

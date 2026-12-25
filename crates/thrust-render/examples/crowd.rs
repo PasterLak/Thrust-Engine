@@ -58,6 +58,7 @@ fn scene() -> SceneDesc {
         .map(|material| SceneMesh {
             parts: vec![(material, ball(RINGS, 2.0 + material as f32))],
             flexible: false,
+            reach: 0.0,
         })
         .collect();
     let half = SIDE as f32 * SPACING * 0.5;

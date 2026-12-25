@@ -95,15 +95,33 @@ uint primaryMask(Frame* frame) {
     return frame->rain > 0.05 ? 7 : 3;
 }
 
+bool offerClusters(RasterHead* head, uint index, uint firstCluster, uint clusterCount) {
+    uint first;
+    InterlockedAdd(head->candidateCount, clusterCount, first);
+    if (first >= head->limit) return false;
+    uint end = min(first + clusterCount, head->limit);
+    bool fits = first + clusterCount <= head->limit;
+    for (uint i = first; i < end; i++) {
+        head->candidates[i].instance = fits ? index : NO_INSTANCE;
+        head->candidates[i].cluster = firstCluster + i - first;
+    }
+    InterlockedMax(head->firstGroups[0], (end + 63) / 64);
+    return fits;
+}
+
+float pixelRadius(Frame* frame, float3 center, float radius) {
+    float distance = length(center - frame->eye);
+    return distance > radius ? radius / max(distance, 1e-3) * float(frame->size.y) / frame->tanY * 0.5 : FAR;
+}
+
 bool sendToRaster(Frame* frame, uint index, AnimatedInstance instance, MeshRecord mesh) {
     static const float PIXELS_PER_TRIANGLE = 3.0;
     static const float COARSE_PIXELS = 8.0;
-    if (mesh.clusterCount == 0 || (mesh.drips != 0 && frame->rain > 0.0)) return false;
+    if (mesh.clusterCount == 0 || has(mesh.traits, MESH_UNBOUNDED) || (has(mesh.traits, MESH_DRIPS) && frame->rain > 0.0)) return false;
     float3 center = place(instance.rows, mesh.center);
     float radius = mesh.radius * stretch(instance.rows);
-    float distance = length(center - frame->eye);
-    float across = radius / max(distance, 1e-3) * float(frame->size.y) / frame->tanY * 0.5;
-    float density = distance > radius ? PI * across * across / float(mesh.triangles) : FAR;
+    float across = pixelRadius(frame, center, radius);
+    float density = PI * across * across / float(mesh.triangles);
     if (density < PIXELS_PER_TRIANGLE) return false;
     RasterHead* head = frame->raster;
     uint first;
@@ -111,23 +129,24 @@ bool sendToRaster(Frame* frame, uint index, AnimatedInstance instance, MeshRecor
         InterlockedAdd(head->fineCount, mesh.clusterCount, first);
         if (first + mesh.clusterCount > head->limit / 2) return false;
     }
-    InterlockedAdd(head->candidateCount, mesh.clusterCount, first);
-    if (first >= head->limit) return false;
-    uint end = min(first + mesh.clusterCount, head->limit);
-    bool fits = first + mesh.clusterCount <= head->limit;
-    for (uint i = first; i < end; i++) {
-        head->candidates[i].instance = fits ? index : NO_INSTANCE;
-        head->candidates[i].cluster = mesh.firstCluster + i - first;
-    }
-    InterlockedMax(head->firstGroups[0], (end + 63) / 64);
-    return fits;
+    return offerClusters(head, index, mesh.firstCluster, mesh.clusterCount);
 }
+
+static const float FAINTEST = 0.12;
+static const float FINE_PIXELS = 3.0;
 
 void choosePath(Frame* frame, uint index, inout AnimatedInstance instance, MeshRecord mesh, bool trampled) {
     if (frame->raster == nullptr || ((instance.packed >> 24) & primaryMask(frame)) == 0) return;
     float3 center = place(instance.rows, mesh.center);
     float radius = mesh.radius * stretch(instance.rows) * (trampled ? 1.5 : 1.0);
     if (outsideView(frame, center, radius)) return;
+    if ((frame->features & USE_DIRECT) != 0) {
+        float across = pixelRadius(frame, center, radius);
+        if (across < FAINTEST || mesh.clusterCount == 0) return;
+        bool coarse = PI * across * across < FINE_PIXELS * float(mesh.triangles);
+        offerClusters(frame->raster, index, coarse ? mesh.coarseCluster : mesh.firstCluster, coarse ? mesh.coarseCount : mesh.clusterCount);
+        return;
+    }
     if (!trampled && sendToRaster(frame, index, instance, mesh)) return;
     markTraced(frame, center, radius);
     instance.packed |= TRACED_BIT;
@@ -136,6 +155,14 @@ void choosePath(Frame* frame, uint index, inout AnimatedInstance instance, MeshR
 MeshRecord meshOf(Frame* frame, uint packed) {
     if (frame->raster == nullptr) return {};
     return frame->raster->meshes[packed & 0xffffff];
+}
+
+bool staysUnseen(Frame* frame, InstanceRecord record) {
+    static const float SWAY = 1.5;
+    if (record.kind > 1) return false;
+    MeshRecord mesh = frame->raster->meshes[record.packed & 0xffffff];
+    float reach = SWAY * stretch(record.rows);
+    return !reachesView(frame, place(record.rows, mesh.center), mesh.radius * reach + length(mesh.center) * (reach - reach / SWAY));
 }
 
 [shader("compute")]
@@ -148,10 +175,10 @@ void main(uint3 id: SV_DispatchThreadID) {
     if (record.kind == 5) {
         GuideRecord guide = frame->guides[uint(record.motion.x)];
         output.rows = guide.now;
-        output.packed = (record.packed & 0xffffff) | (guide.mask << 24);
+        output.packed = guide.packed;
         output.flags = 1u << 24;
-        output.blas = record.blas;
-        choosePath(frame, id.x, output, meshOf(frame, record.packed), false);
+        output.blas = guide.blas;
+        choosePath(frame, id.x, output, meshOf(frame, guide.packed), false);
         park(output, id.x);
         frame->animated[id.x] = output;
         for (int row = 0; row < 3; row++) frame->previousTransforms[id.x * 3 + row] = guide.before[row];
@@ -170,6 +197,7 @@ void main(uint3 id: SV_DispatchThreadID) {
         for (int row = 0; row < 3; row++) frame->previousTransforms[id.x * 3 + row] = earlier[row];
         return;
     }
+    if ((frame->features & USE_DIRECT) != 0 && frame->reset == 0 && staysUnseen(frame, record)) return;
     pose(frame, record, frame->time, output.rows);
     bool hidden = outOfSeason(frame, record) || record.kind == 4 && !detailVisible(record, frame->eye.xz);
     output.packed = hidden ? record.packed & 0xffffff : record.packed;

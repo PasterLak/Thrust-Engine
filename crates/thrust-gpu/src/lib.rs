@@ -7,10 +7,12 @@ mod context;
 mod device;
 #[cfg(all(feature = "dlss", windows))]
 mod dlss;
+mod groups;
 mod heap;
 mod memory;
 #[cfg(all(feature = "dlss", windows))]
 mod neural;
+mod pipelines;
 mod ranges;
 mod raster;
 mod resources;
@@ -25,12 +27,14 @@ pub use context::SharedWindow;
 pub use device::{Gpu, GpuCaps, GpuConfig, PipelineId};
 #[cfg(all(feature = "dlss", windows))]
 pub use dlss::{DlssGuides, DlssInputs, DlssMode};
+pub use groups::Group;
 pub use heap::{HeapId, ImageNeeds, ImagePlace};
 #[cfg(all(feature = "dlss", windows))]
 pub use neural::NeuralInputs;
-pub use raster::{MeshDraw, MeshPipeline, Raster};
+pub use raster::{Blend, DrawPipeline, Drawing, MeshDraw, MeshPipeline, Raster};
 pub use resources::{BufferId, BufferKind, Format, ImageDesc, ImageId};
 pub use streaming::ImageUpload;
+pub use swapchain::Pacing;
 pub use sync::{Usage, UsageSet};
 pub use upload::Uploader;
 

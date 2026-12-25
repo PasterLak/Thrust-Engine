@@ -3,6 +3,26 @@ use crate::failed;
 use ash::{khr, vk};
 use thrust_core::{Error, Result};
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Pacing {
+    #[default]
+    Latest,
+    Steady,
+    Immediate,
+}
+
+impl Pacing {
+    fn mode(self, offered: &[vk::PresentModeKHR]) -> vk::PresentModeKHR {
+        let wanted: &[vk::PresentModeKHR] = match self {
+            Self::Latest => &[vk::PresentModeKHR::MAILBOX],
+            Self::Steady => &[],
+            Self::Immediate => &[vk::PresentModeKHR::IMMEDIATE, vk::PresentModeKHR::MAILBOX],
+        };
+        let found = wanted.iter().find(|mode| offered.contains(mode));
+        found.copied().unwrap_or(vk::PresentModeKHR::FIFO)
+    }
+}
+
 pub(crate) struct Swapchain {
     loader: khr::swapchain::Device,
     raw: vk::SwapchainKHR,
@@ -31,7 +51,13 @@ pub(crate) fn wide_range_format(context: &Context) -> Result<Option<vk::SurfaceF
 }
 
 impl Swapchain {
-    pub fn new(context: &Context, size: [u32; 2], old: Option<&Swapchain>, wide: bool) -> Result<Self> {
+    pub fn new(
+        context: &Context,
+        size: [u32; 2],
+        old: Option<&Swapchain>,
+        wide: bool,
+        pacing: Pacing,
+    ) -> Result<Self> {
         let (surface, instance) = (context.surface, &context.surface_loader);
         let caps = unsafe { instance.get_physical_device_surface_capabilities(context.physical, surface) }
             .map_err(failed("surface capabilities"))?;
@@ -48,11 +74,7 @@ impl Swapchain {
         let format = wide
             .or(plain)
             .ok_or_else(|| Error::new("gpu.surface_format", "no 8-bit surface format"))?;
-        let mode = if modes.contains(&vk::PresentModeKHR::MAILBOX) {
-            vk::PresentModeKHR::MAILBOX
-        } else {
-            vk::PresentModeKHR::FIFO
-        };
+        let mode = pacing.mode(&modes);
         let extent = vk::Extent2D {
             width: size[0].clamp(caps.min_image_extent.width, caps.max_image_extent.width),
             height: size[1].clamp(caps.min_image_extent.height, caps.max_image_extent.height),
@@ -127,5 +149,21 @@ impl Swapchain {
             }
             self.loader.destroy_swapchain(self.raw, None);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_pacing_falls_back_to_the_mode_that_always_exists() {
+        let (fifo, mailbox) = (vk::PresentModeKHR::FIFO, vk::PresentModeKHR::MAILBOX);
+        let all = [fifo, mailbox, vk::PresentModeKHR::IMMEDIATE];
+        assert_eq!(Pacing::Latest.mode(&all), mailbox);
+        assert_eq!(Pacing::Steady.mode(&all), fifo);
+        assert_eq!(Pacing::Immediate.mode(&all), all[2]);
+        assert_eq!(Pacing::Immediate.mode(&all[..2]), mailbox);
+        assert_eq!(Pacing::Latest.mode(&all[..1]), fifo);
     }
 }

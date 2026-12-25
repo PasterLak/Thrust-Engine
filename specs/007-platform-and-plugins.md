@@ -17,6 +17,11 @@ Contain operating system differences in one crate and make development reloads f
 
 Input arrives as raw events with timestamps and becomes a snapshot per simulation step. Actions map to devices by code. Recorded input is stored at the snapshot level.
 
+`Input` holds the state of one frame: held and pressed keys, the cursor as a share of the window, the wheel, `strokes` (every key press of the frame in order, with repeats and modifiers) and `typed` (text without control characters). A frame keeps at most 32 strokes and 256 bytes of text, the rest is dropped.
+
+### Cursor
+`Window::add_cursor` takes RGBA pixels and a hotspot once, `show_cursor` selects one of them or the arrow of the system. `confine_cursor` keeps the cursor inside the window while it has the focus. The wish is renewed when the focus comes back.
+
 ## Application icon
 Every Windows program that links `thrust-platform` gets the engine icon, for the file, the window and the taskbar. `build.rs` turns `icon.ico` into a resource with id 32000, without a resource compiler. A project replaces it by linking its own icon resource with id 1: Windows and the window code both prefer the lower id.
 

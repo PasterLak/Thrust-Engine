@@ -112,12 +112,22 @@ impl Gpu {
             ranges: ranges(&counts),
             scratch,
         };
-        self.accels.push((built, Some(refit)));
-        Ok(BlasId(self.accels.len() as u32 - 1))
+        Ok(self.add_blas(built, Some(refit)))
+    }
+
+    pub(crate) fn add_blas(&mut self, accel: Accel, refit: Option<Refit>) -> BlasId {
+        let id = BlasId(self.accels.len() as u32);
+        self.accels.push(Some((accel, refit)));
+        if let Some(group) = &mut self.group {
+            group.accels.push(id);
+        }
+        id
     }
 
     pub fn blas_address(&self, id: BlasId) -> u64 {
-        self.accels[id.0 as usize].0.address
+        self.accels[id.0 as usize]
+            .as_ref()
+            .map_or(0, |(accel, _)| accel.address)
     }
 
     pub fn create_tlas(&mut self, instances: BufferId, count: u32) -> Result<()> {
@@ -238,7 +248,7 @@ impl Commands<'_> {
         }
         let gpu = &*self.gpu;
         gpu.frames[gpu.frame].time(&gpu.context.device, self.raw, name, |raw| {
-            for (accel, refit) in ids.iter().map(|id| &gpu.accels[id.0 as usize]) {
+            for (accel, refit) in ids.iter().filter_map(|id| gpu.accels[id.0 as usize].as_ref()) {
                 let Some(refit) = refit else { continue };
                 let info = build_info(BLAS, refit_flags(), &refit.geometries)
                     .mode(vk::BuildAccelerationStructureModeKHR::UPDATE)
@@ -258,7 +268,7 @@ impl Commands<'_> {
 
     pub fn rebuild_blas(&mut self, name: &'static str, id: BlasId) {
         let gpu = &*self.gpu;
-        if let (accel, Some(refit)) = &gpu.accels[id.0 as usize] {
+        if let Some((accel, Some(refit))) = &gpu.accels[id.0 as usize] {
             let info = build_info(BLAS, refit_flags(), &refit.geometries)
                 .dst_acceleration_structure(accel.raw)
                 .scratch_data(vk::DeviceOrHostAddressKHR {
@@ -272,9 +282,12 @@ impl Commands<'_> {
         }
     }
 
-    pub fn build_tlas(&mut self, name: &'static str) {
+    pub fn build_tlas(&mut self, name: &'static str, count: u32) {
         let gpu = &*self.gpu;
         let Some((accel, rebuild)) = &gpu.tlas else { return };
+        let limit = rebuild.ranges.first().map_or(0, |range| range.primitive_count);
+        let ranges =
+            [vk::AccelerationStructureBuildRangeInfoKHR::default().primitive_count(count.min(limit))];
         let info = build_info(TLAS, TRACED, &rebuild.geometries)
             .dst_acceleration_structure(accel.raw)
             .scratch_data(vk::DeviceOrHostAddressKHR {
@@ -283,7 +296,7 @@ impl Commands<'_> {
         gpu.frames[gpu.frame].time(&gpu.context.device, self.raw, name, |raw| unsafe {
             gpu.context
                 .accel
-                .cmd_build_acceleration_structures(raw, &[info], &[&rebuild.ranges]);
+                .cmd_build_acceleration_structures(raw, &[info], &[&ranges]);
         });
     }
 }

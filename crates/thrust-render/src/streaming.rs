@@ -235,6 +235,15 @@ impl TextureStreamer {
         })
     }
 
+    pub fn recolor(&mut self, material: usize, color: [f32; 3]) {
+        if let Some(record) = self.records.get_mut(material)
+            && record.color != color
+        {
+            record.color = color;
+            self.changed = true;
+        }
+    }
+
     pub fn count(&self) -> usize {
         self.textures.len()
     }
@@ -257,6 +266,12 @@ impl TextureStreamer {
         }
         self.residency.set_budget(bytes);
         gpu.set_stream_budget(bytes);
+    }
+
+    pub fn release(&mut self, gpu: &mut Gpu) {
+        for index in 0..self.textures.len() {
+            self.drop_sharp(gpu, index);
+        }
     }
 
     pub fn prepare(&mut self, gpu: &mut Gpu) -> Result<()> {

@@ -123,10 +123,12 @@ impl Context {
     }
 
     pub fn shader_stages(&self) -> vk::ShaderStageFlags {
+        let always =
+            vk::ShaderStageFlags::COMPUTE | vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT;
         if self.mesh.is_some() {
-            vk::ShaderStageFlags::COMPUTE | vk::ShaderStageFlags::MESH_EXT | vk::ShaderStageFlags::FRAGMENT
+            always | vk::ShaderStageFlags::MESH_EXT
         } else {
-            vk::ShaderStageFlags::COMPUTE
+            always
         }
     }
 }
@@ -366,6 +368,7 @@ fn try_create_device(
         .shader_storage_image_read_without_format(true)
         .shader_storage_image_write_without_format(true)
         .shader_int64(true)
+        .depth_clamp(true)
         .shader_int16(true)
         .shader_sampled_image_array_dynamic_indexing(true)
         .sampler_anisotropy(true)

@@ -70,7 +70,7 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
             found = mirrored ? celestial(frame, direction, bounce == 0) : skyRadiance(frame, direction, 3.0);
         } else {
             surface = resolveMaterial(frame, hit, origin, direction, spread, bounce < 2);
-            if ((surface.flags & FLAG_WINDOW) != 0) {
+            if (has(surface.flags, FLAG_WINDOW)) {
                 Pane pane = paneAt(frame, hit);
                 if (pane.count > 0 && bounce < 3) {
                     shadeWindow(frame, surface, pane, direction, hit.distance, spread);
@@ -80,11 +80,11 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
                 surface.albedo = float3(0.02);
                 surface.roughness = 0.04;
             }
-            if (surface.water && (surface.flags & FLAG_SEA) != 0) lookBelow(frame, surface, direction, spread);
-            if (mirrored || (surface.flags & FLAG_LAMP) == 0) found = surface.emission;
+            if (surface.water && has(surface.flags, FLAG_SEA)) lookBelow(frame, surface, direction, spread);
+            if (mirrored || !has(surface.flags, FLAG_LAMP)) found = surface.emission;
         }
         if (bounce == 0) distance = hit.valid ? hit.distance : FAR;
-        bool foliage = (surface.flags & FLAG_LEAFY) != 0;
+        bool foliage = has(surface.flags, FLAG_LEAFY);
         float3 f0 = lerp(float3(surface.water ? 0.022 : 0.04), surface.albedo, surface.metal);
         if (hit.valid) {
             found += sunLight(frame, surface, direction, foliage, f0, random);

@@ -35,6 +35,7 @@ pub(crate) struct FrameImages {
     pub guides: [ImageId; 4],
     pub lens: ImageId,
     pub lens_tiles: ImageId,
+    pub bloom: ImageId,
 }
 
 #[derive(Clone, Copy)]
@@ -44,9 +45,11 @@ pub(crate) struct Sea {
 }
 
 const LENS_TILE: u32 = 16;
+const BLOOM_SHARE: u32 = 4;
 const RESOLVED_MIPS: u32 = 8;
 const SEA_SIZE: u32 = 256;
 const SKY_SIZE: u32 = 1536;
+pub(crate) const SKY_ROWS: u32 = SKY_SIZE / 32;
 const NOISE_SIZE: u32 = 528;
 const SHELTER_SIZE: u32 = 1024;
 pub(crate) const FOG_SIZE: [u32; 2] = [1024, 432];
@@ -103,6 +106,7 @@ impl Targets {
             ],
             lens: brief(size, hdr)?,
             lens_tiles: brief(lens_tiles(size), hdr)?,
+            bloom: brief(bloom_size(size), hdr)?,
         };
         Ok(Self {
             depth,
@@ -184,6 +188,7 @@ impl Targets {
         for id in brief.into_iter().chain(frame.neural).chain(frame.guides) {
             graph.resize(gpu, id, size)?;
         }
+        graph.resize(gpu, frame.bloom, bloom_size(size))?;
         graph.resize(gpu, frame.lens_tiles, lens_tiles(size))
     }
 
@@ -191,13 +196,21 @@ impl Targets {
         [NOISE_SIZE / 8; 2]
     }
 
-    pub fn sky_groups(&self, complete: bool) -> [u32; 2] {
-        [SKY_SIZE / if complete { 8 } else { 32 }; 2]
+    pub fn sky_groups(&self, complete: bool, rows: u32) -> [u32; 2] {
+        if complete {
+            [SKY_SIZE / 8; 2]
+        } else {
+            [SKY_ROWS, rows]
+        }
     }
 
     pub fn shelter_groups(&self, complete: bool) -> [u32; 2] {
         [SHELTER_SIZE / if complete { 8 } else { 64 }; 2]
     }
+}
+
+pub(crate) fn bloom_size(size: [u32; 2]) -> [u32; 2] {
+    size.map(|side| side.div_ceil(BLOOM_SHARE))
 }
 
 fn lens_tiles(size: [u32; 2]) -> [u32; 2] {

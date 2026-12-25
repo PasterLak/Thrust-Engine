@@ -39,7 +39,7 @@ float4 marchClouds(Frame* frame, float3 direction, float time, float3 ambientTop
     float cover = frame->cloudCover;
     float transmittance = 1.0;
     float3 glow = float3(0.0);
-    float travel = near + stride * frac(hash21(direction.xz * 913.0) + float((frame->index >> 4) % 8) * 0.618);
+    float travel = near + stride * frac(hash21(direction.xz * 913.0) + float((frame->skyTurn >> 4) % 8) * 0.618);
     float3 ground = ambientTop * 0.22 + frame->lightColor * max(light.y, 0.0) * 0.12;
     for (int i = 0; i < STEPS; i++) {
         float3 p = float3(direction.x * travel, travel * rise, direction.z * travel);
@@ -108,7 +108,7 @@ float3 northernLights(Frame* frame, float3 direction, float time) {
     float rise = direction.y + 0.035;
     if (rise <= 0.05) return float3(0.0);
     float3 sum = float3(0.0);
-    float dither = frac(hash21(direction.xz * 757.0) + float(frame->index >> 4) * 0.618);
+    float dither = frac(hash21(direction.xz * 757.0) + float(frame->skyTurn >> 4) * 0.618);
     for (int i = 0; i < STEPS; i++) {
         float t = (float(i) + dither) / STEPS;
         float height = 1.0 + 2.3 * t * t;
@@ -136,9 +136,10 @@ float3 northernLights(Frame* frame, float3 direction, float time) {
 void main(uint3 id: SV_DispatchThreadID) {
     Frame* frame = push.frame;
     if (STUDIO) return;
-    uint slot = frame->index & 15;
-    uint2 pixel = frame->reset != 0 ? id.xy : id.xy * 4 + uint2(slot & 3, slot >> 2);
-    float time = frame->time - float(slot) * frame->delta;
+    uint slot = frame->skyTurn & 15;
+    uint2 cell = id.xy + uint2(0, frame->skyRow);
+    uint2 pixel = frame->reset != 0 ? id.xy : cell * 4 + uint2(slot & 3, slot >> 2);
+    float time = frame->skyTime;
     uint2 size;
     images[frame->sky].GetDimensions(size.x, size.y);
     float3 direction = decodeSky((float2(pixel) + 0.5) / float2(size));

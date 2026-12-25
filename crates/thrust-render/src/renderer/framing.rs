@@ -26,7 +26,9 @@ impl Renderer {
         let overlay = self.overlay.filter(|_| self.overlay_visible);
         let aspect = self.output[0] as f32 / self.output[1] as f32;
         let tan_y = (view.vertical_fov * 0.5).tan();
-        let right = view.forward.cross(Vec3::Y).normalize();
+        let level = view.forward.cross(Vec3::Y).normalize();
+        let (sin, cos) = self.roll.sin_cos();
+        let right = level * cos + level.cross(view.forward) * sin;
         let up = right.cross(view.forward);
         let view_projection = projection(view.eye, right / (tan_y * aspect), up / tan_y, view.forward);
         let ratio = self.output[0] as f32 / size[0] as f32;
@@ -100,7 +102,7 @@ impl Renderer {
             resolved_mips: targets.resolved_mips,
             rain: environment.rain,
             wetness: environment.wetness,
-            instance_count: scene.instance_count,
+            instance_count: scene.instance_count - scene.guides.unused() as u32,
             shelter: targets.shelter.slot(),
             fog: targets.fog[now].slot(),
             previous_fog: targets.fog[before].slot(),
@@ -110,8 +112,13 @@ impl Renderer {
             mist: environment.mist * self.settings.fog + (self.settings.fog - 1.0).max(0.0) * 0.5,
             features: self.settings.features()
                 | u32::from(reconstructing) << 8
-                | u32::from(reservoirs[0] != 0) << 9,
-            brightness: self.settings.brightness,
+                | u32::from(reservoirs[0] != 0) << 9
+                | u32::from(self.settings.lean) << 10,
+            brightness: self.settings.brightness * (1.0 + self.flash),
+            fill: self.settings.fill,
+            sky_turn: self.sky_pace.turn,
+            sky_row: self.sky_pace.first * 8,
+            sky_time: self.sky_pace.time,
             overlay_size: overlay.map_or([0; 2], |(_, size)| size),
             neural_size: self.neural_size.unwrap_or([0; 2]),
             neural_color: neural[0],
@@ -155,6 +162,19 @@ impl Renderer {
             aurora: environment.aurora,
             snow: environment.snow,
             snowfall: environment.snowfall,
+            shroud: match &self.shroud {
+                Some(shroud) => shroud.address(gpu)?,
+                None => 0,
+            },
+            ruts: match &self.ruts {
+                Some(ruts) => ruts.address(gpu)?,
+                None => 0,
+            },
+            sprites: match &self.sprites {
+                Some(sprites) => sprites.address(gpu)?,
+                None => 0,
+            },
+            shadows: 0,
             spare: [0; 2],
             studio: StudioData::zeroed(),
         };

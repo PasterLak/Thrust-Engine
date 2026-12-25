@@ -156,8 +156,8 @@ impl Volumes {
             nearest: Vec::new(),
             records: Vec::with_capacity(MOST_VISIBLE),
             buffers: [
-                gpu.create_buffer(size, BufferKind::Upload)?,
-                gpu.create_buffer(size, BufferKind::Upload)?,
+                gpu.create_buffer(size, BufferKind::Shared)?,
+                gpu.create_buffer(size, BufferKind::Shared)?,
             ],
         })
     }

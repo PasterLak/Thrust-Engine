@@ -9,6 +9,7 @@ use ash::vk;
 use thrust_core::{Error, Result};
 
 const CHUNK_BYTES: u64 = 32 << 20;
+const PATCH_REGIONS: usize = 64;
 const UPDATE_BYTES: usize = 65536;
 
 #[derive(Clone, Copy)]
@@ -84,7 +85,7 @@ impl StreamPool {
         };
         chunk.ranges.give(slice.offset, slice.size);
         if chunk.ranges.is_empty() {
-            memory.release_dedicated(context, chunk.slice);
+            memory.release(context, chunk.slice);
             self.chunks[slice.chunk] = None;
         }
     }
@@ -108,6 +109,13 @@ impl Gpu {
 
     pub fn retire_image(&mut self, id: ImageId) {
         self.stream.retired.push((id, FRAMES as u32));
+    }
+
+    pub(crate) fn flush_retired(&mut self) {
+        for (_, frames) in &mut self.stream.retired {
+            *frames = 0;
+        }
+        self.release_retired();
     }
 
     pub(crate) fn release_retired(&mut self) {
@@ -180,6 +188,41 @@ impl Commands<'_> {
                     .cmd_update_buffer(self.raw, buffer.raw, offset, part);
             }
         }
+        Ok(())
+    }
+
+    pub fn patch_buffer(
+        &mut self,
+        source: BufferId,
+        target: BufferId,
+        record: u64,
+        places: &[u32],
+    ) -> Result<()> {
+        if places.is_empty() {
+            return Ok(());
+        }
+        let (from, to) = (self.gpu.buffer(source)?, self.gpu.buffer(target)?);
+        let last = places.iter().max().map_or(0, |place| u64::from(*place) + 1);
+        if last * record > to.size || places.len() as u64 * record > from.size {
+            return Err(Error::new("gpu.patch", "a record is out of bounds"));
+        }
+        let (from, to) = (from.raw, to.raw);
+        self.full_barrier();
+        for (batch, places) in places.chunks(PATCH_REGIONS).enumerate() {
+            let first = (batch * PATCH_REGIONS) as u64;
+            let mut regions = [vk::BufferCopy::default(); PATCH_REGIONS];
+            for (index, (region, place)) in regions.iter_mut().zip(places).enumerate() {
+                *region = vk::BufferCopy::default()
+                    .src_offset((first + index as u64) * record)
+                    .dst_offset(u64::from(*place) * record)
+                    .size(record);
+            }
+            unsafe {
+                let device = &self.gpu.context.device;
+                device.cmd_copy_buffer(self.raw, from, to, &regions[..places.len()]);
+            }
+        }
+        self.full_barrier();
         Ok(())
     }
 

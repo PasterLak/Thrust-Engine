@@ -26,6 +26,11 @@ impl MaterialFlags {
     pub const TARMAC: Self = Self(65536);
     pub const WAX: Self = Self(131_072);
     pub const BIRCH: Self = Self(262_144);
+    pub const PAINTED: Self = Self(524_288);
+    pub const LAYERED: Self = Self(1_048_576);
+    pub const RUSTED: Self = Self(2_097_152);
+    pub const SHEER: Self = Self(4_194_304);
+    pub const GILDED: Self = Self(8_388_608);
 
     pub const GLOW: Self = Self(1 << 24);
     pub const INK: Self = Self(1 << 25);
@@ -34,8 +39,30 @@ impl MaterialFlags {
     pub const SHELL: Self = Self(1 << 28);
     pub const VEIL: Self = Self(1 << 29);
 
+    pub const TEXTURED: Self = Self(1 << 30);
+    pub const ALL: Self = Self(u32::MAX);
+
+    const SPECIAL: u32 = Self::WINDOW.0 | Self::TERRAIN.0 | Self::SEA.0 | Self::PAINTED.0 | Self::LAYERED.0;
+
+    pub(crate) fn needs(desc: &SceneDesc) -> Self {
+        let flags = desc.materials.iter().map(|material| material.flags);
+        let parts = desc.meshes.iter().flat_map(|mesh| &mesh.parts);
+        let drawn = parts.map(
+            |(material, _)| match desc.materials[*material].flags.0 & Self::SPECIAL {
+                0 => Self::TEXTURED,
+                _ => Self::NONE,
+            },
+        );
+        flags.chain(drawn).fold(Self::NONE, Self::bitor)
+    }
+
     pub(crate) fn sieved(self) -> bool {
         self.0 & (Self::PORTAL.0 | Self::SHELL.0 | Self::VEIL.0) != 0
+    }
+
+    #[must_use]
+    pub const fn with(self, other: Self) -> Self {
+        Self(self.0 | other.0)
     }
 
     pub fn contains(self, other: Self) -> bool {
@@ -94,6 +121,7 @@ impl Default for Material {
 pub struct SceneMesh {
     pub parts: Vec<(usize, Mesh)>,
     pub flexible: bool,
+    pub reach: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -215,6 +243,8 @@ pub struct SceneDesc {
     pub lights: Vec<LightSource>,
     pub rooms: Vec<Room>,
     pub room_light: Vec<u32>,
+    pub tints: Vec<[u8; 4]>,
+    pub crowd: usize,
 }
 
 #[derive(Clone, Copy, Debug)]

@@ -16,12 +16,12 @@ void tracePath(Frame* frame, RoomRecord room, float3 origin, float3 direction, i
         bool cloth = false;
         if (hit.valid) {
             Surface seen = resolveMaterial(frame, hit, origin, direction, 0.02, false);
-            if ((seen.flags & FLAG_WINDOW) != 0) {
+            if (has(seen.flags, FLAG_WINDOW)) {
                 sky += kept * outside(direction);
                 return;
             }
-            if ((seen.flags & FLAG_LAMP) != 0) return;
-            cloth = (seen.flags & FLAG_CLOTH) != 0;
+            if (has(seen.flags, FLAG_LAMP)) return;
+            cloth = has(seen.flags, FLAG_CLOTH);
             kept *= min(seen.albedo, 0.85);
             normal = seen.normal;
             origin = offsetOrigin(seen.position, normal, 1.0);

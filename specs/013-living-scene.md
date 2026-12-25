@@ -16,7 +16,7 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - Forces: gravity, pressure along the surface normal and friction from the air speed relative to each cell. Gusts and travelling eddies approximate vortex shedding, no fluid is solved.
 - A reach limit per row stops stretch. The pole is a cylinder collider. Self-collision is not handled.
 - Cost: about 0.8 ms of CPU per frame for 1485 particles on an i7-12700K. `cost_per_frame` in the tests prints it. The demo pauses cloth beyond 100 m.
-- `SceneMesh::flexible` marks a deforming mesh, `Renderer::pose` gives its vertices, the GPU copies them, refits the structure and keeps old positions for motion vectors.
+- `SceneMesh::flexible` marks a deforming mesh, `Renderer::pose` gives its vertices, the GPU copies them, refits the structure and keeps old positions for motion vectors. A pose that nobody asks for costs nothing: after `pose` a mesh is uploaded, copied and refitted for two frames, the second clears its motion. Ask only for the meshes that change.
 
 ## Water
 - The primary ray that meets water in less than 7 m of depth continues as one refracted ray and shades the real bed.
@@ -42,6 +42,17 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - `Environment::snow` (0 to 1) covers every surface open to the sky by its slope, `Environment::snowfall` draws flakes fixed to world cells like rain. No scene data changes with the season.
 - `snow.slang` gives soft relief, grains that flash as single ice facets in direct sun and worn wheel ruts on `BLENDED` strips. Footprints press deeper. `CLOTH` stays free of snow.
 - `Motion::Blanket` shows a mesh of piled snow and raises it with the cover, `Motion::Wilt` shrinks plants under it, `Motion::Shed` drops leaves tree by tree.
+
+## Strategy worlds
+- `PAINTED` materials carry colour, roughness and metal in the vertex. The tint of an instance colours the painted share, `Material::color` scales that tint, `verge` is the share of the snow cover it takes. `uv_scale` below 1 is the saturation. With `WEATHERED` dirt gathers at the foot of the model and grain and streaks break up the colour. With `RUSTED` the alpha of the tint is the share of rust, spread by noise.
+- `GILDED` on a painted material adds light of its own: colour times `Material::emissive`, measured against the exposure, so 1 stays as bright by day and by night. The surface still takes sun and shade.
+- `SHEER` on a painted material makes the alpha of the tint its opacity where it is seen through the surface of the sea. What lies behind is estimated from the depth of the water as a sandy floor: a second ray cost 0.1 ms on every frame, even without water. Above the water the surface is solid.
+- `LAYERED` ground blends eight layers. `layers` packs their weights into the vertex, six bits each. `Material::base` names the first of eight materials: colour texture with a height in alpha (`cutout`), `uv_scale`, `verge` (how far the height decides), `emissive` (strength of the fine normals), `RELIEF` (projected from three sides). The ground material itself has the fine normal map, a broad tone in `height` and the wet band above the sea in `verge`.
+- `Renderer::recolor` changes the colour of a material. `tint`, `hide` and `replace` change a still instance: at most 2048 records are copied per frame, the rest waits.
+- `Crowd::trim` names the members in use, counted from the first. The rest is not sent, animated or built into the structure of the scene, so a pool of moving parts belongs at the end of the crowd and gives out its lowest free members first.
+- `Renderer::set_shroud` lays a grid of visibility over the world. The last pass darkens the picture by it, so exposure and denoising do not see it. `shade` compares rows and sends only the changed ones.
+- `Material::color` of the `SEA` material scales the colour of the water body, white keeps the ocean.
+- `Environment::sun` and `moon` replace the directions that follow from the hour.
 
 ## Volumes
 - `Renderer::set_volumes` takes the `VolumeEmitter`s of the moment: smoke, steam, dust, fire. A kind is only numbers, never engine code: where it starts, direction, reach, radius, spread, speed, how far the wind carries it (`drift`) and a `VolumeMedium` with colour, density and glow. The default is chimney smoke.
@@ -76,6 +87,7 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - `Renderer::tread` adds a footprint, the last 64 are kept. Soft ground is pressed in, paving gets wet prints when `Footprint::wet` is above 0.
 - `Renderer::splash` throws drops, rings and foam from a point on water, scaled by `Splash::strength` (1 is a step). The last 8 are kept. Applications call it for steps and for bodies that cross the surface.
 - `Motion::Grass` marks lawns that bend. `Renderer::stand` gives the walker. Six pooled copies of the nearest patches are deformed on the GPU, at most one rebuilt a frame and only while something moves.
+- `set_ruts` creates one picture over the whole map for the tracks of many vehicles. `Ruts::press` stamps oriented rectangles into it, `Ruts::fade` lets the two channels, snow and loose ground, fade. Layered ground reads it as depth.
 
 ## Light through thin things
 - Leaves let 32 % of sun rays through, so shade under trees is soft.

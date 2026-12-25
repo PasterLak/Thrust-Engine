@@ -1,7 +1,14 @@
 use super::Renderer;
+use super::record::Work;
 use crate::canvas::Canvas;
-use thrust_core::{Result, bytemuck};
-use thrust_gpu::{BufferKind, Gpu};
+use crate::frame::FrameData;
+use crate::loading::grouped;
+use crate::quads::{Quads, QuadsDesc};
+use crate::ruts::{Ruts, RutsDesc};
+use crate::sprites::{Sprites, SpritesDesc};
+use thrust_core::Result;
+use thrust_core::bytemuck::{self, Zeroable};
+use thrust_gpu::{BufferKind, Commands, Gpu, Resource, Usage};
 
 impl Renderer {
     pub fn resize(&mut self, gpu: &mut Gpu, output: [u32; 2]) -> Result<()> {
@@ -35,8 +42,8 @@ impl Renderer {
                 self.overlay = None;
                 let size = bytes.len() as u64;
                 let buffers = [
-                    gpu.create_buffer(size, BufferKind::Upload)?,
-                    gpu.create_buffer(size, BufferKind::Upload)?,
+                    gpu.create_buffer(size, BufferKind::Shared)?,
+                    gpu.create_buffer(size, BufferKind::Shared)?,
                 ];
                 (buffers, canvas.size)
             }
@@ -46,5 +53,82 @@ impl Renderer {
         }
         self.overlay = Some((buffers, canvas.size));
         Ok(())
+    }
+
+    pub fn set_quads(&mut self, gpu: &mut Gpu, desc: &QuadsDesc<'_>) -> Result<()> {
+        if let Some(old) = self.quads.take() {
+            self.graph.forget();
+            gpu.release_group(old.group)?;
+        }
+        let (mut quads, group) = grouped(gpu, |gpu| Quads::new(gpu, desc))?;
+        quads.group = group;
+        self.quads = Some(quads);
+        Ok(())
+    }
+
+    pub fn quads(&mut self) -> Option<&mut Quads> {
+        self.quads.as_mut()
+    }
+
+    pub fn set_sprites(&mut self, gpu: &mut Gpu, desc: &SpritesDesc<'_>) -> Result<()> {
+        if let Some(old) = self.sprites.take() {
+            self.graph.forget();
+            gpu.release_group(old.group)?;
+        }
+        let (mut sprites, group) = grouped(gpu, |gpu| Sprites::new(gpu, desc))?;
+        sprites.group = group;
+        self.sprites = Some(sprites);
+        Ok(())
+    }
+
+    pub fn sprites(&mut self) -> Option<&mut Sprites> {
+        self.sprites.as_mut()
+    }
+
+    pub fn set_ruts(&mut self, gpu: &mut Gpu, desc: &RutsDesc) -> Result<()> {
+        if let Some(old) = self.ruts.take() {
+            self.graph.forget();
+            gpu.release_group(old.group)?;
+        }
+        let (mut ruts, group) = grouped(gpu, |gpu| Ruts::new(gpu, desc))?;
+        ruts.group = group;
+        self.ruts = Some(ruts);
+        Ok(())
+    }
+
+    pub fn ruts(&mut self) -> Option<&mut Ruts> {
+        self.ruts.as_mut()
+    }
+
+    pub(super) fn declare_quads(&mut self, gpu: &Gpu, clear: bool) -> Result<()> {
+        let Some(quads) = &self.quads else {
+            return Ok(());
+        };
+        let count = quads.list().len() as u32;
+        if count == 0 && !clear {
+            return Ok(());
+        }
+        let push = quads.push_data(gpu, self.output, self.settings.paper_white)?;
+        let screen = Resource::Image(self.screen());
+        self.graph
+            .pass("quads", Work::Quads(push, count, clear))
+            .writes(Usage::Target, &[screen]);
+        Ok(())
+    }
+
+    pub fn render_interface<'a>(&mut self, gpu: &'a mut Gpu) -> Result<Commands<'a>> {
+        gpu.wait_frame(&mut self.timings)?;
+        if let Some(quads) = &mut self.quads {
+            quads.upload(gpu)?;
+        }
+        self.graph.begin();
+        self.declare_quads(gpu, true)?;
+        self.graph.prepare(gpu)?;
+        let mut commands = gpu.begin_frame()?;
+        let data = FrameData::zeroed();
+        self.graph.execute(&mut commands, |commands, name, work| {
+            self.record(commands, name, work, &data)
+        })?;
+        Ok(commands)
     }
 }
