@@ -3,6 +3,8 @@ mod host;
 mod line;
 mod link;
 mod peers;
+#[cfg(not(target_family = "wasm"))]
+mod seal;
 mod seat;
 mod shot;
 mod storm;
@@ -16,6 +18,8 @@ pub use host::{Authority, Host, HostDesc, PlayerStats};
 pub use link::UdpLink;
 pub use link::{Link, LoopLink, LoopNet};
 pub use peers::{MOST_SEATS, Peers, PeersDesc, PeersState, PeersStats, Rewind, Turn};
+#[cfg(not(target_family = "wasm"))]
+pub use seal::{HostKeys, Key, Sealed, Trust};
 pub use shot::{MOST_RECORD_BYTES, MOST_RECORDS, Quantum, Record, Shot};
 pub use storm::{Storm, Weather};
 pub use wire::{Reader, put_signed, put_varint};

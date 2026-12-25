@@ -118,3 +118,4 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.84 | 056 | Baked light for the raster renderers | Indoor scene close to the path tracer on OpenGL
 - [x] X.85 | 057 | Multiplayer: snapshots, prediction and correction | Two programs stay in step at 100 ms delay and 5 % loss
 - [x] X.86 | 058 | Rollback and lockstep between players without a server | Two and four players stay the same with delay and loss, a difference is found
+- [x] X.87 | 059 | Encrypted packets | A match goes on while packets are repeated and changed, a false server gets no player

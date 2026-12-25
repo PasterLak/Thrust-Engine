@@ -24,7 +24,7 @@ Players far apart share one world. The server decides, the own player reacts at 
 - The server keeps 32 snapshots and 64 commands per player, the client 32 and 256. Nothing is allocated per tick, only messages are.
 
 ## Safety
-Sizes, numbers and rates from the network are checked, a damaged packet is dropped. Commands too old or more than 64 ticks ahead are ignored. **Packets are not encrypted**: who can read them on their way can also write false ones. Do not send secrets, and run over a protected link when that matters.
+Sizes, numbers and rates from the network are checked, a damaged packet is dropped. Commands too old or more than 64 ticks ahead are ignored. Plain links are not encrypted: who can read them on their way can also write false ones. `Sealed` of `059-sealed-links.md` closes them.
 
 ## Measured
 i7-12700K, example `online`: two programs over UDP on one PC, 100 ms and up to 10 ms jitter each way, 5 % loss, 60 ticks a second. 0 of 288 compared places of the own player were wrong. The client needs 5.7 us a tick, 79 us in 99 % when it replays, and allocates nothing after the start. The server needs 42 us a tick for one player and 301 things, three quarters of them moving. 50.5 KB/s go down and 4.1 KB/s up.

@@ -27,7 +27,7 @@ A few players play a fast game with each other without a server. The own key act
 ## Limits
 - The match ends for all when one leaves or is silent longer than `patience`. No joining later, no spectators.
 - Addresses come from the game: nothing here finds players or opens a home router.
-- Every program knows all commands, so hidden things are not safe from a changed program. Packets are not encrypted.
+- Every program knows all commands, so hidden things are not safe from a changed program. `059-sealed-links.md` protects only against others.
 
 ## Measured
 i7-12700K, example `duel`: two players over UDP on one PC, 60 ticks a second, 5 % loss, two ticks of delay, 4 KB of state.

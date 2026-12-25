@@ -58,6 +58,7 @@
 | 056 | 056-baked-light.md | light that bounces, prepared for renderers without rays |
 | 057 | 057-multiplayer.md | server and players: snapshots, prediction, correction, delivery |
 | 058 | 058-rollback.md | players without a server: rollback, lockstep, hashes |
+| 059 | 059-sealed-links.md | encrypted packets: keys, handshake, floods |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |
