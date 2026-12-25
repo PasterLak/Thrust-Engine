@@ -56,10 +56,10 @@ pub use renderer::{
 pub use ripples::{MOST_STIRRERS, Stirrer};
 pub use ruts::{Rut, Ruts, RutsDesc};
 pub use scene::{
-    Beam, Board, Burst, Canvas, Decal, Globe, Ground, GroundLook, GuiseRoom, Haze, Impact, Instance,
-    Interior, Lamp, LightSource, Material, MaterialFlags, Motion, Panel, ParticleKind, ParticleRoom,
-    ParticleShape, Picture, Relief, Ring, Room, Rough, SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin,
-    SkinPart, Space, Spot, Studio, SurfaceShader, View, Visibility,
+    Beam, Board, Burst, Canvas, Decal, EffectStage, Globe, Ground, GroundLook, GuiseRoom, Haze, Impact,
+    Instance, Interior, Lamp, LightSource, Material, MaterialFlags, Motion, Panel, ParticleKind,
+    ParticleRoom, ParticleShape, Picture, Relief, Ring, Room, Rough, SceneDesc, SceneMesh, SceneRoom,
+    SceneStats, ScreenEffect, Skin, SkinPart, Space, Spot, Studio, SurfaceShader, View, Visibility,
 };
 pub use settings::{Lighting, PictureFilter, Settings, Shadows, Upscaler};
 pub use sheet::{MAX_MARKS, Shape, Sheet, Sprite, Style};

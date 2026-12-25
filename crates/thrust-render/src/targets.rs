@@ -34,6 +34,7 @@ pub(crate) struct FrameImages {
     pub neural: [ImageId; 3],
     pub guides: [ImageId; 4],
     pub lens: ImageId,
+    pub effects: [ImageId; 2],
     pub lens_tiles: ImageId,
     pub bloom: ImageId,
 }
@@ -162,6 +163,7 @@ impl Targets {
                 brief(size, Format::R32Float)?,
             ],
             lens: brief(size, hdr)?,
+            effects: [brief(size, hdr)?, brief(size, hdr)?],
             lens_tiles: brief(lens_tiles(size), hdr)?,
             bloom: brief(quarter(size), hdr)?,
         };
@@ -249,7 +251,12 @@ impl Targets {
             frame.upscaler_depth,
             frame.lens,
         ];
-        for id in brief.into_iter().chain(frame.neural).chain(frame.guides) {
+        for id in brief
+            .into_iter()
+            .chain(frame.neural)
+            .chain(frame.guides)
+            .chain(frame.effects)
+        {
             graph.resize(gpu, id, size)?;
         }
         graph.resize(gpu, frame.lens_tiles, lens_tiles(size))?;

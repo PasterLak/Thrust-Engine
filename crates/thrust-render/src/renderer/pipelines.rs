@@ -282,6 +282,10 @@ impl Pipelines {
         })
     }
 
+    pub fn constants(&self) -> [u32; 6] {
+        self.constants
+    }
+
     pub fn features(&self) -> MaterialFlags {
         self.features
     }

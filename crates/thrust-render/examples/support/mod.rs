@@ -12,7 +12,7 @@ use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Gpu, GpuConfig};
 use thrust_render::{
     Environment, FrameStats, Instance, Material, MaterialFlags, Motion, Renderer, RendererConfig, SceneDesc,
-    SceneMesh, SurfaceShader, View, Visibility,
+    SceneMesh, ScreenEffect, SurfaceShader, View, Visibility,
 };
 
 pub const SIZE: [u32; 2] = [1280, 720];
@@ -83,6 +83,10 @@ impl Stage {
         self.frame = 0;
         self.renderer.load_scene(&mut self.gpu, desc, &self.store)?;
         Ok(())
+    }
+
+    pub fn add_effect(&mut self, effect: &ScreenEffect) -> Result<usize> {
+        self.renderer.add_effect(&mut self.gpu, &self.store, effect)
     }
 
     pub fn rewind(&mut self) {

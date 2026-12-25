@@ -22,6 +22,11 @@ pub(super) enum Work {
         push: PushData,
         groups: Groups,
     },
+    Effect {
+        push: PushData,
+        pipeline: PipelineId,
+        groups: [u32; 2],
+    },
     ClearRaster,
     ClearShadows,
     Shadow(u32, u64),
@@ -85,6 +90,16 @@ impl Renderer {
                 pipeline: self.pipelines.compute(*shader)?,
                 push: bytes_of(push),
                 groups: *groups,
+            }),
+            Work::Effect {
+                push,
+                pipeline,
+                groups,
+            } => commands.dispatch(&Dispatch {
+                name,
+                pipeline: *pipeline,
+                push: bytes_of(push),
+                groups: Groups::Count(*groups),
             }),
             Work::ClearRaster => match self.clusters() {
                 Some(clusters) => {

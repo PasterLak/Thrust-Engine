@@ -28,7 +28,7 @@ pub use scene::{
     GuiseRoom, Instance, LightSource, Material, MaterialFlags, Motion, Room, SceneDesc, SceneMesh, SceneRoom,
     SceneStats, Skin, SkinPart, Visibility,
 };
-pub use shader::{MOST_SURFACE_SHADERS, SurfaceShader};
+pub use shader::{EffectStage, MOST_SCREEN_EFFECTS, MOST_SURFACE_SHADERS, ScreenEffect, SurfaceShader};
 pub use space::{Globe, MOST_GLOBES, Ring, SeenGlobe, Space, VACUUM_LIGHT};
 pub use studio::{Beam, Haze, Studio};
 pub use sun::{Environment, Sky};

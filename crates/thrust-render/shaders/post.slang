@@ -171,5 +171,5 @@ void main(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID, uint thread: S
     if (frame->paperWhite > 0.0) room = highlightRoom(frame, color, scene);
     if (frame->neuralSize.x == 0) color = applyOverlay(frame, id.xy, color);
     bool wide = frame->paperWhite > 0.0 && frame->neuralSize.x == 0;
-    images[frame->screen][id.xy] = float4(wide ? encodeWide(frame, color, covered(frame, id.xy) ? 1.0 : room) : color + noise / 255.0, room);
+    images[push.target][id.xy] = float4(wide ? encodeWide(frame, color, covered(frame, id.xy) ? 1.0 : room) : color + noise / 255.0, room);
 }

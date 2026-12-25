@@ -50,10 +50,6 @@ impl Renderer {
         let now = self.history().0;
         let (depth, normals, resolved) = (t.depth[now], t.normals[now], t.resolved[now]);
         let exposure = Resource::Buffer(self.exposure);
-        let lit = PushData {
-            source: light.slot(),
-            ..push
-        };
         self.declare_particles(declaring, data, push);
         self.declare_sprites(declaring, frame);
         self.declare_upscaling(declaring, data, push);
@@ -78,7 +74,13 @@ impl Renderer {
         if let Some(second) = self.second.as_ref().filter(|_| data.shared_exposure != 0) {
             metering.reads(Usage::Compute, &[Resource::Buffer(second.exposure)]);
         }
-        let picture = self.declare_lens(declaring, data, push, [depth, resolved]);
+        let seen = self.declare_lens(declaring, data, push, [depth, resolved]);
+        let [picture, painted] = self.declare_light_effects(declaring, data, frame, seen);
+        let lit = PushData {
+            source: light.slot(),
+            target: painted.slot(),
+            ..push
+        };
         let output = self.output.map(|side| side.div_ceil(8));
         let post = declaring
             .compute("post", Shader::Post, lit, output)
@@ -87,10 +89,11 @@ impl Renderer {
                 &images([resolved, picture, depth, normals, t.shelter, t.sky, f.bloom]),
             )
             .reads(Usage::Compute, &[exposure])
-            .writes(Usage::Compute, &[image(self.screen())]);
+            .writes(Usage::Compute, &[image(painted)]);
         if data.debug != 0 {
             post.reads(Usage::Compute, &images([light, f.light]));
         }
+        self.declare_picture_effects(declaring, data, frame, painted);
         let eye = data.pane as usize;
         if !self.boards.is_empty(eye) {
             let screen = [image(self.screen())];

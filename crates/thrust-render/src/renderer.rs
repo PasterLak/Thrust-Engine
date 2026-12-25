@@ -22,6 +22,7 @@ mod record;
 mod reservoirs;
 mod room_light;
 mod rooms;
+mod screen_effects;
 mod shaders;
 mod surface;
 mod upscaling;
@@ -56,6 +57,7 @@ use pace::{SeaPace, SkyPace};
 use pipelines::{Pipelines, keep_pipelines};
 use record::Work;
 use reservoirs::Reservoirs;
+use screen_effects::ScreenEffects;
 use shaders::{LiveShaders, PIPELINE_FILE};
 use std::sync::Arc;
 use std::time::Instant;
@@ -150,6 +152,7 @@ pub struct Renderer {
     hidden: Hidden,
     ripples: Option<Ripples>,
     between: Option<between::Generation>,
+    effects: ScreenEffects,
 }
 
 impl Renderer {
@@ -253,6 +256,7 @@ impl Renderer {
             hidden: Hidden::default(),
             ripples: None,
             between: None,
+            effects: ScreenEffects::default(),
         })
     }
 

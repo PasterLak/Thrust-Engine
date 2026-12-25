@@ -106,7 +106,7 @@ impl Renderer {
         Ok(())
     }
 
-    pub(super) fn apply_effects(&mut self, gpu: &Gpu, data: &mut FrameData) -> Result<()> {
+    pub(super) fn apply_effects(&mut self, gpu: &mut Gpu, data: &mut FrameData) -> Result<()> {
         let lens = if self.composed { 0.0 } else { 1.0 };
         data.aperture = self.settings.depth_of_field * lens;
         data.focus = self.focus;
@@ -132,7 +132,12 @@ impl Renderer {
             data.picture = self.targets.frame.lens.slot();
             data.lens_tiles = self.targets.frame.lens_tiles.slot();
         }
-        Ok(())
+        let seen = if lens_active(data) {
+            self.targets.frame.lens
+        } else {
+            self.targets.resolved[self.history().0]
+        };
+        self.write_screen_effects(gpu, data, seen)
     }
 
     pub(super) fn declare_paths(&self, declaring: &mut Declaring<'_>, push: PushData, resolved: ImageId) {

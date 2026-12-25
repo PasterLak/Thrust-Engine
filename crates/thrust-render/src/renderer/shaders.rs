@@ -2,9 +2,10 @@ use super::Renderer;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use thrust_asset::AssetStore;
-use thrust_core::{Error, Result, bytemuck};
+
+use thrust_core::{Error, Fnv, Result, bytemuck};
 use thrust_gpu::Gpu;
-use thrust_scene::SurfaceShader;
+use thrust_scene::{ScreenEffect, SurfaceShader};
 use thrust_shader::{Compiler, ShaderWatcher, Stage};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -227,6 +228,22 @@ pub(super) fn own_surfaces(shaders: &[SurfaceShader]) -> Option<String> {
 
 pub(super) fn shader_compiler(own: Option<&str>) -> Result<Compiler> {
     compiler_for(&Renderer::shader_folder(), own)
+}
+
+pub(super) fn screen_effect(store: &AssetStore, effect: &ScreenEffect) -> Result<Vec<u32>> {
+    let mark = Fnv::default().write(effect.source.as_bytes()).finish();
+    let name = format!("shaders/effect-{mark:016x}");
+    if store.is_pack() {
+        return Ok(bytemuck::pod_collect_to_vec(&store.embedded(&name)?));
+    }
+    let title = effect.name.replace(['"', '\\', '\n'], "_");
+    let text = format!("#line 1 \"{title}\"\n{}\n", effect.source);
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let compiler = Compiler::new(&root, &Renderer::shader_folder())?;
+    let compiler = compiler.with_addition("THRUST_EFFECT", "own_effect.slang", &text)?;
+    let code = compiler.compile("screen_effect", Stage::Compute)?;
+    store.embed(&name, bytemuck::cast_slice(&code).to_vec());
+    Ok(code)
 }
 
 pub(super) fn load(store: &AssetStore, own: Option<&str>) -> Result<Vec<Vec<u32>>> {

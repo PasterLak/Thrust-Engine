@@ -11,13 +11,15 @@ use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind};
 use thrust_render::{
-    Canvas, Instance, Lens, Material, Motion, Pane, Panes, SceneDesc, SceneMesh, Visibility,
+    Canvas, EffectStage, Instance, Lens, Material, Motion, Pane, Panes, SceneDesc, SceneMesh, ScreenEffect,
+    Visibility,
 };
 
 const HALF: [u32; 2] = [SIZE[0] / 2, SIZE[1]];
 const MAP: [u32; 2] = [240, 240];
 const MONITOR: [u32; 2] = [480, 270];
 const SCREEN_MATERIAL: usize = 1;
+const TURNED: &str = "vec3 paint(Pixel pixel) {\n    return 1.0 - picture(pixel.uv);\n}";
 const HEIGHT: f32 = 24.0;
 const RED: Vec3 = vec3(4.0, 0.5, 3.0);
 
@@ -250,6 +252,22 @@ fn shared_window(show: &mut Show) -> Result<()> {
     println!("a pane beside others differs by {apart:.2}");
     expect(apart < 1.0, "a pane looks the same alone and beside others")?;
     let dark = show.picture(&all, None, "split")?;
+    let effect = ScreenEffect::new("turned", EffectStage::Picture, TURNED);
+    let turned = show.stage.add_effect(&effect)?;
+    show.stage.renderer.set_effect(turned, Some([0.0; 8]))?;
+    let mut back = show.picture(&all, None, "split-turned")?;
+    show.stage.renderer.set_effect(turned, None)?;
+    for value in back
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .flat_map(|pixel| &mut pixel[..3])
+    {
+        *value = 255 - *value;
+    }
+    let apart = difference(&dark, &back, &whole(&dark));
+    println!("turned panes, turned back, differ by {apart:.2}");
+    expect(apart < 1.0, "an effect paints every pane in its own place")?;
     let stage = &mut show.stage;
     stage
         .renderer

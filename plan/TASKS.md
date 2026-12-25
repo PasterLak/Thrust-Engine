@@ -99,3 +99,21 @@ Performance and hardware reach:
 - [ ] X.27 | 004 | Raster-only path with clustered lighting for GPUs without ray query | ThrustVillage runs with ray query disabled
 - [x] X.50 | 035 | `thrust-navigation`: walkable mesh, search, avoidance in groups, simple behaviour | 200 walkers pass a narrow door, 1000 walkers cost less than 1 ms a step
 - [x] X.51 | 042 | Things that break into pieces where they are hit | The `breaking` example breaks a wall, a pane and a crate
+
+What other large engines have and this one lacks, in the planned order:
+- [x] X.70 | 044 | Full-screen effects written by the game | The `screen_effects` example passes
+- [ ] X.71 | new | Vehicles: wheels, springs, tyre grip, drive and brakes, headless | A car drives a course, brakes, climbs and lands a jump, 100 cars within a measured budget
+- [ ] X.72 | 020 | Smoke, fire and explosions as simulated volumes that light and shade the scene | Smoke flows around a box, matches the path tracer, measured in ms and MB
+- [ ] X.73 | 017 | Blend spaces for gaits by speed and direction | Feet of the mannequin do not slide between walk and run
+- [ ] X.74 | 017 | Motion matching on top of X.73 | Clip choice by trajectory within a measured budget
+- [ ] X.75 | new | Soft bodies and metal that dents | A soft ball keeps its volume, a hit panel stays dented
+- [ ] X.76 | new | Water that pours and fills vessels | A tank fills to the right level and spills over
+- [ ] X.77 | new | Cutscenes: timeline of cameras, clips, sounds and events | A scene plays the same at any frame rate and can be scrubbed
+- [ ] X.78 | new | Video on screens and in the interface | A clip plays in step with its sound
+- [ ] X.79 | 017 | Faces: lip shapes from sound and recorded expressions on morph targets | A spoken line moves the lips in time
+- [ ] X.80 | 029 | Text for all scripts: shaping, right to left, fallback fonts | Arabic and Hindi match a reference
+- [ ] X.81 | 008 | World streaming in tiles, roads along curves and placement rules | A walk of 10 km with constant memory and no missed frame
+- [ ] X.82 | 008 | Virtual textures: only seen parts in memory | Scene with 10 times the texture memory of its budget
+- [ ] X.83 | 004 | Virtual geometry: clusters of detail streamed from disk, for raster and rays | 1 billion unique triangles within a fixed memory budget
+- [ ] X.84 | 022 | Baked light for the raster renderers | Indoor scene close to the path tracer on OpenGL
+- [ ] X.85 | 010 | Multiplayer: snapshots, prediction and correction | Two programs stay in step at 100 ms delay and 5 % loss
