@@ -1,6 +1,7 @@
 use crate::glyphs::{Glyph, Glyphs, SIDE, SOLID};
 use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable};
+use thrust_text::Line;
 
 const ELLIPSIS: char = '…';
 
@@ -47,6 +48,10 @@ impl<C: Canvas> Painter<C> {
             capacity,
             lost: 0,
         })
+    }
+
+    pub fn add_font(&mut self, font: Vec<u8>) -> Result<()> {
+        self.glyphs.add_font(font)
     }
 
     pub fn describe(&self) -> String {
@@ -96,6 +101,9 @@ impl<C: Canvas> Painter<C> {
     }
 
     pub fn width(&mut self, text: &str, size: u16) -> Result<f32> {
+        if let Some(line) = self.glyphs.line(text) {
+            return Ok(line.width * f32::from(size));
+        }
         let mut width = 0.0;
         for letter in text.chars() {
             width += self.glyph(letter, size)?.advance;
@@ -126,6 +134,9 @@ impl<C: Canvas> Painter<C> {
         color: [u8; 4],
         limit: f32,
     ) -> Result<f32> {
+        if let Some(line) = self.glyphs.line(text) {
+            return self.shaped(text, line, [x, y], size, color, limit);
+        }
         let cut = self.cut(text, size, limit)?;
         let shown = &text[..cut.unwrap_or(text.len())];
         let mut pen = x;
@@ -134,18 +145,72 @@ impl<C: Canvas> Painter<C> {
             if pen + glyph.advance > x + limit {
                 break;
             }
-            if glyph.source[2] > 0 {
-                let [left, top] = [pen.round() + glyph.offset[0], y.round() + glyph.offset[1]];
-                let [width, height] = [glyph.source[2], glyph.source[3]].map(f32::from);
-                self.push(Quad {
-                    place: [left, top, width, height],
-                    source: glyph.source,
-                    color: wide(color),
-                });
-            }
+            self.place(glyph, [pen, y], color);
             pen += glyph.advance;
         }
         Ok(pen - x)
+    }
+
+    fn place(&mut self, glyph: Glyph, [x, y]: [f32; 2], color: [u8; 4]) {
+        if glyph.source[2] > 0 {
+            let [left, top] = [x.round() + glyph.offset[0], y.round() + glyph.offset[1]];
+            let [width, height] = [glyph.source[2], glyph.source[3]].map(f32::from);
+            self.push(Quad {
+                place: [left, top, width, height],
+                source: glyph.source,
+                color: wide(color),
+            });
+        }
+    }
+
+    fn shaped(
+        &mut self,
+        text: &str,
+        whole: Line,
+        [x, y]: [f32; 2],
+        size: u16,
+        color: [u8; 4],
+        limit: f32,
+    ) -> Result<f32> {
+        let em = f32::from(size);
+        let (mut line, mut start, mut ending) = (whole, x, None);
+        if whole.width * em > limit {
+            let dots = self.glyph(ELLIPSIS, size)?;
+            let room = (limit - dots.advance) / em;
+            if dots.advance > limit {
+                return Ok(0.0);
+            }
+            let mut end = text.len();
+            loop {
+                let mut ends = text[..end].char_indices().rev().map(|(index, _)| index);
+                end = ends
+                    .find(|end| self.glyphs.until(whole, *end) <= room)
+                    .unwrap_or(0);
+                line = self.glyphs.line(&text[..end]).unwrap_or_default();
+                if end == 0 || line.width <= room {
+                    break;
+                }
+            }
+            if whole.from_right {
+                start += dots.advance;
+                ending = Some((dots, x));
+            } else {
+                ending = Some((dots, x + line.width * em));
+            }
+        }
+        for index in line.first..line.first + line.count {
+            let sign = self.glyphs.sign(index);
+            let canvas = &self.canvas;
+            let glyph = self
+                .glyphs
+                .shaped(sign, size, |place, pixels| canvas.write_letters(place, pixels))?;
+            self.place(glyph, [start + sign.place[0] * em, y + sign.place[1] * em], color);
+        }
+        if let Some((dots, at)) = ending {
+            self.place(dots, [at, y], color);
+            return Ok(line.width * em + dots.advance);
+        }
+        Ok(line.width * em)
     }
 
     pub fn present(&mut self, size: [u32; 2]) -> Result<()> {

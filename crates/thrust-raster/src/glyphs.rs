@@ -1,11 +1,13 @@
-use ab_glyph::{Font, FontVec, PxScale, ScaleFont};
+use ab_glyph::{Font, FontVec, GlyphId, PxScale, ScaleFont};
 use std::collections::HashMap;
 use thrust_core::{Error, Result};
+use thrust_text::{Line, Setter, Sign, is_simple};
 
 pub(crate) const SIDE: usize = 1024;
 pub(crate) const SOLID: [u16; 4] = [1, 1, 0, 0];
 const RESERVED: usize = 3;
 const MOST: usize = 4096;
+const SHAPED: u32 = 1 << 31;
 
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub(crate) struct Glyph {
@@ -15,24 +17,57 @@ pub(crate) struct Glyph {
 }
 
 pub(crate) struct Glyphs {
-    font: FontVec,
-    known: HashMap<(char, u16), Glyph>,
+    fonts: Vec<FontVec>,
+    setter: Setter,
+    known: HashMap<(u32, u16), Glyph>,
     pixels: Vec<u8>,
     pen: [usize; 2],
     row: usize,
     full: bool,
 }
 
+fn read(font: Vec<u8>) -> Result<FontVec> {
+    FontVec::try_from_vec(font).map_err(Error::wrap("raster.font", "read font"))
+}
+
 impl Glyphs {
     pub fn new(font: Vec<u8>) -> Result<Self> {
         Ok(Self {
-            font: FontVec::try_from_vec(font).map_err(Error::wrap("raster.font", "read font"))?,
+            fonts: vec![read(font)?],
+            setter: Setter::default(),
             known: HashMap::with_capacity(512),
             pixels: Vec::new(),
             pen: [RESERVED, 0],
             row: RESERVED,
             full: false,
         })
+    }
+
+    pub fn add_font(&mut self, font: Vec<u8>) -> Result<()> {
+        self.fonts.push(read(font)?);
+        self.known.clear();
+        self.full = true;
+        Ok(())
+    }
+
+    pub fn line(&mut self, text: &str) -> Option<Line> {
+        if is_simple(text) {
+            return None;
+        }
+        for font in &self.fonts[self.setter.fonts()..] {
+            self.setter.add_font(font.as_slice()).ok()?;
+        }
+        self.setter.line(0, text).ok()
+    }
+
+    pub fn sign(&self, index: usize) -> Sign {
+        self.setter.sign(index)
+    }
+
+    pub fn until(&self, line: Line, end: usize) -> f32 {
+        let signs = (line.first..line.first + line.count).map(|index| self.sign(index));
+        let shown = signs.filter(|sign| (sign.letter as usize) < end);
+        shown.map(|sign| sign.advance).sum()
     }
 
     pub fn full(&self) -> bool {
@@ -66,19 +101,45 @@ impl Glyphs {
         size: u16,
         write: impl FnOnce([usize; 4], &[u8]) -> Result<()>,
     ) -> Result<Glyph> {
-        if let Some(glyph) = self.known.get(&(letter, size)) {
+        let key = (u32::from(letter), size);
+        if let Some(glyph) = self.known.get(&key) {
             return Ok(*glyph);
         }
+        let glyph = |font: &FontVec| font.glyph_id(letter);
+        let font = self.fonts.iter().position(|font| glyph(font).0 > 0).unwrap_or(0);
+        self.draw(key, font, glyph(&self.fonts[font]), write)
+    }
+
+    pub fn shaped(
+        &mut self,
+        sign: Sign,
+        size: u16,
+        write: impl FnOnce([usize; 4], &[u8]) -> Result<()>,
+    ) -> Result<Glyph> {
+        let key = (SHAPED | u32::from(sign.font) << 16 | u32::from(sign.glyph), size);
+        if let Some(glyph) = self.known.get(&key) {
+            return Ok(*glyph);
+        }
+        self.draw(key, usize::from(sign.font), GlyphId(sign.glyph), write)
+    }
+
+    fn draw(
+        &mut self,
+        key: (u32, u16),
+        font: usize,
+        id: GlyphId,
+        write: impl FnOnce([usize; 4], &[u8]) -> Result<()>,
+    ) -> Result<Glyph> {
+        let size = key.1;
         let scale = PxScale::from(f32::from(size));
-        let scaled = self.font.as_scaled(scale);
-        let id = self.font.glyph_id(letter);
+        let scaled = self.fonts[font].as_scaled(scale);
         let mut glyph = Glyph {
             advance: scaled.h_advance(id),
             ..Glyph::default()
         };
-        let baseline = scaled.ascent().round();
-        let Some(outline) = self.font.outline_glyph(id.with_scale(scale)) else {
-            self.keep(letter, size, glyph);
+        let baseline = self.fonts[0].as_scaled(scale).ascent().round();
+        let Some(outline) = self.fonts[font].outline_glyph(id.with_scale(scale)) else {
+            self.keep(key, glyph);
             return Ok(glyph);
         };
         let bounds = outline.px_bounds();
@@ -97,13 +158,13 @@ impl Glyphs {
         write([x, y, width, height], &self.pixels)?;
         glyph.source = [x, y, width, height].map(|value| value as u16);
         glyph.offset = [bounds.min.x, bounds.min.y + baseline];
-        self.keep(letter, size, glyph);
+        self.keep(key, glyph);
         Ok(glyph)
     }
 
-    fn keep(&mut self, letter: char, size: u16, glyph: Glyph) {
+    fn keep(&mut self, key: (u32, u16), glyph: Glyph) {
         if self.known.len() < MOST {
-            self.known.insert((letter, size), glyph);
+            self.known.insert(key, glyph);
         } else {
             self.full = true;
         }

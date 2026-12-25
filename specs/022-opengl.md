@@ -91,7 +91,7 @@ The letters and the list of quads live in `thrust-raster`, `GlCanvas` draws them
 - Coordinates are pixels from the upper left corner. Colours are plain 8 bit values and are not converted.
 - Rectangles and letters go into one instance buffer and are drawn in the order of the calls with one draw. Its capacity is fixed, what does not fit is left out and counted by `lost`.
 - Letters come from a font file given by the program. They are rasterized when first used and kept in one 1024x1024 coverage texture, 1 MB. A full texture is emptied at the next `begin`; `incomplete` tells the program to draw again.
-- `text` cuts a line that is wider than its limit and ends it with an ellipsis. There is no kerning, no shaping and one font: scripts it lacks show its box for missing letters.
+- `text` cuts a line that is wider than its limit and ends it with an ellipsis. There is no kerning. Joined scripts are set by `thrust-text` (`specs/052-scripts.md`), `add_font` adds fonts for letters that the first one lacks.
 - `picture` draws into memory and also works without a window.
 
 ## Phones

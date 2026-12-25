@@ -1,4 +1,4 @@
-use crate::letters::Letters;
+use crate::letters::{Letter, Letters};
 use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable, bytes_of, cast_slice};
 use thrust_core::math::{Affine2, Vec2, vec2};
@@ -202,53 +202,65 @@ impl Sheet {
     }
 
     pub fn width(&mut self, text: &str, style: &Style) -> f32 {
-        let (mut width, mut widest, mut before) = (0.0, 0.0f32, None);
-        for letter in text.chars() {
-            if letter == '\n' {
-                (width, before) = (0.0, None);
-                continue;
+        let widths = text.split('\n').map(|line| {
+            if let Some(line) = self.letters.line(style.font, line) {
+                return line.width;
             }
-            let Some(found) = self.letters.get(style.font, letter) else {
-                continue;
-            };
-            width += self.letters.kern(style.font, before, found) + found.advance;
-            widest = widest.max(width);
-            before = Some(found);
-        }
-        widest * style.size
+            let (mut width, mut before) = (0.0, None);
+            for letter in line.chars() {
+                let Some(found) = self.letters.get(style.font, letter) else {
+                    continue;
+                };
+                width += self.letters.kern(before, found) + found.advance;
+                before = Some(found);
+            }
+            width
+        });
+        widths.fold(0.0, f32::max) * style.size
     }
 
     pub fn text(&mut self, text: &str, [left, baseline]: [f32; 2], style: &Style) -> &mut Self {
         let size = style.size;
-        let mut pen = vec2(left, baseline);
-        let mut before = None;
-        for letter in text.chars() {
-            if letter == '\n' {
-                pen = vec2(left, pen.y + self.letters.line_height(style.font) * size);
-                before = None;
-                continue;
+        let mut start = vec2(left, baseline);
+        for line in text.split('\n') {
+            if let Some(line) = self.letters.line(style.font, line) {
+                for index in line.first..line.first + line.count {
+                    if let Some((letter, sign)) = self.letters.shaped(index) {
+                        self.letter(letter, start + Vec2::from(sign.place) * size, style);
+                    }
+                }
+            } else {
+                let (mut pen, mut before) = (start, None);
+                for letter in line.chars() {
+                    let Some(found) = self.letters.get(style.font, letter) else {
+                        continue;
+                    };
+                    pen.x += self.letters.kern(before, found) * size;
+                    before = Some(found);
+                    self.letter(found, pen, style);
+                    pen.x += found.advance * size;
+                }
             }
-            let Some(found) = self.letters.get(style.font, letter) else {
-                continue;
-            };
-            pen.x += self.letters.kern(style.font, before, found) * size;
-            before = Some(found);
-            if found.count > 0 {
-                let corner = pen + (found.middle - found.half) * size;
-                let sides = found.half * size * 2.0;
-                let mark = self.mark([corner.x, corner.y, sides.x, sides.y], 0.0, TEXT);
-                self.push(Mark {
-                    radius: size * self.scale,
-                    border: style.outline * self.scale,
-                    source: [found.first as u16, (found.first >> 16) as u16, found.count, 0],
-                    color: u32::from_le_bytes(style.color),
-                    edge: u32::from_le_bytes(style.edge),
-                    ..mark
-                });
-            }
-            pen.x += found.advance * size;
+            start.y += self.letters.line_height(style.font) * size;
         }
         self
+    }
+
+    fn letter(&mut self, letter: Letter, pen: Vec2, style: &Style) {
+        if letter.count == 0 {
+            return;
+        }
+        let corner = pen + (letter.middle - letter.half) * style.size;
+        let sides = letter.half * style.size * 2.0;
+        let mark = self.mark([corner.x, corner.y, sides.x, sides.y], 0.0, TEXT);
+        self.push(Mark {
+            radius: style.size * self.scale,
+            border: style.outline * self.scale,
+            source: [letter.first as u16, (letter.first >> 16) as u16, letter.count, 0],
+            color: u32::from_le_bytes(style.color),
+            edge: u32::from_le_bytes(style.edge),
+            ..mark
+        });
     }
 
     pub fn count(&self) -> usize {

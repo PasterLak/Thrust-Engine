@@ -4,9 +4,11 @@ use thrust_core::bytemuck::cast_slice;
 use thrust_core::math::{Vec2, vec2};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Commands, Gpu};
+use thrust_text::{Line, Setter, Sign, is_simple};
 
 type Curve = [[i16; 2]; 3];
 
+const SHAPED: u32 = 1 << 31;
 const STEPS: f32 = 8192.0;
 const ROOM: usize = 1 << 20;
 const MOST: usize = ROOM / size_of::<Curve>();
@@ -18,13 +20,15 @@ pub(crate) struct Letter {
     pub middle: Vec2,
     pub half: Vec2,
     pub advance: f32,
+    pub font: usize,
     glyph: GlyphId,
 }
 
 #[derive(Default)]
 pub(crate) struct Letters {
     fonts: Vec<FontVec>,
-    known: HashMap<(usize, char), Letter>,
+    known: HashMap<(usize, u32), Letter>,
+    setter: Setter,
     curves: Vec<Curve>,
     sent: usize,
     full: bool,
@@ -40,14 +44,42 @@ impl Letters {
     }
 
     pub fn get(&mut self, font: usize, letter: char) -> Option<Letter> {
-        if let Some(known) = self.known.get(&(font, letter)) {
+        let key = (font, u32::from(letter));
+        if let Some(known) = self.known.get(&key) {
             return Some(*known);
         }
+        let glyph = |font: &usize| self.fonts.get(*font).map(|source| source.glyph_id(letter));
+        let mut fonts = std::iter::once(font).chain(0..self.fonts.len());
+        let holder = fonts.find(|font| glyph(font).is_some_and(|glyph| glyph.0 > 0));
+        let holder = holder.unwrap_or(font);
+        self.outline(key, holder, glyph(&holder)?)
+    }
+
+    pub fn line(&mut self, font: usize, text: &str) -> Option<Line> {
+        if is_simple(text) {
+            return None;
+        }
+        for font in &self.fonts[self.setter.fonts()..] {
+            self.setter.add_font(font.as_slice()).ok()?;
+        }
+        self.setter.line(font, text).ok()
+    }
+
+    pub fn shaped(&mut self, index: usize) -> Option<(Letter, Sign)> {
+        let sign = self.setter.sign(index);
+        let font = usize::from(sign.font);
+        let key = (font, SHAPED | u32::from(sign.glyph));
+        let known = self.known.get(&key).copied();
+        let letter = known.or_else(|| self.outline(key, font, GlyphId(sign.glyph)))?;
+        Some((letter, sign))
+    }
+
+    fn outline(&mut self, key: (usize, u32), font: usize, glyph: GlyphId) -> Option<Letter> {
         let source = self.fonts.get(font)?;
         let em = em(source);
-        let glyph = source.glyph_id(letter);
         let mut made = Letter {
             advance: source.h_advance_unscaled(glyph) / em,
+            font,
             glyph,
             ..Letter::default()
         };
@@ -75,12 +107,13 @@ impl Letters {
             };
             self.curves.extend(shape.iter().map(|curve| curve.map(pack)));
         }
-        self.known.insert((font, letter), made);
+        self.known.insert(key, made);
         Some(made)
     }
 
-    pub fn kern(&self, font: usize, before: Option<Letter>, letter: Letter) -> f32 {
-        let pair = before.zip(self.fonts.get(font));
+    pub fn kern(&self, before: Option<Letter>, letter: Letter) -> f32 {
+        let before = before.filter(|before| before.font == letter.font);
+        let pair = before.zip(self.fonts.get(letter.font));
         pair.map_or(0.0, |(before, font)| {
             font.kern_unscaled(before.glyph, letter.glyph) / em(font)
         })

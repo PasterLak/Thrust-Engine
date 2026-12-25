@@ -15,6 +15,9 @@ const SPRITES: usize = 10_000;
 const FRAMES: u32 = 120;
 const PAPER: [u8; 4] = [24, 28, 36, 255];
 const INK: [u8; 4] = [240, 240, 230, 255];
+const ARABIC: &[u8] = include_bytes!("../../thrust-text/tests/fonts/arabic.ttf");
+const DEVANAGARI: &[u8] = include_bytes!("../../thrust-text/tests/fonts/devanagari.ttf");
+const GREETING: &str = "السلام عليكم नमस्ते";
 const WORDS: &str = "Fjord & Äpfel 0123 @%g{S}?";
 
 const LINE: &str =
@@ -123,6 +126,7 @@ fn speed(stage: &mut Stage, picture: ImageId) -> Result<()> {
         let sheet = stage.renderer.sheet();
         swarm(sheet, picture, time);
         sheet.text(WORDS, [20.0, 700.0], &Style::default());
+        sheet.text(GREETING, [20.0, 660.0], &Style::default());
         stage.draw((frame > 60).then_some(&mut timing))?;
     }
     println!("{SPRITES} turning sprites and a line of text");
@@ -180,6 +184,34 @@ fn sharpness(stage: &mut Stage, font: &[u8]) -> Result<()> {
         expect(apart < limit, "text matches a font drawn at its size")?;
     }
     Ok(())
+}
+
+fn scripts(stage: &mut Stage, font: &[u8]) -> Result<()> {
+    let mut canvas = Canvas::new(font, SIZE)?;
+    canvas.add_font(ARABIC)?;
+    canvas.add_font(DEVANAGARI)?;
+    canvas.clear(PAPER);
+    canvas.text(GREETING, [30.0, 400.0], 120.0, INK);
+    let wanted: Vec<u8> = canvas
+        .pixels()
+        .iter()
+        .flat_map(|pixel| pixel.to_le_bytes())
+        .collect();
+    let style = Style {
+        size: 120.0,
+        color: INK,
+        ..Style::default()
+    };
+    let sheet = stage.renderer.sheet();
+    sheet.rect(full(), PAPER);
+    sheet.text(GREETING, [30.0, 400.0], &style);
+    let apart = (sheet.width(GREETING, &style) - canvas.width(GREETING, 120.0)).abs();
+    expect(apart < 0.1, "joined scripts are as wide in a canvas")?;
+    let found = stage.picture("scripts")?;
+    let area: Vec<bool> = wanted.chunks(4).map(|pixel| pixel[..3] != PAPER[..3]).collect();
+    let apart = difference(&found, &wanted, &area) / 2.55;
+    println!("joined scripts: {apart:.2} % off a canvas with whole pixel places");
+    expect(apart < 5.0, "joined scripts look like in a canvas")
 }
 
 fn outline(stage: &mut Stage) -> Result<()> {
@@ -306,10 +338,13 @@ fn main() -> Result<()> {
     })?;
     let font = thrust_platform::system_font();
     let font = font.ok_or_else(|| Error::new("sheet.font", "no system font"))?;
-    stage.renderer.sheet().add_font(&font)?;
+    for font in [&font, ARABIC, DEVANAGARI] {
+        stage.renderer.sheet().add_font(font)?;
+    }
     let picture = stage.renderer.load_picture(&mut stage.gpu, [8, 8], &hero())?;
     speed(&mut stage, picture)?;
     sharpness(&mut stage, &font)?;
+    scripts(&mut stage, &font)?;
     outline(&mut stage)?;
     order(&mut stage)?;
     showcase(&mut stage, picture)?;

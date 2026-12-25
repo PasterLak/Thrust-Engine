@@ -1,6 +1,8 @@
 use fontdue::{Font, FontSettings, Metrics};
 use std::collections::HashMap;
+use std::sync::Mutex;
 use thrust_core::{Error, Result};
+use thrust_text::{Line, Setter, is_simple};
 
 const LETTER_BYTES: usize = 1 << 18;
 
@@ -66,16 +68,19 @@ pub struct Canvas {
     pixels: Vec<u32>,
     rows: [usize; 2],
     letters: Letters,
+    setter: Mutex<Setter>,
 }
 
 #[derive(Default)]
 struct Letters {
-    known: HashMap<(usize, char, u32), (Metrics, usize)>,
+    known: HashMap<(usize, u16, u32), (Metrics, usize)>,
     coverage: Vec<u8>,
 }
 
 impl Canvas {
     pub fn new(font: &[u8], size: [u32; 2]) -> Result<Self> {
+        let mut setter = Setter::default();
+        setter.add_font(font)?;
         Ok(Self {
             fonts: vec![load_font(font)?],
             face: 0,
@@ -83,6 +88,7 @@ impl Canvas {
             pixels: vec![0; size[0] as usize * size[1] as usize],
             rows: [0, size[1] as usize],
             letters: Letters::default(),
+            setter: Mutex::new(setter),
         })
     }
 
@@ -180,7 +186,11 @@ impl Canvas {
     }
 
     pub fn add_font(&mut self, font: &[u8]) -> Result<()> {
-        self.fonts.push(load_font(font)?);
+        let loaded = load_font(font)?;
+        if let Ok(setter) = self.setter.get_mut() {
+            setter.add_font(font)?;
+        }
+        self.fonts.push(loaded);
         Ok(())
     }
 
@@ -197,31 +207,55 @@ impl Canvas {
     }
 
     pub fn width(&self, text: &str, size: f32) -> f32 {
+        if let Some(line) = self.line(text) {
+            return line.width * size;
+        }
         text.chars()
             .map(|letter| self.fonts[self.font(letter)].metrics(letter, size).advance_width)
             .sum()
     }
 
+    fn line(&self, text: &str) -> Option<Line> {
+        if is_simple(text) {
+            return None;
+        }
+        self.setter.lock().ok()?.line(self.face, text).ok()
+    }
+
     pub fn text(&mut self, text: &str, [mut x, baseline]: [f32; 2], size: f32, color: [u8; 4]) {
+        if let Some(line) = self.line(text) {
+            for index in line.first..line.first + line.count {
+                let sign = self.setter.get_mut().map(|setter| setter.sign(index));
+                let sign = sign.unwrap_or_default();
+                let place = [x + sign.place[0] * size, baseline + sign.place[1] * size];
+                self.letter(usize::from(sign.font), sign.glyph, place, size, color);
+            }
+            return;
+        }
         for letter in text.chars() {
             let font = self.font(letter);
-            let (metrics, first) = self.letters.get(&self.fonts, font, letter, size);
-            let left = x.round() as i32 + metrics.xmin;
-            let top = baseline.round() as i32 - metrics.ymin - metrics.height as i32;
-            let rows = self.rows.map(|row| row as i32);
-            let seen = top < rows[1] && top + metrics.height as i32 > rows[0];
-            let count = if seen { metrics.width * metrics.height } else { 0 };
-            for index in 0..count {
-                let amount = self.letters.coverage[first + index];
-                if amount == 0 {
-                    continue;
-                }
-                let (column, row) = (index % metrics.width, index / metrics.width);
-                let alpha = f32::from(amount) / 255.0 * f32::from(color[3]) / 255.0;
-                self.blend(left + column as i32, top + row as i32, color, alpha);
-            }
-            x += metrics.advance_width;
+            let glyph = self.fonts[font].lookup_glyph_index(letter);
+            x += self.letter(font, glyph, [x, baseline], size, color);
         }
+    }
+
+    fn letter(&mut self, font: usize, glyph: u16, [x, y]: [f32; 2], size: f32, color: [u8; 4]) -> f32 {
+        let (metrics, first) = self.letters.get(&self.fonts, font, glyph, size);
+        let left = x.round() as i32 + metrics.xmin;
+        let top = y.round() as i32 - metrics.ymin - metrics.height as i32;
+        let rows = self.rows.map(|row| row as i32);
+        let seen = top < rows[1] && top + metrics.height as i32 > rows[0];
+        let count = if seen { metrics.width * metrics.height } else { 0 };
+        for index in 0..count {
+            let amount = self.letters.coverage[first + index];
+            if amount == 0 {
+                continue;
+            }
+            let (column, row) = (index % metrics.width, index / metrics.width);
+            let alpha = f32::from(amount) / 255.0 * f32::from(color[3]) / 255.0;
+            self.blend(left + column as i32, top + row as i32, color, alpha);
+        }
+        metrics.advance_width
     }
 
     fn blend(&mut self, x: i32, y: i32, color: [u8; 4], alpha: f32) {
@@ -244,12 +278,12 @@ impl Canvas {
 }
 
 impl Letters {
-    fn get(&mut self, fonts: &[Font], font: usize, letter: char, size: f32) -> (Metrics, usize) {
-        let key = (font, letter, size.to_bits());
+    fn get(&mut self, fonts: &[Font], font: usize, glyph: u16, size: f32) -> (Metrics, usize) {
+        let key = (font, glyph, size.to_bits());
         if let Some(known) = self.known.get(&key) {
             return *known;
         }
-        let (metrics, coverage) = fonts[font].rasterize(letter, size);
+        let (metrics, coverage) = fonts[font].rasterize_indexed(glyph, size);
         if self.coverage.len() + coverage.len() > LETTER_BYTES {
             self.known.clear();
             self.coverage.clear();

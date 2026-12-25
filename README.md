@@ -50,7 +50,7 @@
 | **NVIDIA** | Optional DLSS Super Resolution, DLAA and Ray Reconstruction, and an experimental neural pass (Windows only, libraries not included) |
 | **Any vendor** | Optional FSR 3.1 and XeSS upscaling, switched at run time (feature `upscalers`, Windows only, `tools/setup-upscalers.sh` fetches the libraries) |
 | **Views** | VR, split screen, orthographic maps and camera pictures on materials |
-| **2D** | Sprites, shapes and sharp text at any size. 10 000 sprites take 0.14 ms on an RTX 3060 Ti |
+| **2D** | Sprites, shapes and sharp text at any size, also in Arabic, Hindi and other joined scripts. 10 000 sprites take 0.14 ms on an RTX 3060 Ti |
 
 Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3.3 / ES 3.0** and **Metal**. A game can give materials its own shaders, and one text serves OpenGL and ray tracing. The OpenGL renderer also runs in **browsers** as WebAssembly on WebGL 2. It also builds as an Android package, tested in the emulator only.
 
@@ -185,6 +185,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-shader` | Slang compilation and shader cache |
 | `thrust-platform` | Window, keyboard, mouse and gamepad input, OpenGL contexts, Metal layers, default icon and other OS calls |
 | `thrust-audio` | Sound output, clips and synthesis. Sound around the head, dull behind walls, heard from open doors, with the echo of the room, for hundreds of sounds |
+| `thrust-text` | Order, joining and fallback fonts for the scripts of the world |
 | `thrust-video` | AV1 clips for screens and the interface, decoded on a thread of their own |
 | `thrust-ecs` | World, queries, commands and system schedule, headless |
 | `thrust-spatial` | Spatial data structures |

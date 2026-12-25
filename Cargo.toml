@@ -12,6 +12,7 @@ publish = false
 thrust-animation = { path = "crates/thrust-animation" }
 thrust-agent = { path = "crates/thrust-agent" }
 thrust-audio = { path = "crates/thrust-audio" }
+thrust-text = { path = "crates/thrust-text" }
 thrust-video = { path = "crates/thrust-video" }
 thrust-core = { path = "crates/thrust-core" }
 thrust-ecs = { path = "crates/thrust-ecs" }
@@ -51,6 +52,8 @@ objc2-game-controller = { version = "0.3", default-features = false, features = 
 objc2-metal = { version = "0.3", default-features = false, features = ["std", "MTLBlitCommandEncoder", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLDepthStencil", "MTLDevice", "MTLDrawable", "MTLFunctionConstantValues", "MTLLibrary", "MTLPixelFormat", "MTLRenderCommandEncoder", "MTLRenderPass", "MTLRenderPipeline", "MTLResource", "MTLSampler", "MTLTexture", "MTLTypes", "MTLAllocation", "MTLArgument", "MTLDataType", "MTLStageInputOutputDescriptor", "block2", "objc2-core-foundation"] }
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "CATransaction", "objc2-core-foundation", "objc2-core-graphics", "objc2-metal"] }
 openxr = { version = "0.23", default-features = false }
+harfrust = "0.16"
+unicode-bidi = { version = "0.3.18", default-features = false, features = ["hardcoded-data", "std"] }
 rav1d = { version = "1.1", default-features = false, features = ["bitdepth_8"] }
 rapier3d = { version = "0.36", default-features = false, features = ["dim3", "f32", "std"] }
 png = "0.18"

@@ -51,6 +51,7 @@
 | 049 | 049-water.md | water that pours, fills vessels and carries things |
 | 050 | 050-video.md | clips on screens and in the interface |
 | 051 | 051-faces.md | lips that follow speech, recorded expressions |
+| 052 | 052-scripts.md | Arabic, Hindi and other joined scripts, fallback fonts |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

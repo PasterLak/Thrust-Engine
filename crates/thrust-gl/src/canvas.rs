@@ -172,6 +172,29 @@ mod tests {
     }
 
     #[test]
+    fn joined_scripts_keep_the_limit_and_use_a_second_font() {
+        const ARABIC: &[u8] = include_bytes!("../../thrust-text/tests/fonts/arabic.ttf");
+        const DEVANAGARI: &[u8] = include_bytes!("../../thrust-text/tests/fonts/devanagari.ttf");
+        let Some(mut painter) = painter(64) else { return };
+        painter.add_font(ARABIC.to_vec()).expect("font");
+        painter.add_font(DEVANAGARI.to_vec()).expect("font");
+        for text in ["السلام عليكم", "नमस्ते नमस्ते"] {
+            painter.begin();
+            let whole = painter.width(text, 16).expect("width");
+            let drawn = painter.text(text, [0.0; 2], 16, [255; 4], whole).expect("text");
+            assert!(whole > 40.0 && drawn == whole, "{whole} {drawn}");
+            painter.begin();
+            let short = painter.text(text, [0.0; 2], 16, [255; 4], 40.0).expect("text");
+            assert!(short > 20.0 && short <= 40.0, "{short}");
+            let pixels = painter.picture([128, 24]).expect("picture");
+            let lit =
+                |from: usize, to: usize| (0..24).any(|y| (from..to).any(|x| pixels[(y * 128 + x) * 4] > 100));
+            assert!(lit(0, 40) && !lit(43, 128), "{text}");
+        }
+        assert_eq!(painter.problems(), 0);
+    }
+
+    #[test]
     fn what_does_not_fit_is_counted() {
         let Some(mut painter) = painter(2) else { return };
         painter.begin();

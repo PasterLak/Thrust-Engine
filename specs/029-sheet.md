@@ -16,7 +16,7 @@ One mesh shader turns each mark of 64 bytes into a quad, one fragment shader cov
 
 ## Letters
 The curves of a letter are read from the font at its first use and sent to the GPU once. The fragment shader adds up the exact area that the outline covers in each pixel, so there is no atlas, no size to choose and no blur. Curves are split finer the larger they are drawn. An outline around text uses the distance to the same curves.
-- No shaping: scripts that join or reorder letters are not supported.
+- Scripts that join, stack or turn around their letters are set by `thrust-text` (`specs/052-scripts.md`). A letter that the chosen font lacks is taken from another font of the sheet.
 
 ## Limits
 - 65 536 marks in a frame, more are ignored. The two buffers grow in powers of two up to 4 MB each.
@@ -31,5 +31,6 @@ RTX 3060 Ti, 1280x720, example `sheet`: 10 000 turning sprites take 0.14 ms of G
 `cargo run --release -p thrust-render --example sheet -- --validation` fails when
 - an empty sheet adds a pass, or a frame allocates;
 - text of 14 pixels is more than 2 % off the same letters drawn by `fontdue` at that size, or 1 % at 40, 110 and 400 pixels;
+- Arabic and Hindi are more than 5 % off a canvas, which puts letters on whole pixels;
 - an outline has a wrong width, a later mark lies under an earlier one, or a clip misses its edge.
 It also measures 10 000 turning sprites and a page of 10 000 letters.
