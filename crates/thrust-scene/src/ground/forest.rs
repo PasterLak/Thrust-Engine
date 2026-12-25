@@ -248,12 +248,11 @@ impl Forest {
         let along = tree.key.direction(1.0, 0.5) - tree.key.direction(0.0, 0.5);
         let along = (along - up * along.dot(up)).normalize();
         let across = up.cross(along);
-        let bend = tree.bounds.radius - half;
         let past = |way: f64, half: f64| (way.abs() - half).max(0.0);
         let flat = DVec3::new(
             past(way.dot(along), half * 1.1),
             past(way.dot(across), half * 1.1),
-            past(way.dot(up), bend.max(half * 0.3)),
+            past(way.dot(up), tree.bounds.rise.max(half * 0.3)),
         );
         flat.length()
     }
@@ -332,6 +331,7 @@ impl Forest {
                 center: DVec3::ZERO,
                 radius: 0.0,
                 top: 0.0,
+                rise: 0.0,
             };
             self.slots.insert(wish.key, slot);
             self.trees[slot] = Some(Tree {
@@ -362,6 +362,9 @@ impl Drop for Forest {
         }
     }
 }
+
+#[cfg(test)]
+mod cracks;
 
 #[cfg(test)]
 mod tests {

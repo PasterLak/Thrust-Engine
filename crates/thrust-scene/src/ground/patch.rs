@@ -33,6 +33,7 @@ pub(super) struct Bounds {
     pub center: DVec3,
     pub radius: f64,
     pub top: f64,
+    pub rise: f64,
 }
 
 pub(super) struct Scratch {
@@ -85,8 +86,9 @@ impl Scratch {
         relief: &dyn Relief,
         into: &mut [GroundVertex],
     ) -> Bounds {
-        let center = key.direction(0.5, 0.5) * radius;
         let cell = size / CELLS as f64;
+        let middle = key.direction(0.5, 0.5);
+        let center = middle * (radius + relief.height(middle, cell));
         let fill = |points: &mut [DVec3], side: usize, cell: f64| {
             let cells = (side - 3) as f64;
             for (index, point) in points.iter_mut().enumerate() {
@@ -108,7 +110,7 @@ impl Scratch {
             let across = (at(x + 1, y) - at(x - 1, y)).cross(at(x, y + 1) - at(x, y - 1));
             across.normalize() * across.dot(up(at(x, y))).signum()
         };
-        let (mut reach, mut top) = (0.0_f64, radius);
+        let (mut reach, mut top, mut rise) = (0.0_f64, radius, 0.0_f64);
         for (index, (vertex, corner)) in into.iter_mut().zip(&mut self.corners).enumerate() {
             let (column, row) = (index % FINE, index / FINE);
             let (x, y) = (column.clamp(1, FINE - 2), row.clamp(1, FINE - 2));
@@ -130,6 +132,7 @@ impl Scratch {
             }
             top = top.max(radius + height);
             reach = reach.max(place.length()).max((place + slide).length());
+            rise = rise.max(place.dot(middle).abs());
             let unit = |value: f32| (value.clamp(0.0, 1.0) * 65535.0) as u16;
             let color = look.color;
             *corner = [place, slide];
@@ -147,6 +150,7 @@ impl Scratch {
             center,
             radius: reach,
             top,
+            rise,
         }
     }
 }
