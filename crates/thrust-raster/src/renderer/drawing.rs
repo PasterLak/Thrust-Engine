@@ -14,6 +14,7 @@ use thrust_core::math::{Mat4, Vec3, Vec3Swizzles, Vec4};
 use thrust_core::{Error, HostLayer, Result, bytemuck};
 use thrust_scene::{Environment, Eyes, Sky, View};
 
+const VACUUM_EXPOSURE: f32 = 0.2;
 const DARK_EDGES: f32 = 0.45;
 const MOST_VIEWS: usize = 3 + CASCADES + FRESH_FACES;
 const MOST_ANGLES: usize = 5;
@@ -92,15 +93,20 @@ impl<B: Backend> Renderer<B> {
             return Ok((sky, studio.exposure));
         }
         let scene = self.scene.as_ref().ok_or_else(no_scene)?;
-        let sky = environment.sky();
         let head = shot.eyes[0].place;
+        let space = self.globes.space();
+        let sky = match space {
+            Some(space) => space.sky(environment, self.origin.place(head)),
+            None => environment.sky(),
+        };
+        let air = space.map_or(1.0, |space| space.air.clamp(0.0, 1.0));
         let indoors = Indoors {
             open: scene.shelter.openness(head),
             level: scene.lamps.level(head, sky.night),
         };
         let light = &mut self.sky;
         let exposure = light.update(&self.device, environment, &sky, indoors, shot.reset, shot.delta)?;
-        Ok((sky, exposure))
+        Ok((sky, exposure.powf(air) * VACUUM_EXPOSURE.powf(1.0 - air)))
     }
 
     fn emit(&mut self, shot: &Shot<'_>, environment: &Environment, sky: &Sky) -> Result<()> {
@@ -130,6 +136,8 @@ impl<B: Backend> Renderer<B> {
         self.index = (self.index + 1) % COPIES;
         let (sky, exposure) = self.light(shot, environment)?;
         self.emit(shot, environment, &sky)?;
+        let eye = self.origin.place(shot.eyes[0].place);
+        self.globes.write(&self.device, self.index, eye)?;
         let whole = match shot.eyes {
             [alone] => *alone,
             eyes => Eye::around(eyes),
@@ -291,6 +299,7 @@ impl<B: Backend> Renderer<B> {
                 shadow_side: self.quality.shadow_side,
                 studio: &self.studio,
                 anchor: self.origin.anchor(),
+                space: self.globes.place(),
             });
             device.write_buffer(&copy.frame, 0, bytemuck::bytes_of(&data))?;
         }
@@ -301,6 +310,7 @@ impl<B: Backend> Renderer<B> {
             let frame = Frame {
                 scene,
                 copy: &self.copies[self.index + slot * COPIES],
+                globes: &self.globes,
                 sky: self.sky.texture(),
                 index: self.index,
                 view: angle.view,

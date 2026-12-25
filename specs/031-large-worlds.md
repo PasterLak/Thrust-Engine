@@ -1,6 +1,6 @@
 # 031 Large worlds
 
-Status: places, physics, cloth, characters and the raster renderers are built and tested with OpenGL. `thrust-render`, bodies and ground patches are not. Answers Q5 of `decisions.md`.
+Status: places, physics, cloth, characters and the raster renderers are built and tested with OpenGL, globes in the sky too. `thrust-render`, globes on Metal and ground patches are not built. Answers Q5 of `decisions.md`.
 
 ## Goal
 A world without edges. The picture and the physics are as exact a million kilometres from the centre as at the centre, and a solar system fits at its true size.
@@ -30,8 +30,10 @@ A world without edges. The picture and the physics are as exact a million kilome
 - Two views far apart, such as split screen or a server with many players, need one origin each. Physics groups what is near together. This is a later step.
 
 ## Huge things
-- A body (sun, planet, moon) is a `Place`, a radius in `f64`, a turn, a material and an air layer. It is not a mesh. Its centre and radius relative to the eye are found on the CPU in `f64`.
-- Beyond 20 km a body is drawn with the sky, as a sphere met by each ray in a form that keeps precision when the radius is much larger than the height. Bodies cover each other by distance, are lit by the sun of the scene and throw shadows on each other.
+- `Globe` (sun, planet, moon) is a `Place`, a radius in `f64`, a turn, colours with blotches, bands or clouds, air and a ring. It is not a mesh. Way and height relative to the eye are found on the CPU in `f64`, the shader works in radii and never subtracts large numbers.
+- `Space` holds up to 16 globes, the star that lights them and `air`, the share of the own sky from 1 on the ground to 0 in a vacuum. `Renderer::set_space` takes it. The sun of the scene then comes from the star, with eclipses and the night side.
+- Globes are drawn with the sky, near ones cover far ones, throw shadows on each other and on their ring. A globe below one pixel keeps its brightness as a point. All distances get the same light, as an adapted eye sees it.
+- The scene keeps +Y as up, so a landing place lies on the side of the globe that looks to +Y.
 - Near its surface, square patches of ground are real meshes with their own local centre. They are halved and joined by their size on the screen, and their count is fixed. Patches and sphere meet beyond the horizon of detail, where the difference is below a pixel.
 - Gravity towards a body and an up direction per place belong to the physics, not to the renderer.
 
@@ -47,4 +49,4 @@ A world without edges. The picture and the physics are as exact a million kilome
 - A stack of boxes sleeps and stays asleep through a shift.
 - Frames without a shift cost nothing more and allocate nothing. The cost of a shift is measured with 100 000 instances: 1.6 ms more in that frame for OpenGL (`shifting --measure`).
 - `cargo run --release -p thrust-gl --example shifting` compares pictures with and without a shift. The mean difference is below 0.05 of 255, the scene itself changes by 0.5 to 1.7 in half a second.
-- `solar_system`: sizes on the screen agree with the angles computed in `f64`, from the ground of the Earth to Neptune.
+- `cargo run --release -p thrust-gl --example solar_system`: sizes on the screen agree with the angles computed in `f64` within 1 % and 1.5 pixels, from the ground of the Earth to Neptune.

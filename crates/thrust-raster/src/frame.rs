@@ -2,6 +2,7 @@ use crate::backend::{Backend, BufferKind, BufferUse, Filter, Pixels, TextureLayo
 use crate::boards::Boards;
 use crate::cascades::{Cascade, Eye};
 use crate::decals::Paint;
+use crate::globes::Globes;
 use crate::lamp_shadows::FreshFace;
 use crate::lamps::{CELLS, LampData, slices};
 use crate::materials::{Layer, SurfaceData};
@@ -60,6 +61,7 @@ pub struct FrameData {
     probe: [[f32; 4]; FACES],
     studio: StudioData,
     anchor: [f32; 4],
+    space: [f32; 4],
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -95,6 +97,7 @@ pub struct Frame<'a, B: Backend> {
     pub(crate) lamp_faces: &'a [FreshFace],
     pub(crate) first_lamp_face: usize,
     pub(crate) boards: &'a Boards<B>,
+    pub(crate) globes: &'a Globes<B>,
     pub(crate) eye: &'a Eye,
     pub(crate) matrix: Mat4,
     pub(crate) size: [u32; 2],
@@ -120,6 +123,7 @@ pub(crate) struct FrameInput<'a, B: Backend> {
     pub shadow_side: u32,
     pub studio: &'a Studio,
     pub anchor: Vec3,
+    pub space: [f32; 4],
 }
 
 impl StudioData {
@@ -156,7 +160,10 @@ impl FrameData {
         let [cell_scale, cell_bias] = slices();
         Self {
             view_projection: input.matrix,
-            ambient: input.light.ambient.map(|color| color.extend(0.0).to_array()),
+            ambient: input
+                .light
+                .ambient
+                .map(|color| (color * input.space[1]).extend(0.0).to_array()),
             eye: eye.place,
             time: input.time,
             right: eye.right,
@@ -191,6 +198,7 @@ impl FrameData {
             probe: input.probe,
             studio: StudioData::new(input.studio),
             anchor: input.anchor.extend(0.0).to_array(),
+            space: input.space,
             ..data
         }
     }
@@ -245,6 +253,10 @@ impl<'a, B: Backend> Frame<'a, B> {
 
     pub fn shelter(&self) -> &'a B::Texture {
         &self.scene.shelter_map
+    }
+
+    pub fn globes(&self) -> &'a B::Buffer {
+        self.globes.buffer(self.index)
     }
 
     pub fn sky(&self) -> &'a B::Texture {

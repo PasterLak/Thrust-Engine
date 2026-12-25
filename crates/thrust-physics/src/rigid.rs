@@ -15,7 +15,7 @@ mod ragdoll;
 mod shifting;
 
 pub use barring::Spot;
-pub use doll::{Doll, Sets};
+pub use doll::{BoneState, Doll, Sets};
 pub use holding::{Contact, Surroundings};
 pub use muscles::Bone;
 pub use ragdoll::Ragdoll;

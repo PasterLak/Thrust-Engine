@@ -8,8 +8,8 @@ use thrust_core::math::Mat4;
 use thrust_core::{Error, HostLayer, Result};
 use thrust_platform::GlContext;
 use thrust_raster::backend::{
-    Aim, Backend, Batch, BufferKind, BufferUse, Filter, Frame, FrameData, INDEX, INFLUENCE, LampData, Limits,
-    Look, Paint, Part, Pixels, Step, Target as Pass, TextureLayout,
+    Aim, Backend, Batch, BufferKind, BufferUse, Filter, Frame, FrameData, GlobeData, INDEX, INFLUENCE,
+    LampData, Limits, Look, Paint, Part, Pixels, Step, Target as Pass, TextureLayout,
 };
 use thrust_raster::{Quality, RendererConfig};
 
@@ -157,6 +157,7 @@ impl Backend for OpenGl {
     fn begin_drawing(&mut self, frame: &Frame<Self>) {
         let device = &self.device;
         device.bind_block(Block::Frame, frame.frame(), 0, size_of::<FrameData>());
+        device.bind_block(Block::Globes, frame.globes(), 0, size_of::<GlobeData>());
         device.bind_block(Block::Lamps, frame.lamps(), 0, size_of::<LampData>());
         device.bind_texture(Unit::Sky, frame.sky());
         device.bind_texture(Unit::Cells, frame.cells());

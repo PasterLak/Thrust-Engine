@@ -14,6 +14,7 @@ const SPECK_VERTEX: &str = include_str!("../shaders/speck.vert.glsl");
 const FRAGMENT: &str = include_str!("../shaders/main.frag.glsl");
 const PAINT_VERTEX: &str = include_str!("../shaders/paint.vert.glsl");
 const PAINT_FRAGMENT: &str = include_str!("../shaders/paint.frag.glsl");
+const GLOBES: &str = "#define GLOBES\n";
 const DESKTOP: &str = "#version 330 core\n";
 const EMBEDDED: &str = "#version 300 es
 precision highp float;
@@ -113,7 +114,13 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
     let overlay = painted(&[]);
     let depth = painted(&[shaders::CUTOUT]);
     let water = painted(&[shaders::SHADE, shaders::LIGHT, shaders::WATER]);
-    let sky = painted(&[shaders::SHADE, shaders::STUDIO, shaders::SKY]);
+    let sky = painted(&[
+        shaders::SHADE,
+        shaders::STUDIO,
+        GLOBES,
+        shaders::GLOBES,
+        shaders::SKY,
+    ]);
     let copy = painted(&[shaders::COPY]);
     let looks = (0..Look::COUNT).map(Look::numbered);
     let mut output = Vec::new();

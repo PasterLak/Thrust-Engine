@@ -5,6 +5,7 @@ mod cascades;
 mod decals;
 mod floors;
 mod frame;
+mod globes;
 mod glyphs;
 mod lamp_shadows;
 mod lamps;
@@ -31,7 +32,7 @@ pub use painter::{Canvas, Painter, Quad};
 pub use quality::Quality;
 pub use renderer::{FrameStats, MemoryUse, Renderer, RendererConfig};
 pub use thrust_scene::{
-    Beam, Board, Burst, Canvas as Overlay, Decal, Environment, Eyes, Haze, Impact, Instance, Lamp,
-    LightSource, Material, MaterialFlags, Motion, ParticleKind, ParticleRoom, ParticleShape, Room, SceneDesc,
-    SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Studio, View, Visibility,
+    Beam, Board, Burst, Canvas as Overlay, Decal, Environment, Eyes, Globe, Haze, Impact, Instance, Lamp,
+    LightSource, Material, MaterialFlags, Motion, ParticleKind, ParticleRoom, ParticleShape, Ring, Room,
+    SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Space, Studio, View, Visibility,
 };

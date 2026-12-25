@@ -5,6 +5,7 @@ use crate::backend::{Backend, Limits};
 use crate::boards::Boards;
 use crate::cascades::Shadows;
 use crate::frame::FrameCopy;
+use crate::globes::Globes;
 use crate::lamp_shadows::LampShadows;
 use crate::materials::Layer;
 use crate::probe::Probe;
@@ -17,7 +18,7 @@ use thrust_core::world::{Origin, Shift};
 use thrust_core::{Error, HostLayer, Result, ScaleController, ScaleLimits, bytemuck};
 use thrust_scene::{
     Board, Burst, Canvas, Decal, Instance, Lamp, Material, ParticleKind, SceneDesc, SceneMesh, SceneStats,
-    Studio,
+    Space, Studio,
 };
 
 pub struct RendererConfig {
@@ -59,6 +60,7 @@ pub struct Renderer<B: Backend> {
     studio: Studio,
     boards: Boards<B>,
     origin: Origin,
+    globes: Globes<B>,
 }
 
 const SMALLEST_SCALE: f32 = 0.5;
@@ -103,6 +105,7 @@ impl<B: Backend> Renderer<B> {
             studio: Studio::default(),
             boards: Boards::new(),
             origin: Origin::default(),
+            globes: Globes::new(&device)?,
             scale: controller(&limits, &quality),
             shadows: Shadows::new(),
             lamp_shadows: LampShadows::new(0),
@@ -201,6 +204,10 @@ impl<B: Backend> Renderer<B> {
         self.lamp_shadows.shift(way);
         self.probe.shift(way);
         self.boards.shift(way);
+    }
+
+    pub fn set_space(&mut self, space: Option<&Space>) -> Result<()> {
+        self.globes.set(space)
     }
 
     pub fn set_studio(&mut self, studio: Studio) {

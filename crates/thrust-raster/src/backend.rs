@@ -6,6 +6,7 @@ use thrust_core::{Error, HostLayer, Result};
 
 pub use crate::decals::Paint;
 pub use crate::frame::{CASCADES, FAR, Frame, FrameData, NEAR};
+pub use crate::globes::GlobeData;
 pub use crate::lamps::{CELLS, LampData};
 pub use crate::materials::{Layer, Look, SurfaceData};
 pub use crate::meshes::{Batch, INDEX, INFLUENCE, Part, VERTEX};
