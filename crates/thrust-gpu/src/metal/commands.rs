@@ -6,9 +6,10 @@ use crate::types::{
     BufferId, Dispatch, FRAMES, Groups, ImageId, PUSH_BYTES, PassTiming, PipelineId, UsageSet,
 };
 use objc2::runtime::ProtocolObject;
+use objc2_foundation::NSString;
 use objc2_metal::{
-    MTLBlitCommandEncoder, MTLCommandBuffer, MTLCommandQueue, MTLComputeCommandEncoder,
-    MTLRenderCommandEncoder, MTLSize,
+    MTLBlitCommandEncoder, MTLCommandBuffer, MTLCommandBufferDescriptor, MTLCommandBufferErrorOption,
+    MTLCommandEncoder, MTLCommandQueue, MTLComputeCommandEncoder, MTLRenderCommandEncoder, MTLSize,
 };
 use std::ptr::NonNull;
 use thrust_core::bytemuck::{Pod, bytes_of};
@@ -52,10 +53,14 @@ impl Gpu {
     }
 
     pub(crate) fn recorder(&self) -> Result<Recorder> {
-        let commands = self
-            .queue
-            .commandBuffer()
-            .ok_or_else(missing("a command buffer"))?;
+        let commands = if self.watched {
+            let info = MTLCommandBufferDescriptor::new();
+            info.setErrorOptions(MTLCommandBufferErrorOption::EncoderExecutionStatus);
+            self.queue.commandBufferWithDescriptor(&info)
+        } else {
+            self.queue.commandBuffer()
+        };
+        let commands = commands.ok_or_else(missing("a command buffer"))?;
         Ok(Recorder::new(
             commands,
             self.fence.clone(),
@@ -96,12 +101,18 @@ impl Commands<'_> {
     pub(crate) fn start(&mut self, name: &'static str) {
         let timer = &mut self.gpu.frames[self.gpu.frame].timer;
         self.timing = timer.open(name);
+        if self.gpu.watched {
+            self.record.label(name);
+        }
         self.sample(0);
     }
 
     pub(crate) fn stop(&mut self) {
         self.sample(1);
         self.timing = None;
+        if self.gpu.watched {
+            self.record.end();
+        }
     }
 
     pub(crate) fn start_drawing(
@@ -111,6 +122,9 @@ impl Commands<'_> {
     ) {
         let timer = &mut self.gpu.frames[self.gpu.frame].timer;
         self.timing = timer.open(name);
+        if self.gpu.watched {
+            encoder.setLabel(Some(&NSString::from_str(name)));
+        }
         self.sample_drawing(encoder, 0);
     }
 

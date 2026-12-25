@@ -17,7 +17,8 @@ use crate::types::{
 };
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
-use objc2::sel;
+use objc2::{msg_send, sel};
+use objc2_foundation::NSString;
 use objc2_metal::{
     MTLBuffer, MTLCommandBuffer, MTLCommandBufferStatus, MTLCommandQueue, MTLCreateSystemDefaultDevice,
     MTLDevice, MTLGPUFamily, MTLHazardTrackingMode, MTLHeapDescriptor, MTLHeapType, MTLResourceID,
@@ -68,6 +69,7 @@ pub struct Gpu {
     pub(crate) residency: Rc<Residency>,
     pub(crate) queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
     pub(crate) device: RawDevice,
+    pub(crate) watched: bool,
     samplers: Vec<Retained<ProtocolObject<dyn MTLSamplerState>>>,
 }
 
@@ -150,6 +152,7 @@ impl Gpu {
             residency,
             queue,
             device,
+            watched: std::env::var_os("MTL_DEBUG_LAYER").is_some_and(|value| value != "0"),
             samplers,
         };
         for (index, sampler) in gpu.samplers.iter().enumerate() {
@@ -366,9 +369,13 @@ impl Gpu {
             return Ok(());
         }
         self.problems.set(self.problems.get() + 1);
-        let text = commands
-            .error()
-            .map(|error| error.localizedDescription().to_string());
+        let text = commands.error().map(|error| match self.watched {
+            true => {
+                let passes: Retained<NSString> = unsafe { msg_send![&*error.userInfo(), description] };
+                format!("{} {passes}", error.localizedDescription())
+            }
+            false => error.localizedDescription().to_string(),
+        });
         Err(Error::new("gpu.device_lost", text.unwrap_or_default()))
     }
 

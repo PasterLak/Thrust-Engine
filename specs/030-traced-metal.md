@@ -32,7 +32,7 @@ Particles, lines, panes and the sheet are drawn with mesh shaders as on Vulkan. 
 
 AMD's Navi 1x GPUs can hang when a mesh group puts out no triangle at all. Mesa answers with one empty triangle, and so do these shaders on Metal (`FEWEST_TRIANGLES`). Before that, `crowd`, `stereo` and `particles` each made macOS restart a Radeon Pro 5300M. The three have not run again since the change: whether it cures the hang is open.
 
-The first hit is drawn with mesh shaders only on Apple GPUs (`GpuCaps::mesh_clusters`), elsewhere rays find it at every size. On an Apple GPU it has not run yet.
+The first hit is drawn with mesh shaders only on Apple GPUs (`GpuCaps::mesh_clusters`), elsewhere rays find it at every size. It runs on an A19 Pro.
 
 AMD cannot place acceleration structures in heaps, so the mesh pool makes each one by itself there.
 
@@ -42,10 +42,19 @@ VR and DLSS stay with Vulkan.
 ## iPhone
 `traced_window` shows the village of the raster examples. The phone has no shader compiler, so it reads a pack made on the Mac:
 
-`cargo run --release -p thrust-render --example traced_window -- --frames 1 --save-pack FOLDER/village.pack`, then
+`cargo run --release -p thrust-render --example traced_window -- --pack-only FOLDER/village.pack`, then
 `IOS_DEVICE=.. IOS_PROFILE=.. bash tools/ios.sh device thrust-render traced_window --files FOLDER`.
+
+The pack holds the compiled shaders and needs no GPU to make. Make it again after every change of a shader, otherwise the phone runs the old one.
+
+With `--picture NAME` the last frame is kept in `Library/Caches` of the app, `xcrun devicectl device copy from --domain-type appDataContainer` fetches it.
+
+## Finding GPU faults
+- `MTL_DEBUG_LAYER=1` puts every pass into its own encoder with its name, and a lost device names the passes that failed. The named pass can be a victim: a stray write of one shader breaks the commands of another.
+- `MTL_SHADER_VALIDATION=1` names the shader line. The pipeline archive is left out then, Apple's layer crashes on it. The first start takes two minutes on an A19 Pro.
+- A material without a texture has the entry `NO_TEXTURE`. `sampleMap` and `sampleStretched` answer white and leave no note for the streamer. Before that the sea bed of `village` read entry 65535 of the image table and wrote 254 KB behind the feedback buffer, which ended in a page fault on the phone in 6 of 6 starts.
 
 ## Acceptance
 - `layers` passes: the picture is at most 1.7 of 255 off the path tracer.
-- `traced_window --frames 240` ends with 0 problems.
+- `traced_window --frames 240` ends with 0 problems, on an iPhone `--frames 12` with shader validation reports nothing.
 - `thrust-gpu` type-checks for Windows and Linux after a change of a shared file.

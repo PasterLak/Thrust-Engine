@@ -34,7 +34,7 @@ RockSample rockFace(Material material, float3 p, float3 n, float meters, float c
     for (int axis = 0; axis < 3; axis++) {
         if (weights[axis] < 0.06) continue;
         rock.color += scatteredTexture(material.albedo, planes[axis], meters, lod, axis).rgb * weights[axis];
-        float2 xy = scatteredTexture(material.normal, planes[axis], meters, lod, axis).rg * 2.0 - 1.0;
+        float2 xy = material.normal == NO_TEXTURE ? float2(0.0) : scatteredTexture(material.normal, planes[axis], meters, lod, axis).rg * 2.0 - 1.0;
         float3 tilt = axis == 0 ? float3(0.0, xy.y, xy.x) : axis == 1 ? float3(xy.x, 0.0, xy.y) : float3(xy.x, xy.y, 0.0);
         rock.tilt += tilt * weights[axis];
     }
@@ -189,7 +189,7 @@ void shadeTerrain(Frame* frame, uint index, inout Surface surface, float cone, b
     if (detailed) {
         float3 bent = rough;
         if (cone < 0.15 && layer != LAYER_ROCK) {
-            float2 xy = worldTexture(frame->materials[index + layer].normal, q, LAYER_SIZES[layer], cone).rg * 2.0 - 1.0;
+            float2 xy = frame->materials[index + layer].normal == NO_TEXTURE ? float2(0.0) : worldTexture(frame->materials[index + layer].normal, q, LAYER_SIZES[layer], cone).rg * 2.0 - 1.0;
             float3 t, b;
             basis(n, t, b);
             bent = normalize(bent + (t * xy.x + b * xy.y) * smoothstep(0.15, 0.03, cone));
@@ -262,7 +262,7 @@ float blendVerge(Frame* frame, Material material, inout Surface surface, float e
         surface.metal *= 1.0 - over;
         surface.occlusion = lerp(surface.occlusion, lerp(0.55, 1.0, stones), over);
         if (detailed) {
-            float2 xy = worldTexture(layer.normal, place, meters, cone).rg * 2.0 - 1.0;
+            float2 xy = layer.normal == NO_TEXTURE ? float2(0.0) : worldTexture(layer.normal, place, meters, cone).rg * 2.0 - 1.0;
             float3 bent = normalize(surface.smooth + float3(xy.x, 0.0, xy.y));
             surface.shading = normalize(lerp(surface.shading, bent, over));
         }

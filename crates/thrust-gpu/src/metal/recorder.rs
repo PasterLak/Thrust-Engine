@@ -3,6 +3,7 @@ use crate::metal::timing::RawSamples;
 use crate::metal::{RawCommands, missing};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
+use objc2_foundation::NSString;
 use objc2_metal::{
     MTLAccelerationStructureCommandEncoder, MTLBarrierScope, MTLBlitCommandEncoder, MTLBuffer,
     MTLCommandBuffer, MTLCommandEncoder, MTLComputeCommandEncoder, MTLDispatchType, MTLFence,
@@ -88,6 +89,16 @@ impl Recorder {
         self.residency.use_in_build(&encoder);
         self.encoder = Encoder::Build(encoder.clone());
         Ok(encoder)
+    }
+
+    pub fn label(&self, name: &str) {
+        let name = NSString::from_str(name);
+        match &self.encoder {
+            Encoder::None => {}
+            Encoder::Compute(encoder) => encoder.setLabel(Some(&name)),
+            Encoder::Blit(encoder) => encoder.setLabel(Some(&name)),
+            Encoder::Build(encoder) => encoder.setLabel(Some(&name)),
+        }
     }
 
     pub fn sample(&self, samples: &RawSamples, index: usize) {
