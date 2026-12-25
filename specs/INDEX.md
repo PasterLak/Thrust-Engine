@@ -33,6 +33,7 @@
 | 030 | 030-hair.md | hair, fur and wool made of strands |
 | 031 | 031-large-worlds.md | worlds without edges: exact places, shifting origin, true size planets as a draft |
 | 032 | 032-character.md | third-person person: movement, camera, live animation, falling, mannequin |
+| 034 | 034-web.md | programs in a browser: WebAssembly, WebGL 2, downloads, packs, what is missing |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

@@ -101,10 +101,7 @@ pub fn load_texture_as(
                 .sum(),
         )
     };
-    let settings = match coding {
-        TextureCoding::Bc => format!("{:?}", job.kind),
-        _ => format!("{:?} {coding:?}", job.kind),
-    };
+    let settings = texture_settings(job.kind, coding);
     let mut data = store.cooked_part(&job.path, &settings, HEADER_BYTES, skip, |path| {
         cook(path, job.kind, coding)
     })?;
@@ -118,6 +115,24 @@ pub fn load_texture_as(
         mips: mips - first,
         data,
     })
+}
+
+pub(crate) fn texture_settings(kind: TextureKind, coding: TextureCoding) -> String {
+    match coding {
+        TextureCoding::Bc => format!("{kind:?}"),
+        _ => format!("{kind:?} {coding:?}"),
+    }
+}
+
+pub(crate) fn cooked_texture(
+    job: &TextureJob,
+    store: &AssetStore,
+    limit: u32,
+    coding: TextureCoding,
+) -> Result<Vec<u8>> {
+    let texture = load_texture_as(job, store, limit, coding)?;
+    let header = [texture.size[0], texture.size[1], texture.mips];
+    Ok([bytemuck::cast_slice(&header), &texture.data].concat())
 }
 
 pub(crate) fn alpha_path(albedo: &Path) -> PathBuf {

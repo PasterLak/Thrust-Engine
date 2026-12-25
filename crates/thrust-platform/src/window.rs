@@ -1,13 +1,14 @@
+use crate::Instant;
 use crate::gamepad::Pads;
 use crate::picture;
 use crate::typing::strokes;
 use crate::{GAMEPADS, Input, Key, Layout, Rumble};
 use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use thrust_core::{Error, Result};
 use winit::application::ApplicationHandler;
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_family = "wasm")))]
 use winit::dpi::PhysicalSize;
 use winit::event::{
     DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent,
@@ -64,6 +65,17 @@ pub trait Host {
 }
 
 impl Window {
+    #[cfg(all(feature = "gl", target_family = "wasm"))]
+    pub(crate) fn raw(&self) -> &winit::window::Window {
+        &self.0.window
+    }
+
+    #[cfg(target_family = "wasm")]
+    pub fn size(&self) -> [u32; 2] {
+        crate::web::size(&self.0.window)
+    }
+
+    #[cfg(not(target_family = "wasm"))]
     pub fn size(&self) -> [u32; 2] {
         if cfg!(target_os = "ios") {
             self.0.window.outer_size().into()
@@ -157,6 +169,8 @@ struct Runner<'a, H: Host> {
 pub fn run<H: Host>(config: WindowConfig, host: &mut H) -> Result<()> {
     let events = EventLoop::new().map_err(Error::wrap("platform.events", "event loop"))?;
     events.set_control_flow(ControlFlow::Poll);
+    #[cfg(target_family = "wasm")]
+    crate::web::watch_panics();
     let mut runner = Runner {
         config,
         host,
@@ -191,12 +205,19 @@ impl<H: Host> Runner<'_, H> {
             }
             std::process::exit(i32::from(self.outcome.is_err()));
         }
+        if cfg!(target_family = "wasm")
+            && let Err(error) = &self.outcome
+        {
+            crate::show_error(&self.config.title, &error.to_string());
+        }
         target.exit();
     }
 
     fn create(&mut self, target: &ActiveEventLoop) -> Result<()> {
         let attributes = winit::window::Window::default_attributes().with_title(&self.config.title);
-        #[cfg(not(target_os = "ios"))]
+        #[cfg(target_family = "wasm")]
+        let attributes = crate::web::attributes(attributes);
+        #[cfg(not(any(target_os = "ios", target_family = "wasm")))]
         let attributes = attributes.with_inner_size(PhysicalSize::new(self.config.width, self.config.height));
         #[cfg(windows)]
         let attributes = with_icons(attributes).with_visible(false);
@@ -258,6 +279,11 @@ impl<H: Host> Runner<'_, H> {
         self.last = Instant::now();
         self.input.play(self.host.buttons(), delta);
         let Some(window) = &self.window else { return };
+        #[cfg(target_family = "wasm")]
+        {
+            self.input.captured = crate::web::holds_cursor();
+            window.0.window.set_cursor_visible(!self.input.captured);
+        }
         if self.input.pressed(Key::Fullscreen) {
             window.toggle_fullscreen();
         }
@@ -270,7 +296,7 @@ impl<H: Host> Runner<'_, H> {
             }
             self.menu_was_open = open;
         } else if self.input.pressed(Key::Escape) {
-            if !self.input.captured {
+            if !self.input.captured && !cfg!(target_family = "wasm") {
                 self.exit(target);
                 return;
             }

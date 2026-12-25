@@ -139,6 +139,16 @@ impl<B: Backend> Renderer<B> {
         Ok(self.scene.insert(scene).stats)
     }
 
+    pub fn coding(&self) -> TextureCoding {
+        self.device.limits().coding
+    }
+
+    pub fn refresh_texture(&mut self, store: &AssetStore, index: usize) -> Result<bool> {
+        self.device.make_current()?;
+        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
+        scene.materials.refresh(&self.device, store, &self.quality, index)
+    }
+
     pub fn change_quality(&mut self, quality: Quality) -> Result<()> {
         self.device.make_current()?;
         let limits = self.device.limits();

@@ -11,8 +11,10 @@ bytemuck.workspace = true
 gltf.workspace = true
 image.workspace = true
 png.workspace = true
-meshopt.workspace = true
 texpresso.workspace = true
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+meshopt.workspace = true
 zstd.workspace = true
 
 [lints]

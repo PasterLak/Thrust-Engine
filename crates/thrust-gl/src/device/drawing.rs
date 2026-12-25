@@ -1,4 +1,4 @@
-use super::{Attribute, Buffer, Device, Format, Target};
+use super::{Attribute, Buffer, Device, Format, Target, WEB};
 use glow::HasContext;
 
 impl Device {
@@ -240,13 +240,17 @@ impl Device {
             let query = self.queries[self.answered.get() % self.queries.len()];
             let full = self.asked.get() - self.answered.get() >= self.queries.len();
             unsafe {
-                if !full
+                if (WEB || !full)
                     && self
                         .gl
                         .get_query_parameter_u32(query, glow::QUERY_RESULT_AVAILABLE)
                         == 0
                 {
-                    break;
+                    if !full {
+                        break;
+                    }
+                    self.answered.set(self.answered.get() + 1);
+                    continue;
                 }
                 let time = self.gl.get_query_parameter_u64(query, glow::QUERY_RESULT);
                 latest = Some(time as f32 * 1e-6);

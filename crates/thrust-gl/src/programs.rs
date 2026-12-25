@@ -254,9 +254,14 @@ fn own_programs(device: &Device, quality: &Quality, shader: &SurfaceShader) -> R
 impl Programs {
     pub fn new(device: &Device, quality: &Quality, shaders: &[SurfaceShader]) -> Result<Self> {
         let sources = sources(device.can.embedded, quality);
+        let started = sources
+            .iter()
+            .map(|source| device.start_program(&source.name, &source.vertex, &source.fragment))
+            .collect::<Result<Vec<_>>>()?;
         let mut programs = sources
             .iter()
-            .map(|source| device.program(&source.name, &source.vertex, &source.fragment));
+            .zip(started)
+            .map(|(source, started)| device.finish_program(&source.name, started));
         let mut take = |count: usize| programs.by_ref().take(count).collect::<Result<Vec<_>>>();
         let (solid, shadow, early) = (
             take(Look::COUNT)?,

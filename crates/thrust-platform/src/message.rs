@@ -16,7 +16,13 @@ pub fn show_error(title: &str, text: &str) {
     unsafe { MessageBoxW(ptr::null_mut(), text.as_ptr(), title.as_ptr(), ICON_ERROR) };
 }
 
-#[cfg(not(windows))]
+#[cfg(target_family = "wasm")]
+pub fn show_error(title: &str, text: &str) {
+    web_sys::console::error_1(&format!("{title}: {text}").into());
+    crate::web::tell_state("failed", text);
+}
+
+#[cfg(not(any(windows, target_family = "wasm")))]
 pub fn show_error(title: &str, text: &str) {
     eprintln!("{title}: {text}");
 }
