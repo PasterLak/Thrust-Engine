@@ -1,4 +1,4 @@
-# 042 Rooms
+# 043 Rooms
 
 ## Goal
 Closed, dark rooms at night, lit by lamps, candles, fire and a torch in the hand. There is no sun, no weather and no terrain. Used by Lightmare.

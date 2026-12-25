@@ -62,7 +62,7 @@ impl RigidBodies {
             self.world
                 .bodies
                 .get(body.handle)
-                .is_none_or(|state| state.is_sleeping())
+                .is_none_or(|state| state.is_sleeping() || state.is_fixed())
                 && !passes(center, body.reach + radius, self.walker_from + up, walker + up)
                 && !self.pushers.iter().any(|pusher| {
                     pusher.present && passes(center, body.reach + pusher.radius, pusher.from, pusher.goal)
