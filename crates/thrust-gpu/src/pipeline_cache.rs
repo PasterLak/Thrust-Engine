@@ -22,6 +22,7 @@ fn unseal(bytes: &[u8]) -> Option<&[u8]> {
 
 impl Gpu {
     pub fn load_pipeline_cache(&mut self, file: &Path) -> Result<()> {
+        self.finish_pipelines()?;
         let bytes = fs::read(file).unwrap_or_default();
         let data = unseal(&bytes).unwrap_or_default();
         let info = vk::PipelineCacheCreateInfo::default().initial_data(data);

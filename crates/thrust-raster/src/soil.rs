@@ -1,13 +1,24 @@
 use crate::backend::{Backend, BufferKind, BufferUse};
-use crate::cascades::Eye;
+use crate::cascades::{Cascade, Eye, boxed};
 use thrust_core::math::{DVec3, Mat4, Vec3};
-use thrust_core::world::Place;
+use thrust_core::world::{Origin, Place};
 use thrust_core::{Error, Result};
 use thrust_scene::{Forest, Globe, Ground, GroundVertex, PATCH_INDICES, PATCH_VERTICES, patch_indices};
 
 const NEAR_END: f64 = 6000.0;
 const FAR_START: f64 = 3000.0;
 const SMALLEST: f64 = 1e-3;
+pub const FAR_SHADE_SIDE: u32 = 2048;
+const LEAST_SHADE: f64 = 16_000.0;
+const SHADE_REST: u32 = 24;
+const SUN_MOVED: f32 = 1e-3;
+
+struct Shade {
+    cascade: Cascade,
+    center: Place,
+    light: Vec3,
+    age: u32,
+}
 
 struct Patch {
     slot: usize,
@@ -26,6 +37,8 @@ pub(crate) struct Soil<B: Backend> {
     patches: Vec<Patch>,
     turn: [f32; 4],
     span: [f32; 2],
+    shade: Option<Shade>,
+    drawn: bool,
 }
 
 fn local(globe: &Globe, eye: Place) -> DVec3 {
@@ -50,6 +63,8 @@ impl<B: Backend> Soil<B> {
             patches: Vec::with_capacity(ground.patches),
             turn: globe.turn.to_array(),
             span: [1.0, 2.0],
+            shade: None,
+            drawn: true,
         })
     }
 
@@ -102,6 +117,79 @@ impl<B: Backend> Soil<B> {
         Ok(())
     }
 
+    pub fn shift(&mut self, way: Vec3) {
+        if let Some(shade) = &mut self.shade {
+            shade.cascade.matrix *= Mat4::from_translation(way);
+            shade.cascade.volume.shift(way);
+        }
+    }
+
+    pub fn shade(&self) -> Option<Cascade> {
+        self.shade.as_ref().map(|shade| shade.cascade)
+    }
+
+    pub fn follow_sun(&mut self, light: Option<Vec3>, origin: Origin, head: Vec3, globe: &Globe) {
+        let Some(light) = light else {
+            self.shade = None;
+            return;
+        };
+        let center = origin.place(head);
+        let height = globe.seen(center).height;
+        let radius = (height * 5.0).max(LEAST_SHADE).min(self.radius);
+        if let Some(shade) = &mut self.shade {
+            shade.age += 1;
+            let moved = (shade.center - center).length();
+            let same = f64::from(shade.cascade.end);
+            let stale = shade.age > SHADE_REST && self.forest.is_behind();
+            let kept = moved < same * 0.04 && (0.8..1.25).contains(&(radius / same));
+            if kept && !stale && shade.light.distance(light) < SUN_MOVED {
+                return;
+            }
+        }
+        let radius = radius as f32;
+        self.drawn = false;
+        self.shade = Some(Shade {
+            cascade: boxed(
+                head,
+                light,
+                FAR_SHADE_SIDE,
+                [radius, radius * 0.5],
+                origin.anchor(),
+            ),
+            center,
+            light,
+            age: 0,
+        });
+    }
+
+    pub fn cast(&self, device: &mut B, cascade: &Cascade) {
+        device.begin_ground_cast(&self.indices, cascade.matrix);
+        for patch in &self.patches {
+            if cascade.volume.touches(patch.place, patch.radius) {
+                self.put(device, patch);
+            }
+        }
+    }
+
+    pub fn is_shade_due(&self) -> bool {
+        !self.drawn
+    }
+
+    pub fn shade_drawn(&mut self) {
+        self.drawn = true;
+    }
+
+    fn put(&self, device: &mut B, patch: &Patch) {
+        let place = patch.place.extend(patch.fades).to_array();
+        let start = patch.slot * PATCH_VERTICES * size_of::<GroundVertex>();
+        device.draw_patch(
+            &self.vertices,
+            start,
+            [self.turn, place, [patch.radius, 0.0, 0.0, 0.0]],
+            PATCH_INDICES as u32,
+        );
+    }
+
     pub fn draw(&self, device: &mut B, eye: &Eye, matrix: Mat4, far: bool) {
         let lens = if far {
             eye.matrix(self.span[0], self.span[1])
@@ -117,14 +205,7 @@ impl<B: Backend> Soil<B> {
                 patch.from < NEAR_END
             };
             if wanted && volume.touches(patch.place, patch.radius) {
-                let place = patch.place.extend(patch.fades).to_array();
-                let start = patch.slot * PATCH_VERTICES * size_of::<GroundVertex>();
-                device.draw_patch(
-                    &self.vertices,
-                    start,
-                    [self.turn, place, [patch.radius, 0.0, 0.0, 0.0]],
-                    PATCH_INDICES as u32,
-                );
+                self.put(device, patch);
             }
         }
     }

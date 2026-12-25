@@ -135,8 +135,13 @@ impl Renderer {
                 | u32::from(reconstructing) << 8
                 | u32::from(reservoirs[0] != 0) << 9
                 | u32::from(self.settings.kept_bounce && reservoirs[0] == 0) << 10
-                | u32::from(scene.textures.glassy()) << 11,
-            brightness: self.settings.brightness,
+                | u32::from(scene.textures.glassy()) << 11
+                | u32::from(self.settings.lean) << 12,
+            brightness: self.settings.brightness * (1.0 + self.flash),
+            fill: self.settings.fill,
+            sky_turn: self.sky_pace.turn,
+            sky_row: self.sky_pace.first * 8,
+            sky_time: self.sky_pace.time,
             overlay_size: overlay
                 .filter(|_| !self.composed && !self.keeps_pictures())
                 .map_or([0; 2], |(_, size)| size),
@@ -220,6 +225,19 @@ impl Renderer {
             aurora: environment.aurora,
             snow: environment.snow,
             snowfall: environment.snowfall,
+            shroud: match &self.shroud {
+                Some(shroud) => shroud.address(gpu)?,
+                None => 0,
+            },
+            ruts: match &self.ruts {
+                Some(ruts) => ruts.address(gpu)?,
+                None => 0,
+            },
+            sprites: match &self.sprites {
+                Some(sprites) => sprites.address(gpu)?,
+                None => 0,
+            },
+            shadows: 0,
             studio: StudioData::zeroed(),
         };
         if self.pipelines.particles.is_some() {

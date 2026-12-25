@@ -37,11 +37,74 @@ pub enum Key {
     Photo,
     Capture,
     Light,
+    TurnLeft,
+    PageUp,
+    PageDown,
+    MiddleClick,
+    RightShift,
+    RightControl,
+    LeftAlt,
+    RightAlt,
+    Digit0,
+    Digit7,
+    Digit8,
+    Digit9,
+    B,
+    G,
+    H,
+    I,
+    J,
+    K,
+    N,
+    O,
+    T,
+    U,
+    V,
+    X,
+    Y,
+    Z,
+    Comma,
+    Period,
+    Slash,
+    Semicolon,
+    Quote,
+    Minus,
+    Equal,
+    LeftBracket,
+    RightBracket,
+    Backslash,
+    Backquote,
+    Tab,
+    Backspace,
+    Delete,
+    Insert,
+    Home,
+    End,
+    PadEnter,
+    PadAdd,
+    PadSubtract,
+    F2,
+    F3,
+    F4,
+    F5,
+    F6,
+    F7,
+    F8,
+    F9,
+    F10,
+    Pause,
 }
 
-const KEY_COUNT: usize = Key::Light as usize + 1;
+const KEY_COUNT: usize = Key::Pause as usize + 1;
+const MOST_PRESSES: usize = 32;
+const MOST_TEXT: usize = 256;
 
-#[derive(Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Press {
+    pub key: Key,
+    pub modifiers: Modifiers,
+}
+
 pub struct Input {
     held: [bool; KEY_COUNT],
     pressed: [bool; KEY_COUNT],
@@ -55,8 +118,33 @@ pub struct Input {
     pub captured: bool,
     pub modifiers: Modifiers,
     pub typed: Vec<Stroke>,
+    text: String,
+    presses: Vec<Press>,
     pub touches: Vec<Touch>,
     pub(crate) pointer: Option<u64>,
+}
+
+impl Default for Input {
+    fn default() -> Self {
+        Self {
+            held: [false; KEY_COUNT],
+            pressed: [false; KEY_COUNT],
+            gamepads: Default::default(),
+            gamepad_last: false,
+            button_held: [false; KEY_COUNT],
+            repeats: Repeats::default(),
+            look: [0.0; 2],
+            cursor: [0.0; 2],
+            scroll: 0.0,
+            captured: false,
+            modifiers: Modifiers::default(),
+            typed: Vec::new(),
+            text: String::with_capacity(MOST_TEXT),
+            presses: Vec::with_capacity(MOST_PRESSES),
+            touches: Vec::new(),
+            pointer: None,
+        }
+    }
 }
 
 impl Input {
@@ -70,6 +158,39 @@ impl Input {
 
     pub fn axis(&self, negative: Key, positive: Key) -> f32 {
         f32::from(u8::from(self.held(positive))) - f32::from(u8::from(self.held(negative)))
+    }
+
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    pub fn presses(&self) -> &[Press] {
+        &self.presses
+    }
+
+    pub fn held_modifiers(&self) -> Modifiers {
+        let either = |keys: [Key; 2]| keys.into_iter().any(|key| self.held(key));
+        Modifiers {
+            shift: either([Key::Sprint, Key::RightShift]),
+            control: either([Key::Crouch, Key::RightControl]),
+            alt: either([Key::LeftAlt, Key::RightAlt]),
+        }
+    }
+
+    pub fn strike(&mut self, key: Key) {
+        if self.presses.len() < MOST_PRESSES {
+            let modifiers = self.held_modifiers();
+            self.presses.push(Press { key, modifiers });
+        }
+    }
+
+    pub fn write(&mut self, text: &str) {
+        let shown = text.chars().filter(|letter| !letter.is_control());
+        for letter in shown {
+            if self.text.len() + letter.len_utf8() <= MOST_TEXT {
+                self.text.push(letter);
+            }
+        }
     }
 
     pub fn set(&mut self, key: Key, down: bool) {
@@ -133,6 +254,8 @@ impl Input {
         self.look = [0.0; 2];
         self.scroll = 0.0;
         self.typed.clear();
+        self.text.clear();
+        self.presses.clear();
         self.end_touches();
     }
 
@@ -180,6 +303,26 @@ mod tests {
         assert!(!input.pressed(Key::Up) && input.held(Key::Up));
         input.release_all();
         assert!(!input.held(Key::Up));
+    }
+    #[test]
+    fn presses_and_text_last_one_frame_and_stay_within_their_limits() {
+        let mut input = Input::default();
+        input.set(Key::RightShift, true);
+        input.set(Key::B, true);
+        input.strike(Key::B);
+        input.write("B\u{8}\r");
+        let press = input.presses()[0];
+        assert!(press.key == Key::B && press.modifiers.shift && !press.modifiers.control);
+        assert_eq!(input.text(), "B");
+        for _ in 0..1000 {
+            input.strike(Key::B);
+            input.write("\u{416}");
+        }
+        assert_eq!(input.presses().len(), MOST_PRESSES);
+        assert!(input.text().len() <= MOST_TEXT);
+        input.end_frame();
+        assert!(input.text().is_empty() && input.presses().is_empty());
+        assert!(input.held(Key::B));
     }
 
     #[test]

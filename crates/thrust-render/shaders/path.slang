@@ -107,7 +107,7 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
             bool bed;
             surface = resolveLayers(frame, hit, origin, direction, spread, bounce < 2, bed);
             if (!bed && frame->decalNodeCount > 0) applyDecals(frame, hit.instance, surface, hit.distance * spread, bounce < 2);
-            if ((surface.flags & FLAG_WINDOW) != 0) {
+            if (has(surface.flags, FLAG_WINDOW)) {
                 Pane pane = paneAt(frame, hit);
                 if (pane.count > 0 && bounce < 3) {
                     shadeWindow(frame, surface, pane, direction, hit.distance, spread);
@@ -120,9 +120,9 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
             if (mirrored || (surface.flags & (FLAG_LAMP | FLAG_LIGHT)) == 0) found = surface.emission;
         }
         if (bounce == 0) distance = nearest >= 0.0 ? nearest : hit.valid ? hit.distance : FAR;
-        bool foliage = (surface.flags & FLAG_LEAFY) != 0;
-        float3 f0 = lerp(float3(surface.water ? 0.022 : (surface.flags & FLAG_SKIN) != 0 ? SKIN_MIRROR : 0.04), surface.albedo, surface.metal);
-        bool skin = hit.valid && (surface.flags & FLAG_SKIN) != 0 && surface.snow < 0.5 && bounce < 3;
+        bool foliage = has(surface.flags, FLAG_LEAFY);
+        float3 f0 = lerp(float3(surface.water ? 0.022 : has(surface.flags, FLAG_SKIN) ? SKIN_MIRROR : 0.04), surface.albedo, surface.metal);
+        bool skin = hit.valid && has(surface.flags, FLAG_SKIN) && surface.snow < 0.5 && bounce < 3;
         Grooves grooves = {};
         float over = 0.0;
         float fuzzShare = 0.0;
@@ -143,7 +143,7 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
             found += scattered * sampleLamps(frame, leaving.position, leaving.shading, false, start, random);
         } else if (hit.valid) {
             Layers layers = {};
-            if ((surface.flags & FLAG_LAYERED) != 0) layers = layersOf(frame->materials[frame->geometries[hit.geometry].material]);
+            if (has(surface.flags, FLAG_LAYERED)) layers = layersOf(frame->materials[frame->geometries[hit.geometry].material]);
             if (layers.brushed != 0.0 && layers.coat + layers.sheen <= 0.0) {
                 float3 along = groovesAt(frame, hit, surface.shading);
                 if (layers.brushed < 0.0) along = cross(surface.shading, along);

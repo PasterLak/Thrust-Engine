@@ -110,7 +110,6 @@ fn rows() -> Vec<Row> {
                         load: *load,
                         pacing,
                         latency,
-                        latency,
                         generate: true,
                     });
                 }

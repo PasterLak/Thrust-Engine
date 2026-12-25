@@ -3,11 +3,13 @@
 #include "terrain.slang"
 #include "decals.slang"
 #include "studio.slang"
+#include "ground_layers.slang"
 
 static const uint MASK_ALL = 7;
 static const uint MASK_ROOMS = 8;
 static const uint MASK_VEILS = 16;
 static const uint MASK_CASTERS = 1;
+static const float DIRECT_AMBIENT = 0.8;
 
 struct Hit {
     bool valid;
@@ -32,14 +34,17 @@ struct Triangle {
     }
 }
 
+static bool holding = false;
+static Triangle held;
+
 bool passesCutout(Frame* frame, uint geometry, uint primitive, float2 bary, float footprint, bool front, float3 direction, bool shadow) {
     GeometryRecord record = frame->geometries[geometry];
     Material material = frame->materials[record.material];
     uint3 index = uint3(record.indices[primitive * 3], record.indices[primitive * 3 + 1], record.indices[primitive * 3 + 2]);
     float2 uv = record.vertices[index.x].uv * (1.0 - bary.x - bary.y) + record.vertices[index.y].uv * bary.x +
                 record.vertices[index.z].uv * bary.y;
-    if (STUDIO && (material.flags & FLAG_SIEVE) != 0) return passesSieve(frame, material, uv, front, direction);
-    if ((material.flags & FLAG_DRIP) != 0) return dripVisible(frame, uv);
+    if (STUDIO && has(material.flags, FLAG_SIEVE)) return passesSieve(frame, material, uv, front, direction);
+    if (has(material.flags, FLAG_DRIP)) return dripVisible(frame, uv);
     if (STUDIO && !shadow) {
         Vertex a = record.vertices[index.x];
         Vertex b = record.vertices[index.y];
@@ -59,6 +64,25 @@ uint visibleMask(Frame* frame) {
     return frame->rain > 0.05 ? MASK_ALL : MASK_ALL & ~4u;
 }
 
+#include "shadows.slang"
+
+#ifdef THRUST_NO_RAYS
+Hit traceClosest(Frame* frame, float3 origin, float3 direction, float limit, uint mask, float spread) {
+    return {};
+}
+
+float3 finishStudio(Frame* frame, float3 color, float3 direction, float distance) {
+    return color;
+}
+
+float traceVisibility(Frame* frame, float3 origin, float3 direction, float limit, uint mask = MASK_CASTERS) {
+    return 1.0;
+}
+
+float sunVisibility(Frame* frame, float3 origin, float3 direction, float limit, inout Random random) {
+    return sunMap(frame, origin, direction);
+}
+#else
 Hit traceClosest(Frame* frame, float3 origin, float3 direction, float limit, uint mask, float spread) {
     RayDesc ray = { origin, 0.0, direction, limit };
     RayQuery<RAY_FLAG_NONE> query;
@@ -97,9 +121,9 @@ float3 addVeils(Frame* frame, float3 color, float3 direction, float distance) {
         float3 nearest = from - along * (dot(from, along) / dot(along, along));
         float cover = 1.0 - min(length(nearest) * 1.7321, 1.0);
         cover *= cover;
-        bool hidden = (material.flags & FLAG_INK) != 0 && frame->studioGlow <= 0.0;
+        bool hidden = has(material.flags, FLAG_INK) && frame->studioGlow <= 0.0;
         float3 paint = hidden ? float3(0.0) : material.color;
-        if ((material.flags & FLAG_GLOW) == 0) shown *= 1.0 - cover * material.emissive;
+        if (!has(material.flags, FLAG_GLOW)) shown *= 1.0 - cover * material.emissive;
         shown += paint * (cover * material.emissive);
     }
     return pow(shown, 2.2);
@@ -130,11 +154,13 @@ float sunVisibility(Frame* frame, float3 origin, float3 direction, float limit, 
     while (query.Proceed()) {
         uint geometry = query.CandidateInstanceID() + query.CandidateGeometryIndex();
         if (!passesCutout(frame, geometry, query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics(), 0.002, query.CandidateTriangleFrontFace(), direction, true)) continue;
-        bool leaf = (frame->materials[frame->geometries[geometry].material].flags & FLAG_FOLIAGE) != 0;
+        bool leaf = has(frame->materials[frame->geometries[geometry].material].flags, FLAG_FOLIAGE);
         if (STUDIO || !leaf || random.next() > LEAF_LETS_THROUGH) query.CommitNonOpaqueTriangleHit();
     }
     return query.CommittedStatus() == COMMITTED_NOTHING ? 1.0 : 0.0;
 }
+
+#endif
 
 float3 offsetOrigin(float3 position, float3 normal, float distance) {
     return position + normal * (0.002 + distance * 0.0002);
@@ -159,10 +185,13 @@ float3 groundNormal(Frame* frame, uint terrain, Surface surface) {
     return normalize(mul(float3x3(hit.toWorld), normal));
 }
 
+#include "paint.slang"
+
 Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, float spread, bool detailed) {
     GeometryRecord record = frame->geometries[hit.geometry];
     Material material = frame->materials[record.material];
-    Triangle triangle = Triangle(record, hit.primitive);
+    Triangle triangle = holding ? held : Triangle(record, hit.primitive);
+    holding = false;
     float3 weights = float3(1.0 - hit.barycentrics.x - hit.barycentrics.y, hit.barycentrics);
     float2 rawUv = triangle.a.uv * weights.x + triangle.b.uv * weights.y + triangle.c.uv * weights.z;
     float2 uv = rawUv * material.uvScale;
@@ -175,6 +204,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
 
     Surface surface = {};
     surface.flags = flags;
+    surface.finish = material.finish;
     surface.position = origin + direction * hit.distance;
     surface.normal = crossed / area;
     if (dot(surface.normal, direction) > 0.0) surface.normal = -surface.normal;
@@ -182,7 +212,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
                     decodeVertexNormal(triangle.c.normal) * weights.z;
     smooth = mul(rotation, smooth);
     smooth = dot(smooth, smooth) > 1e-12 ? normalize(smooth) : surface.normal;
-    float3 seen = (flags & FLAG_FOLIAGE) != 0 ? -direction : surface.normal;
+    float3 seen = has(flags, FLAG_FOLIAGE) ? -direction : surface.normal;
     if (dot(smooth, seen) < 0.0) smooth = -smooth;
     surface.shading = smooth;
     surface.smooth = smooth;
@@ -191,8 +221,26 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     surface.metal = material.metal;
     surface.occlusion = 1.0;
 
-    if ((flags & FLAG_WINDOW) != 0) return surface;
-    if (STUDIO && (flags & FLAG_PIT) != 0) {
+    if (finished(material.finish, FINISH_PAINTED)) {
+        float coated = applyPaint(frame, hit, triangle, weights, material, detailed, surface);
+        dustSnow(frame, material.verge, has(flags, FLAG_FOLIAGE) ? 0.0 : coated, surface);
+        if (finished(material.finish, FINISH_GILDED)) {
+            surface.emission = surface.albedo * (material.emissive / max(frame->exposure[0] * frame->brightness, 1e-6));
+        }
+        return surface;
+    }
+    if (finished(material.finish, FINISH_LAYERED)) {
+        LayerWeights shares = {};
+        shares.add(triangle.a.uv, weights.x);
+        shares.add(triangle.b.uv, weights.y);
+        shares.add(triangle.c.uv, weights.z);
+        float width = hit.distance * spread;
+        setFootprint(frame, direction, surface.normal, width, detailed);
+        shadeLayers(frame, material, shares, surface, width / max(abs(dot(surface.normal, direction)), 0.15), hit.distance, detailed);
+        return surface;
+    }
+    if (has(flags, FLAG_WINDOW)) return surface;
+    if (STUDIO && has(flags, FLAG_PIT)) {
         surface.albedo = float3(pitShade(frame, surface.position));
         surface.emission = surface.albedo * frame->studioGlow;
         return surface;
@@ -200,13 +248,14 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     float cone = hit.distance * spread;
     float facing = max(abs(dot(surface.normal, direction)), 0.15);
     setFootprint(frame, direction, surface.normal, cone, detailed);
-    if ((flags & FLAG_SEA) != 0) {
+    if (has(flags, FLAG_SEA)) {
         shadeSea(frame, record.material, surface, rawUv.x, cone / facing, direction);
         if (!detailed) surface.albedo = lerp(surface.albedo, float3(0.7), surface.foam);
         return surface;
     }
 
-    bool terrain = (flags & FLAG_TERRAIN) != 0;
+    bool terrain = has(flags, FLAG_TERRAIN);
+    if (!terrain && !finished(FINISH_TEXTURED, FINISH_TEXTURED)) return surface;
     float3 alongU = float3(0.0);
     float3 alongV = float3(0.0);
     float lod = 0.0;
@@ -214,7 +263,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     float hidden = terrain ? 1.0 : 0.0;
     if (!terrain) {
         float determinant;
-        if ((flags & FLAG_BLENDED) != 0) {
+        if (has(flags, FLAG_BLENDED)) {
             uv = surface.position.zx * material.uvScale;
             alongU = float3(0.0, 0.0, 1.0 / material.uvScale);
             alongV = float3(1.0 / material.uvScale, 0.0, 0.0);
@@ -230,7 +279,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
         }
         lod = 10.0 + 0.5 * log2(max(abs(determinant), 1e-14) / area) + log2(max(cone / facing, 1e-7));
         lod = clamp(lod + (detailed ? -0.5 : 1.5), 0.0, 9.0);
-        if (detailed && (frame->features & USE_RELIEF) != 0 && mapped && (flags & FLAG_RELIEF) != 0 && material.height != NO_TEXTURE && hit.distance < 16.0) {
+        if (detailed && (frame->features & USE_RELIEF) != 0 && mapped && has(flags, FLAG_RELIEF) && material.height != NO_TEXTURE && hit.distance < 16.0) {
             float fade = smoothstep(16.0, 9.0, hit.distance);
             uv += reliefOffset(frame, material, uv, direction, alongU, alongV, surface.smooth, lod) * fade;
         }
@@ -248,7 +297,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
         }
         if (material.albedo != NO_TEXTURE) {
             float3 texel = (wide ? sampleStretched(material.albedo, uv, along, across) : sampleMap(material.albedo, uv, lod)).rgb;
-            surface.albedo *= (flags & FLAG_SCREEN) != 0 ? pow(max(texel, 0.0), 2.2) : texel;
+            surface.albedo *= has(flags, FLAG_SCREEN) ? pow(max(texel, 0.0), 2.2) : texel;
         }
         if (material.arm != NO_TEXTURE) {
             float3 arm = (wide ? sampleStretched(material.arm, uv, along, across) : sampleMap(material.arm, uv, lod)).rgb;
@@ -268,7 +317,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
                 surface.shading = dot(bent, surface.normal) > 0.05 ? bent : smooth;
             }
         }
-        if ((flags & FLAG_GRASS) != 0) {
+        if (has(flags, FLAG_GRASS)) {
             float3 tint = meadowTint(frame, surface.position.xz);
             float dry = smoothstep(0.78, 1.0, rawUv.x);
             float3 blade = lerp(tint * float3(0.85, 1.0, 0.75), float3(0.2, 0.155, 0.07), dry * 0.8);
@@ -278,27 +327,27 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
             surface.roughness = 0.62;
             surface.occlusion = lerp(0.12, 1.0, rawUv.y);
         }
-        if ((flags & FLAG_NEEDLES) != 0) {
+        if (has(flags, FLAG_NEEDLES)) {
             float seed = hash21(hit.toWorld._m03_m23);
             surface.albedo *= lerp(0.7, 1.3, seed) * lerp(0.55, 1.35, rawUv.y);
             surface.occlusion = lerp(0.35, 1.0, rawUv.x);
         }
-        if ((flags & FLAG_TINTED) != 0) {
+        if (has(flags, FLAG_TINTED)) {
             uint seed = uint(hit.toWorld[0][3] * 13.0) ^ (uint(hit.toWorld[2][3] * 29.0) << 3);
             surface.albedo *= lerp(0.8, 1.2, float(seed & 15) / 15.0);
         }
-        if ((flags & FLAG_TURNS) != 0 && frame->autumn > 0.0) {
+        if (has(flags, FLAG_TURNS) && frame->autumn > 0.0) {
             float tree = hash21(floor(hit.toWorld._m03_m23 * 7.0));
             float leaf = material.albedo == NO_TEXTURE ? rawUv.x : valueNoise(surface.position.xz * 23.0 + surface.position.y * 17.0);
             float3 dry = fallenGold(saturate(tree * 0.45 + leaf * 0.4)) * (material.albedo == NO_TEXTURE ? lerp(0.75, 1.25, leaf) : clamp(luminance(surface.albedo) * 9.0, 0.2, 1.4));
             float late = saturate(frame->autumn * 1.6 - 0.6 * hash21(float2(tree, leaf)));
             surface.albedo = lerp(surface.albedo, dry, late);
         }
-        if ((flags & (FLAG_WEATHERED | FLAG_PAINT)) != 0) applyWear(frame, surface, material.color, hit.toWorld[1][3]);
-        if ((flags & FLAG_MOSS) != 0) applyMoss(frame, surface);
-        if ((flags & FLAG_TARMAC) != 0) wearTarmac(frame, record.material, surface, cone / facing, detailed);
-        if ((flags & FLAG_BLENDED) != 0) hidden = blendVerge(frame, material, surface, rawUv.x, cone / facing, detailed, direction);
-        if ((flags & FLAG_BIRCH) != 0) birchBark(surface, hit.local);
+        if (has(flags, FLAG_WEATHERED | FLAG_PAINT)) applyWear(frame, surface, material.color, hit.toWorld[1][3]);
+        if (has(flags, FLAG_MOSS)) applyMoss(frame, surface);
+        if (has(flags, FLAG_TARMAC)) wearTarmac(frame, record.material, surface, cone / facing, detailed);
+        if (has(flags, FLAG_BLENDED)) hidden = blendVerge(frame, material, surface, rawUv.x, cone / facing, detailed, direction);
+        if (has(flags, FLAG_BIRCH)) birchBark(surface, hit.local);
     }
     if (hidden > 0.0) {
         Surface ground = surface;
@@ -311,16 +360,16 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
         else coverWithGround(surface, ground, hidden);
     }
     bool wintry = frame->snow > 0.0;
-    float puddled = (flags & FLAG_WET) != 0 ? (material.height != NO_TEXTURE ? sampleMap(material.height, uv, lod).r : 0.5) : 0.0;
-    if (wintry && (flags & FLAG_WET) != 0) applyWater(frame, surface, puddled, rawUv);
-    if ((flags & FLAG_BLENDED) != 0 && material.verge > 0.0) surface.ruts = wheelRuts(surface.position.xz, rawUv.x);
-    if (wintry && (flags & FLAG_PACKED) != 0) {
+    float puddled = has(flags, FLAG_WET) ? (material.height != NO_TEXTURE ? sampleMap(material.height, uv, lod).r : 0.5) : 0.0;
+    if (wintry && has(flags, FLAG_WET)) applyWater(frame, surface, puddled, rawUv);
+    if (has(flags, FLAG_BLENDED) && material.verge > 0.0) surface.ruts = wheelRuts(surface.position.xz, rawUv.x);
+    if (wintry && has(flags, FLAG_PACKED)) {
         surface.ruts = pressedSnow(surface.position.xz, rawUv);
         surface.albedo = lerp(surface.albedo, float3(0.07, 0.072, 0.078), surface.ruts);
         surface.roughness = lerp(surface.roughness, 0.6, surface.ruts);
     }
     applySnow(frame, surface, cone / facing, detailed);
-    if (wintry && detailed && (flags & FLAG_PACKED) != 0) {
+    if (wintry && detailed && has(flags, FLAG_PACKED)) {
         if (surface.ruts > 0.0 && mapped) pressTread(surface, rawUv, normalize(alongU + 1e-9), normalize(alongV + 1e-9), cone / facing);
     } else if (wintry && detailed && surface.ruts > 0.0 && surface.snow > 0.0) {
         float wall = (wheelRuts(surface.position.xz, rawUv.x + 0.02) - surface.ruts) * (0.045 / 0.02);
@@ -329,9 +378,9 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
         surface.shading = normalize(surface.shading + normalize(outward + 1e-6) * (wall * surface.snow));
     }
     if (detailed) applyTracks(frame, surface, cone);
-    if (frame->wetness > 0.0 && (flags & (FLAG_LAMP | FLAG_DRIP)) == 0) applyRain(frame, surface);
+    if (frame->wetness > 0.0 && !has(flags, FLAG_LAMP | FLAG_DRIP)) applyRain(frame, surface);
     if (terrain) return surface;
-    if (!STUDIO && frame->sea[0] != 0 && surface.position.y < 0.7 && surface.position.y > -0.5 && (flags & FLAG_LAMP) == 0) {
+    if (!STUDIO && frame->sea[0] != 0 && surface.position.y < 0.7 && surface.position.y > -0.5 && !has(flags, FLAG_LAMP)) {
         float soaked = smoothstep(0.4, 0.1, surface.position.y + (valueNoise(surface.position.xz * 3.0 + surface.position.y) - 0.5) * 0.18) * smoothstep(-0.5, -0.1, surface.position.y);
         surface.albedo *= lerp(1.0, 0.45, soaked);
         surface.roughness = lerp(surface.roughness, 0.3, soaked);
@@ -339,25 +388,25 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
         surface.albedo *= lerp(1.0, 0.72, film);
         surface.roughness = lerp(surface.roughness, 0.09, film);
     }
-    if (!wintry && (flags & FLAG_WET) != 0) applyWater(frame, surface, puddled, rawUv);
-    if (STUDIO && (flags & FLAG_PORTAL) != 0) {
+    if (!wintry && has(flags, FLAG_WET)) applyWater(frame, surface, puddled, rawUv);
+    if (STUDIO && has(flags, FLAG_PORTAL)) {
         float2 slant = -float2(dot(direction, normalize(alongU)), dot(direction, normalize(alongV)));
         surface.emission = portalColor(frame, material, uv, slant);
         surface.albedo = float3(0.0);
-    } else if (STUDIO && (flags & FLAG_GLOW) != 0) {
-        bool hidden = (flags & FLAG_INK) != 0 && frame->studioGlow <= 0.0;
+    } else if (STUDIO && has(flags, FLAG_GLOW)) {
+        bool hidden = has(flags, FLAG_INK) && frame->studioGlow <= 0.0;
         surface.emission = hidden ? float3(0.0) : surface.albedo * material.emissive;
         surface.albedo = float3(0.0);
     }
-    if ((flags & FLAG_WAX) != 0) {
+    if (has(flags, FLAG_WAX)) {
         float below = max(material.verge - hit.local.y, 0.0);
         float rim = 1.0 - 0.45 * abs(dot(surface.shading, direction));
         surface.emission = lerp(float3(1.0, 0.24, 0.05), float3(1.0, 0.55, 0.22), exp(-below * 45.0)) * (material.emissive * exp(-below * 22.0) * rim * frame->night);
     }
-    if ((flags & FLAG_LAMP) != 0) {
+    if (has(flags, FLAG_LAMP)) {
         surface.emission = float3(1.0, 0.68, 0.36) * material.emissive * frame->night;
     }
-    if ((flags & FLAG_LIGHT) != 0) {
+    if (has(flags, FLAG_LIGHT)) {
         surface.emission = surface.albedo * material.emissive;
         surface.albedo = float3(0.02);
     }
@@ -367,7 +416,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
 #include "window.slang"
 
 void finishSurface(Frame* frame, Hit hit, inout Surface surface, float spread, bool detailed) {
-    if ((surface.flags & FLAG_WINDOW) != 0) glimpseRoom(frame, surface, paneAt(frame, hit));
+    if (has(surface.flags, FLAG_WINDOW)) glimpseRoom(frame, surface, paneAt(frame, hit));
     if (frame->decalNodeCount > 0) applyDecals(frame, hit.instance, surface, hit.distance * spread, detailed);
 }
 
@@ -378,16 +427,24 @@ Surface resolveSurface(Frame* frame, Hit hit, float3 origin, float3 direction, f
 }
 
 static const float BELOW_BACK = 0.06;
+static const float LEAN_BED = 0.15;
+static const float3 SHALLOW_FLOOR = float3(0.4, 0.26, 0.18);
+static const float3 WATER_LOSS = float3(0.5, 0.15, 0.18);
 
-void seeBed(Frame* frame, inout Surface surface, Surface below, float reach, float spread) {
+void seeBed(Frame* frame, inout Surface surface, Surface below, uint instance, float reach, float spread) {
     float path = max(reach - BELOW_BACK, 0.0);
     float depth = max(-below.position.y, 0.0);
     float3 bed = below.albedo * (0.4 + 0.75 * saturate(below.shading.y)) * lerp(0.5, 1.0, below.occlusion);
-    if ((below.flags & FLAG_TERRAIN) != 0) {
+    if (has(below.flags, FLAG_TERRAIN)) {
         float algae = smoothstep(0.45, 0.68, fbm(below.position.xz * 0.55 + 12.0, 4)) * smoothstep(0.15, 0.9, depth);
         bed = lerp(bed * 1.9, float3(0.035, 0.05, 0.012), algae * 0.75);
     }
-    surface.albedo = throughWater(frame, bed, below.position.xz, depth, path);
+    if (finished(below.finish, FINISH_SHEER)) {
+        float further = max(surface.depth - depth, 0.0) * 2.0;
+        float3 floor = SHALLOW_FLOOR * exp(-WATER_LOSS * further) + surface.body * seaBody(surface.depth, exp(-further * 0.3));
+        bed = lerp(floor, bed, float(frame->instances[instance].tint >> 24) / 255.0);
+    }
+    surface.albedo = throughWater(frame, bed, surface.body, below.position.xz, depth, path);
     surface.foam = max(surface.foam, seaFoam(frame, surface.position.xz, depth, spread * length(surface.position - frame->eye)));
     surface.albedo = lerp(surface.albedo, float3(0.7, 0.73, 0.74), surface.foam);
     float merge = 1.0 - smoothstep(0.015, 0.3, path + (valueNoise(surface.position.xz * 5.0) - 0.5) * 0.08);
@@ -405,17 +462,19 @@ Surface resolveLayers(Frame* frame, Hit hit, float3 origin, float3 direction, fl
     Hit struck = hit;
     float3 start = origin;
     float3 toward = direction;
+    bool near = true;
     [loop]
     for (int layer = 0; layer < 2; layer++) {
-        Surface found = resolveMaterial(frame, struck, start, toward, layer == 0 ? spread : spread * 2.0, detailed || layer == 1);
+        Surface found = resolveMaterial(frame, struck, start, toward, layer == 0 ? spread : spread * 2.0, layer == 0 ? detailed : near);
         if (layer == 1) {
             bed = true;
-            seeBed(frame, surface, found, struck.distance, spread);
+            seeBed(frame, surface, found, struck.instance, struck.distance, spread);
             return surface;
         }
         surface = found;
-        if (!surface.water || (surface.flags & FLAG_SEA) == 0) break;
-        if (surface.depth < 7.0) {
+        if (!surface.water || !has(surface.flags, FLAG_SEA)) break;
+        if (surface.depth < 7.0 && mirrorsScene(frame)) {
+            near = (frame->features & USE_LEAN) == 0 || spread * length(surface.position - frame->eye) < LEAN_BED;
             toward = refract(direction, surface.shading, 0.75);
             start = surface.position - toward * BELOW_BACK;
             struck = traceClosest(frame, start, toward, 16.0, MASK_CASTERS, spread);
@@ -436,6 +495,7 @@ Surface resolveSeen(Frame* frame, Hit hit, float3 origin, float3 direction, floa
 
 float3 cachedIndirect(Frame* frame, Surface surface, out bool known) {
     known = false;
+    if ((frame->features & USE_DIRECT) != 0) return skyAmbient(frame, surface.normal) * (DIRECT_AMBIENT + frame->fill);
     float3 fallback = skyAmbient(frame, surface.normal) * 0.4;
     if (frame->reset != 0) return fallback;
     float2 uv = projectPrevious(frame, surface.position);
@@ -455,7 +515,7 @@ float3 secondaryColor(Surface surface) {
 float3 shadeSecondary(Frame* frame, Surface surface, float3 indirect) {
     float3 origin = offsetOrigin(surface.position, surface.normal, 1.0);
     float facing = dot(surface.shading, frame->lightDirection);
-    bool foliage = (surface.flags & FLAG_LEAFY) != 0;
+    bool foliage = has(surface.flags, FLAG_LEAFY);
     if (foliage) facing = 0.3 + 0.5 * abs(facing);
     float3 light = float3(0.0);
     if (facing > 0.0) light += frame->lightColor * facing * traceVisibility(frame, origin, frame->lightDirection, 300.0) * cloudShadow(frame, surface.position);

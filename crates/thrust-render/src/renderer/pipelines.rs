@@ -1,0 +1,287 @@
+use super::shaders::{COMPUTE, Shader, load};
+use crate::scene::MaterialFlags;
+use thrust_asset::AssetStore;
+use thrust_core::{Error, Result};
+use thrust_gpu::{Blend, DrawPipeline, Format, Gpu, MeshPipeline, PipelineId};
+use thrust_shader::ChangedShader;
+
+const SCREENS: [Format; 2] = [Format::Rgba8Unorm, Format::Rgba16Float];
+const QUADS: usize = 2;
+const SPRITES: usize = 4;
+const RUTS: usize = 6;
+const CASTERS: usize = 8;
+const PARTICLES: usize = 10;
+const FLAT_CODES: usize = 12;
+const LAYERS: [Blend; 2] = [Blend::Over, Blend::Cover];
+const PRESSES: [Blend; 2] = [Blend::Screen, Blend::Scale];
+const ON_DEMAND: [Shader; 6] = [
+    Shader::Windows,
+    Shader::Path,
+    Shader::PathFilter,
+    Shader::Keep,
+    Shader::Flow,
+    Shader::Between,
+];
+
+#[derive(Clone, Copy)]
+pub(super) enum Flat {
+    Lines,
+    Sheet,
+}
+
+#[derive(Default)]
+struct FlatPipeline {
+    codes: Vec<Vec<u32>>,
+    made: Option<(PipelineId, Format)>,
+}
+
+pub(super) struct Pipelines {
+    compute: Vec<Option<PipelineId>>,
+    asleep: Vec<(usize, Vec<u32>)>,
+    pub clusters: Option<[PipelineId; 2]>,
+    pub shadows: Option<[PipelineId; 2]>,
+    pub particles: Option<PipelineId>,
+    flat: [FlatPipeline; 2],
+    quads: [PipelineId; 2],
+    pub sprites: [PipelineId; 2],
+    pub ruts: [PipelineId; 2],
+    constants: [u32; 5],
+    features: MaterialFlags,
+}
+
+type Recipe = for<'a> fn(&'a [Vec<u32>], &'a [u32]) -> MeshPipeline<'a>;
+
+fn drawing<'a>(codes: &'a [Vec<u32>], constants: &'a [u32]) -> MeshPipeline<'a> {
+    MeshPipeline {
+        mesh: &codes[0],
+        fragment: &codes[1],
+        color: Some(Format::R32Uint),
+        keeps_alpha: false,
+        depth: Some(Format::Depth32Float),
+        constants,
+    }
+}
+
+fn casting<'a>(codes: &'a [Vec<u32>], constants: &'a [u32]) -> MeshPipeline<'a> {
+    MeshPipeline {
+        mesh: &codes[CASTERS],
+        fragment: &codes[CASTERS + 1],
+        color: None,
+        ..drawing(codes, constants)
+    }
+}
+
+fn floating<'a>(codes: &'a [Vec<u32>], constants: &'a [u32]) -> MeshPipeline<'a> {
+    MeshPipeline {
+        mesh: &codes[PARTICLES],
+        fragment: &codes[PARTICLES + 1],
+        color: Some(Format::Rgba16Float),
+        depth: None,
+        ..drawing(codes, constants)
+    }
+}
+
+fn covering(codes: &[Vec<u32>], first: usize, color: Format, blend: Blend) -> DrawPipeline<'_> {
+    DrawPipeline {
+        vertex: &codes[first],
+        fragment: &codes[first + 1],
+        color,
+        blend,
+    }
+}
+
+pub(super) fn keep_pipelines(gpu: &mut Gpu) {
+    let _ = gpu.keep_pipelines();
+}
+
+impl FlatPipeline {
+    fn desc<'a>(&'a self, color: Format, constants: &'a [u32]) -> MeshPipeline<'a> {
+        MeshPipeline {
+            mesh: &self.codes[0],
+            fragment: &self.codes[1],
+            color: Some(color),
+            keeps_alpha: true,
+            depth: None,
+            constants,
+        }
+    }
+}
+
+impl Pipelines {
+    pub fn flat(&self, kind: Flat) -> Option<PipelineId> {
+        self.flat[kind as usize].made.map(|(id, _)| id)
+    }
+
+    pub fn wake_flat(&mut self, gpu: &mut Gpu, kind: Flat, color: Format) -> Result<()> {
+        let flat = &mut self.flat[kind as usize];
+        let desc = flat.desc(color, &self.constants[..2]);
+        let id = match flat.made {
+            Some((_, made)) if made == color => return Ok(()),
+            Some((id, _)) => {
+                gpu.replace_mesh_pipeline(id, &desc)?;
+                id
+            }
+            None => gpu.create_mesh_pipeline(&desc)?,
+        };
+        flat.made = Some((id, color));
+        keep_pipelines(gpu);
+        Ok(())
+    }
+
+    pub fn new(gpu: &mut Gpu, store: &AssetStore, studio: bool) -> Result<Self> {
+        let made = Self::prepare(gpu, store, studio, MaterialFlags::ALL)?;
+        gpu.finish_pipelines()?;
+        Ok(made)
+    }
+
+    pub fn prepare(gpu: &mut Gpu, store: &AssetStore, studio: bool, features: MaterialFlags) -> Result<Self> {
+        let mut shaders = load(store)?;
+        let mut codes = shaders.split_off(COMPUTE.len());
+        let sheet = codes.split_off(FLAT_CODES + 2);
+        let flat = [codes.split_off(FLAT_CODES), sheet].map(|codes| FlatPipeline { codes, made: None });
+        let constants = [
+            u32::from(studio),
+            u32::from(cfg!(not(windows))),
+            0,
+            features.0 as u32,
+            (features.0 >> 32) as u32,
+        ];
+        let asleep: Vec<_> = ON_DEMAND
+            .iter()
+            .map(|shader| *shader as usize)
+            .map(|index| (index, std::mem::take(&mut shaders[index])))
+            .collect();
+        let wanted: Vec<_> = shaders.iter().map(|code| !code.is_empty()).collect();
+        shaders.retain(|code| !code.is_empty());
+        let mut ids = gpu.start_pipelines(shaders, constants.to_vec())?.into_iter();
+        let compute = wanted
+            .iter()
+            .map(|wanted| wanted.then(|| ids.next()).flatten())
+            .collect();
+        let supported = gpu.caps().mesh_shaders;
+        let [studio, parked, ..] = constants;
+        let mut create =
+            |recipe: Recipe, cutout| gpu.create_mesh_pipeline(&recipe(&codes, &[studio, parked, cutout]));
+        let mut pair = |recipe: Recipe| -> Result<_> {
+            Ok(if supported {
+                Some([create(recipe, 0)?, create(recipe, 1)?])
+            } else {
+                None
+            })
+        };
+        let (clusters, shadows) = (pair(drawing)?, pair(casting)?);
+        let particles = if supported {
+            Some(gpu.create_mesh_pipeline(&floating(&codes, &constants[..2]))?)
+        } else {
+            None
+        };
+        let mut cover =
+            |first, color, blend| gpu.create_draw_pipeline(&covering(&codes, first, color, blend));
+        let mut quad = |color| cover(QUADS, color, Blend::Over);
+        let quads = [quad(SCREENS[0])?, quad(SCREENS[1])?];
+        let mut sprite = |blend| cover(SPRITES, Format::Rgba16Float, blend);
+        let sprites = [sprite(LAYERS[0])?, sprite(LAYERS[1])?];
+        let mut rut = |blend| cover(RUTS, Format::Rg16Float, blend);
+        let ruts = [rut(PRESSES[0])?, rut(PRESSES[1])?];
+        Ok(Self {
+            compute,
+            asleep,
+            clusters,
+            shadows,
+            particles,
+            flat,
+            quads,
+            sprites,
+            ruts,
+            constants,
+            features,
+        })
+    }
+
+    pub fn features(&self) -> MaterialFlags {
+        self.features
+    }
+
+    pub fn ensure(&mut self, gpu: &mut Gpu, shader: Shader) -> Result<()> {
+        let sleeping = self
+            .asleep
+            .iter()
+            .position(|(index, _)| *index == shader as usize);
+        let Some(place) = sleeping else {
+            return Ok(());
+        };
+        let (index, code) = self.asleep.swap_remove(place);
+        self.compute[index] = gpu.create_pipelines(&[code], &self.constants)?.pop();
+        keep_pipelines(gpu);
+        Ok(())
+    }
+
+    pub fn replace(
+        &mut self,
+        gpu: &mut Gpu,
+        mut changes: Vec<ChangedShader>,
+        codes: &mut [Vec<u32>],
+    ) -> Result<()> {
+        for (index, code) in &mut self.asleep {
+            if let Some(place) = changes.iter().position(|change| change.index == *index) {
+                *code = changes.swap_remove(place).code;
+            }
+        }
+        let (computed, drawn): (Vec<_>, Vec<_>) = changes
+            .into_iter()
+            .partition(|change| change.index < COMPUTE.len());
+        if !computed.is_empty() {
+            let made = |change: ChangedShader| Some((self.compute[change.index]?, change.code));
+            let (ids, shaders): (Vec<_>, Vec<_>) = computed.into_iter().filter_map(made).unzip();
+            gpu.replace_pipelines(&ids, &shaders, &self.constants)?;
+        }
+        if drawn.is_empty() {
+            return Ok(());
+        }
+        for change in drawn {
+            let index = change.index - COMPUTE.len();
+            match index.checked_sub(FLAT_CODES) {
+                Some(index) => self.flat[index / 2].codes[index % 2] = change.code,
+                None => codes[index] = change.code,
+            }
+        }
+        self.replace_drawing(gpu, codes)
+    }
+
+    fn replace_drawing(&self, gpu: &mut Gpu, codes: &[Vec<u32>]) -> Result<()> {
+        for flat in &self.flat {
+            if let Some((id, color)) = flat.made {
+                gpu.replace_mesh_pipeline(id, &flat.desc(color, &self.constants[..2]))?;
+            }
+        }
+        if let Some(id) = self.particles {
+            gpu.replace_mesh_pipeline(id, &floating(codes, &self.constants[..2]))?;
+        }
+        let [studio, parked, ..] = self.constants;
+        for (pair, recipe) in [(self.clusters, drawing as Recipe), (self.shadows, casting)] {
+            for (cutout, id) in pair.iter().flatten().enumerate() {
+                gpu.replace_mesh_pipeline(*id, &recipe(codes, &[studio, parked, cutout as u32]))?;
+            }
+        }
+        for (color, id) in SCREENS.into_iter().zip(self.quads) {
+            gpu.replace_draw_pipeline(id, &covering(codes, QUADS, color, Blend::Over))?;
+        }
+        for (blend, id) in LAYERS.into_iter().zip(self.sprites) {
+            let desc = covering(codes, SPRITES, Format::Rgba16Float, blend);
+            gpu.replace_draw_pipeline(id, &desc)?;
+        }
+        for (blend, id) in PRESSES.into_iter().zip(self.ruts) {
+            gpu.replace_draw_pipeline(id, &covering(codes, RUTS, Format::Rg16Float, blend))?;
+        }
+        Ok(())
+    }
+
+    pub fn compute(&self, shader: Shader) -> Result<PipelineId> {
+        let missing = || Error::new("render.pipeline", format!("{shader:?} is not compiled"));
+        self.compute[shader as usize].ok_or_else(missing)
+    }
+
+    pub fn quads(&self, wide: bool) -> PipelineId {
+        self.quads[usize::from(wide)]
+    }
+}

@@ -12,6 +12,7 @@ pub use crate::materials::{Layer, Look, SurfaceData};
 pub use crate::meshes::{Batch, INDEX, INFLUENCE, Part, VERTEX};
 pub use crate::particles::{KindData, Speck};
 pub use crate::passes::{Step, Target};
+pub use crate::soil::FAR_SHADE_SIDE;
 pub use thrust_scene::GroundVertex;
 use thrust_scene::SurfaceShader;
 
@@ -142,6 +143,10 @@ pub trait Backend: Sized {
     }
     fn begin_ground(&mut self, _indices: &Self::Buffer, _lens: Mat4) {}
     fn draw_patch(&mut self, _vertices: &Self::Buffer, _start: usize, _rows: [[f32; 4]; 3], _count: u32) {}
+    fn begin_far_shade(&mut self) -> Result<()> {
+        Ok(())
+    }
+    fn begin_ground_cast(&mut self, _indices: &Self::Buffer, _lens: Mat4) {}
     fn end_ground(&mut self, _frame: &Frame<Self>) {}
     fn forget_depth(&mut self) {}
     fn draw_board(&mut self, _picture: &Self::Texture, _place: Mat4, _opacity: f32) {}

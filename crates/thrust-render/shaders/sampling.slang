@@ -7,6 +7,7 @@ static uint notedLevel = 0;
 static uint heardNotes = 0;
 static uint noteLot = 1;
 static bool stretched = false;
+static const uint FOURFOLD = 3;
 static float3 footLong;
 static float3 footWide;
 
@@ -45,7 +46,7 @@ float4 sampleStretched(uint entry, float2 uv, float2 along, float2 across) {
 
 void setFootprint(Frame* frame, float3 direction, float3 normal, float cone, bool detailed) {
     float facing = abs(dot(direction, normal));
-    stretched = detailed && frame->anisotropy != 0 && facing < 0.8;
+    stretched = detailed && frame->anisotropy != 0 && facing < (frame->anisotropy > FOURFOLD ? 0.8 : 0.5);
     if (!stretched) return;
     footWide = normalize(cross(direction, normal)) * cone;
     footLong = normalize(direction - normal * dot(direction, normal)) * cone / max(facing, 0.03);

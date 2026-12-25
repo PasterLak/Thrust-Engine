@@ -17,7 +17,29 @@ float sampleShadow(int layer, vec3 position, vec3 normal) {
     return sum / float(SHADOW_TAPS);
 }
 
-float sunVisibility(vec3 position, vec3 normal, float depth) {
+float farVisibility(vec3 position, vec3 normal) {
+#ifdef FAR_SHADE
+    if (frame.farShadeInfo.y > 0.0) {
+        float slope = 1.0 - saturate(dot(normal, frame.light));
+        vec3 moved = position + (normal * (0.6 + 2.0 * slope) + frame.light * 0.6) * frame.farShadeInfo.x;
+        vec3 spot = (frame.farShade * vec4(moved, 1.0)).xyz;
+        vec2 reach = abs(spot.xy);
+        float edge = max(reach.x, reach.y);
+        if (edge < 1.0 && spot.z < 1.0) {
+            spot = spot * 0.5 + 0.5;
+            float sum = 0.0;
+            for (int i = 0; i < 4; i++) {
+                vec2 side = vec2(i < 2 ? -0.75 : 0.75, (i & 1) == 0 ? -0.75 : 0.75);
+                sum += farShadeTexel(vec3(spot.xy + side * FAR_SHADE, spot.z));
+            }
+            return mix(sum * 0.25, 1.0, ramp(0.85, 1.0, edge));
+        }
+    }
+#endif
+    return 1.0;
+}
+
+float nearVisibility(vec3 position, vec3 normal, float depth) {
     if (frame.passing.x > 0.0) {
         for (int i = 0; i < CASCADES; i++) {
             vec3 spot = (frame.cascades[i] * vec4(position, 1.0)).xyz;
@@ -35,6 +57,11 @@ float sunVisibility(vec3 position, vec3 normal, float depth) {
         shade = mix(shade, 1.0, ramp(frame.splits[layer] * 0.85, frame.splits[layer], depth));
     }
     return shade;
+}
+
+float sunVisibility(vec3 position, vec3 normal, float depth) {
+    float shade = nearVisibility(position, normal, depth);
+    return shade > 0.0 ? shade * farVisibility(position, normal) : 0.0;
 }
 
 vec3 skyLight(vec3 normal) {

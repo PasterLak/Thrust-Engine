@@ -1,9 +1,13 @@
+use crate::cursor::{CursorId, CursorImage, Cursors};
 use crate::gamepad::Pads;
+#[cfg(windows)]
+use crate::icons::with_icons;
+use crate::keys::map_key;
 use crate::picture;
 use crate::typing::strokes;
 use crate::{GAMEPADS, Input, Key, Layout, Rumble};
 use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use thrust_core::{Error, Result};
 use winit::application::ApplicationHandler;
@@ -13,14 +17,11 @@ use winit::event::{
     DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent,
 };
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, OwnedDisplayHandle};
-use winit::keyboard::{KeyCode, PhysicalKey};
+use winit::keyboard::PhysicalKey;
 #[cfg(target_os = "ios")]
 use winit::platform::ios::WindowAttributesExtIOS;
 #[cfg(windows)]
-use winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
 use winit::window::{CursorGrabMode, Fullscreen, WindowId};
-#[cfg(windows)]
-use winit::window::{Icon, WindowAttributes};
 
 const LONGEST_FRAME: f32 = 0.05;
 const DRAWN_BY_SYSTEM: bool = cfg!(target_os = "ios");
@@ -37,6 +38,7 @@ pub struct Window(Arc<Shared>);
 
 struct Shared {
     window: winit::window::Window,
+    cursors: Mutex<Cursors>,
     _display: OwnedDisplayHandle,
 }
 
@@ -94,6 +96,40 @@ impl Window {
         self.0.window.set_title(title);
     }
 
+    fn cursors(&self) -> MutexGuard<'_, Cursors> {
+        self.0.cursors.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn add_cursor(&self, image: CursorImage) -> Result<CursorId> {
+        self.cursors().add(image)
+    }
+
+    pub fn show_cursor(&self, cursor: Option<CursorId>) {
+        self.cursors().show(cursor);
+    }
+
+    pub fn confine_cursor(&self, confine: bool) {
+        if self.cursors().confine(confine) {
+            self.keep_cursor();
+        }
+    }
+
+    fn keep_cursor(&self) {
+        let window = &self.0.window;
+        let mode = if self.cursors().confined && window.has_focus() {
+            CursorGrabMode::Confined
+        } else {
+            CursorGrabMode::None
+        };
+        let _ = window.set_cursor_grab(mode);
+    }
+
+    fn dress_cursor(&self, target: &ActiveEventLoop) {
+        if let Some(cursor) = self.cursors().change(target) {
+            self.0.window.set_cursor(cursor);
+        }
+    }
+
     pub fn show_picture(&self, pixels: &[u32], size: [u32; 2]) {
         picture::show(&self.0.window, self.size(), pixels, size);
     }
@@ -109,20 +145,21 @@ impl Window {
             && (self.0.window.set_cursor_grab(CursorGrabMode::Locked).is_ok()
                 || self.0.window.set_cursor_grab(CursorGrabMode::Confined).is_ok());
         if !captured {
-            let _ = self.0.window.set_cursor_grab(CursorGrabMode::None);
+            self.keep_cursor();
         }
         self.0.window.set_cursor_visible(!captured);
         captured
     }
 
-    fn toggle_fullscreen(&self) {
-        let next = self
-            .0
-            .window
-            .fullscreen()
-            .is_none()
-            .then_some(Fullscreen::Borderless(None));
-        self.0.window.set_fullscreen(next);
+    pub fn is_fullscreen(&self) -> bool {
+        self.0.window.fullscreen().is_some()
+    }
+
+    pub fn set_fullscreen(&self, wanted: bool) {
+        if wanted != self.is_fullscreen() {
+            let mode = wanted.then_some(Fullscreen::Borderless(None));
+            self.0.window.set_fullscreen(mode);
+        }
     }
 }
 
@@ -209,6 +246,7 @@ impl<H: Host> Runner<'_, H> {
             .map_err(Error::wrap("platform.window", "create window"))?;
         let window = Window(Arc::new(Shared {
             window,
+            cursors: Mutex::default(),
             _display: target.owned_display_handle(),
         }));
         #[cfg(windows)]
@@ -259,7 +297,7 @@ impl<H: Host> Runner<'_, H> {
         self.input.play(self.host.buttons(), delta);
         let Some(window) = &self.window else { return };
         if self.input.pressed(Key::Fullscreen) {
-            window.toggle_fullscreen();
+            window.set_fullscreen(!window.is_fullscreen());
         }
         let menu = self.host.menu_open();
         if let Some(open) = menu {
@@ -278,6 +316,7 @@ impl<H: Host> Runner<'_, H> {
         }
         let result = self.host.frame(window, &self.input);
         self.input.end_frame();
+        window.dress_cursor(target);
         let sleep = match result {
             Ok(Flow::Wait) => Some(ControlFlow::Wait),
             Ok(Flow::WaitAtMost(time)) => Some(ControlFlow::wait_duration(time)),
@@ -353,13 +392,18 @@ impl<H: Host> ApplicationHandler for Runner<'_, H> {
             WindowEvent::CloseRequested => self.exit(target),
             WindowEvent::RedrawRequested => self.redraw(target),
             WindowEvent::Occluded(hidden) => self.hidden = hidden,
-            WindowEvent::Focused(true) => self.focused = true,
             WindowEvent::Focused(false) => {
                 self.focused = false;
                 self.shake_gamepads();
                 self.input.release_all();
                 if let Some(window) = &self.window {
                     self.input.captured = window.capture_cursor(false);
+                }
+            }
+            WindowEvent::Focused(true) => {
+                self.focused = true;
+                if let Some(window) = &self.window {
+                    window.keep_cursor();
                 }
             }
             WindowEvent::MouseInput {
@@ -384,6 +428,11 @@ impl<H: Host> ApplicationHandler for Runner<'_, H> {
                 button: MouseButton::Right,
                 ..
             } => self.input.set(Key::SecondClick, state == ElementState::Pressed),
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Middle,
+                ..
+            } => self.input.set(Key::MiddleClick, state == ElementState::Pressed),
             WindowEvent::MouseWheel { delta, .. } => {
                 self.input.scroll += match delta {
                     MouseScrollDelta::LineDelta(_, lines) => lines,
@@ -411,13 +460,20 @@ impl<H: Host> ApplicationHandler for Runner<'_, H> {
             }
             WindowEvent::ModifiersChanged(modifiers) => self.input.modifiers = (&modifiers).into(),
             WindowEvent::KeyboardInput { event, .. } => {
+                let down = event.state == ElementState::Pressed;
                 let modifiers = self.input.modifiers;
                 let input = &mut self.input;
                 strokes(&event, modifiers, |stroke| input.stroke(stroke));
                 if let PhysicalKey::Code(code) = event.physical_key
                     && let Some(key) = map_key(code)
                 {
-                    self.input.set(key, event.state == ElementState::Pressed);
+                    self.input.set(key, down);
+                    if down {
+                        self.input.strike(key);
+                    }
+                }
+                if let Some(text) = event.text.filter(|_| down) {
+                    self.input.write(&text);
                 }
             }
             _ => {}
@@ -432,52 +488,4 @@ impl<H: Host> ApplicationHandler for Runner<'_, H> {
             self.input.look[1] += delta.1 as f32;
         }
     }
-}
-
-#[cfg(windows)]
-fn with_icons(attributes: WindowAttributes) -> WindowAttributes {
-    const PROJECT_ICON: u16 = 1;
-    const ENGINE_ICON: u16 = 32000;
-    let icon = |side: u32| {
-        let size = Some(PhysicalSize::new(side, side));
-        [PROJECT_ICON, ENGINE_ICON]
-            .into_iter()
-            .find_map(|id| Icon::from_resource(id, size).ok())
-    };
-    attributes.with_window_icon(icon(32)).with_taskbar_icon(icon(64))
-}
-
-fn map_key(code: KeyCode) -> Option<Key> {
-    Some(match code {
-        KeyCode::KeyW => Key::Forward,
-        KeyCode::KeyS => Key::Back,
-        KeyCode::KeyA => Key::Left,
-        KeyCode::KeyD => Key::Right,
-        KeyCode::Space => Key::Up,
-        KeyCode::KeyC => Key::Down,
-        KeyCode::ShiftLeft => Key::Sprint,
-        KeyCode::KeyR => Key::Weather,
-        KeyCode::KeyM => Key::Sound,
-        KeyCode::KeyF => Key::Fly,
-        KeyCode::KeyE => Key::Interact,
-        KeyCode::KeyP => Key::Photo,
-        KeyCode::KeyL => Key::Light,
-        KeyCode::ControlLeft => Key::Crouch,
-        KeyCode::Digit1 => Key::Preset1,
-        KeyCode::Digit2 => Key::Preset2,
-        KeyCode::Digit3 => Key::Preset3,
-        KeyCode::Digit4 => Key::Preset4,
-        KeyCode::Digit5 => Key::Preset5,
-        KeyCode::Digit6 => Key::Preset6,
-        KeyCode::F1 => Key::Debug,
-        KeyCode::F12 => Key::Capture,
-        KeyCode::F11 => Key::Fullscreen,
-        KeyCode::Escape => Key::Escape,
-        KeyCode::ArrowUp => Key::MenuUp,
-        KeyCode::ArrowDown => Key::MenuDown,
-        KeyCode::ArrowLeft => Key::MenuLeft,
-        KeyCode::ArrowRight => Key::MenuRight,
-        KeyCode::Enter => Key::Accept,
-        _ => return None,
-    })
 }

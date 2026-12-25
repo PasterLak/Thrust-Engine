@@ -7,7 +7,7 @@ use thrust_asset::{LightProfile, Mesh};
 use thrust_core::math::Affine3A;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
-pub struct MaterialFlags(pub u32);
+pub struct MaterialFlags(pub u64);
 
 impl MaterialFlags {
     pub const NONE: Self = Self(0);
@@ -30,9 +30,10 @@ impl MaterialFlags {
     pub const TARMAC: Self = Self(65536);
     pub const WAX: Self = Self(131_072);
     pub const BIRCH: Self = Self(262_144);
-
     pub const SKIN: Self = Self(1 << 19);
     pub const LIGHT: Self = Self(1 << 20);
+    pub const COATED: Self = Self(1 << 21);
+    pub const SCREEN: Self = Self(1 << 22);
     pub const PACKED: Self = Self(1 << 23);
     pub const GLASS: Self = Self(1 << 30);
     pub const GLOW: Self = Self(1 << 24);
@@ -42,9 +43,34 @@ impl MaterialFlags {
     pub const SHELL: Self = Self(1 << 28);
     pub const VEIL: Self = Self(1 << 29);
     pub const TURNS: Self = Self(1 << 31);
+    pub const PAINTED: Self = Self(1 << 32);
+    pub const LAYERED: Self = Self(1 << 33);
+    pub const RUSTED: Self = Self(1 << 34);
+    pub const SHEER: Self = Self(1 << 35);
+    pub const GILDED: Self = Self(1 << 36);
+
+    pub const TEXTURED: Self = Self(1 << 63);
+    pub const ALL: Self = Self(u64::MAX);
+
+    const SPECIAL: u64 = Self::WINDOW.0 | Self::TERRAIN.0 | Self::SEA.0 | Self::PAINTED.0 | Self::LAYERED.0;
+
+    pub fn needs(desc: &SceneDesc) -> Self {
+        if desc.room.materials > 0 {
+            return Self::ALL;
+        }
+        let flags = desc.materials.iter().map(Material::traits);
+        let parts = desc.meshes.iter().flat_map(|mesh| &mesh.parts);
+        let drawn = parts.map(|(material, _)| desc.materials[*material].needs());
+        flags.chain(drawn).fold(Self::NONE, Self::bitor)
+    }
 
     pub fn sieved(self) -> bool {
         self.0 & (Self::PORTAL.0 | Self::SHELL.0 | Self::VEIL.0) != 0
+    }
+
+    #[must_use]
+    pub const fn with(self, other: Self) -> Self {
+        Self(self.0 | other.0)
     }
 
     pub fn contains(self, other: Self) -> bool {
@@ -114,6 +140,21 @@ impl Default for Material {
 impl Material {
     pub fn opaque(&self) -> bool {
         !self.cutout && !self.flags.sieved() && !self.flags.contains(MaterialFlags::DRIP)
+    }
+
+    pub fn needs(&self) -> MaterialFlags {
+        match self.flags.0 & MaterialFlags::SPECIAL {
+            0 => self.traits() | MaterialFlags::TEXTURED,
+            _ => self.traits(),
+        }
+    }
+
+    pub fn traits(&self) -> MaterialFlags {
+        if self.coat > 0.0 || self.sheen > 0.0 || self.brushed != 0.0 || self.hair {
+            self.flags | MaterialFlags::COATED
+        } else {
+            self.flags
+        }
     }
 }
 
@@ -301,6 +342,9 @@ pub struct SceneDesc {
     pub snow: Option<usize>,
     pub rooms: Vec<Room>,
     pub room_light: Vec<u32>,
+    pub reaches: Vec<f32>,
+    pub tints: Vec<[u8; 4]>,
+    pub crowd: usize,
     pub skins: Vec<Skin>,
     pub room: SceneRoom,
     pub particles: ParticleRoom,

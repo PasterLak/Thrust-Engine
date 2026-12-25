@@ -1,3 +1,4 @@
+use crate::clusters::MeshRecord;
 use crate::loading::{GeometryRecord, InstanceRecord};
 use crate::scene::{Instance, SceneMesh, SceneRoom};
 use thrust_asset::{Vertex, bounding_sphere};
@@ -120,6 +121,12 @@ struct LiveMesh {
     users: u32,
 }
 
+pub(crate) struct Added {
+    pub slot: usize,
+    pub id: usize,
+    pub shape: (u64, u32),
+}
+
 pub(crate) struct LiveBuffers {
     pub instances: BufferId,
     pub geometries: BufferId,
@@ -135,22 +142,11 @@ pub(crate) struct Live {
     parts: Ranges,
     first_part: usize,
     geometries: Table<GeometryRecord>,
-    bounds: Option<Table<MeshBounds>>,
+    bounds: Option<Table<MeshRecord>>,
     shapes: Vec<Option<(u64, u32)>>,
     removed: Vec<u32>,
     instance_buffer: BufferId,
     removals: usize,
-}
-
-#[derive(Clone, Copy, Pod, Zeroable)]
-#[repr(C)]
-pub(crate) struct MeshBounds {
-    pub center: [f32; 3],
-    pub radius: f32,
-    pub first_cluster: u32,
-    pub cluster_count: u32,
-    pub triangles: u32,
-    pub drips: u32,
 }
 
 pub(crate) fn limit(what: &str) -> Error {
@@ -173,7 +169,7 @@ impl Live {
         shapes: Vec<Option<(u64, u32)>>,
     ) -> Result<Self> {
         let records = room.instances * size_of::<InstanceRecord>()
-            + room.parts * (size_of::<GeometryRecord>() + size_of::<MeshBounds>());
+            + room.parts * (size_of::<GeometryRecord>() + size_of::<MeshRecord>());
         let removals = LEAST_PATCH as usize / size_of::<InstanceRecord>();
         let megabytes = u64::from(room.megabytes) * MEGABYTE;
         gpu.open_pool(PoolSize {
@@ -267,13 +263,11 @@ impl Live {
             let triangles = mesh.parts.iter().map(|(_, part)| part.triangle_count());
             bounds.set(
                 first,
-                MeshBounds {
+                MeshRecord {
                     center: center.to_array(),
                     radius,
-                    first_cluster: 0,
-                    cluster_count: 0,
                     triangles: triangles.sum::<usize>() as u32,
-                    drips: 0,
+                    ..MeshRecord::zeroed()
                 },
             );
         }
@@ -302,7 +296,7 @@ impl Live {
         Ok(())
     }
 
-    pub fn add_instance(&mut self, instance: &Instance, first_guide: usize) -> Result<(usize, usize)> {
+    pub fn add_instance(&mut self, instance: &Instance, first_guide: usize) -> Result<Added> {
         let live = self.mesh_slots.find(instance.mesh);
         let (blas, first) = match live {
             Some(slot) => {
@@ -328,9 +322,13 @@ impl Live {
         self.owners[slot] = live;
         self.instances.set(
             slot,
-            InstanceRecord::new(instance, blas, first, Some(first_guide + slot)),
+            InstanceRecord::new(instance, (blas, first), Some(first_guide + slot)),
         );
-        Ok((slot, id))
+        Ok(Added {
+            slot,
+            id,
+            shape: (blas, first),
+        })
     }
 
     pub fn slot(&self, id: usize) -> Option<usize> {

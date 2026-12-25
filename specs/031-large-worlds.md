@@ -1,6 +1,6 @@
 # 031 Large worlds
 
-Status: places, physics, cloth, characters and the raster renderers are built and tested with OpenGL, globes in the sky and landing on them too. `thrust-render`, globes on Metal, and shadows thrown by the ground are not built. Answers Q5 of `decisions.md`.
+Status: places, physics, cloth, characters and the raster renderers are built and tested with OpenGL, globes in the sky and landing on them too. `thrust-render` and globes on Metal are not built. Answers Q5 of `decisions.md`.
 
 ## Goal
 A world without edges. The picture and the physics are as exact a million kilometres from the centre as at the centre, and a solar system fits at its true size.
@@ -39,7 +39,8 @@ A world without edges. The picture and the physics are as exact a million kilome
 - A patch slides to the shape of its parent before it is replaced, so there are no jumps and no cracks. A missing patch leaves its parent visible, skirts close the gap. `finish_ground` waits for all patches after a jump of the camera.
 - Ground beyond 3 km is drawn first with its own depth range, then the sky, then the depth is cleared for the scene. The near layer reaches 6 km, so both overlap.
 - `Ground::above` tells how high a place is above the ground. `RigidBodies::follow_ground` with `GroundTiles` keeps at most 64 colliders of 32 by 32 m around the given places, so bodies roll on the same ground that is drawn (within 2 cm).
-- Gravity towards a body and an up direction per place belong to the physics, not to the renderer. They are not built, gravity is along -Y.
+- The ground throws shadows: near ones into the cascades, far ones into one map of 2048 by 2048 (8 MB, only with a ground) over at least 16 km around the eye. It is drawn again when the eye has moved 4 % of its reach, the star has moved or new patches have come. Things in the scene stand in the shadow of a mountain too. Cost 0.1 to 0.2 ms.
+- `Globe::pull` gives the gravity at a place, `RigidBodies::set_pull` and `Cloth::set_pull` take it. `Doll` keeps the gravity of the foreign set, the character has its own in `Settings::gravity`. The character and its camera still stand along +Y.
 
 ## Order of work
 1. `Place` with property tests against exact whole numbers.
@@ -54,4 +55,4 @@ A world without edges. The picture and the physics are as exact a million kilome
 - Frames without a shift cost nothing more and allocate nothing. The cost of a shift is measured with 100 000 instances: 1.6 ms more in that frame for OpenGL (`shifting --measure`).
 - `cargo run --release -p thrust-gl --example shifting` compares pictures with and without a shift. The mean difference is below 0.05 of 255, the scene itself changes by 0.5 to 1.7 in half a second.
 - `cargo run --release -p thrust-gl --example solar_system`: sizes on the screen agree with the angles computed in `f64` within 1 % and 1.5 pixels, from the ground of the Earth to Neptune.
-- `cargo run --release -p thrust-gl --example landing`: from 400 km down to 1.8 m on an earth and a moon. Between two frames of a descent the picture changes by less than 1 of 255. With `--measure` a frame takes 1.3 to 3.1 ms at 1280x720 on an RTX 3060 Ti, and all patches after a jump are there within 0.2 s.
+- `cargo run --release -p thrust-gl --example landing`: from 400 km down to 1.8 m on an earth and a moon. Between two frames of a descent the picture changes by less than 1 of 255. With `--measure` a frame takes 1.3 to 3.3 ms at 1280x720 on an RTX 3060 Ti, and all patches after a jump are there within 0.2 s.

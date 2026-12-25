@@ -2,6 +2,7 @@ use crate::accel::{Accel, Refit};
 use crate::context::{Context, SharedWindow, validation_messages};
 use crate::failed;
 use crate::memory::{Memory, Slice};
+use crate::pipelines::PipelineWork;
 use crate::pool::Pool;
 use crate::present::Pacer;
 use crate::progress::PipelineProgress;
@@ -13,7 +14,7 @@ use ash::vk;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::Arc;
-use thrust_core::{Error, Result, parallel};
+use thrust_core::{Error, Result};
 
 pub(crate) const MAX_IMAGES: u32 = 2048;
 pub(crate) const PUSH_BYTES: u32 = 72;
@@ -47,7 +48,9 @@ pub(crate) struct FrameSlot {
 pub struct Gpu {
     pub(crate) buffers: Vec<Option<Buffer>>,
     pub(crate) images: Vec<Image>,
+    pub(crate) free_buffers: Vec<BufferId>,
     pub(crate) pipelines: Vec<vk::Pipeline>,
+    pub(crate) work: PipelineWork,
     pub(crate) accels: Vec<Option<(Accel, Option<Refit>)>>,
     pub(crate) scopes: Scopes,
     pub(crate) tlas: Option<(Accel, Refit)>,
@@ -111,7 +114,9 @@ impl Gpu {
         Ok(Self {
             buffers: Vec::new(),
             images: Vec::new(),
+            free_buffers: Vec::new(),
             pipelines: Vec::new(),
+            work: PipelineWork::default(),
             accels: Vec::new(),
             scopes: Scopes::default(),
             tlas: None,
@@ -163,8 +168,11 @@ impl Gpu {
 
     pub fn create_buffer(&mut self, size: u64, kind: BufferKind) -> Result<BufferId> {
         let buffer = Buffer::new(&self.context, &mut self.memory, size, kind)?;
-        self.buffers.push(Some(buffer));
-        let id = BufferId(self.buffers.len() as u32 - 1);
+        let id = self.free_buffers.pop().unwrap_or_else(|| {
+            self.buffers.push(None);
+            BufferId(self.buffers.len() as u32 - 1)
+        });
+        self.buffers[id.0 as usize] = Some(buffer);
         self.scopes.note_buffer(id);
         Ok(id)
     }
@@ -217,14 +225,14 @@ impl Gpu {
 
     pub fn create_image(&mut self, desc: ImageDesc) -> Result<ImageId> {
         let image = Image::new(&self.context, &mut self.memory, desc)?;
-        self.initialize_layout(image.raw, desc.mips)?;
+        self.initialize_layout(image.raw, image.whole())?;
         self.add_scoped_image(image)
     }
 
     pub fn create_target(&mut self, desc: ImageDesc) -> Result<ImageId> {
         let image = Image::target(&self.context, &mut self.memory, desc)?;
-        self.initialize_layout(image.raw, desc.mips)?;
-        self.add_image(image, None)
+        self.initialize_layout(image.raw, image.whole())?;
+        self.add_scoped_image(image)
     }
 
     pub fn resize_target(&mut self, id: ImageId, [width, height]: [u32; 2]) -> Result<()> {
@@ -236,11 +244,11 @@ impl Gpu {
         };
         let old = std::mem::replace(&mut self.images[id.0 as usize], Image::vacant(desc));
         old.destroy(&self.context);
-        if let Some(slice) = old.dedicated {
-            self.memory.release_dedicated(&self.context, slice);
+        if let Some(slice) = old.owned {
+            self.memory.release(&self.context, slice);
         }
         let image = Image::target(&self.context, &mut self.memory, desc)?;
-        self.initialize_layout(image.raw, desc.mips)?;
+        self.initialize_layout(image.raw, image.whole())?;
         self.add_image(image, Some(id)).map(|_| ())
     }
 
@@ -252,7 +260,8 @@ impl Gpu {
     }
 
     pub(crate) fn add_image(&mut self, image: Image, slot: Option<ImageId>) -> Result<ImageId> {
-        let id = slot.unwrap_or(ImageId(self.images.len() as u32));
+        let next = ImageId(self.images.len() as u32);
+        let id = slot.unwrap_or(next);
         if id.0 >= MAX_IMAGES {
             return Err(Error::new(
                 "gpu.image_limit",
@@ -292,65 +301,6 @@ impl Gpu {
         unsafe { self.context.device.update_descriptor_sets(&writes[..count], &[]) };
     }
 
-    fn compile_pipelines(&self, shaders: &[Vec<u32>], constants: &[u32]) -> Result<Vec<vk::Pipeline>> {
-        let entries: Vec<_> = (0..constants.len() as u32)
-            .map(|id| vk::SpecializationMapEntry {
-                constant_id: id,
-                offset: id * 4,
-                size: 4,
-            })
-            .collect();
-        let special = vk::SpecializationInfo::default()
-            .map_entries(&entries)
-            .data(bytemuck::cast_slice(constants));
-        let (device, layout, cache) = (&self.context.device, self.layout, self.pipeline_cache);
-        let progress = &*self.progress;
-        progress.expect(shaders.len());
-        parallel::map(shaders, |code| {
-            let info = vk::ShaderModuleCreateInfo::default().code(code);
-            let module =
-                unsafe { device.create_shader_module(&info, None) }.map_err(failed("create shader"))?;
-            let stage = vk::PipelineShaderStageCreateInfo::default()
-                .stage(vk::ShaderStageFlags::COMPUTE)
-                .module(module)
-                .name(c"main")
-                .specialization_info(&special);
-            let info = [vk::ComputePipelineCreateInfo::default()
-                .stage(stage)
-                .layout(layout)];
-            let result = unsafe { device.create_compute_pipelines(cache, &info, None) };
-            unsafe { device.destroy_shader_module(module, None) };
-            progress.finish_one();
-            Ok(result.map_err(|(_, error)| failed("create pipeline")(error))?[0])
-        })
-    }
-
-    pub fn create_pipelines(&mut self, shaders: &[Vec<u32>], constants: &[u32]) -> Result<Vec<PipelineId>> {
-        let created = self.compile_pipelines(shaders, constants)?;
-        let first = self.pipelines.len() as u32;
-        self.pipelines.extend(created);
-        Ok((first..self.pipelines.len() as u32).map(PipelineId).collect())
-    }
-
-    pub fn replace_pipelines(
-        &mut self,
-        ids: &[PipelineId],
-        shaders: &[Vec<u32>],
-        constants: &[u32],
-    ) -> Result<()> {
-        let created = self.compile_pipelines(shaders, constants)?;
-        self.swap_pipelines(ids, &created)
-    }
-
-    pub(crate) fn swap_pipelines(&mut self, ids: &[PipelineId], created: &[vk::Pipeline]) -> Result<()> {
-        self.wait_idle()?;
-        for (id, new) in ids.iter().zip(created) {
-            let old = std::mem::replace(&mut self.pipelines[id.0 as usize], *new);
-            unsafe { self.context.device.destroy_pipeline(old, None) };
-        }
-        Ok(())
-    }
-
     pub fn wait_idle(&self) -> Result<()> {
         self.pacer.drain();
         unsafe { self.context.device.device_wait_idle() }.map_err(failed("wait idle"))
@@ -386,6 +336,7 @@ impl Drop for Gpu {
         for image in self.images.drain(..) {
             image.destroy(&self.context);
         }
+        self.work.destroy(&self.context.device);
         let device = &self.context.device;
         unsafe {
             for pipeline in &self.pipelines {

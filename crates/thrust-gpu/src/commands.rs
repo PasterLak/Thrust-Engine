@@ -124,10 +124,9 @@ impl Commands<'_> {
     pub(crate) fn bind_resources(&self) {
         let gpu = &self.gpu;
         let points = [vk::PipelineBindPoint::COMPUTE, vk::PipelineBindPoint::GRAPHICS];
-        let count = 1 + usize::from(gpu.context.mesh.is_some());
-        for point in &points[..count] {
+        for point in points {
             let device = &gpu.context.device;
-            unsafe { device.cmd_bind_descriptor_sets(self.raw, *point, gpu.layout, 0, &[gpu.set], &[]) };
+            unsafe { device.cmd_bind_descriptor_sets(self.raw, point, gpu.layout, 0, &[gpu.set], &[]) };
         }
     }
 

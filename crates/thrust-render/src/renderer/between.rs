@@ -4,7 +4,7 @@ use super::shaders::Shader;
 use crate::frame::{FrameData, PushData};
 use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable, bytes_of};
-use thrust_gpu::{BufferId, BufferKind, Commands, Format, Gpu, ImageDesc, ImageId, Resource, Usage};
+use thrust_gpu::{BufferId, BufferKind, Commands, Format, Gpu, ImageDesc, ImageId, Resource, Scope, Usage};
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -26,12 +26,9 @@ pub(super) struct Between {
     address: u64,
     ready: bool,
     shown: bool,
-    on: bool,
 }
 
-fn field(gpu: &mut Gpu, size: [u32; 2]) -> Result<BufferId> {
-    gpu.create_buffer(u64::from(size[0]) * u64::from(size[1]) * 4, BufferKind::Device)
-}
+pub(super) type Generation = (Between, Scope);
 
 impl Between {
     fn new(gpu: &mut Gpu, [width, height]: [u32; 2]) -> Result<Self> {
@@ -47,30 +44,19 @@ impl Between {
                 gpu.create_buffer(bytes, BufferKind::Upload)?,
                 gpu.create_buffer(bytes, BufferKind::Upload)?,
             ],
-            field: field(gpu, [width, height])?,
+            field: gpu.create_buffer(u64::from(width) * u64::from(height) * 4, BufferKind::Device)?,
             kept: [gpu.create_target(desc)?, gpu.create_target(desc)?],
             picture: gpu.create_target(desc)?,
             address: 0,
             ready: false,
             shown: false,
-            on: true,
         })
-    }
-
-    fn resize(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
-        for id in self.kept.into_iter().chain([self.picture]) {
-            gpu.resize_target(id, size)?;
-        }
-        gpu.release_buffer(self.field)?;
-        self.field = field(gpu, size)?;
-        self.ready = false;
-        Ok(())
     }
 }
 
 impl Renderer {
     pub fn generated_picture(&self) -> Option<ImageId> {
-        let between = self.between.as_ref()?;
+        let (between, _) = self.between.as_ref()?;
         between.shown.then_some(between.picture)
     }
 
@@ -82,37 +68,36 @@ impl Renderer {
 
     pub(super) fn switch_generation(&mut self, gpu: &mut Gpu) -> Result<()> {
         let wanted = self.settings.generate_frames;
-        if wanted == self.between.as_ref().is_some_and(|between| between.on) {
+        if wanted == self.between.is_some() {
             return Ok(());
         }
         if let Err(error) = gpu.set_generation(wanted) {
             self.settings.generate_frames = false;
             return Err(error);
         }
-        if !wanted {
-            if let Some(between) = &mut self.between {
-                between.ready = false;
-                between.shown = false;
-                between.on = false;
-            }
-            return Ok(());
-        }
-        match &mut self.between {
-            Some(between) => {
-                between.on = true;
-                between.resize(gpu, self.output)
-            }
-            None => {
-                self.between = Some(Between::new(gpu, self.output)?);
-                Ok(())
+        for shader in [Shader::Keep, Shader::Flow, Shader::Between] {
+            if wanted {
+                self.pipelines.ensure(gpu, shader)?;
             }
         }
+        self.resize_generation(gpu)
     }
 
     pub(super) fn resize_generation(&mut self, gpu: &mut Gpu) -> Result<()> {
-        match &mut self.between {
-            Some(between) => between.resize(gpu, self.output),
-            None => Ok(()),
+        if let Some((_, scope)) = self.between.take() {
+            gpu.release_scope(scope)?;
+        }
+        if self.settings.generate_frames {
+            let output = self.output;
+            self.between = Some(gpu.scoped(|gpu| Between::new(gpu, output))?);
+        }
+        Ok(())
+    }
+
+    pub(super) fn rest_generation(&mut self) {
+        if let Some((between, _)) = &mut self.between {
+            between.ready = false;
+            between.shown = false;
         }
     }
 
@@ -129,7 +114,7 @@ impl Renderer {
         let (now, before) = self.history();
         let slot = gpu.frame_slot();
         let panel = self.overlay.filter(|_| self.overlay_visible);
-        let Some(between) = &mut self.between else {
+        let Some((between, _)) = &mut self.between else {
             return Ok(());
         };
         let previous = self
@@ -160,7 +145,7 @@ impl Renderer {
     }
 
     pub(super) fn declare_generation(&self, declaring: &mut Declaring<'_>, data: &FrameData, frame: u64) {
-        let Some(between) = self.between.as_ref().filter(|between| between.ready) else {
+        let Some((between, _)) = self.between.as_ref().filter(|(between, _)| between.ready) else {
             return;
         };
         let (now, before) = self.history();
