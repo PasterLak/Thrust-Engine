@@ -6,9 +6,9 @@ use thrust_core::math::Vec4;
 use thrust_core::{Error, Result, parallel};
 use thrust_gpu::{BufferId, BufferKind, Gpu};
 
-const LIMIT: u64 = 1 << 19;
+const MOST_LISTED: u64 = 1 << 20;
 const SHARED_LIMIT: u32 = 1 << 17;
-const LIST_BYTES: u64 = LIMIT * 8;
+const REFERENCE_BYTES: u64 = 8;
 const PYRAMID_TEXELS: u64 = 174_720;
 const CLOSENESS_CELLS: u64 = 10_922;
 const FLEXIBLE_REACH: f32 = 3.0;
@@ -39,7 +39,8 @@ pub(crate) struct MeshRecord {
     pub traits: u32,
     pub coarse_cluster: u32,
     pub coarse_count: u32,
-    pub padding: [u32; 2],
+    pub far_cluster: u32,
+    pub far_count: u32,
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -64,6 +65,7 @@ pub(crate) struct ClusterList {
     clusters: Vec<ClusterRecord>,
     meshes: Vec<MeshRecord>,
     words: Vec<u32>,
+    pub sifts_glass: bool,
 }
 
 pub(crate) struct ClusterBuffers {
@@ -99,14 +101,14 @@ fn painted_color(vertex: &Vertex) -> Vec4 {
     )
 }
 
-pub(crate) fn cluster_meshes(desc: &SceneDesc, place: Place) -> Result<Vec<MeshClusters>> {
+pub(crate) fn cluster_meshes(desc: &SceneDesc, place: Place, rays: bool) -> Result<Vec<MeshClusters>> {
     let mut seen = vec![desc.crowd > 0; desc.meshes.len()];
     for instance in &desc.instances {
         seen[instance.mesh] |= !matches!(instance.visibility, Visibility::Interior | Visibility::Veil);
     }
     for skin in &desc.skins {
         if let Some(seen) = seen.get_mut(skin.mesh) {
-            *seen = false;
+            *seen = !rays;
         }
     }
     let jobs: Vec<_> = desc.meshes.iter().zip(seen).collect();
@@ -158,20 +160,21 @@ impl ClusterList {
                 base
             })
             .collect();
-        let mut push = |coarse: bool| {
+        let mut push = |level: usize| {
             let first = self.clusters.len() as u32;
             let parts = (geometry..).zip(&mesh.parts).zip(built.iter().zip(&bases));
             for ((part, (material, _)), (clusters, base)) in parts {
                 if drips(*material) {
                     continue;
                 }
-                let cutout = if tested(&materials[*material]) { CUTOUT } else { 0 };
+                let material = &materials[*material];
+                let sifted = self.sifts_glass && material.flags.contains(MaterialFlags::GLASS);
+                let cutout = if sifted || tested(material) { CUTOUT } else { 0 };
                 let (whole, reduced) = clusters.clusters.split_at(clusters.coarse);
-                let chosen = if coarse && !reduced.is_empty() {
-                    reduced
-                } else {
-                    whole
-                };
+                let (coarse, far) = reduced.split_at(clusters.far - clusters.coarse);
+                let levels = [whole, coarse, far];
+                let fitting = levels[..=level].iter().rfind(|list| !list.is_empty());
+                let chosen = *fitting.unwrap_or(&whole);
                 self.clusters.extend(chosen.iter().map(|cluster| ClusterRecord {
                     center: cluster.center.to_array(),
                     radius: cluster.radius + slack,
@@ -183,14 +186,22 @@ impl ClusterList {
             }
             [first, self.clusters.len() as u32 - first]
         };
-        let [first_cluster, cluster_count] = push(false);
+        let [first_cluster, cluster_count] = push(0);
         let reduced = built
             .iter()
             .any(|clusters| clusters.coarse < clusters.clusters.len());
         let [coarse_cluster, coarse_count] = if reduced {
-            push(true)
+            push(1)
         } else {
             [first_cluster, cluster_count]
+        };
+        let distant = built
+            .iter()
+            .any(|clusters| clusters.far < clusters.clusters.len());
+        let [far_cluster, far_count] = if distant {
+            push(2)
+        } else {
+            [coarse_cluster, coarse_count]
         };
         self.meshes.push(MeshRecord {
             center: center.to_array(),
@@ -199,7 +210,8 @@ impl ClusterList {
             cluster_count,
             coarse_cluster,
             coarse_count,
-            padding: [0; 2],
+            far_cluster,
+            far_count,
             triangles: mesh
                 .parts
                 .iter()
@@ -217,7 +229,58 @@ impl ClusterList {
         });
     }
 
-    pub fn upload(mut self, gpu: &mut Gpu, geometries: usize) -> Result<Option<ClusterBuffers>> {
+    pub fn wear(&mut self, source: u32, geometry: u32) {
+        let mesh = self.meshes[source as usize];
+        let slack = mesh.radius * (FLEXIBLE_REACH - 1.0);
+        let mut copy = |first: u32, count: u32| {
+            let start = self.clusters.len() as u32;
+            for index in first..first + count {
+                let cluster = self.clusters[index as usize];
+                self.clusters.push(ClusterRecord {
+                    radius: cluster.radius + slack,
+                    geometry: cluster.geometry - source + geometry,
+                    ..cluster
+                });
+            }
+            start
+        };
+        let first_cluster = copy(mesh.first_cluster, mesh.cluster_count);
+        let coarse_cluster = if mesh.coarse_cluster == mesh.first_cluster {
+            first_cluster
+        } else {
+            copy(mesh.coarse_cluster, mesh.coarse_count)
+        };
+        let far_cluster = if mesh.far_cluster == mesh.coarse_cluster {
+            coarse_cluster
+        } else {
+            copy(mesh.far_cluster, mesh.far_count)
+        };
+        self.meshes.resize(geometry as usize, MeshRecord::zeroed());
+        self.meshes.push(MeshRecord {
+            radius: mesh.radius + slack,
+            first_cluster,
+            coarse_cluster,
+            far_cluster,
+            traits: mesh.traits | UNBOUNDED,
+            ..mesh
+        });
+    }
+
+    fn wanted(&self, places: impl Iterator<Item = u32>, crowd: usize) -> u64 {
+        let count = |place: u32| u64::from(self.meshes[place as usize].cluster_count);
+        let largest = self.meshes.iter().map(|mesh| mesh.cluster_count).max();
+        let all = places.map(count).sum::<u64>() + crowd as u64 * u64::from(largest.unwrap_or(0));
+        all.next_power_of_two()
+            .clamp(u64::from(SHARED_LIMIT), MOST_LISTED)
+    }
+
+    pub fn upload(
+        mut self,
+        gpu: &mut Gpu,
+        geometries: usize,
+        places: impl Iterator<Item = u32>,
+        crowd: usize,
+    ) -> Result<Option<ClusterBuffers>> {
         if self.clusters.is_empty() {
             return Ok(None);
         }
@@ -225,6 +288,7 @@ impl ClusterList {
             return Err(Error::new("render.clusters", "too many clusters"));
         }
         self.meshes.resize(geometries, MeshRecord::zeroed());
+        let limit = self.wanted(places, crowd);
         let mut store = |bytes: &[u8]| {
             let buffer = gpu.create_buffer_with(bytes)?;
             gpu.address(buffer)
@@ -234,10 +298,11 @@ impl ClusterList {
         let mesh_records = gpu.create_buffer_with(bytemuck::cast_slice(&self.meshes))?;
         let meshes = gpu.address(mesh_records)?;
         let head_bytes = size_of::<RasterHead>() as u64;
-        let size = head_bytes + LIST_BYTES * 3 + PYRAMID_TEXELS * 4 + CLOSENESS_CELLS * 4;
+        let list_bytes = limit * REFERENCE_BYTES;
+        let size = head_bytes + list_bytes * 3 + PYRAMID_TEXELS * 4 + CLOSENESS_CELLS * 4;
         let work = gpu.create_buffer(size, BufferKind::Device)?;
         let lists = gpu.address(work)? + head_bytes;
-        let list = |index: u64| lists + LIST_BYTES * index;
+        let list = |index: u64| lists + list_bytes * index;
         Ok(Some(ClusterBuffers {
             work,
             meshes: mesh_records,
@@ -245,7 +310,7 @@ impl ClusterList {
                 first_groups: [0, 1, 1],
                 second_groups: [0, 1, 1],
                 draws: [[DRAW_ROW, 0, 1]; 4],
-                limit: LIMIT as u32,
+                limit: limit as u32,
                 addresses: [
                     clusters,
                     meshes,
@@ -270,14 +335,15 @@ impl ClusterBuffers {
         [first, first + 12]
     }
 
-    pub fn closeness() -> [u64; 2] {
-        let start = size_of::<RasterHead>() as u64 + LIST_BYTES * 3 + PYRAMID_TEXELS * 4;
+    pub fn closeness(&self) -> [u64; 2] {
+        let lists = u64::from(self.head.limit) * REFERENCE_BYTES * 3;
+        let start = size_of::<RasterHead>() as u64 + lists + PYRAMID_TEXELS * 4;
         [start, CLOSENESS_CELLS * 4]
     }
 
     pub fn head(&self, alone: bool) -> RasterHead {
         RasterHead {
-            limit: if alone { LIMIT as u32 } else { SHARED_LIMIT },
+            limit: if alone { self.head.limit } else { SHARED_LIMIT },
             ..self.head
         }
     }

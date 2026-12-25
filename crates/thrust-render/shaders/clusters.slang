@@ -17,6 +17,14 @@ static const uint PYRAMID_LEVELS = 6;
 static const uint2 CLOSENESS_SIZE = uint2(128, 64);
 static const uint CLOSENESS_LEVELS = 7;
 
+uint2 detailFor(MeshRecord mesh, float across, float fine) {
+    static const float COARSE_SHARE = 8.0;
+    float triangles = PI * across * across / fine;
+    if (triangles >= float(mesh.triangles)) return uint2(mesh.firstCluster, mesh.clusterCount);
+    if (triangles * COARSE_SHARE >= float(mesh.triangles)) return uint2(mesh.coarseCluster, mesh.coarseCount);
+    return uint2(mesh.farCluster, mesh.farCount);
+}
+
 float3 place(float4 rows[3], float3 p) {
     float4 q = float4(p, 1.0);
     return float3(dot(rows[0], q), dot(rows[1], q), dot(rows[2], q));

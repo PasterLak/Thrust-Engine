@@ -55,7 +55,7 @@ impl Renderer {
             graph
                 .pass("raster", Work::Draw { push })
                 .reads(Usage::Indirect, &[work])
-                .reads(Usage::Shade, &[work, places[0]])
+                .reads(Usage::Shade, &[work, places[0], Resource::Vertices])
                 .writes(Usage::Target, &images);
             if phase == 0 {
                 let pyramid = Work::Dispatch {

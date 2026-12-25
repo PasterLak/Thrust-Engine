@@ -28,6 +28,10 @@ impl Renderer {
         !self.lights_directly() || self.settings.uses_rays()
     }
 
+    pub(super) fn steps_plainly(&self) -> bool {
+        self.scene.as_ref().is_some_and(|scene| scene.rayless) || self.rooms.is_none() && !self.casts_rays()
+    }
+
     pub fn shadow_range(&mut self, range: [f32; 2]) {
         self.shadow_range = range;
     }

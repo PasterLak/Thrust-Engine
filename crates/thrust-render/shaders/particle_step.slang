@@ -2,12 +2,52 @@
 
 static const float GRAVITY = 9.81;
 
+#ifdef THRUST_NO_RAYS
+bool meets(Frame* frame, float3 from, float3 stride, out float travelled, out float3 normal) {
+    static const float THICKEST = 0.4;
+    travelled = 0.0;
+    normal = float3(0.0);
+    float3 position = from + stride;
+    float4 clip = transform(frame->viewProjection, position);
+    if (clip.w <= 0.0) return false;
+    float2 uv = float2(clip.x, -clip.y) / clip.w * 0.5 + 0.5;
+    if (any(uv < 0.0) || any(uv >= 1.0)) return false;
+    uint2 pixel = uint2(uv * float2(frame->size));
+    float seen = images[frame->depth][pixel].r;
+    float behind = length(position - frame->eye) - seen;
+    if (behind < 0.0 || behind > THICKEST || length(from - frame->eye) > seen + 0.05) return false;
+    normal = decodeOct(images[frame->normals][pixel].zw);
+    return true;
+}
+
+float sunOn(Frame* frame, float3 position) {
+    return sunMap(frame, position, frame->lightDirection);
+}
+#else
+bool meets(Frame* frame, float3 from, float3 stride, out float travelled, out float3 normal) {
+    normal = float3(0.0);
+    travelled = 0.0;
+    float reach = length(stride);
+    Hit hit = traceClosest(frame, from, stride / reach, reach + 0.002, MASK_CASTERS, 0.002);
+    if (!hit.valid) return false;
+    Triangle triangle = Triangle(frame->geometries[hit.geometry], hit.primitive);
+    float3 edge = mul(hit.toWorld, float4(triangle.b.position - triangle.a.position, 0.0));
+    float3 other = mul(hit.toWorld, float4(triangle.c.position - triangle.a.position, 0.0));
+    normal = normalize(cross(edge, other));
+    travelled = hit.distance;
+    return true;
+}
+
+float sunOn(Frame* frame, float3 position) {
+    return traceVisibility(frame, position, frame->lightDirection, 300.0);
+}
+#endif
+
 float3 lightOn(Frame* frame, float3 position, inout Random random) {
     float3 up = float3(0.0, 1.0, 0.0);
     float3 aim = cosineDirection(up, random.next2());
     float3 light = skyRadiance(frame, aim, 5.0) * traceVisibility(frame, position, aim, 150.0);
-    float sun = traceVisibility(frame, position, frame->lightDirection, 300.0);
-    light += frame->lightColor * (0.5 * sun);
+    light += frame->lightColor * (0.5 * sunOn(frame, position));
     return light + sampleLamps(frame, position, up, true, position, random);
 }
 
@@ -30,14 +70,11 @@ void main(uint3 id: SV_DispatchThreadID) {
         float3 stride = particle.velocity * delta;
         float reach = length(stride);
         if (kind.impact > -1.5 && reach > 1e-6) {
-            Hit hit = traceClosest(frame, particle.position, stride / reach, reach + 0.002, MASK_CASTERS, 0.002);
-            if (hit.valid) {
-                Triangle triangle = Triangle(frame->geometries[hit.geometry], hit.primitive);
-                float3 edge = mul(hit.toWorld, float4(triangle.b.position - triangle.a.position, 0.0));
-                float3 other = mul(hit.toWorld, float4(triangle.c.position - triangle.a.position, 0.0));
-                float3 normal = normalize(cross(edge, other));
+            float travelled;
+            float3 normal;
+            if (meets(frame, particle.position, stride, travelled, normal)) {
                 if (dot(normal, stride) > 0.0) normal = -normal;
-                particle.position += stride / reach * hit.distance + normal * 0.004;
+                particle.position += stride / reach * travelled + normal * 0.004;
                 stride = float3(0.0);
                 if (kind.impact < 0.0) {
                     particle.age = particle.life;

@@ -150,6 +150,25 @@ impl Settings {
         }
     }
 
+    pub fn without_rays(self) -> Self {
+        let lighting = match self.lighting {
+            Lighting::Direct {
+                shadows: Shadows::None,
+            } => self.lighting,
+            _ => Lighting::Direct {
+                shadows: Shadows::Mapped,
+            },
+        };
+        Self {
+            lighting,
+            raster: true,
+            traced_reflections: false,
+            global_illumination: 0,
+            ray_reconstruction: false,
+            ..self
+        }
+    }
+
     pub(crate) fn maps_shadows(&self) -> bool {
         let shadows = Shadows::Mapped;
         self.lighting == Lighting::Direct { shadows }

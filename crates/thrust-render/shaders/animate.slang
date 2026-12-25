@@ -183,8 +183,8 @@ void choosePath(Frame* frame, uint index, inout AnimatedInstance instance, MeshR
     if ((frame->features & USE_DIRECT) != 0) {
         float across = pixelRadius(frame, center, radius);
         if (across < FAINTEST || mesh.clusterCount == 0) return;
-        bool coarse = PI * across * across < FINE_PIXELS * float(mesh.triangles);
-        offerClusters(frame->raster, index, coarse ? mesh.coarseCluster : mesh.firstCluster, coarse ? mesh.coarseCount : mesh.clusterCount);
+        uint2 detail = detailFor(mesh, across, FINE_PIXELS);
+        offerClusters(frame->raster, index, detail.x, detail.y);
         return;
     }
     if (!trampled && sendToRaster(frame, index, instance, mesh)) return;

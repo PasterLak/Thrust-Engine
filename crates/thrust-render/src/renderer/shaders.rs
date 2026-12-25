@@ -71,9 +71,10 @@ pub(super) enum Shader {
     Between,
     SmokeSolid,
     Smoke,
+    ParticleStepPlain,
 }
 
-pub(super) const COMPUTE: [&str; 60] = [
+pub(super) const COMPUTE: [&str; 61] = [
     "sky_map",
     "gbuffer",
     "lighting",
@@ -134,6 +135,7 @@ pub(super) const COMPUTE: [&str; 60] = [
     "between",
     "smoke_solid",
     "smoke",
+    "particle_step_plain",
 ];
 pub(super) const DRAWING: [(&str, Stage); 18] = [
     ("cluster_mesh", Stage::Mesh),

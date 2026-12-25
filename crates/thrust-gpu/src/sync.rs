@@ -120,16 +120,22 @@ impl Commands<'_> {
         mut fresh: impl Iterator<Item = ImageId>,
     ) {
         let device = &self.gpu.context.device;
+        let known = |usages: UsageSet| {
+            let without = UsageSet(usages.0 & !UsageSet::of(Usage::Build).0);
+            if self.gpu.context.rays { usages } else { without }
+        };
+        let (before, after) = (known(before), known(after));
         let unknown = if self.gpu.context.rays {
             vk::AccessFlags2::NONE
         } else {
             vk::AccessFlags2::ACCELERATION_STRUCTURE_READ_KHR
         };
+        let (from, to, written) = (before.stages(), after.stages(), before.writes());
         let accesses = after.accesses() & !unknown;
         let memory = [vk::MemoryBarrier2::default()
-            .src_stage_mask(before.stages())
-            .src_access_mask(before.writes())
-            .dst_stage_mask(after.stages())
+            .src_stage_mask(from)
+            .src_access_mask(written)
+            .dst_stage_mask(to)
             .dst_access_mask(accesses)];
         let mut first = true;
         loop {
@@ -138,9 +144,9 @@ impl Commands<'_> {
             for (place, id) in images.iter_mut().zip(fresh.by_ref()) {
                 let image = &self.gpu.images[id.0 as usize];
                 *place = vk::ImageMemoryBarrier2::default()
-                    .src_stage_mask(before.stages())
-                    .src_access_mask(before.writes())
-                    .dst_stage_mask(after.stages())
+                    .src_stage_mask(from)
+                    .src_access_mask(written)
+                    .dst_stage_mask(to)
                     .dst_access_mask(accesses)
                     .old_layout(vk::ImageLayout::UNDEFINED)
                     .new_layout(vk::ImageLayout::GENERAL)

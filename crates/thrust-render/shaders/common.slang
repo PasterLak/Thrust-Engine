@@ -280,7 +280,8 @@ struct MeshRecord {
     uint traits;
     uint coarseCluster;
     uint coarseCount;
-    uint2 padding;
+    uint farCluster;
+    uint farCount;
 };
 
 struct ClusterRef {

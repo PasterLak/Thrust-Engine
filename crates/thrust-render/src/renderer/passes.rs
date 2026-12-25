@@ -185,6 +185,11 @@ impl Renderer {
                     .writes(Usage::Build, &[Resource::Shapes]);
             }
         }
+        if !scene.actors.jobs.is_empty() {
+            graph
+                .pass("skin", Work::Skin { push })
+                .writes(Usage::Compute, &[Resource::Vertices]);
+        }
         if !traces {
             return;
         }
@@ -198,9 +203,6 @@ impl Renderer {
                 .writes(Usage::Build, &[Resource::Shapes]);
         }
         if !scene.actors.jobs.is_empty() {
-            graph
-                .pass("skin", Work::Skin { push })
-                .writes(Usage::Compute, &[Resource::Vertices]);
             graph
                 .pass("skin_refit", Work::SkinRefit)
                 .reads(Usage::Build, &[Resource::Vertices])

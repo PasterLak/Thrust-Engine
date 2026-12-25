@@ -175,7 +175,12 @@ fn main() -> Result<()> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.cache/crowd");
     std::fs::create_dir_all(&root).map_err(Error::wrap("compare.cache", root.display()))?;
     let store = Arc::new(AssetStore::folder(&root, &root));
-    let mut gpu = Gpu::new(GpuConfig { validation }, None::<&thrust_platform::Window>)?;
+    let window = None::<&thrust_platform::Window>;
+    let mut gpu = if arguments.iter().any(|argument| argument == "rayless") {
+        Gpu::without_rays(GpuConfig { validation }, window)?
+    } else {
+        Gpu::new(GpuConfig { validation }, window)?
+    };
     let config = RendererConfig {
         output: [1600, 900],
         target_milliseconds: 100.0,

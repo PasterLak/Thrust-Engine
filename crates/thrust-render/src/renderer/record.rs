@@ -103,7 +103,7 @@ impl Renderer {
             }),
             Work::ClearRaster => match self.clusters() {
                 Some(clusters) => {
-                    commands.clear_buffer(clusters.work, ClusterBuffers::closeness())?;
+                    commands.clear_buffer(clusters.work, clusters.closeness())?;
                     commands.write_buffer(clusters.work, bytes_of(&clusters.head(self.lights_directly())))
                 }
                 None => Ok(()),

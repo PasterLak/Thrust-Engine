@@ -1,6 +1,12 @@
 #include "cluster_draw.slang"
 #include "interior.slang"
 
+bool passesGlass(Frame* frame, Corner corner) {
+    static const float SEEN = 0.22;
+    float3 direction = primaryDirection(frame, corner.position.xy / float2(frame->size));
+    return hash31(direction * 1511.0 + float(frame->index % 61) * 7.31) < SEEN;
+}
+
 bool passesThin(Frame* frame, Corner corner, uint id, out bool thin) {
     RasterHead* head = frame->raster;
     Cluster cluster = head->clusters[head->visible[(id - 1) >> 7].cluster];
@@ -21,6 +27,10 @@ uint main(Corner corner, uint id: SV_PrimitiveID): SV_Target {
         bool thin = false;
         if (INTERIOR && !passesThin(frame, corner, id, thin)) discard;
         if (thin) return id;
+        if (corner.albedo == 0xffffffff) {
+            if (!passesGlass(frame, corner)) discard;
+            return id;
+        }
         float2 ndc = (corner.position.xy + frame->jitter) / float2(frame->size) * 2.0 - 1.0;
         float distance = length(float3(ndc * float2(frame->tanX, frame->tanY), 1.0)) / corner.position.w;
         float footprint = distance * 2.0 * frame->tanY / float(frame->size.y);

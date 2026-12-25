@@ -55,6 +55,7 @@ pub(crate) struct Scene {
     pub clusters: Option<ClusterBuffers>,
     pub stats: SceneStats,
     pub windowed: bool,
+    pub rayless: bool,
 }
 
 const STAGING_BYTES: [u64; 2] = [6 << 20, 12 << 20];
@@ -143,7 +144,7 @@ impl Scene {
     pub fn new(gpu: &mut Gpu, desc: &SceneDesc, store: &Arc<AssetStore>, place: Place) -> Result<Self> {
         let skins = skins_by_mesh(desc)?;
         let clusters = if gpu.caps().mesh_shaders {
-            cluster_meshes(desc, place)?
+            cluster_meshes(desc, place, gpu.caps().rays)?
         } else {
             vec![Vec::new(); desc.meshes.len()]
         };
@@ -165,6 +166,7 @@ impl Scene {
             desc.page_megabytes,
         )?;
         let mut geometry = Geometry::default();
+        geometry.clusters.sifts_glass = !gpu.caps().rays;
         let mut first_records = Vec::with_capacity(desc.meshes.len());
         for (index, (mesh, clusters)) in desc.meshes.iter().zip(&clusters).enumerate() {
             let first = geometry.records.len() as u32;
@@ -202,10 +204,12 @@ impl Scene {
                 &mut geometry.records,
                 source,
             )?;
-            let mesh = &desc.meshes[mesh];
-            geometry
-                .clusters
-                .add(mesh, &desc.materials, &[], first, Some(0.0));
+            let list = &mut geometry.clusters;
+            if gpu.caps().rays {
+                list.add(&desc.meshes[mesh], &desc.materials, &[], first, Some(0.0));
+            } else {
+                list.wear(first_records[mesh], first);
+            }
         }
         uploader.finish(gpu)?;
         let blases = geometry.build(gpu, &desc.meshes, |mesh| skins.contains_key(&mesh))?;
@@ -339,7 +343,15 @@ impl Scene {
         geometry
             .records
             .resize(parts + desc.room.parts, GeometryRecord::zeroed());
-        let clusters = std::mem::take(&mut geometry.clusters).upload(gpu, geometry.records.len())?;
+        let places = desc.instances.iter().enumerate();
+        let places = places.map(|(index, instance)| {
+            actors
+                .shape(index)
+                .map_or(first_records[instance.mesh], |own| own.1)
+        });
+        let places = places.chain(guises.iter().map(|own| own.1));
+        let list = std::mem::take(&mut geometry.clusters);
+        let clusters = list.upload(gpu, geometry.records.len(), places, desc.crowd)?;
         let geometries = gpu.create_buffer_with(bytemuck::cast_slice(&geometry.records))?;
         let records = gpu.create_buffer_with(bytemuck::cast_slice(&instances))?;
         instances.truncate(still);
@@ -403,6 +415,7 @@ impl Scene {
             dresses: None,
             actors,
             first_guise: still,
+            rayless: !gpu.caps().rays,
             windowed: MaterialFlags::needs(desc).contains(MaterialFlags::WINDOW),
             stats: SceneStats {
                 unique_triangles: counts.iter().sum(),
@@ -418,9 +431,9 @@ impl Scene {
 
 impl Scene {
     pub fn rasterizes(&self) -> bool {
-        let whole =
-            self.live.is_none() && self.soil.is_none() && self.actors.is_empty() && !self.textures.glassy();
-        whole && self.clusters.is_some()
+        let plain = self.actors.is_empty() && !self.textures.glassy();
+        let still = self.live.is_none() && self.soil.is_none();
+        still && (plain || self.rayless) && self.clusters.is_some()
     }
 
     pub fn active_instances(&self) -> u32 {

@@ -89,14 +89,16 @@ impl Renderer {
                     .pass("particle_spawn", Work::SpawnParticles { push })
                     .writes(Usage::Compute, &pool);
             }
-            declaring
-                .tracing(
-                    "particle_step",
-                    Shader::ParticleStep,
-                    push,
-                    [scene.particles.groups(), 1],
-                )
-                .writes(Usage::Compute, &pool);
+            let groups = [scene.particles.groups(), 1];
+            let step = if self.steps_plainly() {
+                let seen = images([t.depth[now], t.normals[now]]);
+                declaring
+                    .tracing("particle_step", Shader::ParticleStepPlain, push, groups)
+                    .reads(Usage::Compute, &seen)
+            } else {
+                declaring.tracing("particle_step", Shader::ParticleStep, push, groups)
+            };
+            step.writes(Usage::Compute, &pool);
         }
         declaring
             .graph

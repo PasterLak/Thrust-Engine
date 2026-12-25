@@ -27,7 +27,7 @@ Either one brings back the scene structure. Bounced light needs the denoiser and
 5. `shade` finds the surface of a pixel, lights it and composes the colour in one pass. It replaces surfaces, lighting, denoising and composition. Normals, albedo and material are stored only when sprites or a debug view need them.
 
 ### Coarse shapes
-Loading reduces every opaque part of 160 triangles or more to an eighth, but not below 64, on the vertices it already has. In painted parts each corner then moves to the vertex nearby whose colour is closest to the average around it. Otherwise a thin red twig could paint half a bush. The triangles lie behind the whole ones in the index buffer, so ray structures never see them. Parts with a tested texture stay whole.
+Loading reduces every opaque part of 160 triangles or more to an eighth, but not below 64, on the vertices it already has. In painted parts each corner then moves to the vertex nearby whose colour is closest to the average around it. Otherwise a thin red twig could paint half a bush. The triangles lie behind the whole ones in the index buffer, so ray structures never see them. A mesh of about a thousand triangles or more gets a third shape of a 64th for the distance. Parts with a tested texture stay whole.
 
 ### Shadows
 - Three maps of 2048 texels cover the view between the two distances of `Renderer::shadow_range`. The slices are 70 % logarithmic. A camera high above the ground should pass the distance to the nearest ground, otherwise the first map is wasted on air.
@@ -42,10 +42,21 @@ Loading reduces every opaque part of 160 triangles or more to an eighth, but not
 - Without traced reflections mirrors and water show the sky. The sea bed is the one computed from the depth of the water.
 - `volumetric_light` may stay on. It reads the shadow maps, or casts rays with `Shadows::Traced`.
 
+### Cards without rays
+A card with mesh shaders but without ray queries draws open worlds this way, and `Gpu::without_rays` tries it on any card. `Renderer::apply` turns the wanted settings into the nearest possible ones (`Settings::without_rays`), and a wish for traced paths is ignored, so a game needs no second set of settings.
+- Characters: every one gets its own clusters, on the vertices the skinning writes. Their bounds are three times the resting radius, so a body that leaves its place further than that disappears.
+- Glass is sifted: 22 % of its pixels are drawn, others each frame.
+- Particles fall on what the camera sees, by depth, and take sunlight from the shadow maps. This also holds for direct light in open worlds on cards with rays.
+- Scenes with live meshes or ground patches answer with the error `render.rays`. `thrust-gl` draws them on such cards, and everything on cards without mesh shaders.
+
+The lists of clusters hold as many as the scene can offer, from 131 thousand to one million, 3 to 25 MB. What does not fit is not drawn.
+
+ThrustVillage without rays on an RTX 3060 Ti at 1920 x 1080: 11.8 ms at night, 11.4 ms under the aurora. It was not tried on a card that has none.
+
 ## Limits
-- Mesh shaders are required. Without them, for studio scenes, while paths are traced, in a headset, with panes, and for scenes with skins, live meshes or glass, the renderer uses rays as before.
+- Mesh shaders are required. On cards with rays, without mesh shaders, for studio scenes, while paths are traced, in a headset, with panes, and for scenes with skins, live meshes or glass, the renderer uses rays as before.
 - Coats, sheen, brushed metal, skin and hair are drawn as plain surfaces.
-- Ray structures of still meshes are built at load time, so that rays can be switched on later. The device still has to offer ray queries.
+- Ray structures of still meshes are built at load time, so that rays can be switched on later.
 - Trampled grass stands upright, rooms behind windows are dark and drips are not drawn.
 - The maps and their lists take 58 MB and stay allocated after their first use.
 

@@ -52,7 +52,7 @@
 | **Views** | VR, split screen, orthographic maps and camera pictures on materials |
 | **2D** | Sprites, shapes and sharp text at any size, also in Arabic, Hindi and other joined scripts. 10 000 sprites take 0.14 ms on an RTX 3060 Ti |
 
-Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3.3 / ES 3.0** and **Metal**. A game can give materials its own shaders, and one text serves OpenGL and ray tracing. The OpenGL renderer also runs in **browsers** as WebAssembly on WebGL 2. It also builds as an Android package, tested in the emulator only.
+A card with mesh shaders but no ray tracing draws open worlds with the main renderer, with shadow maps in place of rays. For everything else without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3.3 / ES 3.0** and **Metal**. A game can give materials its own shaders, and one text serves OpenGL and ray tracing. The OpenGL renderer also runs in **browsers** as WebAssembly on WebGL 2. It also builds as an Android package, tested in the emulator only.
 
 ### Engine
 

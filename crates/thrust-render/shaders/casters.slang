@@ -34,9 +34,9 @@ void offer(Frame* frame, uint id) {
         if (view.due == 0 || radius < view.texel * SMALLEST_CASTER || !(useful || index == ROOF_VIEW)) continue;
         if (!mapNeeds(frame, index, center, radius)) continue;
         float across = radius / view.texel;
-        bool coarse = PI * across * across < FINE_TEXELS * float(mesh.triangles);
-        uint start = coarse ? mesh.coarseCluster : mesh.firstCluster;
-        uint count = coarse ? mesh.coarseCount : mesh.clusterCount;
+        uint2 detail = detailFor(mesh, across, FINE_TEXELS);
+        uint start = detail.x;
+        uint count = detail.y;
         uint first;
         InterlockedAdd(head->candidateCount, count, first);
         uint end = min(first + count, head->candidateLimit);

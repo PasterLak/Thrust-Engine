@@ -89,6 +89,13 @@ impl Renderer {
     }
 
     pub(super) fn prepare_effects(&mut self, gpu: &mut Gpu) -> Result<()> {
+        let floating = self
+            .scene
+            .as_ref()
+            .is_some_and(|scene| scene.particles.groups() > 0);
+        if floating && self.steps_plainly() {
+            self.pipelines.ensure(gpu, Shader::ParticleStepPlain)?;
+        }
         if self.paths.wanted {
             self.pipelines.ensure(gpu, Shader::Path)?;
             self.pipelines.ensure(gpu, Shader::PathFilter)?;

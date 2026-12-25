@@ -57,11 +57,18 @@ impl Renderer {
             }
             Ok(scene)
         })?;
+        if !gpu.caps().rays && !scene.rasterizes() {
+            gpu.release_scope(scope)?;
+            return Err(Error::new(
+                "render.rays",
+                "without ray tracing a scene needs mesh shaders and may not hold live meshes or ground patches",
+            ));
+        }
         if let Some(rooms) = &mut self.rooms {
             rooms.enter(desc);
         }
         self.scene_scope = Some(scope);
-        if scene.windowed {
+        if scene.windowed && gpu.caps().rays {
             self.pipelines.ensure(gpu, Shader::Windows)?;
         }
         let stats = scene.stats;

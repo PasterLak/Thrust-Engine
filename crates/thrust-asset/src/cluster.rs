@@ -7,6 +7,7 @@ use thrust_core::math::Vec3;
 const MOST_VERTICES: usize = 64;
 const MOST_TRIANGLES: usize = 124;
 const COARSE_SHARE: usize = 8;
+const FAR_SHARE: usize = 64;
 const COARSE_LEAST: usize = 64;
 const WORTH_REDUCING: usize = 160;
 
@@ -26,6 +27,7 @@ pub struct Clusters {
     pub indices: Vec<u32>,
     pub words: Vec<u32>,
     pub coarse: usize,
+    pub far: usize,
 }
 
 fn sphere(points: impl Iterator<Item = Vec3> + Clone) -> (Vec3, f32) {
@@ -66,11 +68,11 @@ pub fn build_clusters(mesh: &Mesh) -> Option<Clusters> {
     };
     append(mesh, &mesh.indices, &positions, &mut result);
     result.coarse = result.clusters.len();
+    result.far = result.coarse;
     (result.indices.len() == mesh.indices.len()).then_some(result)
 }
 
 pub fn add_coarse(mesh: &Mesh, clusters: &mut Clusters, paint: Option<Paint>) {
-    let target = (mesh.triangle_count() / COARSE_SHARE).max(COARSE_LEAST) * 3;
     let bytes = bytemuck::cast_slice(&mesh.vertices);
     if mesh.triangle_count() < WORTH_REDUCING || clusters.coarse != clusters.clusters.len() {
         return;
@@ -78,13 +80,22 @@ pub fn add_coarse(mesh: &Mesh, clusters: &mut Clusters, paint: Option<Paint>) {
     let Ok(positions) = meshopt::VertexDataAdapter::new(bytes, size_of::<Vertex>(), 0) else {
         return;
     };
-    let indices = meshopt::simplify_sloppy(&mesh.indices, &positions, target, 1.0, None);
-    let indices = match paint {
-        Some(paint) => keep_colors(mesh, indices, paint),
-        None => indices,
+    let reduce = |share: usize, most: usize| {
+        let target = (mesh.triangle_count() / share).max(COARSE_LEAST) * 3;
+        let indices = meshopt::simplify_sloppy(&mesh.indices, &positions, target, 1.0, None);
+        let indices = match paint {
+            Some(paint) => keep_colors(mesh, indices, paint),
+            None => indices,
+        };
+        (!indices.is_empty() && indices.len() * 2 < most).then_some(indices)
     };
-    if !indices.is_empty() && indices.len() * 2 < mesh.indices.len() {
-        append(mesh, &indices, &positions, clusters);
+    let Some(coarse) = reduce(COARSE_SHARE, mesh.indices.len()) else {
+        return;
+    };
+    append(mesh, &coarse, &positions, clusters);
+    clusters.far = clusters.clusters.len();
+    if let Some(far) = reduce(FAR_SHARE, coarse.len()) {
+        append(mesh, &far, &positions, clusters);
     }
 }
 
@@ -175,8 +186,11 @@ mod tests {
         add_coarse(&mesh, &mut built, None);
         assert_eq!(built.coarse, whole.clusters.len());
         assert_eq!(built.indices[..whole.indices.len()], whole.indices);
-        let coarse = &built.clusters[built.coarse..];
-        let triangles: u32 = coarse.iter().map(|cluster| cluster.triangles).sum();
+        let coarse = &built.clusters[built.coarse..built.far];
+        let count = |list: &[Cluster]| list.iter().map(|cluster| cluster.triangles).sum::<u32>();
+        let triangles = count(coarse);
+        let far = count(&built.clusters[built.far..]);
+        assert!(far > 0 && far * 2 < triangles);
         assert!(
             triangles > 0 && triangles as usize <= (mesh.triangle_count() / COARSE_SHARE).max(COARSE_LEAST)
         );

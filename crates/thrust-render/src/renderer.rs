@@ -156,6 +156,14 @@ pub struct Renderer {
     effects: ScreenEffects,
 }
 
+fn possible(gpu: &Gpu, settings: Settings) -> Settings {
+    if gpu.caps().rays {
+        settings
+    } else {
+        settings.without_rays()
+    }
+}
+
 impl Renderer {
     pub fn new(gpu: &mut Gpu, config: &RendererConfig, store: &AssetStore) -> Result<Self> {
         Self::build(gpu, config, store, Place::World)
@@ -193,6 +201,11 @@ impl Renderer {
     fn assemble(gpu: &mut Gpu, config: &RendererConfig, pipelines: Pipelines) -> Result<Self> {
         let mut graph = Graph::default();
         let size = size_of::<FrameData>() as u64;
+        let settings = Settings {
+            scale: config.fixed_scale,
+            ..Settings::default()
+        };
+        let settings = possible(gpu, settings);
         Ok(Self {
             pipelines,
             live: None,
@@ -217,10 +230,7 @@ impl Renderer {
             gpu_milliseconds: 0.0,
             wait_milliseconds: 0.0,
             internal: [0; 2],
-            settings: Settings {
-                scale: config.fixed_scale,
-                ..Settings::default()
-            },
+            settings,
             dlss_size: None,
             neural_size: None,
             overlay: None,
@@ -283,7 +293,8 @@ impl Renderer {
         self.settings
     }
 
-    pub fn apply(&mut self, gpu: &mut Gpu, settings: Settings) -> Result<()> {
+    pub fn apply(&mut self, gpu: &mut Gpu, wanted: Settings) -> Result<()> {
+        let settings = possible(gpu, wanted);
         if settings != self.settings {
             self.graph.forget();
         }
@@ -334,6 +345,7 @@ impl Renderer {
         environment: &Environment,
     ) -> Result<Commands<'a>> {
         self.headset = cameras[0].order != 0;
+        self.paths.wanted &= gpu.caps().rays;
         let start = Instant::now();
         gpu.wait_frame(&mut self.timings)?;
         self.wait_milliseconds = start.elapsed().as_secs_f32() * 1000.0;
