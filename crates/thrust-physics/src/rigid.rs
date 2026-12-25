@@ -17,6 +17,7 @@ mod ragdoll;
 mod rope;
 mod shifting;
 pub(crate) mod soft;
+mod solid;
 mod tiles;
 mod water;
 
@@ -29,6 +30,7 @@ pub use muscles::Bone;
 pub use ragdoll::Ragdoll;
 pub use rope::{Hold, RopeDesc};
 pub use soft::SoftDesc;
+pub use solid::SolidGround;
 pub use tiles::GroundTiles;
 pub use water::{Skin, SkinDesc, WaterDesc};
 

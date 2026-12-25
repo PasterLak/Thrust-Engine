@@ -23,6 +23,7 @@ thrust-audio.workspace = true
 thrust-video.workspace = true
 thrust-physics = { path = "../thrust-physics" }
 thrust-platform = { path = "../thrust-platform" }
+thrust-voxel = { path = "../thrust-voxel" }
 winit.workspace = true
 
 [features]

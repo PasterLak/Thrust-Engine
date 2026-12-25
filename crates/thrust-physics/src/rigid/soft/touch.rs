@@ -1,6 +1,7 @@
 use super::lattice::Bound;
 use super::solve::Node;
 use crate::rigid::vector;
+use rapier3d::parry::query::PointQueryWithLocation;
 use rapier3d::prelude::{Collider, Ray, RigidBody, RigidBodyHandle, RigidBodySet, Vector};
 use thrust_core::math::{Mat3, Quat, Vec3};
 
@@ -150,6 +151,18 @@ pub fn nearest(collider: &Collider, from: Vec3, reach: f32) -> Option<(Vec3, Vec
         let normal = plain(hit.normal);
         let normal = if normal.dot(up) < 0.0 { -normal } else { normal };
         return Some((from + up * (BEHIND - hit.time_of_impact), normal));
+    }
+    if let Some(mesh) = collider.shape().as_trimesh() {
+        let pose = collider.position();
+        let place = pose.inverse_transform_point(vector(from));
+        let (found, (triangle, _)) = mesh.project_local_point_and_get_location(place, false);
+        let surface = plain(pose.transform_point(found.point));
+        let face = plain(pose.transform_vector(mesh.triangle(triangle).normal()?));
+        let away = from - surface;
+        let long = away.length();
+        let is_above = away.dot(face) > long * 0.05;
+        let normal = if is_above { away / long } else { face };
+        return (long < if is_above { reach } else { BEHIND }).then_some((surface, normal));
     }
     let found = collider
         .shape()

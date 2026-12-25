@@ -72,6 +72,7 @@ A card with mesh shaders but no ray tracing draws open worlds with the main rend
 | **Assets** | glTF import, texture compression, mesh simplification, disk cache |
 | **Input** | Keyboard, mouse, touch and up to four gamepads. Actions with keys and buttons that players choose themselves |
 | **Saves and languages** | Save slots that survive a power cut and old versions, also in browsers. Translations with the plural forms and numbers of each language |
+| **Digging** | Ground with caves that is dug, filled and painted with balls, capsules and boxes, tells how much of what was moved, carries bodies, ropes and cloth, and saves only what changed |
 | **Audio and video** | Low-latency output, clips and procedural sound. AV1 video on screens in the world and in the interface. Up to hundreds of sounds around the head for headphones and VR, with Doppler shift, dull behind walls, heard from open doors, echo by size and material of the room |
 | **VR** | OpenXR with controllers and haptics. The second eye adds about 60 % to the frame, foveation is optional |
 | **Tools** | Hot reload of code and shaders, debug drawing, spatial queries, MCP server |
@@ -195,6 +196,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-audio` | Sound output, clips and synthesis. Sound around the head, dull behind walls, heard from open doors, with the echo of the room, for hundreds of sounds. Music from Ogg, MP3 and FLAC with seamless loops, layers and changes on the bar |
 | `thrust-text` | Order, joining and fallback fonts for the scripts of the world. Translations with plural forms |
 | `thrust-ui` | Widgets for menus, without a renderer or a window |
+| `thrust-voxel` | Ground of voxels: digging, smooth meshes by chunk, saving |
 | `thrust-video` | AV1 clips for screens and the interface, decoded on a thread of their own |
 | `thrust-ecs` | World, queries, commands and system schedule, headless |
 | `thrust-spatial` | Spatial data structures |

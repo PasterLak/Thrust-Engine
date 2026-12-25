@@ -3472,6 +3472,7 @@ dependencies = [
  "thrust-text",
  "thrust-ui",
  "thrust-video",
+ "thrust-voxel",
  "winit",
 ]
 
@@ -3525,6 +3526,15 @@ version = "0.1.0"
 dependencies = [
  "rav1d",
  "thrust-core",
+]
+
+[[package]]
+name = "thrust-voxel"
+version = "0.1.0"
+dependencies = [
+ "thrust-asset",
+ "thrust-core",
+ "thrust-physics",
 ]
 
 [[package]]
