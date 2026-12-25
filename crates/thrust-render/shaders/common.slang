@@ -472,7 +472,8 @@ struct Frame {
     float backdropLevel;
     float2 backdropTurn;
     float backdropStrength;
-    uint backdropSpare[3];
+    uint bloom;
+    uint backdropSpare[2];
     float4 watchers[3];
     uint pane;
     uint parallel;

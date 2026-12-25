@@ -1,6 +1,7 @@
 mod bake;
 mod drawn;
 mod effects;
+mod enlarging;
 mod eyes;
 mod framing;
 mod inhabitants;
