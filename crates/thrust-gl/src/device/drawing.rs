@@ -263,7 +263,8 @@ impl Device {
             }
             self.answered.set(self.answered.get() + 1);
         }
-        if self.can.embedded && latest.is_some() && unsafe { self.gl.get_parameter_i32(GPU_DISJOINT) } != 0 {
+        let checked = self.can.embedded && !cfg!(target_family = "wasm");
+        if checked && latest.is_some() && unsafe { self.gl.get_parameter_i32(GPU_DISJOINT) } != 0 {
             return None;
         }
         latest

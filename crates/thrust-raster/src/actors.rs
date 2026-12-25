@@ -11,7 +11,7 @@ const COPIES: usize = 3;
 const WIDTH: usize = 1024;
 const MORPH_TEXELS: usize = 2;
 const MORPHS: usize = 4;
-const FIRST_GUISE: usize = 1 << 32;
+const FIRST_GUISE: usize = 1 << (usize::BITS - 1);
 
 pub struct Actor<'a> {
     pub bones: &'a mut [Affine3A],

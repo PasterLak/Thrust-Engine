@@ -1,5 +1,6 @@
 use crate::{Window, web};
 use js_sys::{Object, Reflect};
+use std::ffi::{CStr, c_void};
 use thrust_core::{Error, Result};
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlCanvasElement, WebGl2RenderingContext};
@@ -68,6 +69,10 @@ impl GlContext {
 
     pub fn raw(&self) -> WebGl2RenderingContext {
         self.raw.clone()
+    }
+
+    pub fn function(&self, _: &CStr) -> *const c_void {
+        std::ptr::null()
     }
 
     pub fn flavor(&self) -> GlFlavor {

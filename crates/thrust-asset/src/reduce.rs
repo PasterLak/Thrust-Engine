@@ -1,5 +1,7 @@
 use crate::rig::normalize;
 use crate::simplify::compact_from;
+#[cfg(target_family = "wasm")]
+use crate::without_meshopt as meshopt;
 use crate::{Bind, Influence, Joint, Mesh, RigPart, Skeleton, Vertex, decode_normal};
 use thrust_core::math::{Affine3A, Vec3};
 
