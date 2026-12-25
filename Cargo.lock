@@ -3131,6 +3131,7 @@ dependencies = [
  "thrust-raster",
  "thrust-render",
  "thrust-spatial",
+ "thrust-ui",
 ]
 
 [[package]]
@@ -3262,6 +3263,7 @@ dependencies = [
  "thrust-platform",
  "thrust-scene",
  "thrust-text",
+ "thrust-ui",
 ]
 
 [[package]]
@@ -3302,6 +3304,7 @@ dependencies = [
  "thrust-scene",
  "thrust-shader",
  "thrust-text",
+ "thrust-ui",
  "thrust-video",
  "winit",
 ]
@@ -3340,6 +3343,14 @@ dependencies = [
  "harfrust",
  "thrust-core",
  "unicode-bidi",
+]
+
+[[package]]
+name = "thrust-ui"
+version = "0.1.0"
+dependencies = [
+ "thrust-core",
+ "thrust-platform",
 ]
 
 [[package]]

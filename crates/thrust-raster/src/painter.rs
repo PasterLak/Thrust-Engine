@@ -25,14 +25,33 @@ pub trait Canvas: Sized {
 }
 
 pub struct Painter<C: Canvas> {
-    canvas: C,
-    glyphs: Glyphs,
+    pub(crate) canvas: C,
+    pub(crate) glyphs: Glyphs,
+    clip: Option<[f32; 4]>,
     quads: Vec<Quad>,
     capacity: usize,
-    lost: usize,
+    pub(crate) lost: usize,
 }
 
-fn wide(color: [u8; 4]) -> [u16; 4] {
+fn cut(mut quad: Quad, area: [f32; 4]) -> Option<Quad> {
+    for axis in 0..2 {
+        let (start, size) = (quad.place[axis], quad.place[axis + 2]);
+        let before = (area[axis] - start).clamp(0.0, size);
+        let after = (start + size - area[axis] - area[axis + 2]).clamp(0.0, size);
+        let left = size - before - after;
+        if left <= 0.0 {
+            return None;
+        }
+        (quad.place[axis], quad.place[axis + 2]) = (start + before, left);
+        if quad.source[axis + 2] > 0 {
+            quad.source[axis] += before as u16;
+            quad.source[axis + 2] = left as u16;
+        }
+    }
+    Some(quad)
+}
+
+pub(crate) fn wide(color: [u8; 4]) -> [u16; 4] {
     color.map(|channel| u16::from(channel) * 257)
 }
 
@@ -44,6 +63,7 @@ impl<C: Canvas> Painter<C> {
         Ok(Self {
             canvas,
             glyphs,
+            clip: None,
             quads: Vec::with_capacity(capacity),
             capacity,
             lost: 0,
@@ -73,12 +93,20 @@ impl<C: Canvas> Painter<C> {
     pub fn begin(&mut self) {
         self.quads.clear();
         self.lost = 0;
+        self.clip = None;
         if self.glyphs.full() {
             self.glyphs.empty();
         }
     }
 
-    fn push(&mut self, quad: Quad) {
+    pub fn clip(&mut self, area: Option<[f32; 4]>) {
+        self.clip = area.map(|area| area.map(f32::round));
+    }
+
+    pub(crate) fn push(&mut self, quad: Quad) {
+        let Some(quad) = self.clip.map_or(Some(quad), |area| cut(quad, area)) else {
+            return;
+        };
         if self.quads.len() < self.capacity {
             self.quads.push(quad);
         } else {
@@ -102,7 +130,7 @@ impl<C: Canvas> Painter<C> {
 
     pub fn width(&mut self, text: &str, size: u16) -> Result<f32> {
         if let Some(line) = self.glyphs.line(text) {
-            return Ok(line.width * f32::from(size));
+            return Ok(line.width * f32::from(size) * self.glyphs.em());
         }
         let mut width = 0.0;
         for letter in text.chars() {
@@ -172,7 +200,7 @@ impl<C: Canvas> Painter<C> {
         color: [u8; 4],
         limit: f32,
     ) -> Result<f32> {
-        let em = f32::from(size);
+        let em = f32::from(size) * self.glyphs.em();
         let (mut line, mut start, mut ending) = (whole, x, None);
         if whole.width * em > limit {
             let dots = self.glyph(ELLIPSIS, size)?;
@@ -219,5 +247,25 @@ impl<C: Canvas> Painter<C> {
 
     pub fn picture(&mut self, size: [u32; 2]) -> Result<Vec<u8>> {
         self.canvas.picture(size, &self.quads)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_quad_is_cut_with_its_letter() {
+        let quad = Quad {
+            place: [10.0, 20.0, 8.0, 8.0],
+            source: [100, 200, 8, 8],
+            color: [0; 4],
+        };
+        let part = cut(quad, [12.0, 0.0, 4.0, 23.0]).expect("seen");
+        assert_eq!(part.place, [12.0, 20.0, 4.0, 3.0]);
+        assert_eq!(part.source, [102, 200, 4, 3]);
+        assert!(cut(quad, [18.0, 0.0, 50.0, 50.0]).is_none());
+        let whole = cut(quad, [0.0, 0.0, 50.0, 50.0]).expect("seen");
+        assert_eq!((whole.place, whole.source), (quad.place, quad.source));
     }
 }

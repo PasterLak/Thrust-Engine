@@ -60,6 +60,7 @@
 | 058 | 058-rollback.md | players without a server: rollback, lockstep, hashes |
 | 059 | 059-sealed-links.md | encrypted packets: keys, handshake, floods |
 | 060 | 060-rooms.md | finding players: codes, lists, routers, local network |
+| 061 | 061-interface.md | menus: widgets, focus, text fields, looks |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

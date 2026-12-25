@@ -8,6 +8,7 @@ pub(crate) const SOLID: [u16; 4] = [1, 1, 0, 0];
 const RESERVED: usize = 3;
 const MOST: usize = 4096;
 const SHAPED: u32 = 1 << 31;
+const DISC: u32 = 1 << 30;
 
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub(crate) struct Glyph {
@@ -24,6 +25,11 @@ pub(crate) struct Glyphs {
     pen: [usize; 2],
     row: usize,
     full: bool,
+}
+
+fn em(font: &FontVec) -> f32 {
+    let units = font.units_per_em().unwrap_or_else(|| font.height_unscaled());
+    units / font.height_unscaled()
 }
 
 fn read(font: Vec<u8>) -> Result<FontVec> {
@@ -107,7 +113,7 @@ impl Glyphs {
         }
         let glyph = |font: &FontVec| font.glyph_id(letter);
         let font = self.fonts.iter().position(|font| glyph(font).0 > 0).unwrap_or(0);
-        self.draw(key, font, glyph(&self.fonts[font]), write)
+        self.draw(key, font, glyph(&self.fonts[font]), 1.0, write)
     }
 
     pub fn shaped(
@@ -120,7 +126,55 @@ impl Glyphs {
         if let Some(glyph) = self.known.get(&key) {
             return Ok(*glyph);
         }
-        self.draw(key, usize::from(sign.font), GlyphId(sign.glyph), write)
+        let font = usize::from(sign.font);
+        let grown = self.em() / em(&self.fonts[font]);
+        self.draw(key, font, GlyphId(sign.glyph), grown, write)
+    }
+
+    pub fn em(&self) -> f32 {
+        em(&self.fonts[0])
+    }
+
+    pub fn ascent(&self, size: u16) -> f32 {
+        let scaled = self.fonts[0].as_scaled(PxScale::from(f32::from(size)));
+        scaled.ascent().round()
+    }
+
+    pub fn disc(
+        &mut self,
+        radius: u16,
+        border: u16,
+        write: impl FnOnce([usize; 4], &[u8]) -> Result<()>,
+    ) -> Result<Glyph> {
+        let key = (DISC | u32::from(border), radius);
+        if let Some(glyph) = self.known.get(&key) {
+            return Ok(*glyph);
+        }
+        let side = usize::from(radius) * 2;
+        let Some([x, y]) = self.reserve([side + 1, side + 1]) else {
+            self.full = true;
+            return Ok(Glyph::default());
+        };
+        let outer = f32::from(radius);
+        let inner = if border > 0 {
+            outer - f32::from(border)
+        } else {
+            -1.0
+        };
+        self.pixels.clear();
+        self.pixels.extend((0..side * side).map(|index| {
+            let [across, down] = [index % side, index / side].map(|place| place as f32 + 0.5 - outer);
+            let away = across.hypot(down);
+            let cover = (outer - away + 0.5).clamp(0.0, 1.0) - (inner - away + 0.5).clamp(0.0, 1.0);
+            (cover * 255.0 + 0.5) as u8
+        }));
+        write([x, y, side, side], &self.pixels)?;
+        let glyph = Glyph {
+            source: [x, y, side, side].map(|value| value as u16),
+            ..Glyph::default()
+        };
+        self.keep(key, glyph);
+        Ok(glyph)
     }
 
     fn draw(
@@ -128,16 +182,17 @@ impl Glyphs {
         key: (u32, u16),
         font: usize,
         id: GlyphId,
+        grown: f32,
         write: impl FnOnce([usize; 4], &[u8]) -> Result<()>,
     ) -> Result<Glyph> {
         let size = key.1;
-        let scale = PxScale::from(f32::from(size));
+        let scale = PxScale::from(f32::from(size) * grown);
         let scaled = self.fonts[font].as_scaled(scale);
         let mut glyph = Glyph {
             advance: scaled.h_advance(id),
             ..Glyph::default()
         };
-        let baseline = self.fonts[0].as_scaled(scale).ascent().round();
+        let baseline = self.ascent(size);
         let Some(outline) = self.fonts[font].outline_glyph(id.with_scale(scale)) else {
             self.keep(key, glyph);
             return Ok(glyph);

@@ -13,6 +13,7 @@ thrust-animation = { path = "crates/thrust-animation" }
 thrust-agent = { path = "crates/thrust-agent" }
 thrust-audio = { path = "crates/thrust-audio" }
 thrust-text = { path = "crates/thrust-text" }
+thrust-ui = { path = "crates/thrust-ui" }
 thrust-video = { path = "crates/thrust-video" }
 thrust-core = { path = "crates/thrust-core" }
 thrust-ecs = { path = "crates/thrust-ecs" }

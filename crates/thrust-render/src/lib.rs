@@ -20,6 +20,7 @@ mod loading;
 mod materials;
 mod pages;
 mod particles;
+mod pen;
 mod place;
 mod placement;
 mod quads;

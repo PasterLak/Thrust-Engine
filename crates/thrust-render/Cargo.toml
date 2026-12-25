@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+thrust-ui.workspace = true
 thrust-text.workspace = true
 thrust-core.workspace = true
 thrust-gpu.workspace = true

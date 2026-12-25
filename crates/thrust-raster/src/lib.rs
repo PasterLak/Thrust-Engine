@@ -19,6 +19,7 @@ mod motion;
 mod painter;
 mod particles;
 mod passes;
+mod pen;
 mod probe;
 mod quality;
 mod ranges;

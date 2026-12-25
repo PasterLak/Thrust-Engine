@@ -180,6 +180,8 @@ mod tests {
         painter.add_font(DEVANAGARI.to_vec()).expect("font");
         for text in ["السلام عليكم", "नमस्ते नमस्ते"] {
             painter.begin();
+            let twice = painter.width(text, 32).expect("width");
+            assert!((twice / painter.width(text, 16).expect("width") - 2.0).abs() < 0.01);
             let whole = painter.width(text, 16).expect("width");
             let drawn = painter.text(text, [0.0; 2], 16, [255; 4], whole).expect("text");
             assert!(whole > 40.0 && drawn == whole, "{whole} {drawn}");

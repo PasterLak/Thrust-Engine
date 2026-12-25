@@ -41,6 +41,9 @@ impl Gpu {
     pub fn create_buffer_with(&mut self, bytes: &[u8]) -> Result<BufferId> {
         let target = self.create_buffer(bytes.len() as u64, BufferKind::Device)?;
         let size = bytes.len() as u64;
+        if bytes.is_empty() {
+            return Ok(target);
+        }
         let staging = Buffer::transient(&self.context, &mut self.memory, size, BufferKind::Upload)?;
         unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), staging.slice.mapped, bytes.len()) };
         let raw = self.buffer(target)?.raw;
