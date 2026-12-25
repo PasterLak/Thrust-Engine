@@ -5,7 +5,7 @@ mod planets;
 mod shown;
 
 use planets::{SUN, system};
-use shown::{FIELD, Shown, asked, facing, number};
+use shown::{FIELD, Shown, asked, facing, far, number};
 use std::sync::Arc;
 use std::time::Instant;
 use thrust_asset::Mesh;
@@ -365,15 +365,6 @@ impl Flight {
             ..Environment::default()
         };
         shown.draw(window, (eye, self.facing), &environment, delta)
-    }
-}
-
-fn far(meters: f64) -> String {
-    match meters.abs() {
-        size if size < 1000.0 => format!("{meters:.0} m"),
-        size if size < 1.0e6 => format!("{:.1} km", meters / 1.0e3),
-        size if size < 1.0e9 => format!("{:.0} thousand km", meters / 1.0e6),
-        _ => format!("{:.1} million km", meters / 1.0e9),
     }
 }
 

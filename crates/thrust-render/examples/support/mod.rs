@@ -284,3 +284,24 @@ pub fn place(mesh: usize, position: Vec3) -> Instance {
         motion: Motion::Still,
     }
 }
+
+pub fn block(half: Vec3) -> Mesh {
+    let mut mesh = Mesh::default();
+    for axis in 0..3 {
+        for side in [-1.0, 1.0] {
+            let mut normal = Vec3::ZERO;
+            normal[axis] = side;
+            let across = vec3(normal.y, normal.z, normal.x);
+            let along = normal.cross(across);
+            let corner = |a: f32, b: f32| ((normal + across * a + along * b) * half).to_array();
+            let corners = [
+                corner(-1.0, -1.0),
+                corner(1.0, -1.0),
+                corner(1.0, 1.0),
+                corner(-1.0, 1.0),
+            ];
+            mesh.quad(corners, [[0.0; 2]; 4], normal.to_array());
+        }
+    }
+    mesh
+}

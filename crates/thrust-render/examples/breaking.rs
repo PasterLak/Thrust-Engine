@@ -4,8 +4,8 @@ mod support;
 
 use shown::{Shown, asked, number};
 use std::time::Instant;
-use support::{Stage, ball, colored, floor, place, single};
-use thrust_asset::{Mesh, Shard, seeds, shatter};
+use support::{Stage, ball, block, colored, floor, place, single};
+use thrust_asset::{Shard, seeds, shatter};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_physics::{BodyDesc, BreakDesc, Piece, RigidBodies, Seam, Shape, Surroundings};
@@ -68,27 +68,6 @@ const THINGS: [Thing; 3] = [
         holds: |_, _| false,
     },
 ];
-
-fn block(half: Vec3) -> Mesh {
-    let mut mesh = Mesh::default();
-    for axis in 0..3 {
-        for side in [-1.0, 1.0] {
-            let mut normal = Vec3::ZERO;
-            normal[axis] = side;
-            let across = vec3(normal.y, normal.z, normal.x);
-            let along = normal.cross(across);
-            let corner = |a: f32, b: f32| ((normal + across * a + along * b) * half).to_array();
-            let corners = [
-                corner(-1.0, -1.0),
-                corner(1.0, -1.0),
-                corner(1.0, 1.0),
-                corner(-1.0, 1.0),
-            ];
-            mesh.quad(corners, [[0.0; 2]; 4], normal.to_array());
-        }
-    }
-    mesh
-}
 
 fn guided(mesh: usize, position: Vec3) -> Instance {
     Instance {
