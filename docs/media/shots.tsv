@@ -1,8 +1,10 @@
-name	preset	x	height	z	target_x	target_z	pitch	mode	time	yaw_degrees	pitch_degrees	fov
-hero	4	19	1.5	-46	40	-20	0.15	neural	sunset	51.1	8.6
-harbor	3	-9	1.7	58	-20	0	0.03	plain	evening	259.3	1.7
-islet	0	-12	1.7	62	-44	82	-0.02	plain	dawn	148.0	-1.1
-night	5	-60	1.7	7.5	-20	5	-0.02	plain	night	356.4	-1.1
-window	5	-60	1.7	8	-66	-6	0	plain	night	246.8	0.0
-village	4	101.58	29.73	36.9	88.15	22.08	-0.7679	plain	sunset	227.8	-44.0	65
-pier	4	-4.95	2.95	70.03	-12.41	51.47	0.0017	plain	sunset	248.1	0.1	65
+name	preset	x	height	z	target_x	target_z	pitch	mode	time	yaw_degrees	pitch_degrees	fov	weather
+hero	4	24	1.6	-60	44	-10	0.14	neural	sunset	68.2	8.0		
+harbor	3	-9	1.7	58	-20	0	0.03	neural	evening	259.3	1.7		
+islet	0	-12	1.7	62	-44	82	-0.02	neural	dawn	148.0	-1.1		
+night	5	-60	1.7	7.5	-20	5	-0.02	neural	night	356.4	-1.1		
+window	5	-60	1.7	8	-66	-6	0	neural	night	246.8	0.0		
+village	4	101.58	29.73	36.9	88.15	22.08	-0.7679	neural	sunset	227.8	-44.0	65	
+pier	4	-4.95	2.95	70.03	-12.41	51.47	0.0017	neural	sunset	248.1	0.1	65	
+winter-pier	5	-4.95	2.95	70.03	-12.41	51.47	0.12	neural	night	248.1	6.9	70	snow=1:aurora=1
+winter-street	5	-60	1.7	7.5	-20	5	0.12	neural	night	356.4	6.9		snow=1:aurora=1
