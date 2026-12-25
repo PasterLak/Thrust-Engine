@@ -86,7 +86,7 @@ Real-time renderer at 1080p, Ultra preset, with DLAA, Ray Reconstruction and the
 
 <div align="center">
 
-<img src="docs/media/faces.jpg" alt="Twelve close pictures of three human faces in different light" width="100%">
+<img src="docs/media/faces.jpg" alt="Eleven close pictures of three human faces, most of them smiling, in different light" width="100%">
 
 **Faces.** Skin with pores, tears and sweat, eyes with a real cornea, and hair, lashes and brows from single strands
 
