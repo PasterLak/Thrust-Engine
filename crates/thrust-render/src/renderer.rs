@@ -44,7 +44,7 @@ use crate::resolution::ResolutionScaler;
 use crate::ripples::Ripples;
 use crate::ruts::Ruts;
 use crate::scene::{MaterialFlags, View};
-use crate::settings::{Settings, Upscaler};
+use crate::settings::Settings;
 use crate::shadows::Shadows;
 use crate::sheet::Sheet;
 use crate::shroud::Shroud;
@@ -288,7 +288,11 @@ impl Renderer {
             self.graph.forget();
         }
         let wide = settings.paper_white.is_some() != self.settings.paper_white.is_some();
-        self.apply_upscaling(gpu, settings)?;
+        let before = self.settings.paper_white;
+        if let Err(error) = self.apply_upscaling(gpu, settings) {
+            self.settings.paper_white = before;
+            return Err(error);
+        }
         self.switch_generation(gpu)?;
         if wide && !self.switch_range(gpu)? {
             self.settings.paper_white = None;
@@ -298,36 +302,6 @@ impl Renderer {
             ));
         }
         Ok(())
-    }
-
-    fn apply_upscaling(&mut self, gpu: &mut Gpu, settings: Settings) -> Result<()> {
-        let switched = settings.upscaler != self.settings.upscaler
-            || settings.ray_reconstruction != self.settings.ray_reconstruction;
-        if settings.scale != self.settings.scale {
-            self.scaler.set_fixed(settings.scale);
-        }
-        let neural = settings.neural != self.settings.neural;
-        self.settings = settings;
-        if neural {
-            self.neural_size = None;
-            self.restart = true;
-            if let Some(scale) = settings.neural
-                && let Err(error) = self.start_neural(gpu, scale)
-            {
-                self.settings.neural = None;
-                return Err(error);
-            }
-        }
-        if !switched {
-            return Ok(());
-        }
-        self.restart = true;
-        self.dlss_size = None;
-        let outcome = self.start_upscaler(gpu);
-        if outcome.is_err() && self.dlss_size.is_none() {
-            self.settings.upscaler = Upscaler::BuiltIn;
-        }
-        outcome
     }
 
     fn internal_size(&self) -> [u32; 2] {

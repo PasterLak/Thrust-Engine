@@ -1,7 +1,7 @@
 use super::Renderer;
 use super::projection::NEAR_PLANE;
 use crate::frame::FrameData;
-use crate::settings::Upscaler;
+use crate::settings::{Settings, Upscaler};
 use thrust_core::Result;
 use thrust_gpu::{Commands, Gpu, UpscalerInputs, UpscalerQuality, UpscalerVendor};
 
@@ -61,6 +61,36 @@ impl Upscaler {
 }
 
 impl Renderer {
+    pub(super) fn apply_upscaling(&mut self, gpu: &mut Gpu, settings: Settings) -> Result<()> {
+        let switched = settings.upscaler != self.settings.upscaler
+            || settings.ray_reconstruction != self.settings.ray_reconstruction;
+        if settings.scale != self.settings.scale {
+            self.scaler.set_fixed(settings.scale);
+        }
+        let neural = settings.neural != self.settings.neural;
+        self.settings = settings;
+        if neural {
+            self.neural_size = None;
+            self.restart = true;
+            if let Some(scale) = settings.neural
+                && let Err(error) = self.start_neural(gpu, scale)
+            {
+                self.settings.neural = None;
+                return Err(error);
+            }
+        }
+        if !switched {
+            return Ok(());
+        }
+        self.restart = true;
+        self.dlss_size = None;
+        let outcome = self.start_upscaler(gpu);
+        if outcome.is_err() && self.dlss_size.is_none() {
+            self.settings.upscaler = Upscaler::BuiltIn;
+        }
+        outcome
+    }
+
     pub fn upscalers(gpu: &mut Gpu) -> [UpscalerSupport; 3] {
         VENDORS.map(|vendor| UpscalerSupport {
             vendor,

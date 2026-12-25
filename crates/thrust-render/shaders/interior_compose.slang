@@ -145,8 +145,9 @@ void main(uint3 id: SV_DispatchThreadID) {
     float2 uv = pixelUv(frame, id.xy);
     float3 direction = primaryDirection(frame, uv);
     RoomPixel room = readRoomPixel(frame, id.xy);
-    float3 color = roomSurface(frame, id.xy, uv, direction, room, images[push.source][id.xy]);
-    color = throughGlass(frame, id.xy, direction, room.distance, color);
+    float4 light = images[push.source][id.xy];
+    float3 color = roomSurface(frame, id.xy, uv, direction, room, light);
+    color = throughGlass(frame, id.xy, direction, room.distance, light.rgb, color);
     color = torchHaze(frame, color, direction, room.distance, hash21(float2(id.xy) + float(frame->index % 32) * 7.1));
     images[frame->hdr][id.xy] = float4(color, 1.0);
 }

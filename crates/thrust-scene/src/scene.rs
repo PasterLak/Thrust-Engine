@@ -58,6 +58,8 @@ impl MaterialFlags {
     pub const FLAME: Self = Self(1 << 47);
     pub const PANE: Self = Self(1 << 48);
     pub const PAGED: Self = Self(1 << 61);
+    pub const AGED: Self = Self(1 << 49);
+    pub const WEB: Self = Self(1 << 50);
     pub const SOIL: Self = Self(1 << 62);
     pub const TEXTURED: Self = Self(1 << 63);
     pub const ALL: Self = Self(u64::MAX);
@@ -77,7 +79,9 @@ impl MaterialFlags {
             | Self::THIN.0
             | Self::FILM.0
             | Self::FLAME.0
-            | Self::PANE.0,
+            | Self::PANE.0
+            | Self::AGED.0
+            | Self::WEB.0,
     );
 
     const SPECIAL: u64 = Self::WINDOW.0 | Self::TERRAIN.0 | Self::SEA.0 | Self::PAINTED.0 | Self::LAYERED.0;

@@ -559,9 +559,9 @@ struct Interior {
     float specks;
     uint firstLamp;
     uint lampAtlas;
-    uint padding;
+    float relief;
     LampHead* shadows;
-    uint spare[2];
+    float2 adaptation;
 };
 
 struct DressRecord {
@@ -849,6 +849,8 @@ static const uint FINISH_THIN = 1u << 13;
 static const uint FINISH_FILM = 1u << 14;
 static const uint FINISH_FLAME = 1u << 15;
 static const uint FINISH_PANE = 1u << 16;
+static const uint FINISH_AGED = 1u << 17;
+static const uint FINISH_WEB = 1u << 18;
 static const uint FINISH_SOIL = 1u << 30;
 static const uint FINISH_TEXTURED = 1u << 31;
 static const float MATTE_KIND = 0.1;

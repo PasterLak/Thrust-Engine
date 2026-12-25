@@ -86,7 +86,7 @@ float4 rainOnPane(Frame* frame, float2 p) {
     return float4(slope, cover, 0.0);
 }
 
-float3 throughGlass(Frame* frame, uint2 pixel, float3 direction, float distance, float3 behind) {
+float3 throughGlass(Frame* frame, uint2 pixel, float3 direction, float distance, float3 around, float3 behind) {
     float spread = pixelCone(frame, FAR, frame->size.y);
     float3 passed = float3(1.0);
     float3 added = float3(0.0);
@@ -99,6 +99,17 @@ float3 throughGlass(Frame* frame, uint2 pixel, float3 direction, float distance,
         if (!hit.valid) break;
         Surface surface = resolveSurface(frame, hit, origin, direction, spread, true);
         Material material = frame->materials[frame->geometries[hit.geometry].material];
+        if (finished(material.finish, FINISH_WEB)) {
+            float cover = webCover(surface.body.xy, surface.body.z);
+            if (cover > 0.004) {
+                float3 side = dot(surface.normal, direction) > 0.0 ? -surface.normal : surface.normal;
+                float3 lit = lampsAt(frame, surface.position, side, side, -direction, float3(0.04), 1.0).diffuse;
+                added += passed * surface.albedo * (lit + max(around, frame->studioAmbient) * 2.4) * cover;
+                passed *= 1.0 - cover;
+            }
+            start += hit.distance + 0.0004;
+            continue;
+        }
         float vessel = material.coat;
         if (vessel < 0.5) {
             float2 p = float2(dot(surface.place.xz, float2(1.0)), surface.place.y) * 5.0;

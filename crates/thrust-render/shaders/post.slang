@@ -139,13 +139,14 @@ void main(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID, uint thread: S
         color *= pow(saturate(1.0 - dot(centered, centered) * 2.0 * frame->interior.vignette), 2.0);
     }
     float level = frame->exposure[0] * frame->brightness;
+    float shown = luminance(color) * level;
     bool night = isRich(frame) && dot(frame->moonDirection, frame->moonDirection) > 0.5;
     if (night) {
         float3 bright = color * level;
         color = lerp(bright, 0.7 + 0.3 * (1.0 - exp((0.7 - bright) / 0.3)), step(0.7, bright)) / max(level, 1e-6);
     }
     if (frame->shroud != nullptr) color = applyShroud(frame, uv, color * level) / max(level, 1e-6);
-    float scene = luminance(color) * level;
+    float scene = INTERIOR ? shown : luminance(color) * level;
     color = STUDIO ? pow(saturate(color * level), 1.0 / 2.2) : agx(color * level);
     if (night) color = contrast(color, 0.15);
     if (frame->pictureFilter != 0) color = applyFilter(frame, color, agx(bloom / 5.0 * level), uv, id.xy);

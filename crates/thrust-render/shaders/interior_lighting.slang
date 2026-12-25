@@ -3,12 +3,14 @@
 #include "interior_pixel.slang"
 #include "occlusion.slang"
 
+static const float ECHO = 0.45;
+
 float3 indoorLight(Frame* frame, Surface surface, inout Random random) {
     bool known;
     float3 light = cachedIndirect(frame, surface, known);
     float3 origin = offsetOrigin(surface.position, surface.normal, 1.0);
     if (!known) {
-        light = frame->studioAmbient + sampleLamps(frame, surface.position, surface.normal, false, origin, random);
+        light = frame->studioAmbient + sampleLamps(frame, surface.position, surface.normal, false, origin, random) * (1.0 + ECHO);
     } else if (frame->interior.beam != 0) {
         float3 direction;
         float distance;

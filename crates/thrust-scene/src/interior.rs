@@ -20,6 +20,8 @@ pub struct Interior {
     pub heat: Vec3,
     pub heat_size: f32,
     pub chroma: f32,
+    pub relief: f32,
+    pub adaptation: [f32; 2],
 }
 
 impl Default for Interior {
@@ -43,6 +45,8 @@ impl Default for Interior {
             heat: Vec3::ZERO,
             heat_size: 0.0,
             chroma: 0.0,
+            relief: 0.02,
+            adaptation: [1.0; 2],
         }
     }
 }

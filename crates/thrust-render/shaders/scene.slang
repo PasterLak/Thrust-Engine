@@ -412,6 +412,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     }
     if (!wintry && has(flags, FLAG_WET)) applyWater(frame, surface, puddled, rawUv);
     if (detailed && isRich(frame)) applyFinish(frame, surface, material, cone / facing);
+    if (INTERIOR && finished(material.finish, FINISH_WEB)) surface.body = float3(rawUv, cone / facing);
     if (INTERIOR && finished(material.finish, FINISH_FLAME)) {
         surface.emission = flameColor(flameHeat(frame, rawUv)) * material.emissive;
         surface.albedo = float3(0.0);
