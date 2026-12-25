@@ -9,6 +9,7 @@ A person that walks, runs, jumps, falls and gets up in any game or editor, with 
 - Input: `walk.x` right, `walk.y` ahead as the camera sees it, `look` in radians, `x` left, `y` up. A jump is accepted 0.12 s too early and 0.1 s too late.
 - Animation: stand, walk and run by speed, rise and drop, crouch. Steps follow the real speed, so feet do not slide. Feet stand on steps, knees give at a landing, the head follows the view.
 - `place` and `matrices` go to `Renderer::guide` and `actor`. Footsteps come as `LEFT_STEP` and `RIGHT_STEP`.
+- `shift` follows a moved origin (`031-large-worlds.md`).
 - `Memory` is plain data with type data. `restore` brings movement, camera and pose back after a save or a script reload.
 
 ## Falling

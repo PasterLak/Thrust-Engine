@@ -68,6 +68,12 @@ pub(crate) fn power(lamp: &Lamp, night: f32) -> f32 {
 }
 
 impl Lamps {
+    pub fn shift(&mut self, way: Vec3) {
+        for lamp in &mut self.sources {
+            lamp.position -= way;
+        }
+    }
+
     pub fn new(lights: &[LightSource], lamps: &[Lamp], per_cell: u32) -> Self {
         let per_cell = per_cell as usize;
         let cells = CELLS.iter().product::<usize>();

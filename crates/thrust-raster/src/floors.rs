@@ -18,6 +18,11 @@ impl Bounds {
         high: Vec3::NEG_INFINITY,
     };
 
+    pub fn shift(&mut self, way: Vec3) {
+        self.low -= way;
+        self.high -= way;
+    }
+
     pub fn hold(&mut self, point: Vec3) {
         self.low = self.low.min(point);
         self.high = self.high.max(point);
@@ -68,6 +73,14 @@ impl Floors {
             known: Vec::with_capacity(KEPT),
             turn: 0,
         }
+    }
+
+    pub fn shift(&mut self, way: Vec3) {
+        for bounds in &mut self.tops {
+            bounds.shift(way);
+        }
+        self.known.clear();
+        self.turn = 0;
     }
 
     pub fn below(&mut self, place: Vec3) -> f32 {

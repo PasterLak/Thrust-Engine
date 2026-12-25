@@ -31,7 +31,7 @@
 | 028 | 028-panes.md | split screen, maps with an orthographic lens, camera pictures on materials |
 | 029 | 029-sheet.md | sprites, shapes and text over the picture, drawn on the GPU |
 | 030 | 030-hair.md | hair, fur and wool made of strands |
-| 031 | 031-large-worlds.md | draft: worlds without edges, true size planets |
+| 031 | 031-large-worlds.md | worlds without edges: exact places, shifting origin, true size planets as a draft |
 | 032 | 032-character.md | third-person person: movement, camera, live animation, falling, mannequin |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |

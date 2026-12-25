@@ -10,7 +10,7 @@ use crate::passes;
 use crate::scene::COPIES;
 use crate::sky::Indoors;
 use crate::world::Moment;
-use thrust_core::math::{Mat4, Vec3, Vec4};
+use thrust_core::math::{Mat4, Vec3, Vec3Swizzles, Vec4};
 use thrust_core::{Error, HostLayer, Result, bytemuck};
 use thrust_scene::{Environment, Eyes, Sky, View};
 
@@ -140,7 +140,9 @@ impl<B: Backend> Renderer<B> {
         }
         let mut fresh = [false; CASCADES];
         if sky.light_color.max_element() > 0.0 {
-            fresh = self.shadows.update(&whole, sky.light, &self.quality);
+            fresh = self
+                .shadows
+                .update(&whole, sky.light, &self.quality, self.origin.anchor());
         }
         let scene = self.scene.as_mut().ok_or_else(no_scene)?;
         let device = &self.device;
@@ -159,6 +161,7 @@ impl<B: Backend> Renderer<B> {
             time: shot.time,
             pixels: device.inner()[1] as f32 / (shot.eyes[0].tan[1] * self.quality.smallest_pixels),
             environment,
+            anchor: self.origin.anchor().xz(),
         };
         let world = &mut scene.world;
         world.animate(&scene.meshes.shapes, &moment);
@@ -287,6 +290,7 @@ impl<B: Backend> Renderer<B> {
                 size: angle.size,
                 shadow_side: self.quality.shadow_side,
                 studio: &self.studio,
+                anchor: self.origin.anchor(),
             });
             device.write_buffer(&copy.frame, 0, bytemuck::bytes_of(&data))?;
         }

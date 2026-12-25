@@ -64,6 +64,13 @@ impl LampShadows {
         }
     }
 
+    pub fn shift(&mut self, way: Vec3) {
+        for slot in self.slots.iter_mut().flatten() {
+            slot.place -= way;
+            slot.volume.shift(way);
+        }
+    }
+
     pub fn update(
         &mut self,
         lamps: &Lamps,

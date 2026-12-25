@@ -4,6 +4,7 @@ mod hash;
 mod optics;
 pub mod parallel;
 mod scale;
+pub mod world;
 
 pub use bytemuck;
 pub use error::{Error, Result};

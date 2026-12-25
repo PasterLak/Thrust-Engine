@@ -12,6 +12,7 @@ mod holding;
 mod muscles;
 mod quiet;
 mod ragdoll;
+mod shifting;
 
 pub use barring::Spot;
 pub use doll::{Doll, Sets};
@@ -70,6 +71,7 @@ struct Body {
     held: Option<holding::Held>,
     calm: quiet::Calm,
     limp: bool,
+    asleep: bool,
 }
 
 pub struct RigidBodies {
@@ -84,6 +86,7 @@ pub struct RigidBodies {
     walker_size: (f32, f32),
     changed: bool,
     stale: bool,
+    shifted: bool,
 }
 
 impl Shape {
@@ -153,6 +156,7 @@ impl RigidBodies {
             walker_size: (half, walker_radius),
             changed: true,
             stale: false,
+            shifted: false,
         }
     }
 
@@ -213,6 +217,7 @@ impl RigidBodies {
             held: None,
             calm: quiet::Calm::at(place),
             limp: false,
+            asleep: false,
         });
         self.changed = true;
         self.bodies.len() - 1
@@ -264,6 +269,7 @@ impl RigidBodies {
             self.pull(step, steps);
             self.float();
             self.world.step();
+            self.sleep_on();
             for body in &mut self.bodies {
                 let Some(state) = self.world.bodies.get_mut(body.handle) else {
                     continue;
