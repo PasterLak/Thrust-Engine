@@ -15,6 +15,7 @@ const FRAGMENT: &str = include_str!("../shaders/main.frag.glsl");
 const GROUND_VERTEX: &str = include_str!("../shaders/ground.vert.glsl");
 const PAINT_VERTEX: &str = include_str!("../shaders/paint.vert.glsl");
 const PAINT_FRAGMENT: &str = include_str!("../shaders/paint.frag.glsl");
+const COMPILERS: u32 = 3;
 const GLOBES: &str = "#define GLOBES\n";
 const DESKTOP: &str = "#version 330 core\n";
 const EMBEDDED: &str = "#version 300 es
@@ -245,6 +246,11 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
     output
 }
 
+pub(crate) fn share_programs(one: &Quality, other: &Quality) -> bool {
+    let defined = |quality| defines(quality, "", false, Look::numbered(0));
+    one.normal_maps == other.normal_maps && defined(one) == defined(other)
+}
+
 fn own_programs(device: &Device, quality: &Quality, shader: &SurfaceShader) -> Result<[Program; 2]> {
     let [still, skinned] = own_sources(device.can.embedded, quality, shader)
         .map(|source| device.program(&source.name, &source.vertex, &source.fragment));
@@ -254,9 +260,15 @@ fn own_programs(device: &Device, quality: &Quality, shader: &SurfaceShader) -> R
 impl Programs {
     pub fn new(device: &Device, quality: &Quality, shaders: &[SurfaceShader]) -> Result<Self> {
         let sources = sources(device.can.embedded, quality);
-        let mut programs = sources
+        device.compile_in_parallel(COMPILERS);
+        let start = |source: Source| {
+            let started = device.start_program(&source.name, &source.vertex, &source.fragment)?;
+            Ok((source.name, started))
+        };
+        let started = sources.into_iter().map(start).collect::<Result<Vec<_>>>()?;
+        let mut programs = started
             .iter()
-            .map(|source| device.program(&source.name, &source.vertex, &source.fragment));
+            .map(|(name, started)| device.finish_program(name, started));
         let mut take = |count: usize| programs.by_ref().take(count).collect::<Result<Vec<_>>>();
         let (solid, shadow, early) = (
             take(Look::COUNT)?,
