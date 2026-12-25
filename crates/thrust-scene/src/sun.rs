@@ -17,6 +17,8 @@ pub struct Environment {
     pub aurora: f32,
     pub snow: f32,
     pub snowfall: f32,
+    pub sun: Option<Vec3>,
+    pub moon: Option<Vec3>,
     pub rainbow: f32,
     pub autumn: f32,
 }
@@ -33,12 +35,15 @@ pub struct Sky {
 impl Environment {
     pub fn sky(&self) -> Sky {
         let angle = (self.hour - 6.0) / 24.0 * std::f32::consts::TAU;
-        let sun = Vec3::new(angle.cos(), angle.sin() * 0.82, angle.sin() * 0.42 + 0.22).normalize();
+        let sun = self
+            .sun
+            .unwrap_or_else(|| Vec3::new(angle.cos(), angle.sin() * 0.82, angle.sin() * 0.42 + 0.22))
+            .normalize();
         self.sky_toward(sun)
     }
 
     pub fn sky_toward(&self, sun: Vec3) -> Sky {
-        let moon = Vec3::new(-0.48, 0.62, 0.42).normalize();
+        let moon = self.moon.unwrap_or(Vec3::new(-0.48, 0.62, 0.42)).normalize();
         let night = smooth(0.06, -0.09, sun.y);
         let overcast = (1.0 - 0.96 * self.rain) * (1.0 - 0.8 * self.snowfall);
         let sunlight =

@@ -2,6 +2,10 @@
 #define THRUST_GATHER
 #include "lights.slang"
 
+#ifndef THRUST_SINGLE_BOUNCE
+static const bool SINGLE_BOUNCE = false;
+#endif
+
 Surface struckSurface(Frame* frame, Hit hit, float3 origin, float3 direction, float spread) {
     Surface surface = resolveSurface(frame, hit, origin, direction, spread, false);
     if ((surface.flags & FLAG_LIGHT) != 0) surface.emission = float3(0.0);
@@ -40,7 +44,7 @@ float3 bouncedLight(Frame* frame, Hit first, float3 origin, float3 direction, in
         bool known;
         bool steady = frame->steadyLamps > 0;
         float3 around = cachedIndirect(frame, surface, known);
-        bool onward = bounce == 0 && !known && (frame->features & USE_BOUNCE) != 0;
+        bool onward = !SINGLE_BOUNCE && bounce == 0 && !known && (frame->features & USE_BOUNCE) != 0;
         if (bounce == 1) {
             if (!steady) around = skyAmbient(frame, surface.normal) * 0.4;
             else if (!known) {

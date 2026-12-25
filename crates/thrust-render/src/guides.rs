@@ -1,3 +1,4 @@
+use crate::crowd::{Crowd, NEUTRAL_TINT};
 use thrust_core::Result;
 use thrust_core::bytemuck::{self, Pod, Zeroable};
 use thrust_core::math::Affine3A;
@@ -7,24 +8,25 @@ const COPIES: u32 = 2;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
-struct GuideRecord {
-    now: [f32; 12],
-    before: [f32; 12],
-    mask: u32,
-    padding: [u32; 3],
+pub(crate) struct GuideRecord {
+    pub now: [f32; 12],
+    pub before: [f32; 12],
+    pub packed: u32,
+    pub tint: [u8; 4],
+    pub blas: u64,
 }
 
 impl GuideRecord {
-    fn place(&mut self, transform: Option<Affine3A>, mask: u32) {
+    fn place(&mut self, transform: Option<Affine3A>, packed: u32) {
         let Some(transform) = transform else {
-            self.mask = 0;
+            self.packed &= 0x00ff_ffff;
             return;
         };
         self.now = matrix_rows(&transform);
-        if self.mask == 0 {
+        if self.packed >> 24 == 0 {
             self.before = self.now;
         }
-        self.mask = mask;
+        self.packed = packed;
     }
 }
 
@@ -36,95 +38,140 @@ pub(crate) struct GuideList {
 
 pub(crate) struct Guides {
     list: GuideList,
-    masks: Vec<u32>,
+    packed: Vec<u32>,
+    shapes: Vec<Option<(u64, u32)>>,
     spawned: usize,
+    members: usize,
     buffers: [BufferId; COPIES as usize],
     stale: u32,
+    used: usize,
 }
 
 impl GuideList {
-    pub fn add(&mut self, instance: usize, transform: [f32; 12], mask: u32) -> usize {
+    pub fn add(
+        &mut self,
+        instance: usize,
+        transform: [f32; 12],
+        (blas, geometry): (u64, u32),
+        mask: u32,
+    ) -> usize {
         self.instances.push(instance as u32);
         self.records.push(GuideRecord {
             now: transform,
             before: transform,
-            mask,
-            padding: [0; 3],
+            packed: geometry | mask << 24,
+            tint: NEUTRAL_TINT,
+            blas,
         });
         self.records.len() - 1
     }
 
-    fn place(&mut self, instance: usize, transform: Option<Affine3A>, masks: &[u32]) -> bool {
-        let Ok(slot) = self.instances.binary_search(&(instance as u32)) else {
-            return false;
-        };
-        self.records[slot].place(transform, masks[slot]);
-        true
+    pub fn len(&self) -> usize {
+        self.records.len()
     }
 
-    pub fn reserve(&mut self, count: usize) -> usize {
+    pub fn reserve(&mut self, members: usize) -> usize {
         let first = self.records.len();
-        self.records.resize(first + count, GuideRecord::zeroed());
+        self.records.resize(first + members, GuideRecord::zeroed());
         first
     }
 
-    fn pass_frame(&mut self) {
-        for record in &mut self.records {
+    fn place(&mut self, instance: usize, transform: Option<Affine3A>, packed: &[u32]) -> bool {
+        let Ok(slot) = self.instances.binary_search(&(instance as u32)) else {
+            return false;
+        };
+        self.records[slot].place(transform, packed[slot]);
+        true
+    }
+
+    fn pass_frame(&mut self, count: usize) {
+        for record in &mut self.records[..count] {
             record.before = record.now;
         }
     }
 }
 
 impl Guides {
-    pub fn new(gpu: &mut Gpu, mut list: GuideList, room: usize) -> Result<Self> {
+    pub fn new(
+        gpu: &mut Gpu,
+        mut list: GuideList,
+        [room, crowd]: [usize; 2],
+        shapes: Vec<Option<(u64, u32)>>,
+    ) -> Result<Self> {
         let spawned = list.reserve(room);
+        let members = list.reserve(crowd);
         let size = (list.records.len().max(1) * size_of::<GuideRecord>()) as u64;
         Ok(Self {
+            used: crowd,
             spawned,
-            masks: list.records.iter().map(|record| record.mask).collect(),
+            members,
+            packed: list.records[..members]
+                .iter()
+                .map(|record| record.packed)
+                .collect(),
+            shapes,
             list,
             buffers: [
-                gpu.create_buffer(size, BufferKind::Upload)?,
-                gpu.create_buffer(size, BufferKind::Upload)?,
+                gpu.create_buffer(size, BufferKind::Shared)?,
+                gpu.create_buffer(size, BufferKind::Shared)?,
             ],
             stale: COPIES,
         })
     }
 
     pub fn place(&mut self, instance: usize, transform: Option<Affine3A>) {
-        if self.list.place(instance, transform, &self.masks) {
+        if self.list.place(instance, transform, &self.packed) {
             self.stale = COPIES + 1;
         }
+    }
+
+    pub fn crowd(&mut self) -> Crowd<'_> {
+        self.stale = COPIES + 1;
+        Crowd::new(
+            &mut self.list.records[self.members..],
+            &self.shapes,
+            &mut self.used,
+        )
+    }
+
+    pub fn unused(&self) -> usize {
+        self.list.records.len() - self.members - self.used
+    }
+
+    pub fn shape(&self, mesh: usize) -> Option<(u64, u32)> {
+        self.shapes.get(mesh).copied()?
     }
 
     pub fn spawned(&self) -> usize {
         self.spawned
     }
 
-    pub fn spawn(&mut self, slot: usize, transform: Affine3A, mask: u32) {
+    pub fn spawn(&mut self, slot: usize, transform: Affine3A, (blas, geometry): (u64, u32), mask: u32) {
         let now = matrix_rows(&transform);
-        self.masks[self.spawned + slot] = mask;
-        self.list.records[self.spawned + slot] = GuideRecord {
+        let record = GuideRecord {
             now,
             before: now,
-            mask,
-            padding: [0; 3],
+            packed: geometry | mask << 24,
+            tint: NEUTRAL_TINT,
+            blas,
         };
+        self.packed[self.spawned + slot] = record.packed;
+        self.list.records[self.spawned + slot] = record;
         self.stale = COPIES + 1;
     }
 
     pub fn place_spawned(&mut self, slot: usize, transform: Option<Affine3A>) {
         let index = self.spawned + slot;
-        self.list.records[index].place(transform, self.masks[index]);
+        self.list.records[index].place(transform, self.packed[index]);
         self.stale = COPIES + 1;
     }
-
     pub fn upload(&mut self, gpu: &mut Gpu) -> Result<()> {
         if self.stale > 0 {
             self.stale -= 1;
             let buffer = self.buffers[gpu.frame_slot()];
-            gpu.write(buffer, 0, bytemuck::cast_slice(&self.list.records))?;
-            self.list.pass_frame();
+            let count = self.members + self.used;
+            gpu.write(buffer, 0, bytemuck::cast_slice(&self.list.records[..count]))?;
+            self.list.pass_frame(count);
         }
         Ok(())
     }
@@ -148,17 +195,20 @@ mod tests {
     fn guided_instances_keep_their_last_place_for_motion_vectors() {
         let mut list = GuideList::default();
         let at = |x: f32| Affine3A::from_translation(Vec3::X * x);
-        list.add(4, matrix_rows(&at(1.0)), 1);
-        list.add(9, matrix_rows(&at(5.0)), 2);
-        let masks = [1, 2];
-        assert!(!list.place(5, Some(at(0.0)), &masks));
-        assert!(list.place(9, Some(at(6.0)), &masks));
+        list.add(4, matrix_rows(&at(1.0)), (0, 7), 1);
+        list.add(9, matrix_rows(&at(5.0)), (0, 8), 2);
+        let packed = [7 | 1 << 24, 8 | 2 << 24];
+        assert!(!list.place(5, Some(at(0.0)), &packed));
+        assert!(list.place(9, Some(at(6.0)), &packed));
         assert_eq!((list.records[1].now[3], list.records[1].before[3]), (6.0, 5.0));
-        list.pass_frame();
+        list.pass_frame(2);
         assert_eq!(list.records[1].before[3], 6.0);
-        list.place(9, None, &masks);
-        assert_eq!(list.records[1].mask, 0);
-        list.place(9, Some(at(20.0)), &masks);
-        assert_eq!((list.records[1].before[3], list.records[1].mask), (20.0, 2));
+        list.place(9, None, &packed);
+        assert_eq!(list.records[1].packed, 8);
+        list.place(9, Some(at(20.0)), &packed);
+        assert_eq!(
+            (list.records[1].before[3], list.records[1].packed),
+            (20.0, packed[1])
+        );
     }
 }

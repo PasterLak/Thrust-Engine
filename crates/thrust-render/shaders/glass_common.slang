@@ -16,7 +16,7 @@ struct Crossing {
 };
 
 bool isGlass(Frame* frame, Hit hit) {
-    return hit.valid && (frame->materials[frame->geometries[hit.geometry].material].flags & FLAG_GLASS) != 0;
+    return hit.valid && has(FLAG_GLASS, FLAG_GLASS) && has(frame->materials[frame->geometries[hit.geometry].material].flags, FLAG_GLASS);
 }
 
 bool isMirror(Frame* frame, Hit hit) {

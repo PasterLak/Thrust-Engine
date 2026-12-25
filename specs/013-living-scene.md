@@ -22,7 +22,7 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - `Cloth::loosen` frees the attached edge, `Cloth::pin` holds any particle at a place, `Cloth::nearest` finds the one under a hand. Cloth that lies still without wind rests and costs only the contact search.
 - A sheet of 625 particles over a table and a ball costs 0.58 ms per frame, 0.03 ms of it for finding contacts (`cost_among_things`).
 - Cost: about 0.8 ms of CPU per frame for 1485 particles on an i7-12700K. `cost_per_frame` in the tests prints it. The demo pauses cloth beyond 100 m.
-- `SceneMesh::flexible` marks a deforming mesh, `Renderer::pose` gives its vertices, the GPU copies them, refits the structure and keeps old positions for motion vectors.
+- `SceneMesh::flexible` marks a deforming mesh, `Renderer::pose` gives its vertices, the GPU copies them, refits the structure and keeps old positions for motion vectors. A pose that nobody asks for costs nothing: after `pose` a mesh is uploaded, copied and refitted for two frames, the second clears its motion. Ask only for the meshes that change.
 
 ## Water
 - The primary ray that meets water in less than 7 m of depth continues as one refracted ray and shades the real bed.
@@ -57,7 +57,6 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 
 ## Autumn
 - `Environment::autumn` (0 to 1) turns leaves of `MaterialFlags::TURNS` yellow to red, each tree and leaf in its own time, and dries the grass. `Motion::Litter` shows a mesh of fallen leaves once autumn passes its share and hides it under snow. `Motion::Bloom` drops flowers in autumn and under snow.
-
 ## Volumes
 - `Renderer::set_volumes` takes the `VolumeEmitter`s of the moment: smoke, steam, dust, fire. A kind is only numbers, never engine code: where it starts, direction, reach, radius, spread, speed, how far the wind carries it (`drift`) and a `VolumeMedium` with colour, density, glow and `flame`. `puffs` from 0 to 1 breaks a steady plume into single clouds. `seed` also varies how a plume leans and swings, so neighbours never move alike. The default is chimney smoke.
 - `volumes.slang` marches each plume near the ray, lit by sun and sky. Glow fades towards the end of the reach and lights only the plume itself: a fire also needs a `LightSource`. `flame` above 0 replaces smoke with tongues that thin out upwards and shift from yellow to red, over a bed of coals. It scales their light, so a fire can die down.

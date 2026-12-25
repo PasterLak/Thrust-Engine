@@ -1,0 +1,145 @@
+use crate::device::{Gpu, PipelineId};
+use crate::failed;
+use crate::progress::PipelineProgress;
+use ash::vk;
+use std::sync::Arc;
+use std::thread::{Builder, JoinHandle};
+use thrust_core::{Error, Result, bytemuck, parallel};
+
+#[derive(Clone)]
+struct Compiler {
+    device: ash::Device,
+    layout: vk::PipelineLayout,
+    cache: vk::PipelineCache,
+    progress: Arc<PipelineProgress>,
+}
+
+struct Job {
+    first: usize,
+    count: usize,
+    work: JoinHandle<Result<Vec<vk::Pipeline>>>,
+}
+
+#[derive(Default)]
+pub(crate) struct PipelineWork {
+    jobs: Vec<Job>,
+}
+
+impl PipelineWork {
+    pub fn destroy(&mut self, device: &ash::Device) {
+        for job in self.jobs.drain(..) {
+            for pipeline in job.work.join().into_iter().flatten().flatten() {
+                unsafe { device.destroy_pipeline(pipeline, None) };
+            }
+        }
+    }
+}
+
+impl Compiler {
+    fn compile(&self, code: &[u32], constants: &[u32]) -> Result<vk::Pipeline> {
+        let entries: Vec<_> = (0..constants.len() as u32)
+            .map(|id| vk::SpecializationMapEntry {
+                constant_id: id,
+                offset: id * 4,
+                size: 4,
+            })
+            .collect();
+        let special = vk::SpecializationInfo::default()
+            .map_entries(&entries)
+            .data(bytemuck::cast_slice(constants));
+        let info = vk::ShaderModuleCreateInfo::default().code(code);
+        let module =
+            unsafe { self.device.create_shader_module(&info, None) }.map_err(failed("create shader"))?;
+        let stage = vk::PipelineShaderStageCreateInfo::default()
+            .stage(vk::ShaderStageFlags::COMPUTE)
+            .module(module)
+            .name(c"main")
+            .specialization_info(&special);
+        let info = [vk::ComputePipelineCreateInfo::default()
+            .stage(stage)
+            .layout(self.layout)];
+        let result = unsafe { self.device.create_compute_pipelines(self.cache, &info, None) };
+        unsafe { self.device.destroy_shader_module(module, None) };
+        self.progress.finish_one();
+        Ok(result.map_err(|(_, error)| failed("create pipeline")(error))?[0])
+    }
+}
+
+fn compile_all(compiler: &Compiler, shaders: &[Vec<u32>], constants: &[u32]) -> Result<Vec<vk::Pipeline>> {
+    parallel::map(shaders, |code| compiler.compile(code, constants))
+}
+
+impl Gpu {
+    fn compiler(&self, count: usize) -> Compiler {
+        self.progress.expect(count);
+        Compiler {
+            device: self.context.device.clone(),
+            layout: self.layout,
+            cache: self.pipeline_cache,
+            progress: Arc::clone(&self.progress),
+        }
+    }
+
+    pub fn create_pipelines(&mut self, shaders: &[Vec<u32>], constants: &[u32]) -> Result<Vec<PipelineId>> {
+        let compiler = self.compiler(shaders.len());
+        let created = compile_all(&compiler, shaders, constants)?;
+        let first = self.pipelines.len() as u32;
+        self.pipelines.extend(created);
+        Ok((first..self.pipelines.len() as u32).map(PipelineId).collect())
+    }
+
+    pub fn start_pipelines(
+        &mut self,
+        shaders: Vec<Vec<u32>>,
+        constants: Vec<u32>,
+    ) -> Result<Vec<PipelineId>> {
+        let (first, count, compiler) = (self.pipelines.len(), shaders.len(), self.compiler(shaders.len()));
+        let work = move || compile_all(&compiler, &shaders, &constants);
+        let work = Builder::new()
+            .name("pipelines".into())
+            .spawn(work)
+            .map_err(Error::wrap("gpu.pipelines", "compiler thread"))?;
+        self.work.jobs.push(Job { first, count, work });
+        self.pipelines.resize(first + count, vk::Pipeline::null());
+        Ok((first..first + count).map(|id| PipelineId(id as u32)).collect())
+    }
+
+    pub fn pipelines_ready(&mut self) -> Result<bool> {
+        if self.work.jobs.iter().any(|job| !job.work.is_finished()) {
+            return Ok(false);
+        }
+        self.finish_pipelines().map(|()| true)
+    }
+
+    pub fn finish_pipelines(&mut self) -> Result<()> {
+        if self.work.jobs.is_empty() {
+            return Ok(());
+        }
+        for job in std::mem::take(&mut self.work.jobs) {
+            let stopped = |_| Error::new("gpu.pipelines", "the compiler thread stopped");
+            let created = job.work.join().map_err(stopped)??;
+            self.pipelines[job.first..job.first + job.count].copy_from_slice(&created);
+        }
+        self.keep_pipelines()
+    }
+
+    pub fn replace_pipelines(
+        &mut self,
+        ids: &[PipelineId],
+        shaders: &[Vec<u32>],
+        constants: &[u32],
+    ) -> Result<()> {
+        let compiler = self.compiler(shaders.len());
+        let created = compile_all(&compiler, shaders, constants)?;
+        self.swap_pipelines(ids, &created)
+    }
+
+    pub(crate) fn swap_pipelines(&mut self, ids: &[PipelineId], created: &[vk::Pipeline]) -> Result<()> {
+        self.wait_idle()?;
+        for (id, new) in ids.iter().zip(created) {
+            let old = std::mem::replace(&mut self.pipelines[id.0 as usize], *new);
+            unsafe { self.context.device.destroy_pipeline(old, None) };
+        }
+        Ok(())
+    }
+}

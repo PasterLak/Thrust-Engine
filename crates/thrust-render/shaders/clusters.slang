@@ -9,6 +9,8 @@ static const uint NO_INSTANCE = 0xffffffff;
 static const uint TRACED_BIT = 1u << 29;
 static const uint CLUSTER_GEOMETRY = 0xffffff;
 static const uint CLUSTER_CUTOUT = 1u << 31;
+static const uint MESH_DRIPS = 1;
+static const uint MESH_UNBOUNDED = 2;
 static const uint DRAW_ROW = 256;
 static const uint2 PYRAMID_SIZE = uint2(512, 256);
 static const uint PYRAMID_LEVELS = 6;
@@ -38,6 +40,24 @@ bool outsideView(Frame* frame, float3 center, float radius) {
     float2 open = float2(frame->tanX, frame->tanY) * margin;
     float2 aside = abs(float2(dot(offset, frame->right), dot(offset, frame->up)));
     return any(aside > ahead * open + radius * sqrt(1.0 + open * open));
+}
+
+bool reachesView(Frame* frame, float3 center, float radius) {
+    static const float SLACK = 1.04;
+    float3 offset = center - frame->eye;
+    float3 away = -frame->lightDirection;
+    float2 open = float2(frame->tanX, frame->tanY) * SLACK;
+    float3 inward[5] = {
+        frame->forward,
+        frame->forward * open.x - frame->right,
+        frame->forward * open.x + frame->right,
+        frame->forward * open.y - frame->up,
+        frame->forward * open.y + frame->up,
+    };
+    for (int i = 0; i < 5; i++) {
+        if (dot(offset, inward[i]) < -radius * length(inward[i]) && dot(away, inward[i]) <= 0.0) return false;
+    }
+    return true;
 }
 
 bool screenBounds(Frame* frame, float4 columns[4], float3 center, float radius, out float2 from, out float2 to) {

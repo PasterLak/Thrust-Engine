@@ -83,6 +83,10 @@ fn busy() -> Error {
 }
 
 impl Pool {
+    pub fn geometry(&self) -> BufferId {
+        self.geometry
+    }
+
     fn queue(&mut self, target: BufferId, offset: u64, bytes: &[u8]) {
         let source = self.pending.len() as u64;
         self.pending.extend_from_slice(bytes);
