@@ -1,6 +1,7 @@
 mod backdrop;
 mod cluster;
 mod etc2;
+mod faces;
 mod fur;
 mod light_profile;
 mod mesh;
@@ -20,6 +21,7 @@ mod without_meshopt;
 
 pub use backdrop::{Backdrop, BackdropSun};
 pub use cluster::{Cluster, Clusters, add_coarse, bounding_sphere, build_clusters};
+pub use faces::morph_names;
 pub use fur::Fur;
 pub use light_profile::{LightProfile, PROFILE_COLUMNS, PROFILE_ROWS};
 pub use mesh::{Mesh, Vertex, decode_normal, encode_normal};

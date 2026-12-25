@@ -11,6 +11,7 @@ mod packed;
 mod player;
 mod pose;
 mod retarget;
+mod speech;
 mod springs;
 mod strides;
 #[cfg(test)]
@@ -32,6 +33,7 @@ pub use packed::{PackedClip, Shell};
 pub use player::{Cue, Motion, Player, State, Step};
 pub use pose::Pose;
 pub use retarget::Retarget;
+pub use speech::{Mouth, Speech, Viseme, Visemes, expressions};
 pub use springs::{Bumper, SpringDesc, Springs};
 pub use strides::Stride;
 pub use timeline::{

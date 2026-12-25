@@ -44,6 +44,14 @@ impl Clip {
         Err(broken("no samples"))
     }
 
+    pub fn samples(&self) -> &[f32] {
+        &self.samples
+    }
+
+    pub fn rate(&self) -> f32 {
+        self.rate
+    }
+
     pub fn seconds(&self) -> f32 {
         self.samples.len() as f32 / self.rate
     }
