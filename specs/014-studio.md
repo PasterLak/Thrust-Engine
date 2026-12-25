@@ -38,7 +38,7 @@ A `VEIL` material goes on an octahedron of radius 1 with `Visibility::Veil`. It 
 `Motion::Drift` moves small instances on the GPU: they rise and fade in and out over `life`, circle the origin with `turn` and wander by `wander`. 10000 dots cost no CPU time.
 
 ### Input
-`Key::Interact` is E, `Key::Crouch` is left Ctrl, `Key::SecondClick` the right mouse button. `Input::scroll` holds the wheel lines of the frame.
+`Key::Interact` is E, `Key::Crouch` is left Ctrl, `Key::SecondClick` the right mouse button, `Key::MiddleClick` the middle one, `Key::Extra` is Q. `Input::scroll` holds the wheel lines of the frame.
 
 ## Acceptance
 - The picture and the frame time of other projects do not change.

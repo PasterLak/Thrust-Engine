@@ -2,6 +2,7 @@ use crate::layout::{Layout, Repeats, turning};
 use crate::typing::MOST_TYPED;
 use crate::{GAMEPADS, Gamepad, GamepadState};
 use crate::{Modifiers, Stroke, Touch};
+use std::ops::{Index, IndexMut};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(usize)]
@@ -37,17 +38,42 @@ pub enum Key {
     Photo,
     Capture,
     Light,
+    Extra,
+    MiddleClick,
 }
 
-const KEY_COUNT: usize = Key::Light as usize + 1;
+const KEY_COUNT: usize = Key::MiddleClick as usize + 1;
+
+#[derive(Clone, Copy)]
+struct Keys([bool; KEY_COUNT]);
+
+impl Default for Keys {
+    fn default() -> Self {
+        Self([false; KEY_COUNT])
+    }
+}
+
+impl Index<usize> for Keys {
+    type Output = bool;
+
+    fn index(&self, slot: usize) -> &bool {
+        &self.0[slot]
+    }
+}
+
+impl IndexMut<usize> for Keys {
+    fn index_mut(&mut self, slot: usize) -> &mut bool {
+        &mut self.0[slot]
+    }
+}
 
 #[derive(Default)]
 pub struct Input {
-    held: [bool; KEY_COUNT],
-    pressed: [bool; KEY_COUNT],
+    held: Keys,
+    pressed: Keys,
     gamepads: [Option<Gamepad>; GAMEPADS],
     gamepad_last: bool,
-    button_held: [bool; KEY_COUNT],
+    button_held: Keys,
     repeats: Repeats,
     pub look: [f32; 2],
     pub cursor: [f32; 2],
@@ -110,7 +136,7 @@ impl Input {
     }
 
     pub fn play(&mut self, layout: &Layout, delta: f32) {
-        self.button_held = [false; KEY_COUNT];
+        self.button_held = Keys::default();
         if layout.is_empty() {
             return;
         }
@@ -128,7 +154,7 @@ impl Input {
     }
 
     pub fn end_frame(&mut self) {
-        self.pressed = [false; KEY_COUNT];
+        self.pressed = Keys::default();
         self.gamepads.iter_mut().flatten().for_each(Gamepad::end_frame);
         self.look = [0.0; 2];
         self.scroll = 0.0;
@@ -153,8 +179,8 @@ impl Input {
     }
 
     pub(crate) fn release_all(&mut self) {
-        self.held = [false; KEY_COUNT];
-        self.button_held = [false; KEY_COUNT];
+        self.held = Keys::default();
+        self.button_held = Keys::default();
         self.modifiers = Modifiers::default();
         self.touches.clear();
         self.pointer = None;
@@ -169,6 +195,17 @@ impl Input {
 mod tests {
     use super::*;
     use crate::Button;
+
+    #[test]
+    fn every_key_has_its_own_slot() {
+        let mut input = Input::default();
+        input.set(Key::MiddleClick, true);
+        assert!(input.held(Key::MiddleClick) && input.pressed(Key::MiddleClick));
+        assert!(!input.held(Key::Extra) && !input.held(Key::Light));
+        input.end_frame();
+        input.set(Key::Extra, true);
+        assert!(input.pressed(Key::Extra) && !input.pressed(Key::MiddleClick));
+    }
 
     #[test]
     fn press_is_reported_once_and_hold_persists() {

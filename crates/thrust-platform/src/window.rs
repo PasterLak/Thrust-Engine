@@ -384,6 +384,11 @@ impl<H: Host> ApplicationHandler for Runner<'_, H> {
                 button: MouseButton::Right,
                 ..
             } => self.input.set(Key::SecondClick, state == ElementState::Pressed),
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Middle,
+                ..
+            } => self.input.set(Key::MiddleClick, state == ElementState::Pressed),
             WindowEvent::MouseWheel { delta, .. } => {
                 self.input.scroll += match delta {
                     MouseScrollDelta::LineDelta(_, lines) => lines,
@@ -462,6 +467,7 @@ fn map_key(code: KeyCode) -> Option<Key> {
         KeyCode::KeyE => Key::Interact,
         KeyCode::KeyP => Key::Photo,
         KeyCode::KeyL => Key::Light,
+        KeyCode::KeyQ => Key::Extra,
         KeyCode::ControlLeft => Key::Crouch,
         KeyCode::Digit1 => Key::Preset1,
         KeyCode::Digit2 => Key::Preset2,
