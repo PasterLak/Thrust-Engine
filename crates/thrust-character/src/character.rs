@@ -9,6 +9,10 @@ use thrust_core::{Error, Result};
 use thrust_physics::Place;
 use thrust_reflect::reflect;
 
+mod camera;
+
+use camera::ahead;
+
 const IDLE: usize = 0;
 const MOVING: usize = 1;
 const FLYING: usize = 2;
@@ -18,7 +22,6 @@ const COYOTE: f32 = 0.1;
 const BUFFER: f32 = 0.12;
 const FIRMNESS: f32 = 16.0;
 const DEEPEST: f32 = 0.32;
-const STEEPEST: [f32; 2] = [-1.2, 1.3];
 
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
@@ -92,6 +95,7 @@ pub struct Outcome {
     pub velocity: Vec3,
     pub eye: Vec3,
     pub forward: Vec3,
+    pub roll: f32,
     pub jumped: bool,
     pub landed: Option<f32>,
     pub falls: bool,
@@ -112,9 +116,10 @@ pub struct Memory {
     pub down: bool,
     pub started: bool,
     pub rising: f32,
+    pub lean: Quat,
 }
 
-reflect!(struct Memory { yaw, look, velocity, flight, wish, state, phase, dip, pivot, distance, down, started, rising });
+reflect!(struct Memory { yaw, look, velocity, flight, wish, state, phase, dip, pivot, distance, down, started, rising, lean });
 
 pub struct Character {
     pub settings: Settings,
@@ -139,10 +144,6 @@ fn nearer(from: f32, to: f32) -> f32 {
 
 fn eased(rate: f32, delta: f32) -> f32 {
     1.0 - (-rate * delta).exp()
-}
-
-fn ahead(yaw: f32, pitch: f32) -> Vec3 {
-    Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-pitch) * Vec3::Z
 }
 
 impl Character {
@@ -216,15 +217,17 @@ impl Character {
 
     pub fn shift(&mut self, shift: Shift) {
         let way = shift.meters();
-        self.feet -= way;
-        self.memory.pivot -= way;
+        let inside = self.memory.lean.inverse() * way;
+        self.feet -= inside;
+        self.memory.pivot -= inside;
         for place in self.places.iter_mut().flatten() {
             place.1 -= way;
         }
     }
 
     pub fn place(&self) -> Affine3A {
-        Affine3A::from_rotation_translation(Quat::from_rotation_y(self.memory.yaw), self.feet)
+        let lean = self.memory.lean;
+        Affine3A::from_rotation_translation(lean * Quat::from_rotation_y(self.memory.yaw), lean * self.feet)
     }
 
     pub fn matrices(&self) -> &[Affine3A] {
@@ -243,6 +246,22 @@ impl Character {
         &self.turns
     }
 
+    pub fn up(&self) -> Vec3 {
+        self.memory.lean * Vec3::Y
+    }
+
+    pub fn stand_along(&mut self, up: Vec3) {
+        let Some(up) = up.try_normalize() else {
+            return;
+        };
+        let old = self.memory.lean;
+        let now = (Quat::from_rotation_arc(self.up(), up) * old).normalize();
+        let between = now.inverse() * old;
+        self.feet = between * self.feet;
+        self.memory.pivot = between * self.memory.pivot;
+        self.memory.lean = now;
+    }
+
     pub fn step(
         &mut self,
         input: &Input,
@@ -251,6 +270,12 @@ impl Character {
         around: &mut Around<'_>,
         mut heard: impl FnMut(u32),
     ) -> Outcome {
+        let lean = self.memory.lean;
+        let contact = &Contact {
+            feet: lean.inverse() * contact.feet,
+            velocity: lean.inverse() * contact.velocity,
+            grounded: contact.grounded,
+        };
         self.turn_view(input);
         self.feet = contact.feet;
         let mut outcome = Outcome::default();
@@ -266,14 +291,8 @@ impl Character {
         self.drive(input, contact, delta, &mut outcome);
         self.animate(contact, delta, around, &mut heard);
         self.film(delta, around, &mut outcome);
-        outcome.velocity = self.memory.velocity;
+        outcome.velocity = lean * self.memory.velocity;
         outcome
-    }
-
-    fn turn_view(&mut self, input: &Input) {
-        let look = &mut self.memory.look;
-        look.x = nearer(0.0, look.x + input.look.x);
-        look.y = (look.y + input.look.y).clamp(STEEPEST[0], STEEPEST[1]);
     }
 
     fn drive(&mut self, input: &Input, contact: &Contact, delta: f32, outcome: &mut Outcome) {
@@ -363,13 +382,14 @@ impl Character {
         self.memory.state = self.player.state() as u32;
         self.memory.phase = self.player.phase();
         let turned = Quat::from_rotation_y(self.memory.yaw);
+        let lean = self.memory.lean;
         if !flies {
             let feet = contact.feet;
             pose.stand(skeleton, &mut self.stance, delta, |foot| {
-                let found = (around.ground)(feet + turned * foot)?;
+                let found = (around.ground)(lean * (feet + turned * foot))?;
                 Some(Ground {
                     height: found.height - feet.y,
-                    normal: turned.inverse() * found.normal,
+                    normal: (lean * turned).inverse() * found.normal,
                 })
             });
         } else {
@@ -421,35 +441,6 @@ impl Character {
         }
     }
 
-    fn film(&mut self, delta: f32, around: &mut Around<'_>, outcome: &mut Outcome) {
-        let (settings, memory) = (&self.settings, &mut self.memory);
-        let down = memory.down;
-        let base = if down {
-            self.places[0][self.body.hips].1 - Vec3::Y * 0.7
-        } else {
-            self.feet
-        };
-        if memory.pivot.distance_squared(base) > 9.0 {
-            memory.pivot = base;
-        }
-        let share = vec3(eased(24.0, delta), eased(9.0, delta), eased(24.0, delta));
-        memory.pivot += (base - memory.pivot) * share;
-        let forward = ahead(memory.look.x, memory.look.y);
-        let side = Quat::from_rotation_y(memory.look.x);
-        let center = memory.pivot + Vec3::Y * settings.pivot.y;
-        let aside = side * vec3(settings.pivot.x, 0.0, settings.pivot.z);
-        let shoulder = center + aside * (around.free_way)(center, center + aside);
-        let back = shoulder - forward * settings.distance;
-        let free = (around.free_way)(shoulder, back) * settings.distance;
-        memory.distance = if free < memory.distance {
-            free
-        } else {
-            memory.distance + (free - memory.distance) * eased(4.0, delta)
-        };
-        outcome.eye = shoulder - forward * memory.distance;
-        outcome.forward = forward;
-    }
-
     pub fn fall(&mut self) {
         self.memory.down = true;
     }
@@ -458,7 +449,7 @@ impl Character {
         self.turn_view(input);
         self.memory.velocity = Vec3::ZERO;
         let back = self.place().inverse();
-        let turn = Quat::from_rotation_y(-self.memory.yaw);
+        let turn = (self.memory.lean * Quat::from_rotation_y(self.memory.yaw)).inverse();
         for (joint, place) in places.iter().enumerate() {
             self.pose.put(
                 &self.skeleton,
@@ -474,7 +465,8 @@ impl Character {
     }
 
     pub fn rise(&mut self, feet: Vec3) {
-        let hips = self.places[0][self.body.hips].1;
+        let stands = self.memory.lean.inverse();
+        let (hips, feet) = (stands * self.places[0][self.body.hips].1, stands * feet);
         let shift = Quat::from_rotation_y(-self.memory.yaw) * (feet - self.feet);
         self.pose.joints[self.body.hips].position -= shift;
         self.feet = feet;

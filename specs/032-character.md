@@ -9,6 +9,7 @@ A person that walks, runs, jumps, falls and gets up in any game or editor, with 
 - Input: `walk.x` right, `walk.y` ahead as the camera sees it, `look` in radians, `x` left, `y` up. A jump is accepted 0.12 s too early and 0.1 s too late.
 - Animation: stand, walk and run by speed, rise and drop, crouch. Steps follow the real speed, so feet do not slide. Feet stand on steps, knees give at a landing, the head follows the view.
 - `place` and `matrices` go to `Renderer::guide` and `actor`. Footsteps come as `LEFT_STEP` and `RIGHT_STEP`.
+- `stand_along` gives the direction up, for small planets, ships and tunnels with their own gravity. Call it before `step` with the way from the centre to the feet. Speed, view and pose turn along with it. All places, velocities and turns stay those of the world. `Ground::height` is the share of the point along `up`. `Outcome::roll` goes to `Renderer::roll`, because `View` has no direction up of its own.
 - `shift` follows a moved origin (`031-large-worlds.md`).
 - `Memory` is plain data with type data. `restore` brings movement, camera and pose back after a save or a script reload.
 
@@ -27,5 +28,6 @@ Made by code at start: two smooth meshes, 17 joints, no files and no foreign lic
 - Getting up is one movement for all lying poses.
 
 ## Acceptance
+- `cargo run --release -p thrust-character --example small_planet` walks and jumps once around a planet of 9 m radius. A test compares such a walk with one on level ground.
 - Tests of the crate: feet hold while walking and running, view directions, jump and landing, equal poses after `restore`, getting up. `Doll` falls and rests in a foreign rapier world.
 - `cargo run --release -p thrust-character --example third_person` walks, climbs steps, runs, jumps, is knocked down and gets up, with no renderer problems.

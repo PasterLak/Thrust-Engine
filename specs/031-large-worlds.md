@@ -42,7 +42,7 @@ A world without edges. The picture and the physics are as exact a million kilome
 - In `thrust-render` the pool is reserved by `SceneDesc::ground_patches`, because every patch has its own ray tracing structure and instance. The GPU slides the vertices (`soil.slang`) and builds a structure again when its patch is new. While a patch only slides, the structure is refitted. Patches that keep their shape cost nothing. One patch takes 0.2 MB, most of it the structure: 1024 patches need 194 MB. Shadows, reflections and bounced light see the ground without extra maps.
 - `Ground::above` tells how high a place is above the ground. `RigidBodies::follow_ground` with `GroundTiles` keeps at most 64 colliders of 32 by 32 m around the given places, so bodies roll on the same ground that is drawn (within 2 cm).
 - The ground throws shadows: near ones into the cascades, far ones into one map of 2048 by 2048 (8 MB, only with a ground) over at least 16 km around the eye. It is drawn again when the eye has moved 4 % of its reach, the star has moved or new patches have come. Things in the scene stand in the shadow of a mountain too. Cost 0.1 to 0.2 ms.
-- `Globe::pull` gives the gravity at a place, `RigidBodies::set_pull` and `Cloth::set_pull` take it. `Doll` keeps the gravity of the foreign set, the character has its own in `Settings::gravity`. The character and its camera still stand along +Y.
+- `Globe::pull` gives the gravity at a place, `RigidBodies::set_pull` and `Cloth::set_pull` take it. `Doll` keeps the gravity of the foreign set, the character has its own in `Settings::gravity` and stands along any direction (`032-character.md`).
 
 ## Order of work
 1. `Place` with property tests against exact whole numbers.

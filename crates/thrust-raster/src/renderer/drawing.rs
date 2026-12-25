@@ -51,7 +51,7 @@ struct Angle {
 impl<B: Backend> Renderer<B> {
     pub fn render(&mut self, view: &View, environment: &Environment) -> Result<()> {
         let shot = Shot {
-            eyes: &[Eye::on_monitor(view, self.device.output())],
+            eyes: &[Eye::on_monitor(view, self.roll, self.device.output())],
             layers: &[],
             edges: DARK_EDGES,
             time: view.time,

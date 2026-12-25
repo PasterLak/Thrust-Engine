@@ -193,3 +193,74 @@ fn a_wish_becomes_input_that_leads_there_from_any_view() {
         );
     }
 }
+
+#[test]
+fn a_walk_around_a_small_planet_is_a_walk_on_level_ground() {
+    const RADIUS: f32 = 20.0;
+    let mut level = Try::new(|_| 0.0);
+    let mut round = Try::new(|_| 0.0);
+    let frames = (RADIUS * std::f32::consts::TAU / WALK.speed / FRAME) as usize;
+    round.contact.feet = Vec3::Y * RADIUS;
+    let mut around = Around {
+        ground: &mut |place: Vec3| {
+            Some(Ground {
+                height: RADIUS,
+                normal: place.normalize(),
+            })
+        },
+        free_way: &mut |_, _| 1.0,
+    };
+    let (mut far, mut lowest) = (0.0f32, RADIUS);
+    for _ in 0..frames + 60 {
+        level.step(walk(0.0, 1.0));
+        let character = &mut round.character;
+        character.stand_along(round.contact.feet);
+        let out = character.step(&walk(0.0, 1.0), &round.contact, FRAME, &mut around, |_| {});
+        let up = character.up();
+        assert!(up.dot(round.contact.feet.normalize()) > 0.9999);
+        let side = out.forward.cross(Vec3::Y).normalize_or(Vec3::X);
+        let right = side * out.roll.cos() + side.cross(out.forward) * out.roll.sin();
+        assert!(right.dot(up).abs() < 1e-3 && right.cross(out.forward).dot(up) > 0.0);
+        assert!((out.eye - round.contact.feet).dot(up) > 0.8);
+        assert!((character.place().transform_vector3(Vec3::Y) - up).length() < 1e-4);
+        let head = character.joint(character.body.head).translation;
+        far = far.max(
+            (head.length() - RADIUS - level.character.joint(level.character.body.head).translation.y).abs(),
+        );
+        round.contact.velocity = out.velocity;
+        round.contact.feet = (round.contact.feet + out.velocity * FRAME).normalize() * RADIUS;
+        lowest = lowest.min(round.contact.feet.y);
+    }
+    assert!(far < 0.05, "{far}");
+    assert!(lowest < -RADIUS * 0.999, "{lowest}");
+}
+
+#[test]
+fn a_leaning_character_falls_and_gets_up() {
+    let mut test = Try::new(|_| 0.0);
+    let up = vec3(0.6, -0.3, 0.5).normalize();
+    test.character.stand_along(up);
+    let feet = up * 3.0;
+    let mut around = Around {
+        ground: &mut |_| None,
+        free_way: &mut |_, _| 1.0,
+    };
+    let contact = Contact {
+        feet,
+        grounded: true,
+        ..Contact::default()
+    };
+    test.character
+        .step(&Input::default(), &contact, FRAME, &mut around, |_| {});
+    let places = test.character.places()[0].to_vec();
+    test.character.fall();
+    test.character.lie(&Input::default(), &places, FRAME, &mut around);
+    for (before, after) in places.iter().zip(test.character.places()[0]) {
+        assert!(before.1.distance(after.1) < 1e-3);
+        assert!(before.0.dot(after.0).abs() > 0.9999);
+    }
+    test.character.rise(feet);
+    let hips = test.character.body.hips;
+    let risen = Vec3::from(test.character.joint(hips).translation);
+    assert!(risen.distance(feet) < 1.3, "{risen}");
+}

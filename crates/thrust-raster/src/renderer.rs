@@ -65,6 +65,7 @@ pub struct Renderer<B: Backend> {
     globes: Globes<B>,
     soil: Option<Soil<B>>,
     surface_shaders: u8,
+    roll: f32,
 }
 
 const SMALLEST_SCALE: f32 = 0.5;
@@ -112,6 +113,7 @@ impl<B: Backend> Renderer<B> {
             globes: Globes::new(&device)?,
             soil: None,
             surface_shaders: 0,
+            roll: 0.0,
             scale: controller(&limits, &quality),
             shadows: Shadows::new(),
             lamp_shadows: LampShadows::new(0),
@@ -315,6 +317,10 @@ impl<B: Backend> Renderer<B> {
         self.device.make_current()?;
         let scene = self.scene.as_mut().ok_or_else(no_scene)?;
         scene.set_material(&self.device, id, material)
+    }
+
+    pub fn roll(&mut self, radians: f32) {
+        self.roll = radians;
     }
 
     pub fn add_surface_shader(&mut self, shader: &SurfaceShader) -> Result<usize> {
