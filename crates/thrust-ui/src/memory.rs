@@ -1,3 +1,4 @@
+use crate::fields::Caret;
 use crate::ui::{Ui, holds};
 use crate::{Look, Pen, Rect, UiInput};
 use std::collections::HashMap;
@@ -56,7 +57,10 @@ pub struct Memory {
     pub(crate) grabbed: Option<u64>,
     pub(crate) fresh: bool,
     pub(crate) editing: Option<u64>,
-    pub(crate) caret: usize,
+    pub(crate) edited: Option<u64>,
+    pub(crate) caret: Caret,
+    pub(crate) shift: f32,
+    pub(crate) copied: Option<String>,
     pub(crate) glow: Table<f32>,
     pub(crate) heights: Table<f32>,
     pub(crate) scrolls: Table<f32>,
@@ -103,6 +107,10 @@ impl Memory {
         self.editing.is_some()
     }
 
+    pub fn copied(&mut self) -> Option<String> {
+        self.copied.take()
+    }
+
     pub fn takes_pointer(&self) -> bool {
         let over = |pointer: [f32; 2]| self.layers.iter().any(|layer| holds(layer.place, pointer));
         self.grabbed.is_some() || self.pointer.is_some_and(over)
@@ -146,6 +154,7 @@ impl Memory {
             self.grabbed = None;
         }
         self.was_down = input.down;
+        self.edited = self.edited.filter(|_| self.editing.is_some());
         if self.hovered == self.before && self.hovered.is_some() {
             self.hover_time += input.delta;
         } else {

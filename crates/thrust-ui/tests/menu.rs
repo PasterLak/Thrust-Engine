@@ -1,4 +1,4 @@
-use thrust_ui::{Color, Edit, Look, Memory, Pen, Place, Rect, Slide, Tile, Ui, UiInput};
+use thrust_ui::{Color, Edit, Look, Memory, Pen, Place, Rect, Slide, Step, Tile, Ui, UiInput};
 
 const SIZE: [f32; 2] = [1280.0, 1080.0];
 
@@ -108,6 +108,7 @@ impl Game {
             self.input.step = [0; 2];
             (self.input.accept, self.input.back) = (false, false);
             self.input.edits.clear();
+            self.input.pasted.clear();
         }
     }
 
@@ -255,10 +256,10 @@ fn text_is_written_and_mended() {
     game.run(1);
     assert_eq!(game.name, "Füñf9999");
     for edit in [
-        Edit::Home,
-        Edit::Right,
+        Edit::Move(Step::Home),
+        Edit::Move(Step::Right),
         Edit::Delete,
-        Edit::End,
+        Edit::Move(Step::End),
         Edit::Erase,
         Edit::Write('é'),
     ] {
@@ -268,6 +269,68 @@ fn text_is_written_and_mended() {
     assert_eq!(game.name, "Fñf999é");
     game.accept();
     assert!(!game.memory.takes_text());
+}
+
+#[test]
+fn a_part_of_a_text_is_chosen_copied_and_replaced() {
+    let mut game = Game::new();
+    game.name = "ab été".into();
+    game.click("Name");
+    let mut run = |edits: &[Edit], pasted: &str| {
+        game.input.edits.extend(edits);
+        game.input.pasted.push_str(pasted);
+        game.run(1);
+        (game.name.clone(), game.memory.copied())
+    };
+    let end = Edit::Move(Step::End);
+    let word = Edit::Select(Step::WordLeft);
+    assert_eq!(
+        run(&[end, word, Edit::Copy], ""),
+        ("ab été".into(), Some("été".into()))
+    );
+    assert_eq!(run(&[Edit::Move(Step::Left), Edit::Write('_')], "").0, "ab _été");
+    assert_eq!(
+        run(&[end, word, Edit::Cut], ""),
+        ("ab ".into(), Some("_été".into()))
+    );
+    assert_eq!(run(&[], " x\ty\u{7}z longer ").0, "ab x yz ");
+    assert_eq!(run(&[Edit::All], "ü").0, "ü");
+    assert_eq!(
+        run(&[Edit::Copy, Edit::All, Edit::Erase, Edit::Delete], ""),
+        (String::new(), None)
+    );
+}
+
+#[test]
+fn a_long_text_follows_the_caret_and_the_mouse_chooses() {
+    let mut game = Game::new();
+    game.name = "x".repeat(80);
+    game.click("Name");
+    game.input.edits.push(Edit::Move(Step::End));
+    game.run(2);
+    let find = |game: &Game| {
+        let mut texts = game.notes.texts.iter();
+        texts
+            .find(|(text, _)| text.starts_with("xx"))
+            .map_or([0.0; 2], |(_, place)| *place)
+    };
+    let after = find(&game);
+    game.input.edits.push(Edit::Move(Step::Home));
+    game.run(2);
+    let start = find(&game);
+    assert!(after[0] < start[0] - 100.0, "{after:?} {start:?}");
+    game.input.pointer = Some([start[0] + 1.0, start[1] - 4.0]);
+    game.run(1);
+    game.input.down = true;
+    game.run(1);
+    game.input.pointer = Some([start[0] + 60.0, start[1] - 4.0]);
+    game.run(1);
+    game.input.down = false;
+    game.run(1);
+    game.input.edits.push(Edit::Copy);
+    game.run(1);
+    let chosen = game.memory.copied().unwrap_or_default();
+    assert!((3..12).contains(&chosen.len()), "{chosen}");
 }
 
 #[test]

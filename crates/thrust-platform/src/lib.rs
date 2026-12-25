@@ -2,6 +2,7 @@ mod actions;
 #[cfg(target_os = "android")]
 #[doc(hidden)]
 pub mod android;
+mod clipboard;
 mod clock;
 mod console;
 mod cores;
@@ -41,6 +42,7 @@ mod window;
 pub use actions::{Action, Actions, Answer, Slot};
 #[cfg(target_os = "android")]
 pub use android::{data_folder, packaged_file};
+pub use clipboard::{clipboard, set_clipboard};
 pub use clock::{Instant, uptime};
 pub use console::{arguments, log};
 pub use cores::fast_cores;

@@ -24,7 +24,7 @@ memory.frame(pen, &Look::for_size(size), &input, size, |ui| {
 | `title`, `label`, `text`, `line`, `gap`, `progress` | show |
 | `button`, `entry`, `toggle`, `tabs` | press |
 | `slider`, `choice` | press, drag, or left and right |
-| `field` | text with a caret, up to a number of letters |
+| `field` | text with a caret, up to a number of letters. Shift or the mouse choose a part, Control goes by words, A, C, X and V work as usual. `Memory::copied` gives what was copied, for `set_clipboard` of `thrust-platform` |
 | `panel`, `row`, `scroll`, `enabled`, `shade`, `tip` | arrange |
 | `space`, `pen` | room for something of the game's own |
 
@@ -39,7 +39,8 @@ memory.frame(pen, &Look::for_size(size), &input, size, |ui| {
 
 ## Limits
 - Text runs from the left. Joined scripts are drawn right, but widgets are not mirrored for them, and the caret of a field counts from the left.
-- No selection or clipboard in a field, no input windows of Asian languages.
+- No undo in a field, no input windows of Asian languages.
+- The clipboard of the system works on Windows. Browsers take what a game copies, but give nothing back. Elsewhere it lasts only inside the game.
 - `text` breaks lines at spaces. On OpenGL and Metal the largest radius is 64 pixels.
 - Hints and `format!` in the game allocate, widgets at rest do not.
 

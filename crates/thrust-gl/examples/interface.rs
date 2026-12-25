@@ -207,6 +207,9 @@ impl Host for Game {
         let size = window.size();
         background(painter, wide(size));
         self.menu.show(painter, wide(size));
+        if let Some(text) = self.menu.memory.copied() {
+            thrust_platform::set_clipboard(&text);
+        }
         painter.present(size)?;
         Ok(if self.menu.leaves {
             Flow::Exit

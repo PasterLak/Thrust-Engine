@@ -26,7 +26,7 @@ pub struct Ui<'a> {
     parent: u64,
     layer: u64,
     scroll: Option<u64>,
-    clip: Rect,
+    pub(crate) clip: Rect,
     pub(crate) enabled: bool,
     left: f32,
     y: f32,
@@ -46,7 +46,7 @@ pub(crate) fn holds([left, top, width, height]: Rect, [x, y]: [f32; 2]) -> bool 
     x >= left && y >= top && x < left + width && y < top + height
 }
 
-fn common(a: Rect, b: Rect) -> Rect {
+pub(crate) fn common(a: Rect, b: Rect) -> Rect {
     let start = [a[0].max(b[0]), a[1].max(b[1])];
     let end = [(a[0] + a[2]).min(b[0] + b[2]), (a[1] + a[3]).min(b[1] + b[3])];
     [
@@ -197,6 +197,11 @@ impl<'a> Ui<'a> {
                 edge,
             });
         }
+    }
+
+    pub(crate) fn restore_clip(&mut self) {
+        let whole = [0.0, 0.0, self.size[0], self.size[1]];
+        self.pen.clip((self.clip != whole).then_some(self.clip));
     }
 
     fn is_hidden(&self, place: Rect) -> bool {
@@ -387,8 +392,7 @@ impl<'a> Ui<'a> {
         };
         fill(&mut inner);
         let content = inner.y + offset - top - self.look.px(self.look.gap);
-        let whole = [0.0, 0.0, self.size[0], self.size[1]];
-        self.pen.clip((self.clip != whole).then_some(self.clip));
+        self.restore_clip();
         let known = self.memory.heights.get(id);
         if *known != content {
             *known = content;

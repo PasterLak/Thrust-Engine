@@ -129,3 +129,4 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.95 | 067 | Ground of voxels that is dug and filled, with contacts and saving | A closed tunnel through chunks with its volume within 3 %, a body falls into a new hole
 - [x] X.96 | 068 | Voice chat: microphone, gate, Opus, a buffer for lost and late packets, quick messages | At 10 % loss and 60 ms jitter under 3 % of spoken time is silent, headless
 - [x] X.97 | 069 | Reports of crashes with the cause, the last lines and the stack | Child programs that panic, touch forbidden memory and fill the stack leave a readable report
+- [x] X.98 | 061 | Choosing, copying and pasting in text fields, long texts follow the caret | Headless tests with words, accents and the mouse

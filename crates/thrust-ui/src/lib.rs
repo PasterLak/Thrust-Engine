@@ -5,7 +5,7 @@ mod memory;
 mod ui;
 mod widgets;
 
-pub use input::{Edit, UiInput};
+pub use input::{Edit, Step, UiInput};
 pub use look::{Look, Paint};
 pub use memory::Memory;
 pub use ui::{Place, Ui};
