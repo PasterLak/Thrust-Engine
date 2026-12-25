@@ -106,7 +106,7 @@ NVIDIA libraries are not part of this repository. Without them the engine uses i
 | **Decals** | Up to 1024 painted boxes with color, roughness and normals, visible in reflections too, added and removed at run time |
 | **Dynamic scene** | Meshes, materials, lamps and instances are added and removed while the program runs, inside a fixed memory limit and without a stall |
 | **Animation** | glTF skeletons, morph targets and clips. Poses are blended headless, vertices are deformed on the GPU, and a character at rest costs nothing |
-| **Physics** | Rigid bodies on top of Rapier, buoyancy, a walking capsule and a deterministic cloth solver |
+| **Physics** | Rigid bodies on top of Rapier, buoyancy, a walking capsule and a deterministic cloth solver whose cloth drapes over things, catches them and can be held |
 | **Spatial queries** | BVH, dynamic tree and k-d tree for ray, range and frustum queries |
 | **Assets** | glTF models, texture compression, mesh simplification and a disk cache |
 | **Input** | Keyboard, mouse and up to four gamepads with hot plugging and vibration (evdev on Linux, XInput and `gilrs` on Windows, so PlayStation and Switch pads work too, GameController without vibration on macOS and iOS), and touch with up to ten fingers. One table per game state maps buttons to keys. |

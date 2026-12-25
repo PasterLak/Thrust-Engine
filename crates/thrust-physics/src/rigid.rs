@@ -5,6 +5,7 @@ use rapier3d::prelude::{
 };
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 
+mod feeling;
 mod holding;
 mod quiet;
 

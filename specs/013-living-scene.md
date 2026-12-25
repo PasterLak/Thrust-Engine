@@ -15,6 +15,9 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - `thrust-physics` is headless and deterministic. `Cloth` is a grid with position-based constraints, fixed substeps of 1/480 s and one attached edge. `ClothDesc::edge` points along that edge: down a pole for a flag, along a line for washing.
 - Forces: gravity, pressure along the surface normal and friction from the air speed relative to each cell. Gusts and travelling eddies approximate vortex shedding, no fluid is solved.
 - A reach limit per row stops stretch. The pole is a cylinder collider. Self-collision is not handled.
+- `Cloth::advance_among` lets cloth lie on, wrap and push everything in `RigidBodies`: walls, bodies of any shape and pushers such as fingers. Once a frame each particle near a thing gets a contact plane that moves with it, at most three for each particle. Friction holds cloth in place. Bodies get the opposite push by their mass, with a weak recoil, so a sheet catches a ball.
+- `Cloth::loosen` frees the attached edge, `Cloth::pin` holds any particle at a place, `Cloth::nearest` finds the one under a hand. Cloth that lies still without wind rests and costs only the contact search.
+- A sheet of 625 particles over a table and a ball costs 0.24 ms per frame, 0.01 ms of it for contacts (`cost_among_things`).
 - Cost: about 0.8 ms of CPU per frame for 1485 particles on an i7-12700K. `cost_per_frame` in the tests prints it. The demo pauses cloth beyond 100 m.
 - `SceneMesh::flexible` marks a deforming mesh, `Renderer::pose` gives its vertices, the GPU copies them, refits the structure and keeps old positions for motion vectors.
 

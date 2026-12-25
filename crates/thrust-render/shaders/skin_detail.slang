@@ -6,10 +6,24 @@ struct SkinSpot {
     float3 place;
     float flush;
     float fold;
+    float3 bend;
 };
 
-float skinNoise(Frame* frame, float3 place, float tile) {
-    return volumeNoise(frame, place / tile).a;
+static const float3x3 ASKEW = float3x3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6);
+static const float3x3 ACROSS = float3x3(0.6, 0.0, 0.8, 0.64, 0.6, -0.48, -0.48, 0.8, 0.36);
+
+SkinSpot spotAt(float3 place, float2 marks) {
+    float3 bend = float3(valueNoise3(place * 170.0), valueNoise3(place * 170.0 + 31.0), valueNoise3(place * 170.0 + 67.0));
+    return { place, marks.x, marks.y, (bend - 0.5) * 0.006 };
+}
+
+float4 skinVolume(Frame* frame, SkinSpot spot, float tile) {
+    float3 place = (spot.place + spot.bend) / tile;
+    return (volumeNoise(frame, mul(ASKEW, place)) + volumeNoise(frame, mul(ACROSS, place) + 0.37)) * 0.5;
+}
+
+float skinNoise(Frame* frame, SkinSpot spot, float tile) {
+    return skinVolume(frame, spot, tile).a;
 }
 
 float groove(float distance, float width) {
@@ -17,9 +31,8 @@ float groove(float distance, float width) {
     return exp(-x * x);
 }
 
-float skinCells(Frame* frame, float3 place) {
-    float3 turned = float3(place.x * 0.8 + place.y * 0.6, place.y * 0.8 - place.x * 0.6, place.z + place.x * 0.3);
-    return volumeNoise(frame, place / 0.0125).b * 0.6 + volumeNoise(frame, turned / 0.0072).b * 0.4;
+float skinCells(Frame* frame, SkinSpot spot) {
+    return skinVolume(frame, spot, 0.0125).b * 0.6 + skinVolume(frame, spot, 0.0072).b * 0.4;
 }
 
 float2 skinFolds(Frame* frame, SkinSpot spot) {
@@ -34,12 +47,12 @@ float2 skinFolds(Frame* frame, SkinSpot spot) {
 }
 
 float skinHeight(Frame* frame, SkinSpot spot, float folds, float fine) {
-    float height = (skinNoise(frame, spot.place, 0.009) - 0.5) * 0.00022;
+    float height = (skinNoise(frame, spot, 0.009) - 0.5) * 0.00022;
     if (folds > 0.0) {
         float2 lines = skinFolds(frame, spot);
         height -= (lines.x + lines.y) * folds * 0.00026;
     }
-    if (fine > 0.0) height += skinCells(frame, spot.place) * fine * 0.00016;
+    if (fine > 0.0) height += skinCells(frame, spot) * fine * 0.00016;
     return height;
 }
 
@@ -73,9 +86,9 @@ void applySkin(Frame* frame, inout Surface surface, Hit hit, float cone, bool de
     float folds = material.verge * (1.0 - smoothstep(1.7, 4.0, slopeSquare));
     Triangle drawn = Triangle(record, primitive);
     float2 marks = drawn.a.uv * weights.x + drawn.b.uv * weights.y + drawn.c.uv * weights.z;
-    SkinSpot spot = { a + along * weights.y + across * weights.z, marks.x, marks.y };
+    SkinSpot spot = spotAt(a + along * weights.y + across * weights.z, marks);
 
-    float broad = skinNoise(frame, spot.place, 0.07) * 0.6 + skinNoise(frame, spot.place + 0.21, 0.018) * 0.4;
+    float broad = volumeNoise(frame, spot.place / 0.07).a * 0.6 + skinNoise(frame, spot, 0.018) * 0.4;
     float flush = saturate(material.verge > 0.0 ? spot.flush * material.verge : 0.0);
     float blood = saturate(flush * 1.0 + (broad - 0.5) * 0.9 + 0.22);
     float3 color = surface.albedo * lerp(float3(0.98, 1.03, 1.0), float3(1.08, 0.76, 0.72), blood);
@@ -92,7 +105,7 @@ void applySkin(Frame* frame, inout Surface surface, Hit hit, float cone, bool de
     if (!detailed || shown <= 0.0) return;
 
     float fine = saturate(1.5 - pixel / 0.0006);
-    surface.albedo *= lerp(1.0, 0.86 + 0.22 * skinCells(frame, spot.place), fine);
+    surface.albedo *= lerp(1.0, 0.86 + 0.22 * skinCells(frame, spot), fine);
     float3 worldU = worldAlong * perAlong;
     float3 worldV = (worldAcross - worldU * across1) / across2;
     float step = clamp(pixel * 0.7, 0.00008, 0.0006);
@@ -101,7 +114,9 @@ void applySkin(Frame* frame, inout Surface surface, Hit hit, float cone, bool de
     for (int i = 0; i < 3; i++) {
         float3 aside = i == 0 ? float3(0.0) : i == 1 ? u : v;
         float slope = i == 0 ? 0.0 : i == 1 ? slopeU : slopeV;
-        SkinSpot near = { spot.place + aside * step, spot.flush, spot.fold + slope * step };
+        SkinSpot near = spot;
+        near.place += aside * step;
+        near.fold += slope * step;
         heights[i] = skinHeight(frame, near, folds, fine);
     }
     float riseU = (heights[1] - heights[0]) / step;
