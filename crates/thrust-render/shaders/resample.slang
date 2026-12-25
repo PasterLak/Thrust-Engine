@@ -1,6 +1,6 @@
 #ifndef THRUST_RESAMPLE
 #define THRUST_RESAMPLE
-#include "scene.slang"
+#include "lights.slang"
 
 static const float SKY_REACH = 60000.0;
 static const float HISTORY_LIMIT = 14.0;
@@ -106,7 +106,7 @@ void reuse(Frame* frame, uint2 pixel, float distance, float3 position, float3 no
         float2 uv = pixelUv(frame, uint2(near)) + images[frame->motion][near].rg;
         if (any(uv <= 0.0) || any(uv >= 1.0)) continue;
         uint2 old = min(uint2(uv * float2(frame->previousSize) + (random.next2() - 0.5) * 0.7), frame->previousSize - 1);
-        float expected = length(source - frame->previousEye);
+        float expected = seenFrom(frame, frame->previousEye, source);
         if (abs(images[frame->previousDepth][old].r - expected) > expected * 0.02 + 0.03) continue;
         if (dot(decodeOct(images[frame->previousNormals][old].zw), normal) < 0.75) continue;
 
@@ -131,7 +131,7 @@ void reuse(Frame* frame, uint2 pixel, float distance, float3 position, float3 no
                 chosen.bounceKnown = false;
             }
         }
-        if (frame->night > 0.0 && stored.lamp < frame->lightCount) {
+        if (lampsLit(frame) && stored.lamp < frame->lightCount) {
             float3 toward;
             float span;
             float lampCount = min(float(stored.state >> 24), LAMP_LIMIT);

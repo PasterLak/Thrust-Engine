@@ -1,3 +1,7 @@
+mod contact;
+
+pub(crate) use contact::{Mover, Touch};
+use contact::{Pin, Rest};
 use thrust_core::math::{Vec2, Vec3, vec2, vec3};
 
 const SUBSTEP: f32 = 1.0 / 480.0;
@@ -31,7 +35,6 @@ struct Link {
     b: u32,
     rest: f32,
     compliance: f32,
-    free: [f32; 2],
 }
 
 pub struct Cloth {
@@ -42,6 +45,12 @@ pub struct Cloth {
     forces: Vec<Vec3>,
     normals: Vec<Vec3>,
     links: Vec<Link>,
+    free: Vec<f32>,
+    pins: Vec<Pin>,
+    touches: Vec<Touch>,
+    movers: Vec<Mover>,
+    rest: Rest,
+    tethered: bool,
     threads: usize,
     inverse_mass: f32,
     pending: f32,
@@ -82,7 +91,6 @@ impl Cloth {
                             b,
                             rest: positions[a as usize].distance(positions[b as usize]),
                             compliance,
-                            free: [column, x].map(|column| f32::from(column != 0)),
                         });
                     }
                 }
@@ -99,6 +107,14 @@ impl Cloth {
             positions,
             threads: links.partition_point(|link| link.compliance == 0.0),
             links,
+            free: (0..count)
+                .map(|index| f32::from(!index.is_multiple_of(columns + 1)))
+                .collect(),
+            pins: Vec::new(),
+            touches: Vec::new(),
+            movers: Vec::new(),
+            rest: Rest::default(),
+            tethered: true,
             inverse_mass: 1.0 / mass,
             pending: 0.0,
             steps: 0,
@@ -116,18 +132,24 @@ impl Cloth {
 
     pub fn advance(&mut self, delta: f32, wind: Wind) {
         self.pending += delta.clamp(0.0, LONGEST_FRAME);
+        let whole = (self.pending / SUBSTEP).floor().max(1.0);
+        let mut done = 0.0;
         while self.pending >= SUBSTEP {
             self.pending -= SUBSTEP;
-            self.substep(wind);
+            done += 1.0;
+            self.substep(wind, (done / whole).min(1.0), (whole - done).max(0.0) * SUBSTEP);
+        }
+        if done > 0.0 {
+            self.settle_pins();
         }
         self.update_normals();
     }
 
     fn pinned(&self, index: usize) -> bool {
-        index.is_multiple_of(self.desc.cells[0] + 1)
+        self.free[index] == 0.0
     }
 
-    fn substep(&mut self, wind: Wind) {
+    fn substep(&mut self, wind: Wind, share: f32, left: f32) {
         self.time += f64::from(SUBSTEP);
         if self.steps.is_multiple_of(2) {
             self.gather_forces(wind);
@@ -142,9 +164,13 @@ impl Cloth {
             let velocity = self.velocities[index] + self.forces[index] * acceleration + GRAVITY * SUBSTEP;
             self.positions[index] += velocity * SUBSTEP;
         }
+        self.move_pins(share);
         self.solve_links();
-        self.hold_reach();
-        self.leave_pole();
+        if self.tethered {
+            self.hold_reach();
+            self.leave_pole();
+        }
+        self.leave_things(left);
         for index in 0..self.positions.len() {
             self.velocities[index] = (self.positions[index] - self.previous[index]) / SUBSTEP;
         }
@@ -157,7 +183,7 @@ impl Cloth {
             let (a, b) = (link.a as usize, link.b as usize);
             let apart = self.positions[b] - self.positions[a];
             let length = apart.length();
-            let [free_a, free_b] = link.free;
+            let (free_a, free_b) = (self.free[a], self.free[b]);
             let share = free_a + free_b + link.compliance * softness;
             if length < 1e-6 || share <= 0.0 {
                 continue;

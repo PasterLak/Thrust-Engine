@@ -1,3 +1,4 @@
+#include "foveation.slang"
 #ifndef THRUST_SHARED
 #define THRUST_SHARED
 static const bool SHARED = false;
@@ -8,9 +9,13 @@ static const bool PLAIN = false;
 #endif
 static const float PLAIN_SHARE = 0.8;
 #include "resample.slang"
-#include "lamps.slang"
-#include "bounce.slang"
+#include "kept_light.slang"
+#include "gather_cells.slang"
 #include "occlusion.slang"
+#include "volumes.slang"
+#include "glass_light.slang"
+#include "skin_light.slang"
+#include "hair.slang"
 
 Bounce firstBounce(Frame* frame, float3 origin, float3 normal, float3 shading, inout Random random, out float weight) {
     float3 direction = cosineDirection(shading, random.next2());
@@ -21,10 +26,10 @@ Bounce firstBounce(Frame* frame, float3 origin, float3 normal, float3 shading, i
     bounce.position = direction;
     bounce.normal = -direction;
     if (hit.valid) {
-        Surface surface = resolveSurface(frame, hit, origin, direction, 0.05, false);
+        Surface surface;
+        bounce.radiance = bouncedLight(frame, hit, origin, direction, random, surface);
         bounce.position = surface.position;
         bounce.normal = surface.normal;
-        bounce.radiance = shadeSecondary(frame, surface, bounceLight(frame, surface, random)) + surface.albedo * allLamps(frame, surface.position, surface.normal) * 0.6;
     } else {
         bounce.radiance = skyRadiance(frame, direction, 3.0);
     }
@@ -35,32 +40,25 @@ Bounce firstBounce(Frame* frame, float3 origin, float3 normal, float3 shading, i
     return bounce;
 }
 
-float lampVisible(Frame* frame, float3 origin, float3 toward, float span, inout Random random) {
-    return traceVisibility(frame, origin, coneDirection(toward, 0.08 / span, random.next2()), max(span - 0.35, 0.0));
+bool shines(Frame* frame, uint lamp) {
+    return (frame->lights[lamp].flags & LAMP_SHINING) != 0;
 }
 
-void resampledLight(Frame* frame, uint2 pixel, float distance, float3 position, float3 origin, float3 normal, float3 shading, bool foliage, uint rays, inout Random random, out float3 indirect, out float3 lamps) {
+void resampledLight(Frame* frame, uint2 pixel, float distance, float3 position, float3 origin, float3 normal, float3 shading, bool foliage, Bounce fresh, float total, uint rays, inout Random random, out float3 indirect, out float3 lamps) {
     Chosen chosen = {};
-    float total = 0.0;
     float lampTotal = 0.0;
     chosen.bounceKnown = true;
-    for (uint ray = 0; ray < rays; ray++) {
-        float weight;
-        Bounce bounce = firstBounce(frame, origin, normal, shading, random, weight);
-        total += weight;
-        if (ray == 0 || random.next() * total < weight) {
-            chosen.bounce = bounce;
-            chosen.target = bounceTarget(position, shading, bounce);
-        }
-    }
+    chosen.bounce = fresh;
+    chosen.target = bounceTarget(position, shading, fresh);
     chosen.count = float(rays);
 
     chosen.lamp = 0xffffffff;
     chosen.lampKnown = true;
     float3 toward;
     float span;
-    if (frame->night > 0.0 && frame->lightCount > 0) {
-        for (uint i = 0; i < frame->lightCount; i++) {
+    if (lampsLit(frame)) {
+        uint node = 0;
+        for (uint i = nextLamp(frame, position, node); i != NO_LAMP; i = nextLamp(frame, position, node)) {
             float weight = luminance(lampIrradiance(frame, i, position, shading, foliage, toward, span));
             if (weight <= 0.0) continue;
             lampTotal += weight;
@@ -71,8 +69,12 @@ void resampledLight(Frame* frame, uint2 pixel, float distance, float3 position, 
         }
         chosen.lampCount = 1.0;
         if (lampTotal > 1e-6) {
-            lampIrradiance(frame, chosen.lamp, position, shading, foliage, toward, span);
-            lampTotal *= lampVisible(frame, origin, toward, span, random);
+            if (shines(frame, chosen.lamp)) {
+                chosen.lampKnown = false;
+            } else {
+                lampSample(frame, chosen.lamp, position, origin, shading, foliage, random, toward, span);
+                lampTotal *= traceVisibility(frame, origin, toward, max(span, 0.0));
+            }
         }
     }
 
@@ -91,8 +93,8 @@ void resampledLight(Frame* frame, uint2 pixel, float distance, float3 position, 
 
     lamps = float3(0.0);
     if (chosen.lampWeight > 0.0) {
-        float3 value = lampIrradiance(frame, chosen.lamp, position, shading, foliage, toward, span);
-        if (!chosen.lampKnown) chosen.lampWeight *= lampVisible(frame, origin, toward, span, random);
+        float3 value = lampSample(frame, chosen.lamp, position, origin, shading, foliage, random, toward, span);
+        if (!chosen.lampKnown || shines(frame, chosen.lamp)) value *= traceVisibility(frame, origin, toward, max(span, 0.0));
         lamps = value * chosen.lampWeight;
     }
 }
@@ -125,14 +127,52 @@ bool borrowBounce(Frame* frame, uint2 pixel, float distance, float3 position, fl
     return weightSum > ENOUGH;
 }
 
+float3 throughSkin(Frame* frame, float3 position, float3 normal, float3 shading, float packed, inout Random random) {
+    float3 span = scatterSpan(packed);
+    float limit = span.r * 14.0;
+    float3 sum = float3(0.0);
+    float3 key = frame->lightDirection;
+    float behind = -dot(shading, key);
+    if (behind > 0.0) {
+        float3 direction = coneDirection(key, frame->lightAngle, random.next2());
+        float thick = skinDepth(frame, position, normal, direction, limit);
+        if (thick >= 0.0) {
+            float open = sunVisibility(frame, position + direction * (thick + 0.002), direction, 900.0, random) * cloudShadow(frame, position);
+            sum += frame->lightColor * passedShare(thick, span) * (behind * open);
+        }
+    }
+    float total = 0.0;
+    float chosenWeight = 0.0;
+    uint chosen = NO_LAMP;
+    float3 direction;
+    float distance;
+    uint node = 0;
+    for (uint lamp = nextLamp(frame, position, node); lamp != NO_LAMP; lamp = nextLamp(frame, position, node)) {
+        float weight = luminance(lampIrradiance(frame, lamp, position, -shading, false, direction, distance));
+        if (weight <= 0.0) continue;
+        total += weight;
+        if (random.next() * total < weight) {
+            chosen = lamp;
+            chosenWeight = weight;
+        }
+    }
+    if (chosenWeight <= 1e-6) return sum;
+    float3 value = lampSample(frame, chosen, position, position, -shading, false, random, direction, distance);
+    float thick = skinDepth(frame, position, normal, direction, min(limit, max(distance, 0.0)));
+    if (thick < 0.0) return sum;
+    float open = traceVisibility(frame, position + direction * (thick + 0.002), direction, max(distance - thick - 0.002, 0.0));
+    return sum + value * passedShare(thick, span) * (open * total / chosenWeight);
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
-void main(uint3 id: SV_DispatchThreadID) {
+void main(uint3 thread: SV_DispatchThreadID) {
     Frame* frame = push.frame;
-    if (any(id.xy >= frame->size)) return;
+    uint3 id = thread;
+    if (!takePixel(frame, id.xy)) return;
     float distance = images[frame->depth][id.xy].r;
     if (distance >= FAR) {
-        images[frame->light][id.xy] = float4(0.0);
+        keepLight(frame, id.xy, float4(0.0));
         if ((frame->features & USE_RESAMPLING) != 0) frame->reservoirs[id.y * frame->size.x + id.x] = {};
         return;
     }
@@ -141,7 +181,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float3 shading = decodeOct(normals.xy);
     float3 normal = decodeOct(normals.zw);
     float4 material = images[frame->material][id.xy];
-    bool foliage = material.z > 0.25 && material.z < 0.75;
+    bool foliage = (material.z > 0.25 && material.z < 0.75) || isHair(material.z);
     float3 position = worldPosition(frame, id.xy, distance);
     float3 origin = offsetOrigin(position, normal, distance);
 
@@ -150,28 +190,50 @@ void main(uint3 id: SV_DispatchThreadID) {
     if (dot(normal, key) > 0.0 || foliage) {
         float3 start = foliage ? leafOrigin(position, normal, shading, key, distance) : origin;
         visible = sunVisibility(frame, start, coneDirection(key, frame->lightAngle, random.next2()), 900.0, random) * cloudShadow(frame, position);
+        if (visible > 0.0) visible *= volumeShadow(frame, position, key, random.next());
     }
+    float3 colored = float3(0.0);
+    if ((frame->features & USE_GLASS) != 0 && !foliage && dot(normal, key) > 0.0) colored = sunThroughGlass(frame, position, origin, shading, random, visible);
 
+    bool kept = !STUDIO && (frame->features & USE_KEPT_BOUNCE) != 0;
     uint rays = (frame->features & USE_MORE_RAYS) != 0 ? 2 : 1;
     float3 indirect = float3(0.0);
     float3 lamps = float3(0.0);
+    Bounce fresh = {};
+    float3 gathered = float3(0.0);
+    float total = 0.0;
+    for (uint ray = 0; ray < (STUDIO || kept ? 0 : rays); ray++) {
+        float weight;
+        Bounce bounce = firstBounce(frame, origin, normal, shading, random, weight);
+        gathered += bounce.radiance / float(rays);
+        total += weight;
+        if (ray == 0 || random.next() * total < weight) fresh = bounce;
+    }
     if (STUDIO) {
         indirect = skyRadiance(frame, shading, 3.0);
         lamps = sampleLamps(frame, position, shading, foliage, origin, random);
     } else if (SHARED) {
         if (PLAIN || !borrowBounce(frame, id.xy, distance, position, normal, shading, indirect)) indirect = skyAmbient(frame, shading) * (PLAIN ? PLAIN_SHARE : 0.4);
         lamps = sampleLamps(frame, position, shading, foliage, origin, random);
+    } else if (kept) {
+        Surface surface = {};
+        surface.position = position;
+        surface.normal = foliage ? shading : normal;
+        surface.shading = shading;
+        indirect = keptLight(frame, surface, random.next() < KEPT_RENEWED, random);
+        lamps = sampleLamps(frame, position, shading, foliage, origin, random);
     } else if ((frame->features & USE_RESAMPLING) != 0) {
-        resampledLight(frame, id.xy, distance, position, origin, normal, shading, foliage, rays, random, indirect, lamps);
+        resampledLight(frame, id.xy, distance, position, origin, normal, shading, foliage, fresh, total, rays, random, indirect, lamps);
     } else {
-        for (uint ray = 0; ray < rays; ray++) indirect += gather(frame, origin, normal, shading, random) / float(rays);
+        indirect = gathered;
         lamps = sampleLamps(frame, position, shading, foliage, origin, random);
     }
     if (frame->fill > 0.0) indirect += skyAmbient(frame, shading) * frame->fill;
-    if ((frame->features & USE_OCCLUSION) != 0) indirect *= contactOcclusion(frame, id.xy, position, shading, distance, random);
+    if ((frame->features & USE_OCCLUSION) != 0 && !isHair(material.z)) indirect *= contactOcclusion(frame, id.xy, position, shading, distance, random);
     indirect += lamps;
+    if (isSkin(material.z)) indirect += throughSkin(frame, position, normal, shading, material.x, random);
     if (any(isnan(indirect)) || any(isinf(indirect))) indirect = skyAmbient(frame, shading) * 0.4;
     float limit = 5.0 / max(frame->exposure[0], 1e-3);
     indirect *= min(1.0, limit / max(luminance(indirect), 1e-6));
-    images[frame->light][id.xy] = float4(indirect, visible);
+    keepLight(frame, id.xy, float4(indirect + min(colored, limit * 6.0), visible));
 }

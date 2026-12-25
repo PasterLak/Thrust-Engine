@@ -1,7 +1,7 @@
 use crate::rows::Rows;
 use thrust_core::bytemuck::{self, Pod, Zeroable};
 use thrust_core::{Error, Result};
-use thrust_gpu::{BufferId, BufferKind, Format, Gpu, Group, ImageDesc, ImageId};
+use thrust_gpu::{BufferId, BufferKind, Format, Gpu, ImageDesc, ImageId, Scope};
 
 pub const NO_CLIP: [i16; 4] = [0, 0, i16::MAX, i16::MAX];
 
@@ -117,7 +117,7 @@ pub(crate) struct QuadPush {
 }
 
 pub struct Quads {
-    pub(crate) group: Group,
+    pub(crate) scope: Scope,
     list: Vec<Quad>,
     limit: usize,
     dropped: usize,
@@ -152,7 +152,7 @@ impl Quads {
         let mut upload = |bytes| gpu.create_buffer(bytes, BufferKind::Shared);
         let rows = Rows::first(desc.sheet[1] as usize);
         Ok(Self {
-            group: Group::default(),
+            scope: Scope::default(),
             list: Vec::with_capacity(desc.limit),
             limit: desc.limit,
             dropped: 0,

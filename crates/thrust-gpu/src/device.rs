@@ -1,14 +1,18 @@
 use crate::accel::{Accel, Refit};
 use crate::context::{Context, SharedWindow, validation_messages};
 use crate::failed;
-use crate::groups::Group;
 use crate::memory::{Memory, Slice};
 use crate::pipelines::PipelineWork;
+use crate::pool::Pool;
+use crate::progress::PipelineProgress;
 use crate::resources::{Buffer, BufferId, BufferKind, Image, ImageDesc, ImageId};
+use crate::scope::Scopes;
 use crate::streaming::StreamPool;
 use crate::swapchain::{Pacing, Swapchain};
 use ash::vk;
 use std::cell::RefCell;
+use std::path::PathBuf;
+use std::sync::Arc;
 use thrust_core::{Error, Result};
 
 pub(crate) const MAX_IMAGES: u32 = 2048;
@@ -44,11 +48,10 @@ pub struct Gpu {
     pub(crate) buffers: Vec<Option<Buffer>>,
     pub(crate) images: Vec<Image>,
     pub(crate) free_buffers: Vec<BufferId>,
-    pub(crate) free_images: Vec<ImageId>,
-    pub(crate) group: Option<Group>,
     pub(crate) pipelines: Vec<vk::Pipeline>,
     pub(crate) work: PipelineWork,
     pub(crate) accels: Vec<Option<(Accel, Option<Refit>)>>,
+    pub(crate) scopes: Scopes,
     pub(crate) tlas: Option<(Accel, Refit)>,
     #[cfg(all(feature = "dlss", windows))]
     pub(crate) dlss: Option<crate::dlss::Dlss>,
@@ -67,13 +70,23 @@ pub struct Gpu {
     pub(crate) transfer_pool: vk::CommandPool,
     pub(crate) memory: Memory,
     pub(crate) stream: StreamPool,
+    pub(crate) pool: Option<Pool>,
     pub(crate) heaps: Vec<Option<Slice>>,
+    pub(crate) pipeline_cache: vk::PipelineCache,
+    pub(crate) saved_cache: usize,
+    pub(crate) cache_file: Option<PathBuf>,
+    pub(crate) progress: Arc<PipelineProgress>,
     pub(crate) context: Context,
 }
 
+unsafe impl Send for Gpu {}
+
 impl Gpu {
     pub fn new<W: SharedWindow>(config: GpuConfig, window: Option<&W>) -> Result<Self> {
-        let context = Context::new(window, config.validation)?;
+        Self::on(Context::new(window, config.validation)?)
+    }
+
+    pub(crate) fn on(context: Context) -> Result<Self> {
         let device = &context.device;
         let repeat = vk::SamplerAddressMode::REPEAT;
         let mut samplers = [vk::Sampler::null(); SAMPLERS];
@@ -101,11 +114,10 @@ impl Gpu {
             buffers: Vec::new(),
             images: Vec::new(),
             free_buffers: Vec::new(),
-            free_images: Vec::new(),
-            group: None,
             pipelines: Vec::new(),
             work: PipelineWork::default(),
             accels: Vec::new(),
+            scopes: Scopes::default(),
             tlas: None,
             #[cfg(all(feature = "dlss", windows))]
             dlss: None,
@@ -124,7 +136,12 @@ impl Gpu {
             transfer_pool,
             memory: Memory::new(&context),
             stream: StreamPool::default(),
+            pool: None,
             heaps: Vec::new(),
+            pipeline_cache: vk::PipelineCache::null(),
+            saved_cache: 0,
+            cache_file: None,
+            progress: Arc::default(),
             context,
         })
     }
@@ -134,6 +151,10 @@ impl Gpu {
             name: self.context.name.clone(),
             mesh_shaders: self.context.mesh.is_some(),
         }
+    }
+
+    pub fn pipeline_progress(&self) -> Arc<PipelineProgress> {
+        self.progress.clone()
     }
 
     pub fn reserved_memory(&self) -> u64 {
@@ -146,24 +167,19 @@ impl Gpu {
 
     pub fn create_buffer(&mut self, size: u64, kind: BufferKind) -> Result<BufferId> {
         let buffer = Buffer::new(&self.context, &mut self.memory, size, kind)?;
-        Ok(self.add_buffer(buffer))
-    }
-
-    pub(crate) fn add_buffer(&mut self, buffer: Buffer) -> BufferId {
         let id = self.free_buffers.pop().unwrap_or_else(|| {
             self.buffers.push(None);
             BufferId(self.buffers.len() as u32 - 1)
         });
         self.buffers[id.0 as usize] = Some(buffer);
-        if let Some(group) = &mut self.group {
-            group.buffers.push(id);
-        }
-        id
+        self.scopes.note_buffer(id);
+        Ok(id)
     }
 
     pub(crate) fn buffer(&self, id: BufferId) -> Result<&Buffer> {
-        self.buffers[id.0 as usize]
-            .as_ref()
+        self.buffers
+            .get(id.0 as usize)
+            .and_then(Option::as_ref)
             .ok_or_else(|| Error::new("gpu.stale_buffer", format!("{id:?}")))
     }
 
@@ -209,13 +225,13 @@ impl Gpu {
     pub fn create_image(&mut self, desc: ImageDesc) -> Result<ImageId> {
         let image = Image::new(&self.context, &mut self.memory, desc)?;
         self.initialize_layout(image.raw, image.whole())?;
-        self.add_image(image, None)
+        self.add_scoped_image(image)
     }
 
     pub fn create_target(&mut self, desc: ImageDesc) -> Result<ImageId> {
         let image = Image::target(&self.context, &mut self.memory, desc)?;
         self.initialize_layout(image.raw, image.whole())?;
-        self.add_image(image, None)
+        self.add_scoped_image(image)
     }
 
     pub fn resize_target(&mut self, id: ImageId, [width, height]: [u32; 2]) -> Result<()> {
@@ -235,10 +251,16 @@ impl Gpu {
         self.add_image(image, Some(id)).map(|_| ())
     }
 
+    pub(crate) fn add_scoped_image(&mut self, image: Image) -> Result<ImageId> {
+        let slot = self.stream.vacant_slot();
+        let id = self.add_image(image, slot)?;
+        self.scopes.note_image(id);
+        Ok(id)
+    }
+
     pub(crate) fn add_image(&mut self, image: Image, slot: Option<ImageId>) -> Result<ImageId> {
-        let fresh = slot.is_none();
         let next = ImageId(self.images.len() as u32);
-        let id = slot.or_else(|| self.free_images.pop()).unwrap_or(next);
+        let id = slot.unwrap_or(next);
         if id.0 >= MAX_IMAGES {
             return Err(Error::new(
                 "gpu.image_limit",
@@ -251,9 +273,6 @@ impl Gpu {
         match self.images.get_mut(id.0 as usize) {
             Some(place) => *place = image,
             None => self.images.push(image),
-        }
-        if let Some(group) = self.group.as_mut().filter(|_| fresh) {
-            group.images.push(id);
         }
         Ok(id)
     }
@@ -289,6 +308,7 @@ impl Gpu {
 impl Drop for Gpu {
     fn drop(&mut self) {
         let _ = self.wait_idle();
+        let _ = self.close_pool();
         #[cfg(all(feature = "dlss", windows))]
         if let Some(neural) = self.neural.take() {
             neural.destroy(self);
@@ -326,6 +346,7 @@ impl Drop for Gpu {
                 device.destroy_query_pool(frame.queries, None);
             }
             device.destroy_command_pool(self.transfer_pool, None);
+            device.destroy_pipeline_cache(self.pipeline_cache, None);
             device.destroy_pipeline_layout(self.layout, None);
             device.destroy_descriptor_pool(self.descriptor_pool, None);
             device.destroy_descriptor_set_layout(self.set_layout, None);

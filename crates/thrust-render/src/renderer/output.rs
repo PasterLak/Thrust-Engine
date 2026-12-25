@@ -3,8 +3,8 @@ use super::record::Work;
 use super::shaders::Shader;
 use super::{FrameStats, Renderer};
 use crate::frame::{FrameData, PushData};
-use crate::targets::bloom_size;
 use thrust_gpu::{ImageId, Resource, Usage};
+use thrust_graph::Graph;
 
 impl Renderer {
     pub fn output(&self) -> [u32; 2] {
@@ -52,9 +52,9 @@ impl Renderer {
         let exposure = Resource::Buffer(self.exposure);
         let lit = PushData {
             source: light.slot(),
-            target: f.bloom.slot(),
             ..push
         };
+        self.declare_particles(declaring, data, push);
         self.declare_sprites(declaring, frame);
         self.declare_upscaling(declaring, data, push);
         self.declare_paths(declaring, push, resolved);
@@ -63,22 +63,21 @@ impl Renderer {
             .pass("bloom_mips", Work::Mips(resolved))
             .writes(Usage::Transfer, &[image(resolved)]);
         declaring
-            .compute("exposure", Shader::Exposure, push, [1, 1])
-            .reads(Usage::Compute, &images([resolved, depth]))
-            .writes(Usage::Compute, &[exposure]);
-        let glow = PushData {
-            target: f.bloom.slot(),
-            ..push
-        };
-        declaring
             .compute(
                 "bloom",
                 Shader::Bloom,
-                glow,
-                bloom_size(self.output).map(|side| side.div_ceil(8)),
+                push,
+                self.output.map(|side| side.div_ceil(32)),
             )
             .reads(Usage::Compute, &[image(resolved)])
             .writes(Usage::Compute, &[image(f.bloom)]);
+        let metering = declaring
+            .compute("exposure", Shader::Exposure, push, [1, 1])
+            .reads(Usage::Compute, &images([resolved, depth]))
+            .writes(Usage::Compute, &[exposure]);
+        if let Some(second) = self.second.as_ref().filter(|_| data.shared_exposure != 0) {
+            metering.reads(Usage::Compute, &[Resource::Buffer(second.exposure)]);
+        }
         let picture = self.declare_lens(declaring, data, push, [depth, resolved]);
         let output = self.output.map(|side| side.div_ceil(8));
         let post = declaring
@@ -92,74 +91,50 @@ impl Renderer {
         if data.debug != 0 {
             post.reads(Usage::Compute, &images([light, f.light]));
         }
+        let eye = data.pane as usize;
+        if !self.boards.is_empty(eye) {
+            let screen = [image(self.screen())];
+            declaring
+                .graph
+                .pass("boards", Work::Boards { push, eye })
+                .reads(Usage::Compute, &[image(depth)])
+                .writes(Usage::Compute, &screen);
+        }
+        self.declare_lines(declaring, push);
         if self.neural_size.is_some() {
             self.declare_neural(declaring, data, push);
         }
     }
 
-    fn declare_upscaling(&self, declaring: &mut Declaring<'_>, data: &FrameData, push: PushData) {
-        let (t, f) = (&self.targets, &self.targets.frame);
-        let (now, before) = self.history();
-        let resolved = image(t.resolved[now]);
-        if self.dlss_size.is_none() {
-            let whole = data.size == self.output;
-            let (shader, side) = if whole {
-                (Shader::Smooth, 16)
-            } else {
-                (Shader::Upscale, 8)
-            };
-            let output = self.output.map(|length| length.div_ceil(side));
-            let old = images([t.depth[before], t.resolved[before]]);
-            declaring
-                .compute("upscale", shader, push, output)
-                .reads(Usage::Compute, &images([f.hdr, t.depth[now], f.motion]))
-                .reads(Usage::Compute, &old)
-                .reads(Usage::Compute, &[Resource::Buffer(self.exposure)])
-                .writes(Usage::Compute, &[resolved]);
-            return;
-        }
-        let push = PushData {
-            target: f.upscaler_depth.slot(),
-            ..push
-        };
-        let size = data.size.map(|side| side.div_ceil(8));
-        declaring
-            .compute("dlss_inputs", Shader::DlssInputs, push, size)
-            .reads(Usage::Compute, &[image(t.depth[now])])
-            .writes(Usage::Compute, &[image(f.upscaler_depth)]);
-        let dlss = declaring
-            .graph
-            .pass("dlss", Work::Dlss)
-            .reads(Usage::Compute, &images([f.hdr, f.upscaler_depth, f.motion]))
-            .writes(Usage::Compute, &[resolved])
-            .writes(Usage::Transfer, &[resolved]);
-        if self.reconstructing() {
-            dlss.reads(Usage::Compute, &images(f.guides));
+    pub(super) fn declare_ruts(&self, graph: &mut Graph<Work>, frame: u64) {
+        let Some(ruts) = &self.ruts else { return };
+        let picture = [image(ruts.picture())];
+        for (name, press) in ruts.pending(frame).into_iter().flatten() {
+            graph
+                .pass(name, Work::Ruts(press))
+                .writes(Usage::Target, &picture);
         }
     }
 
-    fn declare_neural(&self, declaring: &mut Declaring<'_>, data: &FrameData, push: PushData) {
-        let screen = image(self.screen());
-        let [color, motion, output] = images(self.targets.frame.neural);
-        let groups = |size: [u32; 2]| size.map(|side| side.div_ceil(8));
-        declaring
-            .compute(
-                "neural_inputs",
-                Shader::NeuralInputs,
-                push,
-                groups(data.neural_size),
-            )
-            .reads(Usage::Compute, &[screen, image(self.targets.frame.motion)])
-            .writes(Usage::Compute, &[color, motion]);
-        declaring
-            .graph
-            .pass("neural", Work::Neural)
-            .reads(Usage::Compute, &[color, motion])
-            .writes(Usage::Compute, &[output])
-            .writes(Usage::Transfer, &[output]);
-        declaring
-            .compute("neural_resolve", Shader::NeuralResolve, push, groups(self.output))
-            .reads(Usage::Compute, &[color, output])
-            .writes(Usage::Compute, &[screen]);
+    pub(super) fn declare_sprites(&self, declaring: &mut Declaring<'_>, frame: u64) {
+        let Some(sprites) = &self.sprites else { return };
+        let (t, f) = (&self.targets, &self.targets.frame);
+        let (now, _) = self.history();
+        let read = images([
+            t.depth[now],
+            t.normals[now],
+            f.albedo,
+            f.material,
+            t.fog_sum,
+            t.sky,
+        ]);
+        for (name, layer) in sprites.layers(frame).into_iter().flatten() {
+            declaring
+                .graph
+                .pass(name, Work::Sprites(layer))
+                .reads(Usage::Shade, &read)
+                .reads(Usage::Shade, &[Resource::Buffer(self.exposure)])
+                .writes(Usage::Target, &[image(f.hdr)]);
+        }
     }
 }

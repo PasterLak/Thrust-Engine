@@ -1,6 +1,40 @@
 #include "expansion.slang"
 
-void pose(Frame* frame, InstanceRecord record, float time, out float4 rows[3]) {
+void brush(Frame* frame, InstanceRecord record, float time, bool earlier, inout float4 rows[3]) {
+    static const float TREE = 0.03;
+    static const float BUSH = 0.08;
+    Tracks* tracks = frame->tracks;
+    float3 origin = float3(rows[0].w, rows[1].w, rows[2].w);
+    if (length(origin.xz - tracks->walker) > 9.0) return;
+    bool tree = record.motion.x < TREE;
+    bool bush = record.motion.x < BUSH;
+    float lift = length(float3(rows[0].y, rows[1].y, rows[2].y));
+    float room = tree ? 1.9 : bush ? 0.3 + 0.5 * lift : 0.3 + 0.2 * lift;
+    float2 bend = float2(0.0);
+    float most = 0.0;
+    for (uint i = 0; i < (tree ? 1 : PRESSERS); i++) {
+        Presser object = earlier ? tracks->earlier[i] : tracks->pressers[i];
+        float climb = origin.y - object.height;
+        if (object.radius <= 0.0 || climb < -1.2 || climb > 1.0) continue;
+        float2 away = origin.xz - object.place;
+        float gap = length(away);
+        float near = smoothstep(object.radius + room, object.radius * 0.4, gap);
+        bend += away / max(gap, 0.15) * near;
+        most = max(most, near);
+    }
+    if (most <= 0.0) return;
+    float seed = hash21(origin.xz * 1.7) * 40.0;
+    float2 rustle = float2(sin(time * 13.0 + seed), cos(time * 11.0 + seed)) * (most * tracks->stir);
+    float2 push = rustle * (tree ? 0.012 : 0.05);
+    if (!tree) {
+        push += bend / max(length(bend), 1.0) * (bush ? 0.28 : 0.8);
+        for (int row = 0; row < 3; row++) rows[row].y *= 1.0 - most * (bush ? 0.08 : 0.35);
+    }
+    rows[0].y += push.x * lift;
+    rows[2].y += push.y * lift;
+}
+
+void pose(Frame* frame, InstanceRecord record, float time, bool earlier, out float4 rows[3]) {
     rows = record.rows;
     float wind = frame->wind;
     float2 heading = frame->windHeading;
@@ -15,6 +49,7 @@ void pose(Frame* frame, InstanceRecord record, float time, out float4 rows[3]) {
         float strength = record.motion.x * lift;
         rows[0].y += strength * (heading.x * push - heading.y * cross);
         rows[2].y += strength * (heading.y * push + heading.x * cross);
+        if (record.motion.y <= 0.0 && frame->tracks != nullptr) brush(frame, record, time, earlier, rows);
     } else if (record.kind == 2) {
         float roll = record.motion.x * sin(time * 1.1 + seed * 20.0) * (0.4 + wind);
         float pitch = record.motion.x * 0.5 * sin(time * 0.83 + seed * 31.0) * (0.4 + wind);
@@ -51,8 +86,10 @@ void pose(Frame* frame, InstanceRecord record, float time, out float4 rows[3]) {
 
 bool outOfSeason(Frame* frame, InstanceRecord record) {
     if (record.kind == 7) return frame->snow < 0.06;
+    if (record.kind == 8) return frame->autumn <= record.motion.x || frame->snow > 0.35;
     if (record.kind != 1) return false;
     float bare = 0.2 + 0.5 * hash21(float2(record.rows[0].w, record.rows[2].w));
+    if (record.motion.w < 0.0 && frame->autumn * 1.15 > bare + 0.3) return true;
     return frame->snow * record.motion.z > 0.9 || record.motion.w > 0.0 && frame->snow > bare;
 }
 
@@ -69,17 +106,22 @@ void drift(InstanceRecord record, float time, out float4 rows[3]) {
     for (int row = 0; row < 3; row++) rows[row].xyz *= max(size, 0.01);
 }
 
-float gapTo(float2 eye, float2 center, float size) {
-    return length(max(abs(eye - center) - size * 0.5, 0.0));
+float gapTo(Frame* frame, float2 center, float size) {
+    float gap = length(max(abs(frame->eye.xz - center) - size * 0.5, 0.0));
+    for (int i = 0; i < 3; i++) {
+        float4 watcher = frame->watchers[i];
+        if (watcher.w > 0.0) gap = min(gap, length(max(abs(watcher.xz - center) - size * 0.5, 0.0)));
+    }
+    return gap;
 }
 
-bool detailVisible(InstanceRecord record, float2 eye) {
+bool detailVisible(Frame* frame, InstanceRecord record) {
     float size = record.motion.x;
     float range = record.motion.y;
     float2 center = float2(record.rows[0].w, record.rows[2].w);
     float2 parent = (floor(center / (size * 2.0)) + 0.5) * size * 2.0;
-    bool refined = record.motion.z == 0.0 && gapTo(eye, center, size) < range * size;
-    bool reached = record.motion.w != 0.0 || gapTo(eye, parent, size * 2.0) < range * size * 2.0;
+    bool refined = record.motion.z == 0.0 && gapTo(frame, center, size) < range * size;
+    bool reached = record.motion.w != 0.0 || gapTo(frame, parent, size * 2.0) < range * size * 2.0;
     return reached && !refined;
 }
 
@@ -192,8 +234,8 @@ void animate(Frame* frame, uint3 id) {
         return;
     }
     if ((frame->features & USE_DIRECT) != 0 && frame->reset == 0 && staysUnseen(frame, record)) return;
-    pose(frame, record, frame->time, output.rows);
-    bool hidden = outOfSeason(frame, record) || record.kind == 4 && !detailVisible(record, frame->eye.xz);
+    pose(frame, record, frame->time, false, output.rows);
+    bool hidden = outOfSeason(frame, record) || record.kind == 4 && !detailVisible(frame, record);
     output.packed = hidden ? record.packed & 0xffffff : record.packed;
     output.flags = 1u << 24;
     output.blas = record.blas;
@@ -211,7 +253,7 @@ void animate(Frame* frame, uint3 id) {
     park(output, id.x);
     frame->animated[id.x] = output;
     float4 before[3];
-    pose(frame, record, frame->previousTime, before);
+    pose(frame, record, frame->previousTime, true, before);
     for (int row = 0; row < 3; row++) frame->previousTransforms[id.x * 3 + row] = before[row];
 }
 

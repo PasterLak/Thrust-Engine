@@ -52,6 +52,26 @@ impl Gpu {
         Ok(target)
     }
 
+    pub fn create_picture(&mut self, desc: ImageDesc, data: &[u8]) -> Result<ImageId> {
+        if data.len() != desc.bytes() {
+            return Err(Error::new(
+                "gpu.image_data",
+                format!("{} bytes, expected {}", data.len(), desc.bytes()),
+            ));
+        }
+        let size = data.len() as u64;
+        let staging = Buffer::transient(&self.context, &mut self.memory, size, BufferKind::Upload)?;
+        unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), staging.slice.mapped, data.len()) };
+        let image = Image::target(&self.context, &mut self.memory, desc)?;
+        self.submit_once(|device, commands| {
+            prepare_images(device, commands, &image);
+            copy_regions(device, commands, &image, staging.raw, 0);
+        })?;
+        staging.destroy(&self.context, &mut self.memory);
+        let slot = self.stream.vacant_slot();
+        self.add_image(image, slot)
+    }
+
     pub fn uploader(&mut self) -> Result<Uploader> {
         let mut stage = || -> Result<Stage> {
             let size = STAGE_BYTES as u64;
@@ -171,7 +191,7 @@ impl Uploader {
             ));
         }
         let image = Image::new(&gpu.context, &mut gpu.memory, desc)?;
-        let id = gpu.add_image(image, None)?;
+        let id = gpu.add_scoped_image(image)?;
         if expected > STAGE_BYTES {
             return self.bands(gpu, id, data);
         }

@@ -27,13 +27,13 @@ The gain is small because grass and trees fill most of the view and stay on the 
 No level of detail is needed: dense distant meshes are traced.
 
 - Clusters are built while a scene loads. The index buffer is reordered so a cluster is a range of triangles, shared with ray tracing.
-- A flexible mesh with `SceneMesh::reach` above 0 goes to raster: no vertex may move further than `reach` from its first place, and its spheres grow by that. Use it for ground that is levelled. With 0 the mesh is always traced.
+- A flexible mesh with an entry above 0 in `SceneDesc::reaches` (one per mesh, missing means 0) goes to raster: no vertex may move further than that from its first place, and its spheres grow by that. Use it for ground that is levelled. With 0 the mesh is always traced.
 - Other deforming meshes, trampled grass and sieved studio materials are always traced, and so are meshes with dripping water while it rains.
 - The grid needs a sphere that holds the moving mesh: 3 times the rest radius for deforming meshes, 1.5 times for trampled grass. A mesh that deforms further would lose pixels.
 - Without mesh shaders the setting has no effect and every primary ray is traced.
 - Both faces of a triangle are visible, as in ray tracing, so there is no cone or back-face culling.
 
-`028-direct-light.md` describes the path without rays. Clustered lighting is not built, and the device must offer ray query even when no ray is cast.
+`031-direct-light.md` describes the path without rays. Clustered lighting is not built, and the device must offer ray query even when no ray is cast.
 
 ## Contract for temporal techniques
 Every view provides jitter, unjittered matrices for the current and previous frames, motion vectors for all moving geometry, linear depth, exposure and a reset flag. Render and output resolution are always separate values. `Renderer::resize` changes the output size at run time, with the GPU idle. This contract exists from M4, because adding it later means touching every material.
@@ -46,7 +46,7 @@ Every view provides jitter, unjittered matrices for the current and previous fra
 - Static meshes: compacted bottom-level structures built once. Deforming meshes: refit, with periodic rebuild. Top level: rebuilt each frame, on async compute where available.
 - Ray query in compute comes first. Ray tracing pipelines are added when material variety makes them faster.
 - Order of features: shadows, ambient occlusion, reflections, direct lighting with reservoir resampling, global illumination, reference path tracer.
-- Global illumination has two tiers: resampled path tracing, and a radiance cache for weaker GPUs.
+- Global illumination has two tiers: resampled path tracing, and a radiance cache for weaker GPUs (`Settings::kept_bounce`). The cache holds the light that reaches cells of the world of 0.25 m and more. Most pixels only read it and trace no bounce ray, a new cell or one of twelve pixels traces one and refreshes it. Resampling and the cache exclude each other, resampling wins. ThrustVillage at 864x488 inside on an RTX 3060 Ti: the lighting pass takes 3.2 ms with the cache, 4.6 ms with one traced bounce and 5.5 ms with resampling. The error against the path tracer over six views is 14.2, 13.7 and 14.1 of 255.
 - The path tracer is the ground truth used to judge every approximation.
 - Each effect has a ray budget and a raster fallback.
 
@@ -57,6 +57,22 @@ All four are off by default.
 - `Settings::sky_rate` renews the cloud map so many times a second instead of once in 16 frames, so its cost does not grow with the frame rate.
 - `Settings::sea_rate` moves the waves at most so many times a second. Foam fades by the time since the last step.
 
+## Rough reflections
+Surfaces too rough for a reflection ray take the sky in the mirror direction. Where that direction points down, they take the ground instead: the light the surface already gathered, less the share of the sky, divided by the share below the horizon. It costs no ray. The `layers` example fails when the underside of a blue metal ball is more than 16 of 255 off the path tracer.
+
+## Material layers
+`Material::coat` lays clear lacquer over any surface: a smooth mirror of 4 % that grows at the edge, takes its light from the base and gets the reflection ray. `Material::sheen` adds the soft edge light of velvet, half tinted by the surface. `Material::brushed` stretches highlights and reflections across fine grooves: 1 for deep grooves along U of the texture, -1 along V, for brushed metal and lathe marks. A material has one of the three, sheen before coat before brushed.
+- All live in the bits of the metal channel, no image is added. Grooves keep 7 depths and 32 directions, dithered over frames, and are either metal or not. Reflections of the sky take 6 samples across the grooves. They show on seen surfaces and in the path tracer, reflections and bounces see the base.
+- Leaves, water, glass, skin, hair (030), windows and snow take no layer.
+- `cargo run --release -p thrust-render --example layers -- --validation` fails when layers add more than 1.0 to the mean difference to the path tracer.
+
+## Environment maps
+`Backdrop::load` reads a Radiance `.hdr` panorama, `Renderer::set_backdrop` puts it in place of sky, clouds, stars and moon, `turn_backdrop` rotates and dims it. Rays that miss, ambient light, fog and the path tracer all read it through `skyRadiance`.
+- The panorama is folded into a square octahedral map of the whole sphere, half as wide and at most 2048, with mips, 4 bytes for each texel: 21 MB at 2048, 5 MB at 1024.
+- A bright spot of up to 0.05 radians around the brightest texel that gives a tenth of the other light becomes the sun: it is cut out of the map and returned as `BackdropSun`, so it is sampled like any sun and does not cause sparkles.
+- The sky passes do not run. Weather that belongs to the ground, such as rain and snow, still works.
+- `cargo run --release -p thrust-render --example backdrop -- --validation [file.hdr]` compares with the path tracer.
+
 ## Reservoir resampling
 `Settings::resampling` reuses the bounce and lamp samples of the last frame and of three neighbours (24 bytes a pixel, two buffers, freed when off). Reservoirs are stored before the final visibility ray, storing them after it darkens the image.
 
@@ -64,6 +80,7 @@ All four are off by default.
 `Renderer::trace_paths(true)` adds one path a pixel each frame at output resolution, up to seven segments, with the real lens blur. A moved camera starts over. The sum (16 bytes a pixel: colour and squared brightness) is freed when it stops. `path_filter.slang` averages neighbours whose 3x3 surroundings differ by no more than the measured noise, so detail stays and the filter fades out as samples add up. It reuses surface shading, room light and fog from the real-time path.
 
 ## Lens and display
+- Bloom adds five mips of the finished light, each enlarged with a cubic B-spline (four bilinear samples), so the halo of a small bright source is round. A pass of a quarter of the output size gathers them, so the last pass reads only one image. That saves 0.35 ms at 9.4 million pixels and changes the picture by at most 1 of 255.
 - `Settings::motion_blur` and `depth_of_field` share one gather pass after upscaling, steered by the fastest motion and widest blur of 16 pixel tiles. Focus follows the image centre, or `Renderer::focus_at`. Off costs nothing.
 - `Settings::paper_white` selects scRGB output at that many nits. `apply` returns an error and stays in SDR when the surface has no such format.
 
@@ -78,6 +95,8 @@ All four are off by default.
 | FSR, XeSS | Later, same interface |
 | DLSS 5 neural rendering | Later, separate pass after lighting, see below |
 | Frame generation | Later, needs ownership of presentation and pacing |
+
+The native upscaler takes the motion of the nearest of nine pixels. The pass `dilate` finds it once for each traced pixel, together with places a moving thing has just left. With 0.9 million traced and 4.7 million shown pixels for each eye both passes take 0.93 ms in place of 1.27 ms.
 
 Vendor SDK libraries are loaded at run time, are optional, and are never committed. A missing library selects the native upscaler. NGX is used directly (D28).
 
@@ -117,7 +136,7 @@ Instanced quads in the world for shots, fire, smoke and marks on the ground. `se
 - `Renderer::prepare` compiles on a thread and returns at once. `Gpu::pipelines_ready` tells when the renderer may draw a scene, `render_interface` draws only quads until then. `Renderer::new` waits.
 - Its `MaterialFlags` name everything the program will ever use (`TEXTURED` for materials without a special surface). The rest is cut out of the shaders by a specialization constant. `load_scene` refuses a scene that needs more. Empire at first start without any cache: 83 s with all features, 15 s with its own.
 - A prepared renderer compiles the window and path tracing passes when a scene or setting first needs them.
-- `Gpu::keep_pipelines` keeps the compiled pipelines in one file, 4 MB for Empire. A damaged file or one of another driver is ignored.
-- `load_scene` frees the scene before it. Everything made between `open_group` and `close_group` is released together, and a memory block is freed with its last resource.
+- `Gpu::load_pipeline_cache` and `keep_pipelines` keep the compiled pipelines in one file, 4 MB for Empire. A damaged file or one of another driver is ignored.
+- `load_scene` frees the scene before it. Everything made inside `Gpu::scoped` belongs to one `Scope` and is released together (018).
 - `Gpu::set_pacing`: `Latest` (default), `Steady` waits for the display, `Immediate` may tear.
 - `Renderer::roll` tilts the camera, `flash` brightens the picture for a moment.

@@ -1,4 +1,5 @@
-use super::{Renderer, View};
+use super::Renderer;
+use super::eyes::Moment;
 use crate::targets::SKY_ROWS;
 
 const SLOTS: u32 = 16;
@@ -23,6 +24,11 @@ impl SkyPace {
             finished: true,
             carried: 0.0,
         };
+    }
+
+    pub fn halve(&mut self, index: u32, time: f32, delta: f32, rows: u32) {
+        self.follow(index / 2, time, delta * 2.0, rows / 2);
+        self.first = (index & 1) * self.rows;
     }
 
     pub fn advance(&mut self, time: f32, turns: f32, rows: u32) {
@@ -64,21 +70,27 @@ impl SeaPace {
 }
 
 impl Renderer {
-    pub(super) fn pace_sea(&mut self, view: &View) {
-        let fresh = view.reset || self.restart || self.previous.is_none();
+    pub(super) fn pace_sea(&mut self, moment: &Moment) {
+        let fresh = moment.reset || self.restart || self.previous.is_none();
         let rate = self.settings.sea_rate.filter(|_| !fresh);
-        self.sea_pace.advance(view.delta, rate);
+        self.sea_pace.advance(moment.delta, rate);
     }
 
-    pub(super) fn pace_sky(&mut self, view: &View) {
+    pub(super) fn pace_sky(&mut self, moment: &Moment) {
         let earlier = self.previous.as_ref().map(|frame| frame.time);
-        let steady = !view.reset && !self.restart;
+        let steady = !moment.reset && !self.restart;
         match self.settings.sky_rate.zip(earlier).filter(|_| steady) {
             Some((rate, earlier)) => {
-                let turns = (view.time - earlier) * rate;
-                self.sky_pace.advance(view.time, turns, SKY_ROWS);
+                let turns = (moment.time - earlier) * rate;
+                self.sky_pace.advance(moment.time, turns, SKY_ROWS);
             }
-            None => self.sky_pace.follow(self.index, view.time, view.delta, SKY_ROWS),
+            None if self.headset && steady && self.previous.is_some() => {
+                self.sky_pace
+                    .halve(self.index, moment.time, moment.delta, SKY_ROWS);
+            }
+            None => self
+                .sky_pace
+                .follow(self.index, moment.time, moment.delta, SKY_ROWS),
         }
     }
 }

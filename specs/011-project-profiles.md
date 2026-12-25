@@ -34,8 +34,8 @@ If a profile needs a special case in a lower layer, the extension interface is w
 ## VR
 - OpenXR, through the `openxr` crate. The runtime owns frame timing, so the engine's frame pacer is replaceable from M1.
 - A frame has a list of views from the first render graph. Nothing assumes one camera.
-- Both eyes are drawn in one pass with multiview. Culling uses a combined volume. Foveated shading is used where available.
-- Head pose is updated just before submission. Temporal history is kept per view.
+- World updates run once, then each eye has its own passes. Multiview does not fit a renderer that finds surfaces with rays (`specs/021-vr.md`). Foveated shading is used where it is measured faster.
+- Head pose is read right before a frame is recorded. Temporal history is kept per view.
 - A missed frame is a defect. Quality drops automatically before frame time does.
 
 ## Application

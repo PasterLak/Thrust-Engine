@@ -3,6 +3,7 @@ use super::passes::{Declaring, image, plain};
 use super::record::Work;
 use super::shaders::Shader;
 use crate::frame::{FrameData, PushData};
+use crate::loading::Scene;
 use crate::settings::Lighting;
 use crate::shadows::{ROOFS, Shadows, VIEWS};
 use crate::targets::FOG_SIZE;
@@ -11,14 +12,15 @@ use thrust_core::bytemuck::bytes_of;
 use thrust_gpu::{Commands, Gpu, Groups, MeshDraw, Raster, Resource, Usage};
 use thrust_graph::Graph;
 
-const DIRECT: u32 = 1 << 11;
-const SHADOW_RAYS: u32 = 1 << 12;
+const DIRECT: u32 = 1 << 13;
+const SHADOW_RAYS: u32 = 1 << 14;
 const NAMES: [&str; VIEWS] = ["shadow_near", "shadow_middle", "shadow_far", "roofs"];
 
 impl Renderer {
     pub fn lights_directly(&self) -> bool {
-        let able = self.pipelines.clusters.is_some() && self.studio.is_none() && !self.paths.wanted;
-        let drawn = self.scene.as_ref().is_some_and(|scene| scene.clusters.is_some());
+        let single = !self.headset && !self.composed && self.studio.is_none();
+        let able = self.pipelines.clusters.is_some() && single && !self.paths.wanted;
+        let drawn = self.scene.as_ref().is_some_and(Scene::rasterizes);
         able && drawn && self.settings.lighting != Lighting::Traced
     }
 
@@ -138,7 +140,7 @@ impl Renderer {
                 .reads(Usage::Compute, &[image(t.fog[now])])
                 .writes(Usage::Compute, &[image(t.fog_sum)]);
         }
-        let stores = self.sprites.is_some() || data.debug != 0;
+        let stores = self.sprites.is_some() || data.particle_count > 0 || data.debug != 0;
         let push = PushData {
             source: u32::from(stores),
             ..plain(frame)

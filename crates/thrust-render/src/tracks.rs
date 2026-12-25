@@ -5,13 +5,19 @@ use thrust_gpu::{BlasGeometry, BlasId, BufferId, BufferKind, Gpu};
 
 const PRINTS: usize = 64;
 const SPLASHES: usize = 8;
-pub(crate) const SLOTS: usize = 6;
+pub(crate) const SLOTS: usize = 14;
 const VERTEX_BYTES: u64 = size_of::<thrust_asset::Vertex>() as u64;
 const FARTHEST: f32 = 6.0;
 const STALE_AFTER: f32 = 0.5;
 const RECOVERY: f32 = 60.0;
 const SHIFT: f32 = 0.08;
 const LONGEST_STRIDE: f32 = 0.3;
+pub(crate) const PRESSERS: usize = 9;
+const BODY_RADIUS: f32 = 0.3;
+const BRISK: f32 = 1.5;
+const NUDGE: f32 = 0.03;
+const DENSE_PART: f32 = 0.85;
+const CLOSE: f32 = 0.4;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Footprint {
@@ -26,6 +32,20 @@ pub struct Splash {
     pub place: Vec3,
     pub drift: Vec2,
     pub strength: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Presser {
+    pub place: Vec3,
+    pub radius: f32,
+}
+
+#[derive(Clone, Copy, PartialEq, Pod, Zeroable)]
+#[repr(C)]
+struct PresserRecord {
+    place: Vec2,
+    height: f32,
+    radius: f32,
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -74,6 +94,10 @@ struct TrackData {
     walker: Vec2,
     reach: f32,
     standing: f32,
+    pressers: [PresserRecord; PRESSERS],
+    earlier: [PresserRecord; PRESSERS],
+    stir: f32,
+    unused: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -83,7 +107,16 @@ pub(crate) struct Lawn {
     pub vertices: u32,
     pub triangles: u32,
     pub center: Vec2,
+    pub axis: Vec2,
     pub extent: f32,
+}
+
+impl Lawn {
+    fn gap(&self, p: Vec2) -> f32 {
+        let away = p - self.center;
+        let local = Vec2::new(away.dot(self.axis), away.dot(self.axis.perp())).abs();
+        (local - self.extent * DENSE_PART).max(Vec2::ZERO).length()
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -92,6 +125,7 @@ struct Slot {
     lawn: Option<u32>,
     walker: Vec2,
     time: f32,
+    nudges: u32,
     ready: bool,
 }
 
@@ -112,6 +146,9 @@ pub(crate) struct Tracks {
     before: Vec2,
     groups: u32,
     pending: Option<Pending>,
+    settled: [PresserRecord; PRESSERS],
+    nudges: u32,
+    time: f32,
 }
 
 pub(crate) struct Pool {
@@ -195,6 +232,7 @@ impl Tracks {
                 lawn: None,
                 walker: Vec2::ZERO,
                 time: 0.0,
+                nudges: 0,
                 ready: false,
             });
         }
@@ -211,6 +249,9 @@ impl Tracks {
             before: Vec2::ZERO,
             groups: vertices.max(triangles).div_ceil(64),
             pending: None,
+            settled: [PresserRecord::zeroed(); PRESSERS],
+            nudges: 0,
+            time: 0.0,
         })
     }
 
@@ -235,16 +276,56 @@ impl Tracks {
         if let Some(place) = place {
             self.data.walker = Vec2::new(place.x, place.z);
         }
+        self.data.pressers[0] = place.map_or(PresserRecord::zeroed(), |place| PresserRecord {
+            place: Vec2::new(place.x, place.z),
+            height: place.y,
+            radius: BODY_RADIUS,
+        });
+    }
+
+    pub fn press(&mut self, objects: impl Iterator<Item = Presser>) {
+        self.data.pressers[1..].fill(PresserRecord::zeroed());
+        for (slot, object) in self.data.pressers[1..].iter_mut().zip(objects) {
+            *slot = PresserRecord {
+                place: Vec2::new(object.place.x, object.place.z),
+                height: object.place.y,
+                radius: object.radius,
+            };
+        }
+    }
+
+    fn stir(&mut self, stride: f32, time: f32) {
+        let delta = (time - self.time).clamp(1e-3, 0.1);
+        self.time = time;
+        let brisk = if stride > LONGEST_STRIDE {
+            0.0
+        } else {
+            (stride / delta / BRISK).min(1.0)
+        };
+        self.data.stir += (brisk - self.data.stir) * (delta * 5.0).min(1.0);
+        let nudged = self.data.pressers[1..]
+            .iter()
+            .zip(&self.settled[1..])
+            .any(|(now, then)| now.radius != then.radius || now.place.distance(then.place) > NUDGE);
+        if nudged {
+            self.settled = self.data.pressers;
+            self.nudges = self.nudges.wrapping_add(1);
+        }
+    }
+
+    pub fn finish(&mut self) {
+        self.data.earlier = self.data.pressers;
     }
 
     pub fn update(&mut self, time: f32) {
         self.pending = None;
-        if self.slots.is_empty() {
-            return;
-        }
         let walker = self.data.walker;
         let stride = walker.distance(self.before);
         self.before = walker;
+        self.stir(stride, time);
+        if self.slots.is_empty() {
+            return;
+        }
         if stride > LONGEST_STRIDE {
             return;
         }
@@ -253,13 +334,18 @@ impl Tracks {
             self.choose(walker);
         }
         let recent = self.data.count > 0 && time - self.data.prints[0].time < RECOVERY;
+        let nudges = self.nudges;
+        let lawns = &self.lawns;
         let urgency = |slot: &Slot| {
-            if slot.lawn.is_none() {
-                0.0
-            } else if !slot.ready {
-                f32::MAX
-            } else if slot.walker.distance(walker) > SHIFT || (recent && time - slot.time > STALE_AFTER) {
-                1.0 + time - slot.time
+            let Some(lawn) = slot.lawn else { return 0.0 };
+            let gap = lawns[lawn as usize].gap(walker);
+            if !slot.ready {
+                1e6 / (CLOSE + gap)
+            } else if slot.nudges != nudges
+                || slot.walker.distance(walker) > SHIFT
+                || (recent && time - slot.time > STALE_AFTER)
+            {
+                (0.1 + time - slot.time) / (CLOSE + gap)
             } else {
                 0.0
             }
@@ -275,7 +361,7 @@ impl Tracks {
                 fresh: !slot.ready,
                 groups: self.groups,
             });
-            (slot.walker, slot.time, slot.ready) = (walker, time, true);
+            (slot.walker, slot.time, slot.nudges, slot.ready) = (walker, time, nudges, true);
         }
         for (slot, record) in self.slots.iter().zip(&mut self.data.slots) {
             let lawn = slot
@@ -293,7 +379,7 @@ impl Tracks {
     fn choose(&mut self, walker: Vec2) {
         let mut nearest = [(FARTHEST, None); SLOTS + 1];
         for (index, lawn) in self.lawns.iter().enumerate() {
-            let gap = (walker.distance(lawn.center) - lawn.extent).max(0.0);
+            let gap = lawn.gap(walker);
             if gap < nearest[SLOTS].0 {
                 let place = nearest.partition_point(|(other, _)| *other <= gap);
                 nearest.copy_within(place..SLOTS, place + 1);
@@ -343,6 +429,21 @@ mod tests {
             left: false,
             wet: 0.0,
         }
+    }
+
+    #[test]
+    fn a_turned_lawn_is_measured_along_its_own_sides() {
+        let lawn = Lawn {
+            instance: 0,
+            source: 0,
+            vertices: 0,
+            triangles: 0,
+            center: Vec2::new(3.0, 0.0),
+            axis: Vec2::from_angle(std::f32::consts::FRAC_PI_4),
+            extent: 1.0 / DENSE_PART,
+        };
+        assert_eq!(lawn.gap(Vec2::new(4.3, 0.0)), 0.0);
+        assert!((lawn.gap(Vec2::new(3.0, 0.0) + lawn.axis * 1.5) - 0.5).abs() < 1e-5);
     }
 
     #[test]

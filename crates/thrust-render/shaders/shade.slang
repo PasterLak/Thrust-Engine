@@ -27,12 +27,11 @@ float4 directLight(Frame* frame, uint2 pixel, float3 position, Primary primary) 
         Random random = Random(pixel, frame->index, 1);
         light *= contactOcclusion(frame, pixel, position, primary.shading, primary.distance, random);
     }
-    if (frame->night > 0.0) {
-        for (uint i = 0; i < frame->lightCount; i++) {
-            float3 toward;
-            float span;
-            light += lampIrradiance(frame, i, position, primary.shading, foliage, toward, span);
-        }
+    uint node = 0;
+    for (uint lamp = nextLamp(frame, position, node); lamp != NO_LAMP; lamp = nextLamp(frame, position, node)) {
+        float3 toward;
+        float span;
+        light += lampIrradiance(frame, lamp, position, primary.shading, foliage, toward, span);
     }
     return float4(light, visible);
 }

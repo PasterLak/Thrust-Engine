@@ -1,4 +1,4 @@
-#include "scene.slang"
+#include "lights.slang"
 
 float fogDensity(Frame* frame, float3 p) {
     float2 drift = frame->windHeading * frame->time * (0.3 + frame->wind);
@@ -14,26 +14,31 @@ float3 lampGlow(Frame* frame, float3 position, float3 direction, inout Random ra
     float3 toward = float3(0.0);
     float total = 0.0;
     float weight = 0.0;
-    for (uint i = 0; i < frame->lightCount; i++) {
-        float3 away = frame->lights[i].position - position;
+    float clearance = 0.0;
+    uint node = 0;
+    for (uint i = nextLamp(frame, position, node); i != NO_LAMP; i = nextLamp(frame, position, node)) {
+        Light light = frame->lights[i];
+        float3 away = light.position - position;
         float squared = dot(away, away);
-        float reach = frame->lights[i].radius;
+        float reach = light.radius;
         if (squared > reach * reach) continue;
         float window = 1.0 - squared / (reach * reach);
         float mu = dot(direction, away) / sqrt(max(squared, 1e-4));
         float phase = 0.07 + 0.09 * pow(saturate(0.5 + 0.5 * mu), 4.0);
-        float3 value = frame->lights[i].color * (frame->night * window * window * phase / (squared + 0.5));
+        float3 shown = (light.flags & (LAMP_PANEL | LAMP_SHINING)) == 0 ? lampShine(frame, light, -away / sqrt(max(squared, 1e-4))) : float3(0.0);
+        float3 value = shown * (window * window * phase / (squared + 0.5));
         float strength = luminance(value);
         total += strength;
         if (random.next() * total < strength) {
             chosen = value;
             toward = away;
             weight = strength;
+            clearance = light.clearance;
         }
     }
     if (weight <= 1e-6) return float3(0.0);
     float distance = length(toward);
-    float open = distance > 0.5 ? traceVisibility(frame, position, toward / distance, distance - 0.4) : 1.0;
+    float open = distance > clearance + 0.15 ? traceVisibility(frame, position, toward / distance, distance - clearance - 0.05) : 1.0;
     return chosen * (open * total / weight);
 }
 
@@ -52,7 +57,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float depth = fogDistance(float(slice) + random.next());
     float2 uv = (float2(cell) + random.next2()) / float2(FOG_TILE);
     float3 direction = primaryDirection(frame, uv);
-    float3 position = frame->eye + direction * depth;
+    float3 position = primaryOrigin(frame, uv) + direction * depth;
     float density = fogDensity(frame, position);
     float3 key = frame->lightDirection;
     float mu = dot(direction, key);
@@ -70,14 +75,14 @@ void main(uint3 id: SV_DispatchThreadID) {
         light += frame->lightColor * PI * phase * visible;
     }
     light += skyRadiance(frame, float3(0.0, 1.0, 0.0), 8.0) * 0.55;
-    if (frame->night > 0.0) light += lampGlow(frame, position, direction, random);
+    if (lampsLit(frame)) light += lampGlow(frame, position, direction, random);
     float4 result = float4(light * density, density);
     if (frame->reset == 0) {
         float2 centered = (float2(cell) + 0.5) / float2(FOG_TILE);
-        float3 middle = frame->eye + primaryDirection(frame, centered) * fogDistance(float(slice) + 0.5);
+        float3 middle = primaryOrigin(frame, centered) + primaryDirection(frame, centered) * fogDistance(float(slice) + 0.5);
         float2 old = projectPrevious(frame, middle);
         if (all(old > 0.0) && all(old < 1.0)) {
-            float4 history = sampleFog(frame->previousFog, old, fogSlice(length(middle - frame->previousEye)) - 0.5);
+            float4 history = sampleFog(frame->previousFog, old, fogSlice(seenFrom(frame, frame->previousEye, middle)) - 0.5);
             result = lerp(history, result, 0.07);
         }
     }

@@ -48,7 +48,7 @@ pub(crate) fn map_key(code: KeyCode) -> Option<Key> {
         KeyCode::KeyI => Key::I,
         KeyCode::KeyJ => Key::J,
         KeyCode::KeyK => Key::K,
-        KeyCode::KeyL => Key::L,
+        KeyCode::KeyL => Key::Light,
         KeyCode::KeyN => Key::N,
         KeyCode::KeyO => Key::O,
         KeyCode::KeyT => Key::T,

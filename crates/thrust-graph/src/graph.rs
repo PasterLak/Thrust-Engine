@@ -36,7 +36,7 @@ impl<W> Default for Graph<W> {
             passes: Vec::new(),
             nodes: Vec::new(),
             structure: Structure::default(),
-            plans: Vec::with_capacity(PLANS),
+            plans: Vec::new(),
             transients: Vec::new(),
             blocks: Vec::new(),
             heap: None,

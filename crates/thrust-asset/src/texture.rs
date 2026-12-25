@@ -1,11 +1,11 @@
-use crate::AssetStore;
+use crate::{AssetStore, etc2};
 use image::imageops::{FilterType, resize};
 use std::path::{Path, PathBuf};
 use thrust_core::{Error, Result, parallel};
 
 const HEADER_BYTES: usize = 12;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum TextureKind {
     Color,
     ColorCutout,
@@ -14,7 +14,23 @@ pub enum TextureKind {
     Height,
 }
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TextureCoding {
+    Bc,
+    Etc2,
+    Plain,
+}
+
+impl TextureCoding {
+    pub fn mip_bytes(self, kind: TextureKind, size: [u32; 2]) -> usize {
+        match self {
+            Self::Bc | Self::Etc2 => kind.mip_bytes(size),
+            Self::Plain => size[0] as usize * size[1] as usize * 4,
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct TextureJob {
     pub path: String,
     pub kind: TextureKind,
@@ -67,14 +83,30 @@ fn shrink(size: [u32; 2], mip: u32) -> [u32; 2] {
 }
 
 pub fn load_texture(job: &TextureJob, store: &AssetStore, limit: u32) -> Result<Texture> {
+    load_texture_as(job, store, limit, TextureCoding::Bc)
+}
+
+pub fn load_texture_as(
+    job: &TextureJob,
+    store: &AssetStore,
+    limit: u32,
+    coding: TextureCoding,
+) -> Result<Texture> {
     let skip = |header: &[u8]| {
         let (size, mips) = parse(header)?;
         let hidden = 0..skipped_mips(size, mips, limit);
-        Some(hidden.map(|mip| job.kind.mip_bytes(shrink(size, mip))).sum())
+        Some(
+            hidden
+                .map(|mip| coding.mip_bytes(job.kind, shrink(size, mip)))
+                .sum(),
+        )
     };
-    let settings = format!("{:?}", job.kind);
+    let settings = match coding {
+        TextureCoding::Bc => format!("{:?}", job.kind),
+        _ => format!("{:?} {coding:?}", job.kind),
+    };
     let mut data = store.cooked_part(&job.path, &settings, HEADER_BYTES, skip, |path| {
-        cook(path, job.kind)
+        cook(path, job.kind, coding)
     })?;
     let damaged = || Error::new("asset.cache", format!("{} is damaged", job.path));
     let (source, mips) = data.get(..HEADER_BYTES).and_then(parse).ok_or_else(damaged)?;
@@ -101,7 +133,7 @@ fn fitting(side: u32) -> u32 {
     if side * 5 < above * 4 { above / 2 } else { above }.max(4)
 }
 
-fn cook(path: &Path, kind: TextureKind) -> Result<Vec<u8>> {
+fn cook(path: &Path, kind: TextureKind, coding: TextureCoding) -> Result<Vec<u8>> {
     let mut image = open(path)?.to_rgba8();
     if kind == TextureKind::ColorCutout {
         let mask = open(&alpha_path(path))?.to_luma8();
@@ -139,9 +171,15 @@ fn cook(path: &Path, kind: TextureKind) -> Result<Vec<u8>> {
             level = halve(&level, width, height, kind);
             (width, height) = (width / 2, height / 2);
         }
-        let start = output.len();
-        output.resize(start + format.compressed_size(width, height), 0);
-        format.compress(&level, width, height, params, &mut output[start..]);
+        match coding {
+            TextureCoding::Bc => {
+                let start = output.len();
+                output.resize(start + format.compressed_size(width, height), 0);
+                format.compress(&level, width, height, params, &mut output[start..]);
+            }
+            TextureCoding::Etc2 => etc2::encode(&level, [width, height], kind, &mut output),
+            TextureCoding::Plain => output.extend_from_slice(&level),
+        }
     }
     Ok(output)
 }

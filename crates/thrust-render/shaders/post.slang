@@ -1,4 +1,5 @@
 #include "glare.slang"
+#include "glow.slang"
 #include "grade.slang"
 #include "rain.slang"
 #include "sharpen.slang"
@@ -87,33 +88,42 @@ float3 applyShroud(Frame* frame, float2 uv, float3 color) {
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
-void main(uint3 id: SV_DispatchThreadID) {
+void main(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID, uint thread: SV_GroupIndex) {
     Frame* frame = push.frame;
+    if (!STUDIO && frame->parallel == 0 && (frame->rain > 0.0 || frame->snowfall > 0.0)) {
+        findPrecipitation(frame, group.xy, thread);
+        GroupMemoryBarrierWithGroupSync();
+    }
     if (any(id.xy >= frame->outputSize)) return;
     float2 uv = (float2(id.xy) + 0.5) / float2(frame->outputSize);
+    if (isHidden(frame, uv)) {
+        images[frame->screen][id.xy] = float4(0.0, 0.0, 0.0, 1.0);
+        return;
+    }
     int2 pixel = int2(id.xy);
     float3 color = loadColor(frame, pixel);
-    if ((frame->features & USE_EDGES) != 0) color = smoothEdges(frame, pixel, uv, color);
-    if (frame->sharpness > 0.0) {
+    bool aside = isAside(frame, uv);
+    if (!aside && (frame->features & USE_EDGES) != 0) color = smoothEdges(frame, pixel, uv, color);
+    if (!aside && frame->sharpness > 0.0) {
         float3 ring[4] = { loadColor(frame, pixel + int2(1, 0)), loadColor(frame, pixel - int2(1, 0)),
                            loadColor(frame, pixel + int2(0, 1)), loadColor(frame, pixel - int2(0, 1)) };
         color = sharpenContrast(frame, color, ring);
     }
 
+    float3 bloom = smoothTexture(frame->bloom, uv, glowSize(frame), 0.0);
     float aspect = float(frame->outputSize.x) / float(frame->outputSize.y);
-    float3 bloom = textures[push.target].SampleLevel(samplers[1], uv, 0.0).rgb;
     color = STUDIO ? color + bloom * 0.12 : lerp(color, bloom / 5.0, 0.055);
     if ((frame->features & USE_FLARE) != 0) color += lensFlare(frame, uv, aspect);
-    if (!STUDIO && (frame->rain > 0.0 || frame->snowfall > 0.0 || frame->tracks != nullptr)) {
+    if (!STUDIO && frame->parallel == 0 && (frame->rain > 0.0 || frame->snowfall > 0.0 || frame->tracks != nullptr)) {
         float3 direction = primaryDirection(frame, uv);
         uint2 inner = uint2(uv * float2(frame->size));
         float distance = images[frame->depth][inner].r;
-        if (frame->rain > 0.0) color += rainLight(frame, inner, uv, direction, distance);
-        if (frame->snowfall > 0.0) color += fallingSnow(frame, uv, direction, distance);
+        if (frame->rain > 0.0) color += rainLight(frame, inner, id.xy, uv, direction, distance);
+        if (frame->snowfall > 0.0) color += fallingSnow(frame, id.xy, uv, direction, distance);
         color += splashLight(frame, uv, direction, distance);
     }
     float2 centered = uv - 0.5;
-    if (!STUDIO) color *= 1.0 - dot(centered, centered) * 0.45;
+    if (!STUDIO && frame->view == 0) color *= 1.0 - dot(centered, centered) * 0.45;
     float level = frame->exposure[0] * frame->brightness;
     if (frame->shroud != nullptr) color = applyShroud(frame, uv, color * level) / max(level, 1e-6);
     float scene = luminance(color) * level;

@@ -5,9 +5,16 @@ use rapier3d::prelude::{
 };
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 
+mod feeling;
+mod holding;
+mod quiet;
+
+pub use holding::{Contact, Surroundings};
+
 const STEP: f32 = 1.0 / 120.0;
 const LONGEST_FRAME: f32 = 1.0 / 20.0;
 const HULL_DIRECTIONS: usize = 96;
+const GRAVITY: f32 = 9.81;
 const WATER_DRAG: f32 = 2.2;
 const FASTEST: f32 = 9.0;
 const WALKER: Group = Group::GROUP_1;
@@ -46,6 +53,9 @@ struct Body {
     reach: f32,
     buoyancy: f32,
     moving: bool,
+    shape: SharedShape,
+    held: Option<holding::Held>,
+    calm: quiet::Calm,
 }
 
 pub struct RigidBodies {
@@ -55,6 +65,11 @@ pub struct RigidBodies {
     walker_lift: f32,
     walker_from: Vec3,
     pending: f32,
+    surroundings: Surroundings,
+    pushers: Vec<holding::Pusher>,
+    walker_size: (f32, f32),
+    changed: bool,
+    stale: bool,
 }
 
 impl Shape {
@@ -98,7 +113,7 @@ impl Shape {
 impl RigidBodies {
     pub fn new(walker_radius: f32, walker_height: f32) -> Self {
         let mut world = PhysicsWorld {
-            gravity: vector(vec3(0.0, -9.81, 0.0)),
+            gravity: vector(vec3(0.0, -GRAVITY, 0.0)),
             ..PhysicsWorld::default()
         };
         world.integration_parameters.dt = STEP;
@@ -119,6 +134,11 @@ impl RigidBodies {
             walker_lift: walker_height * 0.5,
             walker_from: Vec3::Y * -500.0,
             pending: 0.0,
+            surroundings: Surroundings::default(),
+            pushers: Vec::new(),
+            walker_size: (half, walker_radius),
+            changed: true,
+            stale: false,
         }
     }
 
@@ -137,6 +157,7 @@ impl RigidBodies {
             .translation(vector(middle))
             .friction(0.9);
         self.world.colliders.insert(field);
+        self.changed = true;
     }
 
     pub fn add_wall(&mut self, center: Vec3, half: Vec3, yaw: f32) {
@@ -144,6 +165,7 @@ impl RigidBodies {
             .position(pose(Quat::from_rotation_y(yaw), center))
             .friction(0.7);
         self.world.colliders.insert(block);
+        self.changed = true;
     }
 
     pub fn add(&mut self, shape: &Shape, desc: BodyDesc) -> usize {
@@ -173,7 +195,11 @@ impl RigidBodies {
             reach: shape.reach,
             buoyancy: desc.buoyancy,
             moving: false,
+            shape: shape.shape.clone(),
+            held: None,
+            calm: quiet::Calm::at(place),
         });
+        self.changed = true;
         self.bodies.len() - 1
     }
 
@@ -197,6 +223,19 @@ impl RigidBodies {
         {
             walker.set_position(pose(Quat::IDENTITY, goal), false);
             self.walker_from = goal;
+            self.changed = true;
+        }
+        if self.is_quiet(goal) {
+            self.skip(steps, goal);
+        } else {
+            self.simulate(steps, goal);
+        }
+        self.report(&mut moved);
+    }
+
+    fn simulate(&mut self, steps: u32, goal: Vec3) {
+        if steps > 0 {
+            self.catch_up();
         }
         let from = self.walker_from;
         for step in 1..=steps {
@@ -206,10 +245,12 @@ impl RigidBodies {
                 walker.set_next_kinematic_translation(vector(next));
             }
             self.walker_from = next;
+            self.move_pushers(step as f32 / steps as f32);
+            self.pull(step, steps);
             self.float();
             self.world.step();
             for body in &mut self.bodies {
-                let Some(state) = self.world.bodies.get(body.handle) else {
+                let Some(state) = self.world.bodies.get_mut(body.handle) else {
                     continue;
                 };
                 body.before = body.now;
@@ -220,17 +261,26 @@ impl RigidBodies {
                         Vec3::from_array(place.translation.to_array()),
                     );
                     body.moving = true;
+                    body.calm.follow(body.now, body.reach, state);
                 }
             }
         }
+    }
+
+    fn report(&mut self, moved: &mut impl FnMut(usize, Affine3A)) {
         let blend = (self.pending / STEP).clamp(0.0, 1.0);
         for (index, body) in self.bodies.iter_mut().enumerate() {
             if !body.moving {
                 continue;
             }
-            body.moving = body.before != body.now;
-            let rotation = body.before.0.slerp(body.now.0, blend).normalize();
-            let middle = body.before.1.lerp(body.now.1, blend);
+            body.moving = body.before != body.now || body.held.is_some();
+            let (rotation, middle) = match &body.held {
+                Some(held) => held.shown(body.now),
+                None => (
+                    body.before.0.slerp(body.now.0, blend).normalize(),
+                    body.before.1.lerp(body.now.1, blend),
+                ),
+            };
             let corner = middle - rotation * body.center;
             moved(index, Affine3A::from_rotation_translation(rotation, corner));
         }
@@ -241,18 +291,21 @@ impl RigidBodies {
             let Some(state) = self.world.bodies.get_mut(body.handle) else {
                 continue;
             };
-            if state.is_sleeping() {
+            if state.is_sleeping() || body.held.is_some() {
                 continue;
             }
             let speed = state.linvel().length();
-            if speed > FASTEST {
-                let slower = state.linvel() * (FASTEST / speed);
+            if speed > self.surroundings.fastest {
+                let slower = state.linvel() * (self.surroundings.fastest / speed);
                 state.set_linvel(slower, false);
             }
-            let deep = ((body.reach - state.translation().y) / (2.0 * body.reach)).clamp(0.0, 1.0);
+            let Some(water) = self.surroundings.water else {
+                continue;
+            };
+            let deep = ((body.reach + water - state.translation().y) / (2.0 * body.reach)).clamp(0.0, 1.0);
             if deep > 0.0 {
                 let mass = state.mass();
-                let lift = vector(Vec3::Y * (9.81 * mass * body.buoyancy * deep * STEP));
+                let lift = vector(Vec3::Y * (GRAVITY * mass * body.buoyancy * deep * STEP));
                 let slow = 1.0 - (WATER_DRAG * deep * STEP).min(1.0);
                 state.apply_impulse(lift, false);
                 state.set_linvel(state.linvel() * slow, false);

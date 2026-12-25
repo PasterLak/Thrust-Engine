@@ -1,0 +1,337 @@
+use super::{FrameStats, Renderer, no_scene};
+use crate::backend::{Aim, Backend, Target};
+use crate::cascades::Eye;
+use crate::decals::window;
+use crate::frame::{CASCADES, FAR, Frame, FrameCopy, FrameData, FrameInput, NEAR};
+use crate::lamp_shadows::FRESH_FACES;
+use crate::lamps::CELLS;
+use crate::particles::Around;
+use crate::passes;
+use crate::scene::COPIES;
+use crate::sky::Indoors;
+use crate::world::Moment;
+use thrust_core::math::{Mat4, Vec3, Vec4};
+use thrust_core::{Error, HostLayer, Result, bytemuck};
+use thrust_scene::{Environment, Eyes, Sky, View};
+
+const DARK_EDGES: f32 = 0.45;
+const MOST_VIEWS: usize = 3 + CASCADES + FRESH_FACES;
+const MOST_ANGLES: usize = 5;
+const WIND: f32 = 6.0;
+const CLEAR_OF_MIRROR: f32 = 0.005;
+
+struct Shot<'a> {
+    eyes: &'a [Eye],
+    layers: &'a [HostLayer],
+    edges: f32,
+    time: f32,
+    delta: f32,
+    reset: bool,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Use {
+    Probe(usize),
+    Mirror(usize),
+    Eye(usize),
+}
+
+#[derive(Clone, Copy)]
+struct Angle {
+    eye: Eye,
+    matrix: Mat4,
+    size: [u32; 2],
+    view: usize,
+    window: Option<[i32; 4]>,
+    purpose: Use,
+}
+
+impl<B: Backend> Renderer<B> {
+    pub fn render(&mut self, view: &View, environment: &Environment) -> Result<()> {
+        let shot = Shot {
+            eyes: &[Eye::on_monitor(view, self.device.output())],
+            layers: &[],
+            edges: DARK_EDGES,
+            time: view.time,
+            delta: view.delta,
+            reset: view.reset,
+        };
+        self.draw(&shot, environment)
+    }
+
+    pub fn render_eyes(
+        &mut self,
+        view: &Eyes<'_>,
+        layers: &[HostLayer; 2],
+        environment: &Environment,
+    ) -> Result<()> {
+        let [left, right] = view.eyes else {
+            return Err(Error::new("raster.eyes", "a headset has two eyes"));
+        };
+        let shot = Shot {
+            eyes: &[left.into(), right.into()],
+            layers,
+            edges: 0.0,
+            time: view.time,
+            delta: view.delta,
+            reset: view.reset,
+        };
+        self.draw(&shot, environment)
+    }
+
+    fn light(&mut self, shot: &Shot<'_>, environment: &Environment) -> Result<(Sky, f32)> {
+        let studio = &self.studio;
+        if self.quality.studio {
+            let sky = Sky {
+                light: studio.light_direction,
+                light_color: studio.light_color,
+                light_angle: studio.light_angle,
+                night: studio.lamps,
+                ..environment.sky()
+            };
+            return Ok((sky, studio.exposure));
+        }
+        let scene = self.scene.as_ref().ok_or_else(no_scene)?;
+        let sky = environment.sky();
+        let head = shot.eyes[0].place;
+        let indoors = Indoors {
+            open: scene.shelter.openness(head),
+            level: scene.lamps.level(head, sky.night),
+        };
+        let light = &mut self.sky;
+        let exposure = light.update(&self.device, environment, &sky, indoors, shot.reset, shot.delta)?;
+        Ok((sky, exposure))
+    }
+
+    fn emit(&mut self, shot: &Shot<'_>, environment: &Environment, sky: &Sky) -> Result<()> {
+        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
+        let ambient = self.sky.ambient;
+        let (lamps, shelter, floors) = (&scene.lamps, &scene.shelter, &mut scene.floors);
+        let [x, z] = environment.wind_heading;
+        let around = Around {
+            wind: Vec3::new(x, 0.0, z) * (environment.wind * WIND),
+            delta: shot.delta.min(0.1),
+            light: &mut |place| {
+                let day = (ambient[0] + ambient[2]).max(Vec3::ZERO) + sky.light_color * 0.5;
+                day * shelter.openness(place) + lamps.glow_at(place, sky.night) * 0.5
+            },
+            floor: &mut |place| floors.below(place),
+        };
+        scene.particles.advance(&self.device, self.index, around)
+    }
+
+    fn draw(&mut self, shot: &Shot<'_>, environment: &Environment) -> Result<()> {
+        self.device.make_current()?;
+        if self.scene.is_none() {
+            return Err(no_scene());
+        }
+        self.device.begin_frame()?;
+        self.follow_budget()?;
+        self.index = (self.index + 1) % COPIES;
+        let (sky, exposure) = self.light(shot, environment)?;
+        self.emit(shot, environment, &sky)?;
+        let whole = match shot.eyes {
+            [alone] => *alone,
+            eyes => Eye::around(eyes),
+        };
+        let head = shot.eyes.iter().map(|eye| eye.place).sum::<Vec3>() / shot.eyes.len() as f32;
+        if shot.reset || sky.light_color.max_element() <= 0.0 {
+            self.shadows.forget();
+        }
+        let mut fresh = [false; CASCADES];
+        if sky.light_color.max_element() > 0.0 {
+            fresh = self.shadows.update(&whole, sky.light, &self.quality);
+        }
+        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
+        let device = &self.device;
+        let mut volumes = [whole.volume(); MOST_VIEWS];
+        let mut shadows = [None; CASCADES];
+        let mut views = 1;
+        for (layer, cascade) in self.shadows.cascades().iter().enumerate() {
+            if let Some(cascade) = cascade.filter(|_| fresh[layer]) {
+                volumes[views] = cascade.volume;
+                shadows[layer] = Some(views);
+                views += 1;
+            }
+        }
+        let moment = Moment {
+            eye: whole.place,
+            time: shot.time,
+            pixels: device.inner()[1] as f32 / (shot.eyes[0].tan[1] * self.quality.smallest_pixels),
+            environment,
+        };
+        let world = &mut scene.world;
+        world.animate(&scene.meshes.shapes, &moment);
+        scene.actors.flush(device, |instance, center, radius| {
+            world.reshape(instance, center, radius);
+        })?;
+        scene.meshes.flush(device, |mesh| world.stir_mesh(mesh))?;
+        world.flush(device)?;
+        let stirred = world.stirred();
+        self.lamp_shadows
+            .update(&scene.lamps, head, &whole.volume(), sky.night, stirred);
+        world.settle();
+        let first_lamp_face = views;
+        for face in &self.lamp_shadows.fresh {
+            volumes[views] = face.volume;
+            views += 1;
+        }
+
+        let effects = device.limits().effects;
+        let mut angles: [Option<Angle>; MOST_ANGLES] = [None; MOST_ANGLES];
+        if effects && self.quality.reflections > 0 {
+            let (face, eye) = self.probe.next(head);
+            volumes[views] = eye.volume();
+            angles[0] = Some(Angle {
+                eye,
+                matrix: eye.matrix(NEAR, FAR),
+                size: [self.quality.reflections; 2],
+                view: views,
+                window: None,
+                purpose: Use::Probe(face),
+            });
+            views += 1;
+        }
+        let mirror = scene.mirrors.choose(&scene.world, &whole, &volumes[0]);
+        let mirror_view = views;
+        let plane = mirror.as_ref().map(|mirror| mirror.plane);
+        if let Some(plane) = plane {
+            volumes[views] = whole.mirrored(plane).volume().before(plane);
+            views += 1;
+        }
+        for (index, eye) in shot.eyes.iter().enumerate() {
+            let matrix = eye.matrix(NEAR, FAR);
+            let size = device.mirror_size();
+            let shown = mirror.as_ref().and_then(|mirror| {
+                let window = window(eye, matrix, &mirror.bounds, size)?;
+                Some((mirror.plane, window))
+            });
+            if let Some((plane, window)) = shown {
+                let mirrored = eye.mirrored(plane);
+                let front = plane - Vec4::W * CLEAR_OF_MIRROR;
+                angles[1 + index * 2] = Some(Angle {
+                    eye: mirrored,
+                    matrix: mirrored.matrix_before(front, NEAR, FAR),
+                    size,
+                    view: mirror_view,
+                    window: Some(window),
+                    purpose: Use::Mirror(index),
+                });
+            }
+            angles[2 + index * 2] = Some(Angle {
+                eye: *eye,
+                matrix,
+                size: device.inner(),
+                view: 0,
+                window: None,
+                purpose: Use::Eye(index),
+            });
+        }
+        scene.world.cull(&volumes[..views], &moment);
+        let list = bytemuck::cast_slice(&scene.world.visible);
+        device.write_buffer(&scene.visible[self.index], 0, list)?;
+        self.stats = FrameStats {
+            gpu_milliseconds: self.stats.gpu_milliseconds,
+            render_scale: device.inner()[1] as f32 / device.output()[1] as f32,
+            ..FrameStats::default()
+        };
+        self.stats.count(scene, views);
+        self.boards.sort(whole.place);
+
+        let ready = effects && self.probe.is_ready();
+        for (slot, angle) in angles.iter().flatten().enumerate() {
+            if self.copies.len() <= self.index + slot * COPIES {
+                for _ in 0..COPIES {
+                    let copy = FrameCopy::new(device, self.quality.lamp_layers())?;
+                    self.copies.push(copy);
+                }
+            }
+            let copy = &self.copies[self.index + slot * COPIES];
+            let eye = &angle.eye;
+            scene
+                .lamps
+                .assign(eye, &eye.volume(), sky.night, &self.lamp_shadows);
+            if scene.lamps.shown > 0 {
+                self.stats.lamps = self.stats.lamps.max(scene.lamps.shown as u32);
+                device.write_buffer(&copy.lamps, 0, bytemuck::bytes_of(&scene.lamps.data))?;
+                let width = CELLS[0] * CELLS[2];
+                let height = CELLS[1] * self.quality.lamp_layers() as usize;
+                device.write_texture(&copy.cells, 0, [0, 0, width, height], &scene.lamps.cells)?;
+            }
+            let (is_eye, is_probe) = match angle.purpose {
+                Use::Eye(_) => (true, false),
+                Use::Probe(_) => (false, true),
+                Use::Mirror(_) => (false, false),
+            };
+            let number = |on: bool| if on { 1.0 } else { 0.0 };
+            let data = FrameData::new(&FrameInput {
+                time: shot.time,
+                edges: if is_eye { shot.edges } else { 0.0 },
+                lamps: scene.lamps.shown,
+                shelter: scene.shelter.place(),
+                matrix: angle.matrix,
+                passing: [
+                    number(!is_eye),
+                    number(ready && !is_probe),
+                    1.0 / self.quality.lamp_shadow_side as f32,
+                    number(is_probe),
+                ],
+                mirror: plane.filter(|_| is_eye).unwrap_or(Vec4::ZERO),
+                probe: self.probe.data(self.quality.reflections),
+                environment,
+                sky: &sky,
+                light: &self.sky,
+                eye,
+                cascades: self.shadows.cascades(),
+                exposure,
+                size: angle.size,
+                shadow_side: self.quality.shadow_side,
+                studio: &self.studio,
+            });
+            device.write_buffer(&copy.frame, 0, bytemuck::bytes_of(&data))?;
+        }
+
+        let scene = &*scene;
+        let mut started = false;
+        for (slot, angle) in angles.iter().flatten().enumerate() {
+            let frame = Frame {
+                scene,
+                copy: &self.copies[self.index + slot * COPIES],
+                sky: self.sky.texture(),
+                index: self.index,
+                view: angle.view,
+                shadows,
+                lamp_faces: &self.lamp_shadows.fresh,
+                first_lamp_face,
+                boards: &self.boards,
+                eye: &angle.eye,
+                matrix: angle.matrix,
+                size: angle.size,
+                window: angle.window,
+            };
+            let index = match angle.purpose {
+                Use::Eye(index) | Use::Mirror(index) => index,
+                Use::Probe(_) => 0,
+            };
+            let device = &mut self.device;
+            device.aim(Aim {
+                eye: index,
+                eyes: shot.eyes.len(),
+                layer: shot.layers.get(index).copied(),
+            })?;
+            device.begin_drawing(&frame);
+            if !std::mem::replace(&mut started, true) {
+                passes::shadows(device, &frame)?;
+            }
+            match angle.purpose {
+                Use::Probe(face) => passes::probe(device, &frame, face)?,
+                Use::Mirror(_) => passes::scene(device, &frame, Target::Mirror, false)?,
+                Use::Eye(_) => {
+                    passes::scene(device, &frame, Target::Scene, self.quality.early_depth)?;
+                    device.end_drawing()?;
+                }
+            }
+        }
+        Ok(())
+    }
+}

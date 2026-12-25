@@ -79,6 +79,14 @@ impl StreamPool {
         Ok(None)
     }
 
+    pub fn free_slot(&mut self, id: ImageId) {
+        self.vacant.push(id);
+    }
+
+    pub fn vacant_slot(&mut self) -> Option<ImageId> {
+        self.vacant.pop()
+    }
+
     fn give(&mut self, context: &Context, memory: &mut Memory, slice: StreamSlice) {
         let Some(chunk) = &mut self.chunks[slice.chunk] else {
             return;
@@ -134,6 +142,9 @@ impl Gpu {
             if let Some(slice) = image.streamed {
                 self.stream.give(&self.context, &mut self.memory, slice);
             }
+            if let Some(slice) = image.owned {
+                self.memory.release(&self.context, slice);
+            }
             self.stream.vacant.push(id);
         }
     }
@@ -175,12 +186,23 @@ impl Commands<'_> {
     }
 
     pub fn write_buffer(&mut self, target: BufferId, bytes: &[u8]) -> Result<()> {
+        self.write_buffer_at(target, 0, bytes)
+    }
+
+    pub fn settle(&mut self) {
+        self.full_barrier();
+    }
+
+    pub fn write_buffer_at(&mut self, target: BufferId, start: u64, bytes: &[u8]) -> Result<()> {
         let buffer = self.gpu.buffer(target)?;
-        if bytes.len() as u64 > buffer.size || !bytes.len().is_multiple_of(4) {
+        if !start.is_multiple_of(4)
+            || start + bytes.len() as u64 > buffer.size
+            || !bytes.len().is_multiple_of(4)
+        {
             return Err(Error::new("gpu.update", "range is out of bounds or not aligned"));
         }
         for (index, part) in bytes.chunks(UPDATE_BYTES).enumerate() {
-            let offset = (index * UPDATE_BYTES) as u64;
+            let offset = start + (index * UPDATE_BYTES) as u64;
             unsafe {
                 self.gpu
                     .context

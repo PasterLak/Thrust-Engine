@@ -13,15 +13,64 @@ Contain operating system differences in one crate and make development reloads f
 - The GPU keeps the window and the display connection alive until it is destroyed, because closing a surface after the connection crashes Wayland drivers.
 - X11 cannot lock the pointer, so it is confined to the window there.
 - Mesa 25.2.8 loses instances or crashes when their mask changes between zero and another value from one frame to the next. Outside Windows `PARK_HIDDEN` keeps hidden instances in the tree, tiny and far below the scene, with a mask bit no ray uses.
+- The feature `gl` adds `GlContext` on `glutin`: WGL on Windows, CGL on macOS, EGL elsewhere. Without a window, Windows uses a hidden one, CGL and EGL need none.
 - Mesa's software driver `lvp` runs the engine at a few frames per second, which is enough for checks without a GPU: `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`. No real GPU has been tested on Linux yet.
+
+### macOS
+- `thrust-gl` and `thrust-metal` run, `thrust-render` compiles but needs a Vulkan driver with ray query, which macOS does not have. Tested on an Intel Mac with macOS 26.
+- The feature `metal` adds `MetalSurface`, a `CAMetalLayer` in the view of a window. Sizes are in pixels, not points.
+- An OpenGL context needs the main thread. Elsewhere `GlContext` returns an error instead of waiting for ever, so tests that need one are skipped on macOS.
+
+### iOS
+- `thrust-metal` runs on iOS 16 and later. `thrust-gl` does not, and `thrust-render` neither: MoltenVK has no ray queries. Tested in the simulator with iOS 17.5, 18.0 and 26.5 on iPhone and iPad, never on a device, which is only built.
+- `bash tools/ios.sh run thrust-metal metal_window -- 600` makes an app of an example or program and starts it in the simulator. `--shot FILE` takes a picture, `--files FOLDER` puts files beside the program, `device` builds for a real one and leaves signing to you.
+- The system chooses the size of the window. `Window::size` is the whole screen, `Window::safe_area` the part without notch and home bar as left, top, width and height.
+- `Host::pause` tells that the program left the screen or came back: save there, iOS may end it without another word. No frame is asked for in between, drawing in the background is forbidden.
+- `run` never returns. `Flow::Exit` and errors end the process, which Apple allows only for failures, so a game has no exit button.
+- Files of the app lie beside the program (`std::env::current_exe`), the folder is read-only. Write to `Documents` or `Library/Caches` below `HOME`.
+- UIKit forgets a frame that is asked for while drawing, and iOS 17 sleeps after one asked for later. So the next frame is asked for after drawing, and a timer wakes the loop once.
+- The simulator has no ray tracing and shows the speed of the Mac, not of a phone.
 
 Input arrives as raw events with timestamps and becomes a snapshot per simulation step. Actions map to devices by code. Recorded input is stored at the snapshot level.
 
-`Input` holds the state of one frame: held and pressed keys, the cursor as a share of the window, the wheel, `strokes` (every key press of the frame in order, with repeats and modifiers) and `typed` (text without control characters). A frame keeps at most 32 strokes and 256 bytes of text, the rest is dropped.
+## Sleeping programs
+`Host::frame` returns when it wants the next frame. `Flow::Continue` asks for it at once, as games do. `Flow::Wait` sleeps until something happens to the window: input, size, focus or damage. `Flow::WaitAtMost` also wakes after the given time. A program that waits uses no processor time.
 
-### Cursor
+A window that is covered completely, minimized or not visible gets `Flow::Continue` frames about 30 times a second instead of as fast as possible: vertical sync does not hold it back, and macOS let it run at twice the rate of the screen. Covered windows are reported on macOS and X11, the rest is asked for on macOS only. Do not measure in a window while the screen is locked.
+
+`system_font` returns the bytes of a common sans-serif font of the system, or nothing.
+
+## Loading
+On Windows a window is black from the moment it appears until the first frame, also when its size changes. It is created hidden, gets a black background brush and is shown then.
+
+`Window::show_picture` puts a small picture of RGBA pixels, top row first, in the middle of the window and paints the rest black. It needs no GPU, so a program can show progress while the device is still being made. Use it only before the first frame is presented. Outside Windows it does nothing.
+
+`Host::start` blocks the window. A program that loads for longer shows its first picture there, makes the `Gpu`, because only the thread of the window may ask for its handle, and moves it to a thread that loads the rest. `Host::frame` shows the progress with `Flow::WaitAtMost` and takes the `Gpu` back.
+
+## Touch
+`Input::touches` lists up to ten fingers with place, start and movement since the last frame, as parts of the window like `Input::cursor`. A finger stays in the list for the frame in which it is lifted, so a short tap is never missed. The first finger also moves the cursor and holds `Key::Click`, so menus made for a mouse work. Nothing in it is special to iOS.
+
+## Typing
+`Input::typed` lists what was typed since the last frame, in order and with key repeat, at most 64 strokes. Text follows the keyboard layout. With Control or Alt a letter arrives as `Shortcut` and is named by its place on a US keyboard, so shortcuts work in every layout. Control and Alt together are AltGr and give text. On a Mac Command counts as Control, and Option gives text. There is no input method for scripts that need one. `Input::modifiers` holds the keys held now, for clicks. Programs that need the plain key use `presses`: every key press of the frame in order, with repeats and `held_modifiers`, at most 32. `text` joins what was typed, at most 256 bytes.
+
+## Gamepads
+`Input` holds up to four gamepads in fixed slots. `gamepad(slot)` is one of them, `any_gamepad()` joins all for games with one player, `uses_gamepad()` tells which device was used last, so that a game can show fitting hints. A gamepad that was just connected counts as used.
+
+- Buttons are named by place (`South` is A on Xbox and the cross on PlayStation). Up is positive on sticks, triggers go from 0 to 1 and also count as buttons.
+- Sticks have a round rest zone of 20 % and are rescaled behind it, so games need no filter of their own.
+- State is read once per frame before `Host::frame`. A window without focus sees gamepads at rest, and a button held when the focus returns counts only after it was released.
+- Linux reads `/dev/input/event*` without `libudev`. Only devices whose capabilities in `/sys/class/input` contain the gamepad button block are opened, because closing an input device is slow. The folder time is checked once a second for new devices, and a device that cannot be opened yet is tried ten times. Pads that report themselves as plain joysticks are not supported.
+- macOS reads the GameController framework: Xbox, PlayStation, Switch and MFi pads that the system supports. The list of pads is read every 250 ms. Vibration is missing there. Tested with a simulated controller, not with a real one.
+- Windows reads XInput. One empty slot is probed every 250 ms, because asking for missing gamepads is slow. Pads without XInput, such as PlayStation and Switch ones, are read through `gilrs` and take the next free slot. They do not vibrate. While Steam Input translates such a pad it can fill two slots.
+- `Host::rumble(slot)` is asked after every frame how strong the slow and the fast motor should run. Without an answer they stand still, as they do in a window without focus. Changes are sent in 16 steps, a running level is repeated every 500 ms. On Linux an effect ends by itself after a second, so a program that hangs does not leave a gamepad shaking.
+- `Host::buttons` returns a `Layout`, pairs of `Button` and `Key` for the current situation, so that a game written for the keyboard also works with any gamepad. It may change from frame to frame: a button held meanwhile is not a new press. `DEFAULT_BUTTONS` and `MENU_BUTTONS` are ready lists. The default is empty, then the game reads the gamepads itself.
+- With a layout the right stick also adds to `Input::look`, by time and with a curve for fine aim, and menu directions repeat while held. `Input::travel` joins the left stick with the movement keys, length at most 1.
+- The left stick is also four `Tilt` buttons with hysteresis.
+- Tests and replays feed `Input::set_gamepad` and `Input::play`.
+- Motion sensors and battery state are not covered.
+
+## Cursor
 `Window::add_cursor` takes RGBA pixels and a hotspot once, `show_cursor` selects one of them or the arrow of the system. `confine_cursor` keeps the cursor inside the window while it has the focus. The wish is renewed when the focus comes back.
-
 ## Application icon
 Every Windows program that links `thrust-platform` gets the engine icon, for the file, the window and the taskbar. `build.rs` turns `icon.ico` into a resource with id 32000, without a resource compiler. A project replaces it by linking its own icon resource with id 1: Windows and the window code both prefer the lower id.
 

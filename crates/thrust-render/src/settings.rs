@@ -46,6 +46,7 @@ pub struct Settings {
     pub upscaler: Upscaler,
     pub ray_reconstruction: bool,
     pub resampling: bool,
+    pub kept_bounce: bool,
     pub scale: Option<f32>,
     pub volumetric_light: bool,
     pub traced_reflections: bool,
@@ -73,6 +74,8 @@ pub struct Settings {
     pub motion_blur: f32,
     pub depth_of_field: f32,
     pub paper_white: Option<f32>,
+    pub foveation: Option<f32>,
+    pub shared_light: bool,
 }
 
 const SIMPLE_SKY_RATE: f32 = 15.0;
@@ -86,6 +89,7 @@ impl Default for Settings {
             upscaler: Upscaler::BuiltIn,
             ray_reconstruction: false,
             resampling: false,
+            kept_bounce: false,
             scale: None,
             volumetric_light: true,
             traced_reflections: true,
@@ -113,6 +117,8 @@ impl Default for Settings {
             motion_blur: 0.0,
             depth_of_field: 0.0,
             paper_white: None,
+            foveation: None,
+            shared_light: true,
         }
     }
 }

@@ -1,24 +1,21 @@
-#include "common.slang"
+#include "glow.slang"
+
+static const int LAST_LEVEL = 6;
+
+float3 bright(float3 light) {
+    return STUDIO ? max(light - 1.1, 0.0) : light;
+}
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void main(uint3 id: SV_DispatchThreadID) {
     Frame* frame = push.frame;
-    uint2 size = (frame->outputSize + 3) / 4;
-    if (any(id.xy >= size)) return;
-    float2 uv = (float2(id.xy) + 0.5) / float2(size);
-    float3 bloom = float3(0.0);
-    float aspect = float(frame->outputSize.x) / float(frame->outputSize.y);
-    for (int level = 2; level <= 6; level++) {
-        float radius = 0.7 * exp2(float(level)) / float(frame->outputSize.x);
-        float3 tap = float3(0.0);
-        for (int i = 0; i < 4; i++) {
-            float2 offset = float2((i & 1) * 2 - 1, (i >> 1) * 2 - 1) * radius;
-            offset.y *= aspect;
-            float3 found = textures[frame->resolved].SampleLevel(samplers[1], uv + offset, float(level)).rgb;
-            tap += STUDIO ? max(found - 1.1, 0.0) : found;
-        }
-        bloom += tap * 0.25;
+    float2 size = glowSize(frame);
+    if (any(float2(id.xy) >= size)) return;
+    float2 uv = (float2(id.xy) + 0.5) / size;
+    float3 sum = bright(textures[frame->resolved].Load(int3(id.xy, int(GLOW_LEVEL))).rgb);
+    for (int level = int(GLOW_LEVEL) + 1; level <= LAST_LEVEL; level++) {
+        sum += bright(smoothTexture(frame->resolved, uv, levelSize(frame, float(level)), float(level)));
     }
-    images[push.target][id.xy] = float4(bloom, 1.0);
+    images[frame->bloom][id.xy] = float4(sum, 1.0);
 }

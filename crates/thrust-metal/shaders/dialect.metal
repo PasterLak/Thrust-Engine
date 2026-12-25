@@ -1,0 +1,41 @@
+#include <metal_stdlib>
+using namespace metal;
+
+using vec2 = float2;
+using vec3 = float3;
+using vec4 = float4;
+using ivec2 = int2;
+using ivec4 = int4;
+using uvec3 = uint3;
+using uvec4 = uint4;
+using mat4 = float4x4;
+
+#define BLOCK(name) struct name
+#define NAMED(name)
+#define PACKED packed_float3
+#define discard discard_fragment()
+#define dFdx dfdx
+#define dFdy dfdy
+#define inversesqrt rsqrt
+#define frontFacing true
+#define floatBitsToUint as_type<uint>
+
+constant bool SKINNED [[function_constant(0)]];
+constant bool CUTOUT [[function_constant(1)]];
+constant bool NORMAL_MAP [[function_constant(2)]];
+constant int CASCADES [[function_constant(3)]];
+constant int SHADOW_TAPS [[function_constant(4)]];
+constant int LAMP_LAYERS [[function_constant(5)]];
+constant bool LAYERED [[function_constant(6)]];
+constant bool STUDIO = false;
+constant bool VEIL = false;
+constant bool SHELTER = false;
+constant bool REFLECTIONS = false;
+constant bool MIRRORS = false;
+constant bool LAMP_SHADOWS = false;
+
+constant float NEAR = 0.1;
+constant float FAR = 6000.0;
+
+constexpr sampler smoothly(filter::linear, mip_filter::linear, address::clamp_to_edge);
+constexpr sampler compared(filter::linear, address::clamp_to_edge, compare_func::less_equal);

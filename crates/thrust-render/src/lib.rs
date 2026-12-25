@@ -1,41 +1,59 @@
-mod canvas;
+mod backdrops;
+mod boards;
 mod clusters;
 mod crowd;
+mod decals;
 mod frame;
+mod geometry;
 mod guides;
+mod hidden;
+mod lamps;
+mod letters;
+mod lines;
+mod live;
 mod loading;
+mod materials;
+mod particles;
 mod placement;
 mod quads;
 mod renderer;
 mod residency;
 mod resolution;
+mod ripples;
 mod rows;
 mod ruts;
-mod scene;
 mod settings;
 mod shadows;
+mod sheet;
 mod shroud;
+mod skins;
 mod sprites;
 mod streaming;
 mod studio;
-mod sun;
 mod targets;
 mod tracks;
+mod tree;
 mod volumes;
 
-pub use canvas::Canvas;
+use thrust_scene as scene;
+use thrust_scene as sun;
+
 pub use crowd::{Crowd, NEUTRAL_TINT, layers, paint};
+pub use lines::{Lines, MAX_LINES};
 pub use quads::{NO_CLIP, Quad, QuadFill, Quads, QuadsDesc};
-pub use renderer::{FrameStats, Renderer, RendererConfig, View};
+pub use renderer::{Eyes, FrameStats, Lens, MAX_PANES, Pane, Panes, Renderer, RendererConfig};
+pub use ripples::{MOST_STIRRERS, Stirrer};
 pub use ruts::{Rut, Ruts, RutsDesc};
 pub use scene::{
-    Instance, LightSource, Material, MaterialFlags, Motion, Room, SceneDesc, SceneMesh, SceneStats,
-    Visibility,
+    Beam, Board, Burst, Canvas, Decal, Haze, Impact, Instance, Lamp, LightSource, Material, MaterialFlags,
+    Motion, Panel, ParticleKind, ParticleRoom, ParticleShape, Room, SceneDesc, SceneMesh, SceneRoom,
+    SceneStats, Skin, SkinPart, Spot, Studio, View, Visibility,
 };
 pub use settings::{Lighting, PictureFilter, Settings, Shadows, Upscaler};
+pub use sheet::{MAX_MARKS, Shape, Sheet, Sprite, Style};
 pub use shroud::ShroudDesc;
-pub use sprites::{Sprite, SpriteShape, Sprites, SpritesDesc};
-pub use studio::{Beam, Haze, Studio};
+pub use skins::Actor;
+pub use sprites::{SpriteShape, Sprites, SpritesDesc, WorldSprite};
 pub use sun::Environment;
-pub use tracks::{Footprint, Splash};
+pub use tracks::{Footprint, Presser, Splash};
 pub use volumes::{VolumeEmitter, VolumeMedium};

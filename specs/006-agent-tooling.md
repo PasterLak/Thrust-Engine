@@ -66,6 +66,12 @@ A request is `{"do": command, "id": any, ...}`, an answer `{"ok": ...}` or `{"er
 ## Shaders and code while running
 A project that calls `Renderer::reload_shaders` once per frame puts its result into the `EventLog`: names on success, compiler output on failure. An agent edits a `.slang` file, reads `info` for the event and asks `see` for a picture, without a restart. Project code reloads the same way (spec 007).
 
+## Lines and shapes
+`Renderer::lines()` collects lines, paths, arrows, axes, boxes, circles and spheres for the next frame of both eyes, then forgets them. Widths are pixels, edges are smooth, and parts behind a surface shine through at 18 %. They are drawn on the finished picture, so no temporal filter smears them.
+- Up to `MAX_LINES` (65 536), 32 bytes each. More are left out. The buffers grow in powers of two from 1024 lines and stay.
+- Until the first line there is no pipeline, buffer or pass. Later frames without lines have no pass.
+- Needs mesh shaders, otherwise nothing is drawn. `cargo run --release -p thrust-render --example debug_lines -- --validation` checks all of this.
+
 ## Costs
 i7-12700K, release build, 100 000 entities with two components, `cargo run --release -p thrust-agent --example measure`, median of 15 runs, 2026-12-24.
 

@@ -144,7 +144,7 @@ impl Gpu {
             unsafe { self.context.accel.destroy_acceleration_structure(raw, None) };
         }
         for accel in compact {
-            self.add_blas(accel, None);
+            self.add_shape(accel, None);
         }
         Ok(())
     }

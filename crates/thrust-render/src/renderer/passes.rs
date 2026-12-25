@@ -1,6 +1,9 @@
 use super::Renderer;
+use super::eyes::SecondEye;
+use super::panes::MAX_PANES;
 use super::record::Work;
 use super::shaders::Shader;
+use crate::backdrops::NO_BACKDROP;
 use crate::frame::{FrameData, PushData};
 use crate::ruts::Ruts;
 use crate::targets::{FOG_SIZE, Sea};
@@ -28,7 +31,7 @@ pub(super) fn images<const N: usize>(ids: [ImageId; N]) -> [Resource; N] {
 
 pub(super) struct Declaring<'a> {
     pub graph: &'a mut Graph<Work>,
-    pub world: [Resource; 11],
+    pub world: [Resource; 12 + MAX_PANES],
 }
 
 impl Declaring<'_> {
@@ -57,7 +60,8 @@ impl Declaring<'_> {
 }
 
 impl Renderer {
-    pub(super) fn declare(&mut self, data: &FrameData, frame: u64) {
+    pub(super) fn declare(&mut self, frames: &[FrameData], addresses: &[u64]) {
+        let (data, frame) = (&frames[0], addresses[0]);
         let mut graph = std::mem::take(&mut self.graph);
         graph.begin();
         self.declare_ruts(&mut graph, frame);
@@ -66,8 +70,15 @@ impl Renderer {
         self.declare_raster(&mut graph, frame);
         let targets = &self.targets;
         let waves = targets.sea.map_or([targets.shelter; 3], |sea| sea.waves);
+        let ripples = self
+            .ripples
+            .as_ref()
+            .map_or(targets.shelter, |ripples| ripples.images()[0]);
         let [animated, previous] = self.scene.as_ref().map_or([Resource::Scene; 2], |scene| {
             [scene.animated, scene.previous].map(Resource::Buffer)
+        });
+        let screens = std::array::from_fn::<_, MAX_PANES, _>(|index| {
+            image(self.panes.get(index).map_or(targets.sky, SecondEye::screen))
         });
         let mut declaring = Declaring {
             graph: &mut graph,
@@ -82,20 +93,31 @@ impl Renderer {
                 image(waves[0]),
                 image(waves[1]),
                 image(waves[2]),
+                image(ripples),
+                screens[0],
+                screens[1],
+                screens[2],
+                screens[3],
                 image(self.ruts.as_ref().map_or(targets.shelter, Ruts::picture)),
             ],
         };
         self.declare_surroundings(&mut declaring, data, frame);
-        let light = if self.lights_directly() {
-            self.declare_direct(&mut declaring, data, frame);
-            self.targets.frame.light
-        } else {
-            self.declare_surface(&mut declaring, data, frame);
-            let light = self.declare_light(&mut declaring, data, frame);
-            self.declare_compose(&mut declaring, data, frame, light);
-            light
-        };
-        self.declare_output(&mut declaring, data, frame, light);
+        for (index, (data, frame)) in frames.iter().zip(addresses).enumerate() {
+            self.for_eye(index, |renderer| {
+                let light = if renderer.lights_directly() {
+                    renderer.declare_direct(&mut declaring, data, *frame);
+                    renderer.targets.frame.light
+                } else {
+                    renderer.declare_surface(&mut declaring, data, *frame);
+                    let light = renderer.declare_light(&mut declaring, data, *frame);
+                    renderer.declare_compose(&mut declaring, data, *frame, light);
+                    light
+                };
+                renderer.declare_output(&mut declaring, data, *frame, light);
+            });
+        }
+        self.declare_panes(&mut declaring, frames, addresses);
+        self.declare_sheet(&mut declaring, frame);
         self.graph = graph;
     }
 
@@ -154,6 +176,15 @@ impl Renderer {
         if !traces {
             return;
         }
+        if !scene.actors.jobs.is_empty() {
+            graph
+                .pass("skin", Work::Skin { push })
+                .writes(Usage::Compute, &[Resource::Vertices]);
+            graph
+                .pass("skin_refit", Work::SkinRefit)
+                .reads(Usage::Build, &[Resource::Vertices])
+                .writes(Usage::Build, &[Resource::Shapes]);
+        }
         graph
             .pass("tlas", Work::BuildScene)
             .reads(Usage::Build, &[animated, Resource::Shapes])
@@ -168,6 +199,9 @@ impl Renderer {
                 ..push
             };
             declare_sea(declaring, sea, push);
+        }
+        if t.sea.is_some() {
+            self.declare_ripples(declaring, push);
         }
         if !self.casts_rays() || self.maps().is_some() {
             self.declare_roofs(declaring, data, frame);
@@ -184,6 +218,9 @@ impl Renderer {
             declaring
                 .compute("cloud_noise", Shader::CloudNoise, push, t.noise_groups())
                 .writes(Usage::Compute, &[image(t.cloud_noise)]);
+        }
+        if data.backdrop != NO_BACKDROP {
+            return;
         }
         declaring
             .compute(
@@ -273,11 +310,29 @@ impl Renderer {
             (true, false) => Shader::LightingPlain,
             (false, _) => Shader::Lighting,
         };
+        let held = self.second.as_ref().filter(|_| data.first_eye != 0);
+        if let Some(first) = held.map(|second| second.held(now)) {
+            let push = PushData {
+                source: f.filter_a.slot(),
+                ..push
+            };
+            declaring
+                .compute("share", Shader::Share, push, size)
+                .reads(
+                    Usage::Compute,
+                    &images([depth, normals, first[0], first[1], f.filter_a]),
+                )
+                .writes(Usage::Compute, &images([f.light, t.moments[now]]));
+        }
+        let marks = [image(t.moments[now])];
+        let marks = if data.first_eye != 0 { &marks[..] } else { &[] };
         let mut lighting = declaring
             .tracing("lighting", lighting, push, size)
+            .reads(Usage::Compute, marks)
             .reads(Usage::Compute, &images([depth, normals, f.material, f.motion]))
             .reads(Usage::Compute, &old)
             .reads(Usage::Compute, &[exposure])
+            .writes(Usage::Compute, self.kept_light().as_slice())
             .writes(Usage::Compute, &[image(f.light)]);
         if shares && bounces {
             lighting = lighting.reads(Usage::Compute, &[image(f.filter_b)]);
@@ -286,6 +341,18 @@ impl Renderer {
             lighting
                 .reads(Usage::Compute, &[Resource::Buffer(reservoirs.buffers[before])])
                 .writes(Usage::Compute, &[Resource::Buffer(reservoirs.buffers[now])]);
+        }
+        if data.fovea > 0.0 {
+            let push = PushData { step_size: 2, ..push };
+            let blocks = data.size.map(|side| side.div_ceil(16));
+            declaring
+                .tracing("lighting", Shader::Lighting, push, blocks)
+                .reads(Usage::Compute, marks)
+                .reads(Usage::Compute, &images([depth, normals, f.material, f.motion]))
+                .reads(Usage::Compute, &old)
+                .reads(Usage::Compute, &[exposure])
+                .writes(Usage::Compute, self.kept_light().as_slice())
+                .writes(Usage::Compute, &[image(f.light)]);
         }
         declaring
             .tracing("fog", Shader::Fog, push, FOG_SIZE.map(|side| side / 8))
@@ -299,6 +366,7 @@ impl Renderer {
         declaring
             .compute("temporal", Shader::Temporal, push, size)
             .reads(Usage::Compute, &images([depth, normals, f.motion, f.light]))
+            .reads(Usage::Compute, marks)
             .reads(Usage::Compute, &old)
             .writes(Usage::Compute, &images([f.filter_a, t.moments[now]]));
         let chain = [
@@ -344,6 +412,7 @@ impl Renderer {
             source: light.slot(),
             ..plain(frame)
         };
+        let kept = self.kept_light();
         let compose = declaring
             .tracing("compose", Shader::Compose, lit, size)
             .reads(
@@ -359,41 +428,27 @@ impl Renderer {
                     t.light_history[before],
                 ]),
             )
-            .writes(Usage::Compute, &[image(f.hdr)]);
+            .writes(Usage::Compute, &[image(f.hdr)])
+            .writes(Usage::Compute, kept.as_slice());
         if self.reconstructing() {
             compose.writes(Usage::Compute, &images(f.guides));
         }
-    }
-
-    fn declare_ruts(&self, graph: &mut Graph<Work>, frame: u64) {
-        let Some(ruts) = &self.ruts else { return };
-        let picture = [image(ruts.picture())];
-        for (name, press) in ruts.pending(frame).into_iter().flatten() {
-            graph
-                .pass(name, Work::Ruts(press))
-                .writes(Usage::Target, &picture);
-        }
-    }
-
-    pub(super) fn declare_sprites(&self, declaring: &mut Declaring<'_>, frame: u64) {
-        let Some(sprites) = &self.sprites else { return };
-        let (t, f) = (&self.targets, &self.targets.frame);
-        let (now, _) = self.history();
-        let read = images([
-            t.depth[now],
-            t.normals[now],
-            f.albedo,
-            f.material,
-            t.fog_sum,
-            t.sky,
-        ]);
-        for (name, layer) in sprites.layers(frame).into_iter().flatten() {
+        if self.scene.as_ref().is_some_and(|scene| scene.textures.glassy()) {
             declaring
-                .graph
-                .pass(name, Work::Sprites(layer))
-                .reads(Usage::Shade, &read)
-                .reads(Usage::Shade, &[Resource::Buffer(self.exposure)])
-                .writes(Usage::Target, &[image(f.hdr)]);
+                .tracing("glass", Shader::Glass, plain(frame), size)
+                .reads(
+                    Usage::Compute,
+                    &images([
+                        depth,
+                        f.material,
+                        t.fog_sum,
+                        t.depth[before],
+                        t.light_history[before],
+                    ]),
+                )
+                .reads(Usage::Compute, &[Resource::Buffer(self.exposure)])
+                .writes(Usage::Compute, &[image(f.hdr)])
+                .writes(Usage::Compute, kept.as_slice());
         }
     }
 

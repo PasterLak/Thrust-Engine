@@ -8,12 +8,16 @@ const SOLID: u32 = 1 << 24;
 
 pub struct Crowd<'a> {
     records: &'a mut [GuideRecord],
-    shapes: &'a [(u64, u32)],
+    shapes: &'a [Option<(u64, u32)>],
     used: &'a mut usize,
 }
 
 impl<'a> Crowd<'a> {
-    pub(crate) fn new(records: &'a mut [GuideRecord], shapes: &'a [(u64, u32)], used: &'a mut usize) -> Self {
+    pub(crate) fn new(
+        records: &'a mut [GuideRecord],
+        shapes: &'a [Option<(u64, u32)>],
+        used: &'a mut usize,
+    ) -> Self {
         Self {
             records,
             shapes,
@@ -30,7 +34,8 @@ impl<'a> Crowd<'a> {
     }
 
     pub fn place(&mut self, member: usize, mesh: usize, transform: &Affine3A, tint: [u8; 4]) {
-        let (Some(record), Some((blas, geometry))) = (self.records.get_mut(member), self.shapes.get(mesh))
+        let (Some(record), Some(Some((blas, geometry)))) =
+            (self.records.get_mut(member), self.shapes.get(mesh))
         else {
             return;
         };
@@ -76,7 +81,7 @@ mod tests {
     #[test]
     fn members_take_a_mesh_and_keep_their_last_place() {
         let mut records = vec![GuideRecord::zeroed(); 2];
-        let shapes = [(100, 0), (200, 3)];
+        let shapes = [Some((100, 0)), Some((200, 3))];
         let at = |x: f32| Affine3A::from_translation(Vec3::X * x);
         let mut used = 2;
         let mut crowd = Crowd::new(&mut records, &shapes, &mut used);

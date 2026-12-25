@@ -1,7 +1,7 @@
 use crate::frame::PushData;
 use thrust_core::bytemuck::{self, Pod, Zeroable, bytes_of};
 use thrust_core::{Error, Result};
-use thrust_gpu::{BufferId, BufferKind, Format, Gpu, Group, ImageDesc};
+use thrust_gpu::{BufferId, BufferKind, Format, Gpu, ImageDesc, Scope};
 
 const COPIES: usize = 2;
 const HEADER: u64 = 32;
@@ -23,7 +23,7 @@ pub enum SpriteShape {
 
 #[derive(Clone, Copy, PartialEq, Debug, Pod, Zeroable)]
 #[repr(C)]
-pub struct Sprite {
+pub struct WorldSprite {
     pub position: [f32; 3],
     pub size: f32,
     pub color: [f32; 3],
@@ -60,8 +60,8 @@ pub(crate) struct Layer {
 }
 
 pub struct Sprites {
-    pub(crate) group: Group,
-    list: Vec<Sprite>,
+    pub(crate) scope: Scope,
+    list: Vec<WorldSprite>,
     limit: usize,
     flat: usize,
     dropped: usize,
@@ -114,9 +114,9 @@ impl Sprites {
             &chain,
         )?;
         uploader.finish(gpu)?;
-        let bytes = HEADER + (desc.limit * size_of::<Sprite>()) as u64;
+        let bytes = HEADER + (desc.limit * size_of::<WorldSprite>()) as u64;
         Ok(Self {
-            group: Group::default(),
+            scope: Scope::default(),
             list: Vec::with_capacity(desc.limit),
             limit: desc.limit,
             flat: 0,
@@ -137,7 +137,7 @@ impl Sprites {
         self.dropped = 0;
     }
 
-    pub fn push(&mut self, sprite: Sprite) {
+    pub fn push(&mut self, sprite: WorldSprite) {
         if self.list.len() < self.limit {
             self.list.push(sprite);
         } else {
@@ -153,7 +153,7 @@ impl Sprites {
         self.haze = opacity;
     }
 
-    pub fn list(&self) -> &[Sprite] {
+    pub fn list(&self) -> &[WorldSprite] {
         &self.list
     }
 
@@ -206,7 +206,7 @@ mod tests {
 
     #[test]
     fn records_have_the_size_of_the_shader() {
-        assert_eq!(size_of::<Sprite>(), 64);
+        assert_eq!(size_of::<WorldSprite>(), 64);
         assert_eq!(size_of::<SpritesRecord>() as u64, HEADER);
     }
 

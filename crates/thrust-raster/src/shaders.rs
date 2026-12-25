@@ -1,0 +1,15 @@
+pub const BLOCKS: &str = include_str!("../shaders/blocks.glsl");
+pub const NOISE: &str = include_str!("../shaders/noise.glsl");
+pub const PLACE: &str = include_str!("../shaders/place.glsl");
+pub const SHADE: &str = include_str!("../shaders/shade.glsl");
+pub const STUDIO: &str = include_str!("../shaders/studio.glsl");
+pub const VEIL: &str = include_str!("../shaders/veil.glsl");
+pub const LIGHT: &str = include_str!("../shaders/light.glsl");
+pub const LAYERS: &str = include_str!("../shaders/layers.glsl");
+pub const REFLECT: &str = include_str!("../shaders/reflect.glsl");
+pub const GLASS: &str = include_str!("../shaders/glass.glsl");
+pub const SURFACE: &str = include_str!("../shaders/surface.glsl");
+pub const CUTOUT: &str = include_str!("../shaders/cutout.glsl");
+pub const WATER: &str = include_str!("../shaders/water.glsl");
+pub const SKY: &str = include_str!("../shaders/sky.glsl");
+pub const COPY: &str = include_str!("../shaders/copy.glsl");

@@ -17,7 +17,22 @@
 | 012 | 012-spatial.md | octree, BVH, spatial hash, k-d tree, broad phase |
 | 013 | 013-living-scene.md | terrain detail, cloth, water, settings, DLSS and neural rendering |
 | 014 | 014-studio.md | plain backgrounds, unlit and special materials, drifting dots, extra keys |
-| 028 | 028-direct-light.md | cheap picture without rays, shadow maps, single ray effects on top |
+| 017 | 017-animation.md | skeletons, morph targets, poses, GPU skinning |
+| 018 | 018-dynamic-scene.md | adding and removing meshes, materials and instances at run time |
+| 019 | 019-lamps.md | point, spot, panel and profile lamps, shining meshes, lamp tree |
+| 020 | 020-particles.md | GPU particles: kinds, bursts, impact, drawing |
+| 021 | 021-vr.md | two eyes, headsets, controllers, the border to OpenXR |
+| 022 | 022-opengl.md | OpenGL 3.3 and ES 3.0 renderer for old PCs and phones |
+| 023 | 023-glass-and-decals.md | glass that bends and frosts, painted boxes |
+| 024 | 024-boards.md | sharp windows and signs that stand in the world |
+| 025 | 025-gl-kit.md | OpenGL 3.3 building blocks for games with their own shaders |
+| 026 | 026-metal.md | Metal renderer for Macs |
+| 027 | 027-shared-raster.md | What OpenGL and Metal share: passes, shader formulas, render scale. How to add a feature once |
+| 028 | 028-panes.md | split screen, maps with an orthographic lens, camera pictures on materials |
+| 029 | 029-sheet.md | sprites, shapes and text over the picture, drawn on the GPU |
+| 030 | 030-hair.md | hair, fur and wool made of strands |
+| 031 | 031-direct-light.md | cheap picture without rays, shadow maps, single ray effects on top |
+| 032 | 032-strategy-worlds.md | painted models, blended ground, tints, shroud, ruts |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

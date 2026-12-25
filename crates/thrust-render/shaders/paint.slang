@@ -55,6 +55,6 @@ float applyPaint(Frame* frame, Hit hit, Triangle triangle, float3 weights, Mater
     surface.albedo = shade;
     surface.roughness = finish.x;
     surface.metal = finish.y;
-    if (has(surface.flags, FLAG_RUSTED)) corrode(surface, hit.local, tint.a);
+    if (finished(surface.finish, FINISH_RUSTED)) corrode(surface, hit.local, tint.a);
     return paint.a;
 }

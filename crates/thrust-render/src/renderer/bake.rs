@@ -1,3 +1,4 @@
+use super::eyes::{Camera, Moment};
 use super::shaders::shader_compiler;
 use super::{Renderer, View};
 use crate::frame::PushData;
@@ -28,7 +29,12 @@ impl Renderer {
             gpu.create_pipelines(&shader_compiler()?.compile_all(&[("bake", Stage::Compute)])?, &[])?[0];
         let bytes = ROOM_WORDS * 16;
         let sums = gpu.create_buffer(bytes as u64, BufferKind::Readback)?;
-        let mut data = self.frame_data(gpu, view, environment)?;
+        let mut data = self.frame_data(
+            gpu,
+            &Camera::on_monitor(view, self.roll, self.output),
+            &Moment::of(view),
+            environment,
+        )?;
         data.bake = gpu.address(sums)?;
         data.raster = 0;
         let mut result = Vec::with_capacity(rooms as usize * ROOM_WORDS);

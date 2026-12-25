@@ -43,7 +43,7 @@ pub fn load_model(store: &AssetStore, source: &str, detail: Detail) -> Result<Mo
     decode(&bytes, folder).ok_or_else(|| Error::new("asset.model", format!("{source} is damaged")))
 }
 
-fn read_material(material: &gltf::Material<'_>, folder: &Path) -> MaterialSource {
+pub(crate) fn read_material(material: &gltf::Material<'_>, folder: &Path) -> MaterialSource {
     let file = |texture: gltf::Texture<'_>| match texture.source().source() {
         gltf::image::Source::Uri { uri, .. } => Some(uri.to_owned()),
         gltf::image::Source::View { .. } => None,
@@ -134,7 +134,7 @@ fn cook(path: &Path, detail: Detail) -> Result<Vec<u8>> {
     Ok(output)
 }
 
-fn read_primitive(
+pub(crate) fn read_primitive(
     primitive: &gltf::Primitive<'_>,
     buffers: &[Vec<u8>],
     transform: gltf::scene::Transform,

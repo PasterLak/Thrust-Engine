@@ -1,15 +1,24 @@
-use super::projection::{halton, projection};
-use super::{Renderer, View};
+use super::Renderer;
+use super::eyes::{Camera, Moment};
+use super::projection::halton;
+use crate::backdrops::NO_BACKDROP;
 use crate::frame::FrameData;
-use crate::studio::StudioData;
+use crate::ripples::NO_RIPPLES;
+use crate::studio::{self, StudioData};
 use crate::sun::Environment;
 use thrust_core::bytemuck::Zeroable;
-use thrust_core::math::{Vec2, Vec3};
+use thrust_core::math::Vec2;
 use thrust_core::{Error, Result};
 use thrust_gpu::{Gpu, ImageId};
 
 impl Renderer {
-    pub(super) fn frame_data(&self, gpu: &Gpu, view: &View, environment: &Environment) -> Result<FrameData> {
+    pub(super) fn frame_data(
+        &self,
+        gpu: &Gpu,
+        camera: &Camera,
+        moment: &Moment,
+        environment: &Environment,
+    ) -> Result<FrameData> {
         let scene = self
             .scene
             .as_ref()
@@ -23,32 +32,44 @@ impl Renderer {
         };
         let neural = self.targets.frame.neural.map(ImageId::slot);
         let guides = self.targets.frame.guides.map(ImageId::slot);
-        let overlay = self.overlay.filter(|_| self.overlay_visible);
-        let aspect = self.output[0] as f32 / self.output[1] as f32;
-        let tan_y = (view.vertical_fov * 0.5).tan();
-        let level = view.forward.cross(Vec3::Y).normalize();
-        let (sin, cos) = self.roll.sin_cos();
-        let right = level * cos + level.cross(view.forward) * sin;
-        let up = right.cross(view.forward);
-        let view_projection = projection(view.eye, right / (tan_y * aspect), up / tan_y, view.forward);
+        let overlay = self.overlay.filter(|_| self.overlay_visible && camera.order == 0);
+        let ([x, y], [tan_x, tan_y]) = (camera.center, camera.half);
+        let forward = camera.forward;
+        let view_projection = camera.projection();
         let ratio = self.output[0] as f32 / size[0] as f32;
         let reconstructing = self.reconstructing();
         let phases = ((8.0 * ratio * ratio).ceil() as u32).max(if reconstructing { 64 } else { 1 });
         let phase = self.index % phases + 1;
         let targets = &self.targets;
         let mut data = FrameData {
+            backdrop: NO_BACKDROP,
+            backdrop_level: 0.0,
+            backdrop_turn: Vec2::X,
+            backdrop_strength: 0.0,
+            backdrop_spare: [0; 2],
+            watchers: self.watchers,
+            pane: camera.pane,
+            ripples: [NO_RIPPLES; 2],
+            ripple_center: Vec2::ZERO,
+            ripple_before: Vec2::ZERO,
+            stirrers: 0,
+            stirrer_count: 0,
+            plume_count: 0,
+            rainbow: environment.rainbow,
+            autumn: environment.autumn,
+            bloom: self.targets.frame.bloom.slot(),
             view_projection,
             previous_view_projection: view_projection,
-            eye: view.eye,
-            time: view.time,
-            right,
-            tan_x: tan_y * aspect,
-            up,
+            eye: camera.eye,
+            time: moment.time,
+            right: camera.right,
+            tan_x,
+            up: camera.up,
             tan_y,
-            forward: view.forward,
+            forward,
             index: self.index,
-            previous_eye: view.eye,
-            delta: view.delta,
+            previous_eye: camera.eye,
+            delta: moment.delta,
             jitter: Vec2::new(halton(phase, 2) - 0.5, halton(phase, 3) - 0.5),
             size,
             previous_size: size,
@@ -61,10 +82,10 @@ impl Renderer {
             cloud_cover: environment.cloud_cover
                 + (0.97 - environment.cloud_cover) * environment.rain.max(environment.snowfall * 0.8),
             moon_direction: sky.moon,
-            light_count: scene.light_count,
+            light_count: scene.lamps.count(),
             geometries: gpu.address(scene.geometries)?,
             materials: gpu.address(scene.textures.materials)?,
-            lights: gpu.address(scene.lights)?,
+            lights: gpu.address(scene.lamps.lights)?,
             exposure: gpu.address(self.exposure)?,
             instances: gpu.address(scene.instances)?,
             animated: gpu.address(scene.animated)?,
@@ -98,28 +119,32 @@ impl Renderer {
             sky: targets.sky.slot(),
             screen: self.screen().slot(),
             reset: 1,
-            debug: view.debug,
+            debug: moment.debug,
             resolved_mips: targets.resolved_mips,
             rain: environment.rain,
             wetness: environment.wetness,
-            instance_count: scene.instance_count - scene.guides.unused() as u32,
+            instance_count: scene.active_instances(),
             shelter: targets.shelter.slot(),
             fog: targets.fog[now].slot(),
             previous_fog: targets.fog[before].slot(),
             fog_sum: targets.fog_sum.slot(),
             wind: environment.wind,
-            previous_time: view.time,
+            previous_time: moment.time,
             mist: environment.mist * self.settings.fog + (self.settings.fog - 1.0).max(0.0) * 0.5,
             features: self.settings.features()
                 | u32::from(reconstructing) << 8
                 | u32::from(reservoirs[0] != 0) << 9
-                | u32::from(self.settings.lean) << 10,
+                | u32::from(self.settings.kept_bounce && reservoirs[0] == 0) << 10
+                | u32::from(scene.textures.glassy()) << 11
+                | u32::from(self.settings.lean) << 12,
             brightness: self.settings.brightness * (1.0 + self.flash),
             fill: self.settings.fill,
             sky_turn: self.sky_pace.turn,
             sky_row: self.sky_pace.first * 8,
             sky_time: self.sky_pace.time,
-            overlay_size: overlay.map_or([0; 2], |(_, size)| size),
+            overlay_size: overlay
+                .filter(|_| !self.composed)
+                .map_or([0; 2], |(_, size)| size),
             neural_size: self.neural_size.unwrap_or([0; 2]),
             neural_color: neural[0],
             neural_motion: neural[1],
@@ -150,6 +175,44 @@ impl Renderer {
                 Some(tracks) => tracks.address(gpu)?,
                 None => 0,
             },
+            skins: scene.actors.address(gpu)?,
+            axis: camera.axis(),
+            view: camera.order,
+            fovea: match self.settings.foveation {
+                Some(angle) if camera.order != 0 && !self.settings.resampling => angle.tan(),
+                _ => 0.0,
+            },
+            snow_material: scene.snow,
+            parallel: u32::from(camera.parallel),
+            hidden: 0,
+            ahead: Vec2::new(0.5 - x / tan_x * 0.5, 0.5 + y / tan_y * 0.5),
+            first_eye: match &self.second {
+                Some(second) if camera.order == 2 && self.shares_light() => {
+                    gpu.address(second.constants(gpu.frame_slot()))?
+                }
+                _ => 0,
+            },
+            shared_exposure: match &self.second {
+                Some(second) if camera.order == 2 => gpu.address(second.exposure)?,
+                _ => 0,
+            },
+            lamp_nodes: gpu.address(scene.lamps.nodes)?,
+            lamp_profiles: gpu.address(scene.lamps.profiles)?,
+            shining: gpu.address(scene.lamps.shining)?,
+            lamp_node_count: scene.lamps.active_nodes(sky.night),
+            steady_lamps: scene.lamps.steady(),
+            particles: 0,
+            particle_kinds: 0,
+            particle_bursts: 0,
+            particle_count: 0,
+            decal_node_count: scene.decals.node_count(),
+            decals: gpu.address(scene.decals.buffer)?,
+            decal_nodes: gpu.address(scene.decals.nodes)?,
+            boards: 0,
+            kept_light: match scene.kept_light {
+                Some(cells) => gpu.address(cells)?,
+                None => 0,
+            },
             guides: scene.guides.address(gpu)?,
             raster: match self.clusters() {
                 Some(clusters) => gpu.address(clusters.work)?,
@@ -175,14 +238,19 @@ impl Renderer {
                 None => 0,
             },
             shadows: 0,
-            spare: [0; 2],
             studio: StudioData::zeroed(),
         };
+        if self.pipelines.particles.is_some() {
+            scene.particles.fill(gpu, &mut data)?;
+        }
+        if let Some(ripples) = &self.ripples {
+            ripples.apply(gpu, &mut data)?;
+        }
         if let Some(studio) = &self.studio {
-            studio.apply(&mut data);
+            studio::apply(studio, &mut data);
         }
         if let Some(previous) = &self.previous
-            && !view.reset
+            && !moment.reset
         {
             data.previous_view_projection = previous.view_projection;
             data.previous_eye = previous.eye;

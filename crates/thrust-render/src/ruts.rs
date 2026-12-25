@@ -1,7 +1,7 @@
 use crate::frame::PushData;
 use thrust_core::Result;
 use thrust_core::bytemuck::{self, Pod, Zeroable, bytes_of};
-use thrust_gpu::{BufferId, BufferKind, Format, Gpu, Group, ImageDesc, ImageId};
+use thrust_gpu::{BufferId, BufferKind, Format, Gpu, ImageDesc, ImageId, Scope};
 
 const COPIES: usize = 2;
 const HEADER: u64 = 64;
@@ -54,7 +54,7 @@ pub(crate) struct Press {
 }
 
 pub struct Ruts {
-    pub(crate) group: Group,
+    pub(crate) scope: Scope,
     record: RutsRecord,
     picture: ImageId,
     size: [u32; 2],
@@ -79,7 +79,7 @@ impl Ruts {
         let extent = desc.extent.map(|side| side.max(1e-3));
         let bytes = HEADER + (desc.limit * size_of::<Rut>()) as u64;
         Ok(Self {
-            group: Group::default(),
+            scope: Scope::default(),
             record: RutsRecord {
                 origin: [0.0; 2],
                 inverse: extent.map(|side| 1.0 / side),

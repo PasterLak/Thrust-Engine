@@ -2,6 +2,7 @@ mod watch;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{env, fs, thread};
 use thrust_core::{Error, Fnv, Result};
 
@@ -58,6 +59,8 @@ fn find_compiler(sdk: &Path) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
+const MOST_COMPILERS: usize = 8;
+
 impl Compiler {
     pub fn new(root: &Path, sources: &Path) -> Result<Self> {
         let bundled = Some(root.join("third_party/sdk/vulkan"));
@@ -91,23 +94,40 @@ impl Compiler {
     }
 
     pub fn compile_all(&self, shaders: &[(&str, Stage)]) -> Result<Vec<Vec<u32>>> {
+        let next = AtomicUsize::new(0);
+        let work = || -> Result<Vec<(usize, Vec<u32>)>> {
+            let mut done = Vec::new();
+            while let Some((index, (name, stage))) = {
+                let index = next.fetch_add(1, Ordering::Relaxed);
+                shaders.get(index).map(|shader| (index, *shader))
+            } {
+                done.push((index, self.compile(name, stage)?));
+            }
+            Ok(done)
+        };
+        let workers = thread::available_parallelism()
+            .map_or(4, usize::from)
+            .min(MOST_COMPILERS);
+        let mut codes = vec![Vec::new(); shaders.len()];
         thread::scope(|scope| {
-            let jobs: Vec<_> = shaders
-                .iter()
-                .map(|(name, stage)| scope.spawn(|| self.compile(name, *stage)))
+            let jobs: Vec<_> = (0..workers.min(shaders.len()))
+                .map(|_| scope.spawn(work))
                 .collect();
-            jobs.into_iter()
-                .map(|job| {
-                    job.join()
-                        .unwrap_or_else(|_| Err(Error::new("shader.thread", "compiler thread failed")))
-                })
-                .collect()
+            for job in jobs {
+                let done = job
+                    .join()
+                    .unwrap_or_else(|_| Err(Error::new("shader.thread", "compiler thread failed")))?;
+                for (index, code) in done {
+                    codes[index] = code;
+                }
+            }
+            Ok(codes)
         })
     }
 
     fn invoke(&self, name: &str, stage: Stage, output: &Path) -> Result<()> {
         let source = self.sources.join(format!("{name}.slang"));
-        let partial = output.with_extension("partial.spv");
+        let partial = output.with_extension(format!("{}.partial.spv", std::process::id()));
         let result = Command::new(&self.slangc)
             .arg(&source)
             .args(OPTIONS)
@@ -124,7 +144,12 @@ impl Compiler {
                 String::from_utf8_lossy(&result.stderr),
             ));
         }
-        fs::rename(&partial, output).map_err(Error::wrap("shader.cache", output.display()))
+        let moved = fs::rename(&partial, output);
+        if moved.is_err() && output.is_file() {
+            let _ = fs::remove_file(&partial);
+            return Ok(());
+        }
+        moved.map_err(Error::wrap("shader.cache", output.display()))
     }
 }
 

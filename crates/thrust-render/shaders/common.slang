@@ -12,9 +12,11 @@ static const uint USE_EDGES = 64;
 static const uint USE_MORE_RAYS = 128;
 static const uint USE_RECONSTRUCTION = 256;
 static const uint USE_RESAMPLING = 512;
-static const uint USE_LEAN = 1024;
-static const uint USE_DIRECT = 2048;
-static const uint USE_SHADOW_RAYS = 4096;
+static const uint USE_KEPT_BOUNCE = 1024;
+static const uint USE_GLASS = 2048;
+static const uint USE_LEAN = 4096;
+static const uint USE_DIRECT = 8192;
+static const uint USE_SHADOW_RAYS = 16384;
 static const uint SHADOW_VIEWS = 4;
 static const uint ROOF_VIEW = 3;
 static const float FAR = 20000.0;
@@ -30,6 +32,7 @@ struct GeometryRecord {
     uint* indices;
     uint material;
     uint earlier;
+    Vertex* rest;
 };
 
 struct Material {
@@ -45,13 +48,109 @@ struct Material {
     uint flags;
     float verge;
     uint base;
+    float ior;
+    float scatter;
+    float coat;
+    float sheen;
+    float brushed;
+    uint finish;
 };
 
 struct Light {
     float3 position;
     float radius;
     float3 color;
-    float padding;
+    uint flags;
+    float clearance;
+    float bulb;
+    uint axis;
+    uint up;
+    float2 shape;
+    uint cookie;
+    uint profile;
+};
+
+struct Particle {
+    float3 position;
+    float life;
+    float3 velocity;
+    float age;
+    uint look;
+    uint light;
+    uint resting;
+    uint spare;
+};
+
+struct ParticleKind {
+    float3 color;
+    float size;
+    float3 lastColor;
+    float lastSize;
+    float glow;
+    float opacity;
+    float gravity;
+    float drag;
+    float wind;
+    float impact;
+    float stretch;
+    float spin;
+    float fade;
+    uint shape;
+    uint padding[2];
+};
+
+struct Burst {
+    float3 position;
+    float radius;
+    float3 direction;
+    float spread;
+    float2 speed;
+    float2 life;
+    uint kind;
+    uint first;
+    uint count;
+    uint capacity;
+};
+
+struct Decal {
+    float4 rows[3];
+    uint material;
+    float opacity;
+    uint axis;
+    uint side;
+};
+
+struct Board {
+    float3 corner;
+    uint width;
+    float3 right;
+    uint height;
+    float3 down;
+    float opacity;
+    uint* pixels;
+    uint spare[2];
+};
+
+struct LightCell {
+    uint key;
+    uint stamp;
+    uint2 light;
+}
+
+struct LampNode {
+    float3 low;
+    uint next;
+    float3 high;
+    uint lamp;
+};
+
+struct Emitter {
+    float* shares;
+    uint geometry;
+    uint instance;
+    uint count;
+    float area;
+    uint padding[2];
 };
 
 struct RoomRecord {
@@ -128,7 +227,14 @@ struct TrampleSlot {
     uint capacity;
 };
 
-static const uint TRAMPLE_SLOTS = 6;
+static const uint TRAMPLE_SLOTS = 14;
+static const uint PRESSERS = 9;
+
+struct Presser {
+    float2 place;
+    float height;
+    float radius;
+};
 
 struct Tracks {
     TrampleSlot slots[TRAMPLE_SLOTS];
@@ -140,6 +246,10 @@ struct Tracks {
     float2 walker;
     float reach;
     float standing;
+    Presser pressers[PRESSERS];
+    Presser earlier[PRESSERS];
+    float stir;
+    uint unused;
 };
 
 struct Reservoir {
@@ -234,7 +344,39 @@ struct VolumeRecord {
     float seed;
     float detail;
     float lightStep;
-    uint padding;
+    float flame;
+    float puffs;
+};
+
+struct Stirrer {
+    float3 place;
+    float radius;
+    float3 earlier;
+    float padding;
+};
+
+struct Influence {
+    uint2 binds;
+    uint2 weights;
+};
+
+struct MorphDelta {
+    float3 position;
+    uint normal;
+};
+
+struct SkinRecord {
+    Vertex* rest;
+    Influence* influences;
+    MorphDelta* morphs;
+    Vertex* target;
+    float4* bones[2];
+    uint count;
+    uint earlier;
+    uint boneCount;
+    uint firstMorph;
+    uint morphCount;
+    uint padding[3];
 };
 
 struct Shroud {
@@ -405,11 +547,50 @@ struct Frame {
     Ruts* ruts;
     Sprites* sprites;
     ShadowHead* shadows;
-    uint2 spare;
     float fill;
     uint skyTurn;
     uint skyRow;
     float skyTime;
+    SkinRecord* skins;
+    float* sharedExposure;
+    float3 axis;
+    uint view;
+    float2 ahead;
+    float fovea;
+    uint snowMaterial;
+    uint* hidden;
+    LampNode* lampNodes;
+    float* lampProfiles;
+    Emitter* shining;
+    uint lampNodeCount;
+    uint steadyLamps;
+    Particle* particles;
+    ParticleKind* particleKinds;
+    Burst* particleBursts;
+    uint particleCount;
+    uint decalNodeCount;
+    Decal* decals;
+    LampNode* decalNodes;
+    Board* boards;
+    LightCell* keptLight;
+    uint backdrop;
+    float backdropLevel;
+    float2 backdropTurn;
+    float backdropStrength;
+    uint bloom;
+    uint backdropSpare[2];
+    float4 watchers[3];
+    uint pane;
+    uint parallel;
+    Frame* firstEye;
+    uint ripples[2];
+    float2 rippleCenter;
+    float2 rippleBefore;
+    Stirrer* stirrers;
+    uint stirrerCount;
+    uint plumeCount;
+    float rainbow;
+    float autumn;
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;
@@ -441,9 +622,16 @@ struct Push {
 [[vk::push_constant]] ConstantBuffer<Push> push;
 
 static const uint NO_TEXTURE = 0xffffffff;
+static const float SHARED_COUNT = 64.0;
+static const float COAT_KIND = 2.0 / 255.0;
+static const float SHEEN_KIND = 5.0 / 255.0;
+static const float BRUSHED_METAL_KIND = 8.0 / 255.0;
+static const float BRUSHED_KIND = 18.0 / 255.0;
 static const float WINDOW_KIND = 0.2;
 static const float SNOW_KIND = 0.15;
-static const float GILDED_KIND = 0.05;
+static const float GLASS_KIND = 0.05;
+static const float SKIN_KIND = 0.235;
+static const float GILDED_KIND = 0.1;
 static const uint FLAG_FOLIAGE = 1;
 static const uint FLAG_WET = 2;
 static const uint FLAG_WINDOW = 4;
@@ -463,11 +651,13 @@ static const uint FLAG_CLOTH = 32768;
 static const uint FLAG_TARMAC = 65536;
 static const uint FLAG_WAX = 131072;
 static const uint FLAG_BIRCH = 262144;
-static const uint FLAG_PAINTED = 524288;
-static const uint FLAG_LAYERED = 1048576;
-static const uint FLAG_RUSTED = 2097152;
-static const uint FLAG_SHEER = 4194304;
-static const uint FLAG_GILDED = 8388608;
+static const uint FLAG_SKIN = 1u << 19;
+static const uint FLAG_LIGHT = 1u << 20;
+static const uint FLAG_PACKED = 1u << 23;
+static const uint FLAG_LAYERED = 1u << 21;
+static const uint FLAG_SCREEN = 1u << 22;
+static const uint FLAG_GLASS = 1u << 30;
+static const uint FLAG_TURNS = 1u << 31;
 static const uint FLAG_GLOW = 1u << 24;
 static const uint FLAG_INK = 1u << 25;
 static const uint FLAG_PIT = 1u << 26;
@@ -477,8 +667,18 @@ static const uint FLAG_VEIL = 1u << 29;
 [vk::constant_id(0)] const bool STUDIO = false;
 [vk::constant_id(1)] const bool PARK_HIDDEN = false;
 [vk::constant_id(3)] const uint FEATURES = 0xffffffff;
-static const uint FEATURE_TEXTURED = 1u << 30;
+[vk::constant_id(4)] const uint FINISHES = 0xffffffff;
+static const uint FINISH_PAINTED = 1;
+static const uint FINISH_LAYERED = 2;
+static const uint FINISH_RUSTED = 4;
+static const uint FINISH_SHEER = 8;
+static const uint FINISH_GILDED = 16;
+static const uint FINISH_TEXTURED = 1u << 31;
 static const float MATTE_KIND = 0.1;
+
+bool finished(uint finish, uint wanted) {
+    return (FINISHES & wanted) != 0 && (finish & wanted) != 0;
+}
 
 bool has(uint flags, uint wanted) {
     return (FEATURES & wanted) != 0 && (flags & wanted) != 0;
@@ -572,18 +772,27 @@ float hash21(float2 p) {
 float fract(float x) { return x - floor(x); }
 float3 fract(float3 x) { return x - floor(x); }
 
+float4 fract(float4 x) { return x - floor(x); }
+
 float valueNoise(float2 p) {
     float2 cell = floor(p);
     float2 f = p - cell;
     f = f * f * (3.0 - 2.0 * f);
-    float a = lerp(hash21(cell), hash21(cell + float2(1, 0)), f.x);
-    float b = lerp(hash21(cell + float2(0, 1)), hash21(cell + float2(1, 1)), f.x);
-    return lerp(a, b, f.y);
+    float4 edges = fract(float4(cell, cell + 1.0) * 0.1031);
+    float4 x = edges.xzxz;
+    float4 y = edges.yyww;
+    float4 mixed = x * (y + 33.33) + y * (x + 33.33) + x * (x + 33.33);
+    x += mixed;
+    y += mixed;
+    float4 corners = fract((x + y) * x);
+    float2 sides = lerp(corners.xz, corners.yw, f.x);
+    return lerp(sides.x, sides.y, f.y);
 }
 
 float fbm(float2 p, int octaves) {
     float sum = 0.0;
     float weight = 0.5;
+    [loop]
     for (int i = 0; i < octaves; i++) {
         sum += valueNoise(p) * weight;
         p = float2(p.x * 1.6 + p.y * 1.2, p.y * 1.6 - p.x * 1.2) + 17.3;
@@ -598,15 +807,22 @@ float hash31(float3 p) {
     return fract((p.x + p.y) * p.z);
 }
 
+float4 hashLayer(float4 x, float4 y, float z) {
+    float4 mixed = x * (z + 31.32) + y * (y + 31.32) + z * (x + 31.32);
+    return fract((x + mixed + y + mixed) * (z + mixed));
+}
+
 float valueNoise3(float3 p) {
     float3 cell = floor(p);
     float3 f = p - cell;
     f = f * f * (3.0 - 2.0 * f);
-    float low = lerp(lerp(hash31(cell), hash31(cell + float3(1, 0, 0)), f.x),
-                     lerp(hash31(cell + float3(0, 1, 0)), hash31(cell + float3(1, 1, 0)), f.x), f.y);
-    float high = lerp(lerp(hash31(cell + float3(0, 0, 1)), hash31(cell + float3(1, 0, 1)), f.x),
-                      lerp(hash31(cell + float3(0, 1, 1)), hash31(cell + float3(1, 1, 1)), f.x), f.y);
-    return lerp(low, high, f.z);
+    float3 near = fract(cell * 0.1031);
+    float3 far = fract((cell + 1.0) * 0.1031);
+    float4 x = float4(near.x, far.x, near.x, far.x);
+    float4 y = float4(near.yy, far.yy);
+    float4 corners = lerp(hashLayer(x, y, near.z), hashLayer(x, y, far.z), f.z);
+    float2 sides = lerp(corners.xz, corners.yw, f.x);
+    return lerp(sides.x, sides.y, f.y);
 }
 
 static const uint NOISE_SIDE = 64;
@@ -669,8 +885,24 @@ float gust(Frame* frame, float2 p, float time) {
 }
 
 float3 primaryDirection(Frame* frame, float2 uv) {
+    if (frame->parallel != 0) return frame->forward;
     float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-    return normalize(frame->forward + frame->right * (ndc.x * frame->tanX) + frame->up * (ndc.y * frame->tanY));
+    return normalize(frame->axis + frame->right * (ndc.x * frame->tanX) + frame->up * (ndc.y * frame->tanY));
+}
+
+float3 primaryOrigin(Frame* frame, float2 uv) {
+    if (frame->parallel == 0) return frame->eye;
+    float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+    return frame->eye + frame->right * (ndc.x * frame->tanX) + frame->up * (ndc.y * frame->tanY);
+}
+
+float seenFrom(Frame* frame, float3 eye, float3 position) {
+    return frame->parallel != 0 ? dot(position - eye, frame->forward) : length(position - eye);
+}
+
+float pixelCone(Frame* frame, float distance, uint rows) {
+    float cone = 2.0 * frame->tanY / float(rows);
+    return frame->parallel != 0 ? cone / max(distance, 1e-2) : cone;
 }
 
 float2 projectPrevious(Frame* frame, float3 position) {
@@ -694,12 +926,29 @@ bool isMoving(float depth) {
     return (asuint(depth) & 1u) != 0;
 }
 
+bool isHidden(Frame* frame, float2 uv) {
+    if (frame->hidden == nullptr) return false;
+    uint2 cell = min(uint2(uv * 64.0), uint2(63));
+    return (frame->hidden[cell.y * 2 + (cell.x >> 5)] >> (cell.x & 31) & 1) != 0;
+}
+
+bool isShared(Frame* frame, uint2 pixel) {
+    return frame->firstEye != nullptr && images[frame->moments][pixel].z >= SHARED_COUNT;
+}
+
+bool isAside(Frame* frame, float2 uv) {
+    if (frame->fovea == 0.0) return false;
+    float2 away = (uv - frame->ahead) * 2.0 * float2(frame->tanX, frame->tanY);
+    return dot(away, away) > frame->fovea * frame->fovea;
+}
+
 float2 pixelUv(Frame* frame, uint2 pixel) {
     return (float2(pixel) + 0.5 + frame->jitter) / float2(frame->size);
 }
 
 float3 worldPosition(Frame* frame, uint2 pixel, float distance) {
-    return frame->eye + primaryDirection(frame, pixelUv(frame, pixel)) * distance;
+    float2 uv = pixelUv(frame, pixel);
+    return primaryOrigin(frame, uv) + primaryDirection(frame, uv) * distance;
 }
 
 float highlightRoom(Frame* frame, float3 color, float scene) {
@@ -719,14 +968,18 @@ bool covered(Frame* frame, uint2 pixel) {
     return all(pixel >= corner) && all(pixel - corner < frame->overlaySize);
 }
 
-float3 applyOverlay(Frame* frame, uint2 pixel, float3 color) {
-    if (frame->overlaySize.x == 0) return color;
-    uint2 corner = (frame->outputSize - frame->overlaySize) / 2;
+float3 blendOverlay(Frame* frame, uint2 pixel, uint2 size, uint2 panelSize, float3 color) {
+    uint2 corner = (size - panelSize) / 2;
     uint2 place = pixel - corner;
-    if (any(pixel < corner) || any(place >= frame->overlaySize)) return color * 0.6;
-    uint packed = frame->overlay[place.y * frame->overlaySize.x + place.x];
+    if (any(pixel < corner) || any(place >= panelSize)) return color * 0.6;
+    uint packed = frame->overlay[place.y * panelSize.x + place.x];
     float4 panel = float4(packed & 255, (packed >> 8) & 255, (packed >> 16) & 255, packed >> 24) / 255.0;
     return lerp(color, panel.rgb, panel.a);
+}
+
+float3 applyOverlay(Frame* frame, uint2 pixel, float3 color) {
+    if (frame->overlaySize.x == 0) return color;
+    return blendOverlay(frame, pixel, frame->outputSize, frame->overlaySize, color);
 }
 
 #endif

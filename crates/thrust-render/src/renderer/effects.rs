@@ -1,9 +1,12 @@
 use super::Renderer;
 use super::passes::{Declaring, image, images};
+use super::pipelines::Flat;
 use super::shaders::Shader;
+use crate::backdrops::Shown;
 use crate::frame::{FrameData, PushData};
+use thrust_asset::Backdrop;
 use thrust_core::Result;
-use thrust_gpu::{BufferId, BufferKind, Gpu, ImageId, Resource, Usage};
+use thrust_gpu::{BufferId, BufferKind, Format, Gpu, ImageId, Resource, Usage};
 
 const PIXEL_BYTES: u64 = 16;
 const SHUTTER_SECONDS: f32 = 1.0 / 60.0;
@@ -47,7 +50,49 @@ impl Renderer {
         }
     }
 
+    pub fn set_backdrop(&mut self, gpu: &mut Gpu, backdrop: Option<&Backdrop>) -> Result<()> {
+        let shown = backdrop.map(|backdrop| Shown::new(gpu, backdrop)).transpose()?;
+        if let Some(old) = std::mem::replace(&mut self.backdrop, shown) {
+            old.release(gpu);
+        }
+        self.restart = true;
+        Ok(())
+    }
+
+    pub fn turn_backdrop(&mut self, turn: f32, strength: f32) {
+        if let Some(backdrop) = &mut self.backdrop {
+            backdrop.turn = turn;
+            backdrop.strength = strength.max(0.0);
+        }
+    }
+
+    pub(super) fn prepare_lines(&mut self, gpu: &mut Gpu) -> Result<()> {
+        self.line_records = None;
+        self.sheet_records = None;
+        if self.pipelines.clusters.is_none() {
+            return Ok(());
+        }
+        let color = match self.settings.paper_white {
+            Some(_) => Format::Rgba16Float,
+            None => Format::Rgba8Unorm,
+        };
+        if self.lines.count() > 0 {
+            self.pipelines.wake_flat(gpu, Flat::Lines, color)?;
+            self.lines.upload(gpu)?;
+            self.line_records = self.lines.address(gpu)?;
+        }
+        if self.sheet.count() > 0 && !self.headset {
+            self.pipelines.wake_flat(gpu, Flat::Sheet, color)?;
+            self.sheet_records = self.sheet.prepare(gpu)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn prepare_effects(&mut self, gpu: &mut Gpu) -> Result<()> {
+        if self.paths.wanted {
+            self.pipelines.ensure(gpu, Shader::Path)?;
+            self.pipelines.ensure(gpu, Shader::PathFilter)?;
+        }
         let paths = &mut self.paths;
         if !paths.wanted {
             paths.samples = 0;
@@ -62,14 +107,18 @@ impl Renderer {
     }
 
     pub(super) fn apply_effects(&mut self, gpu: &Gpu, data: &mut FrameData) -> Result<()> {
-        data.aperture = self.settings.depth_of_field;
+        let lens = if self.composed { 0.0 } else { 1.0 };
+        data.aperture = self.settings.depth_of_field * lens;
         data.focus = self.focus;
         data.paper_white = self.settings.paper_white.unwrap_or(0.0);
         let exposed = SHUTTER_SECONDS / data.delta.max(1e-4);
-        data.shutter = self.settings.motion_blur * exposed.min(LONGEST_SHUTTER);
+        data.shutter = lens * self.settings.motion_blur * exposed.min(LONGEST_SHUTTER);
         if let Some(buffer) = self.paths.buffer {
             let still = self.previous.is_some_and(|before| {
-                before.eye == data.eye && before.forward == data.forward && before.tan_y == data.tan_y
+                before.eye == data.eye
+                    && before.forward == data.forward
+                    && before.tan_y == data.tan_y
+                    && before.up == data.up
             });
             self.paths.samples = if still && data.reset == 0 {
                 self.paths.samples + 1

@@ -1,4 +1,5 @@
 use super::Renderer;
+use super::drawn::sheet;
 #[cfg(all(feature = "dlss", windows))]
 use super::projection::view_matrices;
 use super::shaders::Shader;
@@ -9,7 +10,9 @@ use crate::ruts::Press;
 use crate::sprites::Layer;
 use thrust_core::Result;
 use thrust_core::bytemuck::bytes_of;
-use thrust_gpu::{BlasId, Commands, Dispatch, Drawing, Groups, ImageId, MeshDraw, Raster};
+use thrust_gpu::{
+    BlasId, Commands, Dispatch, Drawing, Groups, ImageId, MeshDraw, Overlay, PipelineId, Raster,
+};
 
 #[derive(Clone, Copy)]
 pub(super) enum Work {
@@ -27,8 +30,28 @@ pub(super) enum Work {
     Deform {
         push: PushData,
     },
+    Skin {
+        push: PushData,
+    },
+    SkinRefit,
+    SpawnParticles {
+        push: PushData,
+    },
+    DrawParticles {
+        push: PushData,
+    },
+    DrawLines {
+        push: PushData,
+        pipeline: PipelineId,
+        screen: ImageId,
+        groups: [u32; 2],
+    },
     Mips(ImageId),
     SeaMips,
+    Boards {
+        push: PushData,
+        eye: usize,
+    },
     Refit,
     RefitOne(BlasId),
     Rebuild(BlasId),
@@ -69,6 +92,62 @@ impl Renderer {
             Work::Shadow(view, frame) => self.draw_shadow(commands, name, *view, *frame),
             Work::Draw { push } => self.draw(commands, name, push, data),
             Work::Deform { push } => self.deform(commands, name, push),
+            Work::Skin { push } => {
+                let jobs = self.scene.iter().flat_map(|scene| &scene.actors.jobs);
+                let target = commands.frame_slot() as u32;
+                let jobs = jobs.map(|job| {
+                    let push = PushData {
+                        source: job.record,
+                        target,
+                        step_size: job.active,
+                        ..*push
+                    };
+                    (push, [job.groups, 1])
+                });
+                commands.dispatch_each(name, self.pipelines.compute(Shader::Skin)?, jobs);
+                Ok(())
+            }
+            Work::SkinRefit => {
+                if let Some(scene) = &self.scene {
+                    commands.refit_blas(name, &scene.actors.refits);
+                    if let Some(shape) = scene.actors.rebuild {
+                        commands.rebuild_blas("skin_rebuild", shape);
+                    }
+                }
+                Ok(())
+            }
+            Work::SpawnParticles { push } => {
+                let spawns = self.scene.iter().flat_map(|scene| scene.particles.spawns());
+                let jobs = spawns.map(|(source, groups)| (PushData { source, ..*push }, [groups, 1]));
+                commands.dispatch_each(name, self.pipelines.compute(Shader::ParticleSpawn)?, jobs);
+                Ok(())
+            }
+            Work::DrawParticles { push } => {
+                let (Some(pipeline), Some(scene)) = (self.pipelines.particles, &self.scene) else {
+                    return Ok(());
+                };
+                commands.draw_over(&Overlay {
+                    name,
+                    color: self.targets.frame.hdr,
+                    size: data.size,
+                    push: bytes_of(push),
+                    pipeline,
+                    groups: sheet(scene.particles.groups()),
+                })
+            }
+            Work::DrawLines {
+                push,
+                pipeline,
+                screen,
+                groups,
+            } => commands.draw_over(&Overlay {
+                name,
+                color: *screen,
+                size: self.output,
+                push: bytes_of(push),
+                pipeline: *pipeline,
+                groups: *groups,
+            }),
             Work::Mips(image) => {
                 commands.generate_mips(name, *image);
                 Ok(())
@@ -77,6 +156,11 @@ impl Renderer {
                 for image in self.targets.sea.iter().flat_map(|sea| sea.waves) {
                     commands.generate_mips(name, image);
                 }
+                Ok(())
+            }
+            Work::Boards { push, eye } => {
+                let jobs = self.boards.jobs(*eye, *push);
+                commands.dispatch_each(name, self.pipelines.compute(Shader::Boards)?, jobs);
                 Ok(())
             }
             Work::Refit => {

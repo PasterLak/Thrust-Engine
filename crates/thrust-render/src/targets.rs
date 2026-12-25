@@ -45,16 +45,73 @@ pub(crate) struct Sea {
 }
 
 const LENS_TILE: u32 = 16;
-const BLOOM_SHARE: u32 = 4;
 const RESOLVED_MIPS: u32 = 8;
 const SEA_SIZE: u32 = 256;
-const SKY_SIZE: u32 = 1536;
+pub const SKY_SIZE: u32 = 1536;
 pub(crate) const SKY_ROWS: u32 = SKY_SIZE / 32;
 const NOISE_SIZE: u32 = 528;
 const SHELTER_SIZE: u32 = 1024;
 pub(crate) const FOG_SIZE: [u32; 2] = [1024, 432];
 
+pub(crate) struct EyeImages {
+    pub screen: ImageId,
+    pairs: [[ImageId; 2]; 5],
+    fog: [ImageId; 2],
+}
+
+impl EyeImages {
+    pub fn new(gpu: &mut Gpu, size: [u32; 2]) -> Result<Self> {
+        let hdr = Format::Rgba16Float;
+        let mut pair = |format, mips| -> Result<[ImageId; 2]> {
+            let desc = ImageDesc {
+                width: size[0],
+                height: size[1],
+                mips,
+                format,
+            };
+            Ok([gpu.create_target(desc)?, gpu.create_target(desc)?])
+        };
+        Ok(Self {
+            pairs: [
+                pair(Format::R32Float, 1)?,
+                pair(Format::Rgba16Snorm, 1)?,
+                pair(hdr, 1)?,
+                pair(hdr, 1)?,
+                pair(hdr, RESOLVED_MIPS)?,
+            ],
+            fog: [fixed(gpu, FOG_SIZE, hdr)?, fixed(gpu, FOG_SIZE, hdr)?],
+            screen: target(gpu, size, Format::Rgba8Unorm)?,
+        })
+    }
+
+    pub fn pairs(&self, index: usize) -> [ImageId; 2] {
+        self.pairs[index]
+    }
+
+    pub fn resize(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
+        for id in self.pairs.into_iter().flatten().chain([self.screen]) {
+            gpu.resize_target(id, size)?;
+        }
+        Ok(())
+    }
+}
+
 impl Targets {
+    pub fn exchange(&mut self, other: &mut EyeImages) {
+        let own = [
+            &mut self.depth,
+            &mut self.normals,
+            &mut self.moments,
+            &mut self.light_history,
+            &mut self.resolved,
+        ];
+        for (own, other) in own.into_iter().zip(&mut other.pairs) {
+            std::mem::swap(own, other);
+        }
+        std::mem::swap(&mut self.fog, &mut other.fog);
+        std::mem::swap(&mut self.screen, &mut other.screen);
+    }
+
     pub fn new<W>(gpu: &mut Gpu, graph: &mut Graph<W>, size: [u32; 2]) -> Result<Self> {
         let hdr = Format::Rgba16Float;
         let mut kept = |format| target(gpu, size, format);
@@ -106,7 +163,7 @@ impl Targets {
             ],
             lens: brief(size, hdr)?,
             lens_tiles: brief(lens_tiles(size), hdr)?,
-            bloom: brief(bloom_size(size), hdr)?,
+            bloom: brief(quarter(size), hdr)?,
         };
         Ok(Self {
             depth,
@@ -130,6 +187,20 @@ impl Targets {
             sea: None,
             wide_screen: None,
         })
+    }
+
+    pub fn resize_history(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
+        let pairs = [
+            self.depth,
+            self.normals,
+            self.moments,
+            self.light_history,
+            self.resolved,
+        ];
+        for id in pairs.into_iter().flatten() {
+            gpu.resize_target(id, size)?;
+        }
+        Ok(())
     }
 
     pub fn ensure_wide_screen(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
@@ -160,15 +231,8 @@ impl Targets {
     }
 
     pub fn resize<W>(&mut self, gpu: &mut Gpu, graph: &mut Graph<W>, size: [u32; 2]) -> Result<()> {
-        let pairs = [
-            self.depth,
-            self.normals,
-            self.moments,
-            self.light_history,
-            self.resolved,
-        ];
-        let single = [self.screen].into_iter().chain(self.wide_screen);
-        for id in pairs.into_iter().flatten().chain(single) {
+        self.resize_history(gpu, size)?;
+        for id in [self.screen].into_iter().chain(self.wide_screen) {
             gpu.resize_target(id, size)?;
         }
         let frame = &self.frame;
@@ -188,8 +252,8 @@ impl Targets {
         for id in brief.into_iter().chain(frame.neural).chain(frame.guides) {
             graph.resize(gpu, id, size)?;
         }
-        graph.resize(gpu, frame.bloom, bloom_size(size))?;
-        graph.resize(gpu, frame.lens_tiles, lens_tiles(size))
+        graph.resize(gpu, frame.lens_tiles, lens_tiles(size))?;
+        graph.resize(gpu, frame.bloom, quarter(size))
     }
 
     pub fn noise_groups(&self) -> [u32; 2] {
@@ -209,8 +273,8 @@ impl Targets {
     }
 }
 
-pub(crate) fn bloom_size(size: [u32; 2]) -> [u32; 2] {
-    size.map(|side| side.div_ceil(BLOOM_SHARE))
+fn quarter(size: [u32; 2]) -> [u32; 2] {
+    size.map(|side| (side / 4).max(1))
 }
 
 fn lens_tiles(size: [u32; 2]) -> [u32; 2] {

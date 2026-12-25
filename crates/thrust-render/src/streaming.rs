@@ -1,3 +1,5 @@
+use crate::live::{Slots, limit, unknown};
+use crate::materials::{MaterialRecord, NO_TEXTURE, SCREEN};
 use crate::residency::{Need, Residency};
 use crate::scene::{Material, MaterialFlags};
 use std::collections::VecDeque;
@@ -5,11 +7,10 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::{Builder, JoinHandle};
 use thrust_asset::{AssetStore, Texture, TextureJob, TextureKind, load_texture, load_textures};
-use thrust_core::bytemuck::{self, Pod, Zeroable};
+use thrust_core::bytemuck::{self, Zeroable};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Commands, Format, Gpu, ImageDesc, ImageId, ImageUpload, Uploader};
 
-const NO_TEXTURE: u32 = u32::MAX;
 const MAX_SLOTS: usize = 2048;
 const TAIL_SIDE: u32 = 128;
 const REFERENCE_MIP: i32 = 10;
@@ -18,20 +19,6 @@ const WORKERS: usize = 4;
 const MAX_PENDING: usize = 16;
 const RELEASE_FRAMES: u32 = 3;
 const UNSEEN: u32 = u32::MAX;
-
-#[derive(Clone, Copy, Pod, Zeroable)]
-#[repr(C)]
-struct MaterialRecord {
-    textures: [u32; 4],
-    color: [f32; 3],
-    emissive: f32,
-    roughness: f32,
-    metal: f32,
-    uv_scale: f32,
-    flags: u32,
-    verge: f32,
-    base: u32,
-}
 
 struct Streamed {
     format: Format,
@@ -48,6 +35,10 @@ pub(crate) struct TextureStreamer {
     residency: Residency,
     records: Vec<MaterialRecord>,
     slots: Vec<[Option<usize>; 4]>,
+    screens: Vec<(usize, u32)>,
+    known: Vec<TextureJob>,
+    opaque: Vec<bool>,
+    live: Slots,
     pub materials: BufferId,
     pub feedback: BufferId,
     readbacks: [BufferId; 2],
@@ -60,6 +51,7 @@ pub(crate) struct TextureStreamer {
     pending: usize,
     releasing: u32,
     changed: bool,
+    glassy: bool,
     workers: Vec<JoinHandle<()>>,
 }
 
@@ -150,8 +142,10 @@ impl TextureStreamer {
         uploader: &mut Uploader,
         materials: &[Material],
         store: &Arc<AssetStore>,
+        room: usize,
     ) -> Result<Self> {
         let (jobs, slots) = collect_jobs(materials);
+        let known = jobs.clone();
         let mut textures = Vec::with_capacity(jobs.len());
         let mut needs = Vec::with_capacity(jobs.len());
         for (job, texture) in jobs.iter().zip(load_textures(&jobs, store, TAIL_SIDE)?) {
@@ -179,27 +173,16 @@ impl TextureStreamer {
                 STAGING_BYTES,
             ));
         }
-        let records: Vec<_> = materials
+        let records: Vec<_> = materials.iter().map(MaterialRecord::new).collect();
+        let live = Slots::new(records.len(), room);
+        let capacity = ((records.len() + room) * size_of::<MaterialRecord>()) as u64;
+        let glassy = materials
             .iter()
-            .map(|material| MaterialRecord {
-                textures: [NO_TEXTURE; 4],
-                color: material.color,
-                emissive: material.emissive,
-                roughness: material.roughness,
-                metal: material.metal,
-                uv_scale: material.uv_scale,
-                flags: material.flags.0,
-                verge: material.verge,
-                base: if material.flags.contains(MaterialFlags::WINDOW) {
-                    (material.rooms.start | material.rooms.len() << 16) as u32
-                } else {
-                    material.base as u32
-                },
-            })
-            .collect();
+            .any(|material| material.flags.contains(MaterialFlags::GLASS));
+        let opaque = materials.iter().map(Material::opaque).collect();
         let words = (MAX_SLOTS * 4) as u64;
         let mut buffer = |size, kind| gpu.create_buffer(size, kind);
-        let materials = buffer(size_of_val(records.as_slice()) as u64, BufferKind::Device)?;
+        let materials = buffer(capacity, BufferKind::Device)?;
         let readbacks = [
             buffer(words, BufferKind::Readback)?,
             buffer(words, BufferKind::Readback)?,
@@ -219,6 +202,11 @@ impl TextureStreamer {
             textures,
             records,
             slots,
+            screens: Vec::new(),
+            known,
+            opaque,
+            glassy,
+            live,
             materials,
             feedback,
             readbacks,
@@ -244,6 +232,84 @@ impl TextureStreamer {
         }
     }
 
+    pub fn opaque(&self, material: usize) -> Option<bool> {
+        self.opaque.get(self.place(material)?).copied()
+    }
+
+    pub fn glassy(&self) -> bool {
+        self.glassy
+    }
+
+    pub fn shines(&self, material: usize) -> bool {
+        self.place(material)
+            .is_some_and(|place| self.records[place].flags & MaterialFlags::LIGHT.0 as u32 != 0)
+    }
+
+    fn place(&self, material: usize) -> Option<usize> {
+        let first = self.records.len().min(self.live.first());
+        if material < first {
+            return Some(material);
+        }
+        self.live.find(material).map(|slot| first + slot)
+    }
+
+    fn describe_material(&self, material: &Material) -> Result<[Option<usize>; 4]> {
+        let (jobs, slots) = collect_jobs(std::slice::from_ref(material));
+        let mut found = [None; 4];
+        for (found, slot) in found.iter_mut().zip(slots[0]) {
+            let Some(job) = slot.map(|slot| &jobs[slot]) else {
+                continue;
+            };
+            let known = self.known.iter().position(|known| known == job);
+            *found = Some(known.ok_or_else(|| {
+                Error::new(
+                    "render.texture",
+                    format!("{} is not used by the loaded scene", job.path),
+                )
+            })?);
+        }
+        Ok(found)
+    }
+
+    pub fn add_material(&mut self, material: &Material) -> Result<usize> {
+        let slots = self.describe_material(material)?;
+        let (slot, id) = self.live.take().ok_or_else(|| limit("more materials"))?;
+        let place = self.live.first() + slot;
+        if place == self.records.len() {
+            self.records.push(MaterialRecord::zeroed());
+            self.slots.push([None; 4]);
+            self.opaque.push(true);
+        }
+        self.records[place] = MaterialRecord::new(material);
+        self.glassy |= material.flags.contains(MaterialFlags::GLASS);
+        self.slots[place] = slots;
+        self.opaque[place] = material.opaque();
+        self.changed = true;
+        Ok(id)
+    }
+
+    pub fn set_material(&mut self, id: usize, material: &Material) -> Result<()> {
+        let place = self.place(id).ok_or_else(|| unknown("material"))?;
+        let lights = (self.records[place].flags ^ material.flags.0 as u32) & MaterialFlags::LIGHT.0 as u32;
+        if self.opaque[place] != material.opaque() || lights != 0 {
+            return Err(Error::new(
+                "render.material",
+                "a material cannot change between solid and cut out or start to light the scene",
+            ));
+        }
+        self.slots[place] = self.describe_material(material)?;
+        self.records[place] = MaterialRecord::new(material);
+        self.glassy |= material.flags.contains(MaterialFlags::GLASS);
+        self.changed = true;
+        Ok(())
+    }
+
+    pub fn remove_material(&mut self, id: usize) -> Result<()> {
+        let slot = self.live.find(id).ok_or_else(|| unknown("material"))?;
+        self.live.give(slot);
+        Ok(())
+    }
+
     pub fn count(&self) -> usize {
         self.textures.len()
     }
@@ -266,12 +332,6 @@ impl TextureStreamer {
         }
         self.residency.set_budget(bytes);
         gpu.set_stream_budget(bytes);
-    }
-
-    pub fn release(&mut self, gpu: &mut Gpu) {
-        for index in 0..self.textures.len() {
-            self.drop_sharp(gpu, index);
-        }
     }
 
     pub fn prepare(&mut self, gpu: &mut Gpu) -> Result<()> {
@@ -365,12 +425,31 @@ impl TextureStreamer {
         Ok(())
     }
 
+    pub fn drop_all(&mut self, gpu: &mut Gpu) {
+        for index in 0..self.textures.len() {
+            self.drop_sharp(gpu, index);
+        }
+    }
+
     fn drop_sharp(&mut self, gpu: &mut Gpu, index: usize) {
         if let Some((image, _)) = self.textures[index].sharp.take() {
             gpu.retire_image(image);
             self.residency.release(index);
             self.changed = true;
         }
+    }
+
+    pub fn show(&mut self, material: usize, screen: Option<ImageId>) -> Result<()> {
+        let record = self.records.get_mut(material);
+        let record = record.ok_or_else(|| Error::new("render.material", "no such material"))?;
+        record.flags &= !SCREEN;
+        self.screens.retain(|(shown, _)| *shown != material);
+        if let Some(screen) = screen {
+            record.flags |= SCREEN;
+            self.screens.push((material, screen.slot()));
+        }
+        self.changed = true;
+        Ok(())
     }
 
     fn fill_records(&mut self) {
@@ -386,6 +465,9 @@ impl TextureStreamer {
                     image.slot() | (shift as u32) << 16
                 })
             });
+        }
+        for (material, slot) in &self.screens {
+            self.records[*material].textures[0] = *slot;
         }
     }
 

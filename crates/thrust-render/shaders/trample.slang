@@ -18,6 +18,16 @@ float3 trampled(Frame* frame, float4 rows[3], Vertex vertex, out float weight) {
         lean += (print.heading * 0.7 + away * 2.5) * press;
         weight = max(weight, press);
     }
+    float base = dot(rows[1], float4(vertex.position.x, 0.0, vertex.position.z, 1.0));
+    for (uint i = 1; i < PRESSERS; i++) {
+        Presser object = tracks->pressers[i];
+        float2 away = p - object.place;
+        float gap = length(away);
+        if (object.radius <= 0.0 || gap > object.radius * 1.4) continue;
+        float press = smoothstep(object.radius * 1.4, object.radius * 0.75, gap) * smoothstep(0.45, 0.12, object.height - base);
+        lean += away / max(gap, 0.02) * press;
+        weight = max(weight, press);
+    }
     float2 apart = p - tracks->walker;
     float near = length(apart);
     float shove = smoothstep(0.55, 0.15, near) * tracks->standing * 0.8;

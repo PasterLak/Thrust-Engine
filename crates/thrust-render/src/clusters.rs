@@ -29,16 +29,16 @@ struct ClusterRecord {
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
-struct MeshRecord {
-    center: [f32; 3],
-    radius: f32,
-    first_cluster: u32,
-    cluster_count: u32,
-    triangles: u32,
-    traits: u32,
-    coarse_cluster: u32,
-    coarse_count: u32,
-    padding: [u32; 2],
+pub(crate) struct MeshRecord {
+    pub center: [f32; 3],
+    pub radius: f32,
+    pub first_cluster: u32,
+    pub cluster_count: u32,
+    pub triangles: u32,
+    pub traits: u32,
+    pub coarse_cluster: u32,
+    pub coarse_count: u32,
+    pub padding: [u32; 2],
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -67,6 +67,7 @@ pub(crate) struct ClusterList {
 
 pub(crate) struct ClusterBuffers {
     pub work: BufferId,
+    pub meshes: BufferId,
     head: RasterHead,
 }
 
@@ -93,6 +94,11 @@ pub(crate) fn cluster_meshes(desc: &SceneDesc, studio: bool) -> Result<Vec<MeshC
     for instance in &desc.instances {
         seen[instance.mesh] |= !matches!(instance.visibility, Visibility::Interior | Visibility::Veil);
     }
+    for skin in &desc.skins {
+        if let Some(seen) = seen.get_mut(skin.mesh) {
+            *seen = false;
+        }
+    }
     let jobs: Vec<_> = desc.meshes.iter().zip(seen).collect();
     parallel::map(&jobs, |(mesh, seen)| {
         if !seen || !drawable(mesh, &desc.materials, studio) {
@@ -116,14 +122,21 @@ pub(crate) fn cluster_meshes(desc: &SceneDesc, studio: bool) -> Result<Vec<MeshC
 }
 
 impl ClusterList {
-    pub fn add(&mut self, mesh: &SceneMesh, materials: &[Material], built: &[Clusters], geometry: u32) {
+    pub fn add(
+        &mut self,
+        mesh: &SceneMesh,
+        materials: &[Material],
+        built: &[Clusters],
+        geometry: u32,
+        bends: Option<f32>,
+    ) {
         self.meshes.resize(geometry as usize, MeshRecord::zeroed());
         let vertices = mesh.parts.iter().flat_map(|(_, part)| &part.vertices);
         let (center, radius) = bounding_sphere(vertices);
-        let slack = match (mesh.flexible, mesh.reach > 0.0) {
-            (false, _) => 0.0,
-            (true, true) => mesh.reach,
-            (true, false) => radius * (FLEXIBLE_REACH - 1.0),
+        let slack = match bends {
+            None => 0.0,
+            Some(reach) if reach > 0.0 => reach,
+            Some(_) => radius * (FLEXIBLE_REACH - 1.0),
         };
         let radius = radius + slack;
         let drips = |material: usize| materials[material].flags.contains(MaterialFlags::DRIP);
@@ -186,7 +199,7 @@ impl ClusterList {
                 DRIPS
             } else {
                 0
-            } | if mesh.flexible && mesh.reach <= 0.0 {
+            } | if bends.is_some_and(|reach| reach <= 0.0) {
                 UNBOUNDED
             } else {
                 0
@@ -207,8 +220,9 @@ impl ClusterList {
             gpu.address(buffer)
         };
         let clusters = store(bytemuck::cast_slice(&self.clusters))?;
-        let meshes = store(bytemuck::cast_slice(&self.meshes))?;
         let words = store(bytemuck::cast_slice(&self.words))?;
+        let mesh_records = gpu.create_buffer_with(bytemuck::cast_slice(&self.meshes))?;
+        let meshes = gpu.address(mesh_records)?;
         let head_bytes = size_of::<RasterHead>() as u64;
         let size = head_bytes + LIST_BYTES * 3 + PYRAMID_TEXELS * 4 + CLOSENESS_CELLS * 4;
         let work = gpu.create_buffer(size, BufferKind::Device)?;
@@ -216,6 +230,7 @@ impl ClusterList {
         let list = |index: u64| lists + LIST_BYTES * index;
         Ok(Some(ClusterBuffers {
             work,
+            meshes: mesh_records,
             head: RasterHead {
                 first_groups: [0, 1, 1],
                 second_groups: [0, 1, 1],

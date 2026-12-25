@@ -93,7 +93,6 @@ fn scene(count: usize, moving: bool) -> SceneDesc {
     let mesh = |material, shape| SceneMesh {
         parts: vec![(material, shape)],
         flexible: false,
-        reach: 0.0,
     };
     let mut meshes: Vec<_> = (0..4)
         .map(|kind| mesh(kind, ball(10, 2.0 + kind as f32)))
