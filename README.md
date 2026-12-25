@@ -120,7 +120,7 @@ On a Mac only the raster renderers run. They need nothing but Rust and the comma
 cargo run --release -p thrust-metal --example metal_window
 ```
 
-For browsers, `web.sh` builds an example and serves it on `http://localhost:8080`. It needs the Rust target `wasm32-unknown-unknown`, `wasm-bindgen`, `wasm-opt`, `brotli` and Node.js ([web](specs/038-web.md)):
+For browsers, `web.sh` builds an example and serves it on `http://localhost:8080`. It needs the Rust target `wasm32-unknown-unknown`, `wasm-bindgen`, `wasm-opt`, `brotli` and Node.js ([web](specs/041-web.md)):
 
 ```bash
 bash tools/web.sh browser
