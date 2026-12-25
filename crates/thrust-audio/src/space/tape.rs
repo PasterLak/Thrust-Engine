@@ -34,6 +34,19 @@ impl Tape {
         }
     }
 
+    pub fn at(mut self, seconds: f32) -> Self {
+        if let Feed::Clip(clip) = &self.feed {
+            let length = clip.samples.len();
+            let place = (seconds.max(0.0) * clip.rate) as usize;
+            self.cursor = if self.looped && length > 0 {
+                place % length
+            } else {
+                place.min(length)
+            };
+        }
+        self
+    }
+
     pub fn ended(&self) -> bool {
         self.ended
     }
@@ -148,4 +161,28 @@ pub(super) fn weights(share: f32) -> [f32; TAPS] {
         0.5 * share + 2.0 * square - 1.5 * cube,
         0.5 * (cube - square),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_clip_starts_in_its_middle() {
+        let samples: Vec<f32> = (0..4800).map(|index| index as f32 / 4800.0).collect();
+        let clip = Arc::new(Clip {
+            samples,
+            rate: 48000.0,
+        });
+        let heard = |seconds: f32, looped: bool| {
+            let mut out = [0.0; BLOCK];
+            let mut tape = Tape::new(Feed::Clip(clip.clone()), looped).at(seconds);
+            tape.read(&mut out, [1.0; 2], 48000.0);
+            out[BLOCK - 1]
+        };
+        let ahead = heard(0.05, false) - heard(0.0, false);
+        assert!((ahead - 0.5).abs() < 1e-3, "{ahead}");
+        assert!((heard(0.15, true) - heard(0.05, true)).abs() < 1e-3);
+        assert_eq!(heard(0.2, false), 0.0);
+    }
 }

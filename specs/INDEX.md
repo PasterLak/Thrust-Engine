@@ -47,6 +47,7 @@
 | 045 | 045-vehicles.md | cars: springs, tyres, drive, brakes |
 | 046 | 046-smoke.md | smoke, fire and explosions as simulated gas |
 | 047 | 047-soft-bodies.md | jelly, rubber and metal that dents |
+| 048 | 048-cutscenes.md | timeline of cameras, clips, sounds and events |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

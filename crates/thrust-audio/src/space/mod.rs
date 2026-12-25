@@ -284,7 +284,13 @@ impl Space {
     }
 
     pub fn play(&mut self, clip: &Arc<Clip>, sound: Sound) -> Option<SoundId> {
-        self.start(sound, || Tape::new(Feed::Clip(clip.clone()), sound.looped))
+        self.play_from(clip, sound, 0.0)
+    }
+
+    pub fn play_from(&mut self, clip: &Arc<Clip>, sound: Sound, seconds: f32) -> Option<SoundId> {
+        self.start(sound, || {
+            Tape::new(Feed::Clip(clip.clone()), sound.looped).at(seconds)
+        })
     }
 
     pub fn stream(&mut self, stream: Box<dyn Stream>, sound: Sound) -> Option<SoundId> {

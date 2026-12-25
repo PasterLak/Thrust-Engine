@@ -13,7 +13,7 @@ Sound that has a place: around the head for headphones and VR, dull behind walls
 - Ended clips and streams travel back in a packet and are freed by the game.
 
 ## Sounds
-- `play` takes an `Arc<Clip>`, `stream` a `Stream` that makes mono samples. Both return a `SoundId`, or nothing when `Limits::sounds` are in use. `sound_mut` moves or changes a sound, `stop` fades it within 3 ms.
+- `play` takes an `Arc<Clip>`, `play_from` starts it in its middle, `stream` a `Stream` that makes mono samples. Both return a `SoundId`, or nothing when `Limits::sounds` are in use. `sound_mut` moves or changes a sound, `stop` fades it within 3 ms.
 - `Sound`: `loudness` is the level at `near` metres and within. It halves with each doubling of the distance and is silent at `reach`. `size` softens the edge of walls and keeps rays from hitting the source's own body.
 - Identity turn looks along -Z, +X is right, +Y is up.
 - A sound starts after its first rays, so the first sample is already dull behind a wall. When a frame starts more sounds than the ray budget allows, the rest start in the next frames.

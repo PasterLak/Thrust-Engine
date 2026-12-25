@@ -15,6 +15,7 @@ mod springs;
 mod strides;
 #[cfg(test)]
 mod testing;
+mod timeline;
 mod travel;
 mod troupe;
 
@@ -33,4 +34,7 @@ pub use pose::Pose;
 pub use retarget::Retarget;
 pub use springs::{Bumper, SpringDesc, Springs};
 pub use strides::Stride;
+pub use timeline::{
+    Aim, Beat, Curve, Director, Ease, Key, Lens, Mark, Mixed, Noise, Path, Play, Take, Timeline,
+};
 pub use troupe::{Act, Grade, Job, Sight, Troupe, TroupeDesc};
