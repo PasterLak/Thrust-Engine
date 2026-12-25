@@ -3,6 +3,7 @@ use super::eyes::SecondEye;
 use super::shaders::Shader;
 use crate::crowd::Crowd;
 use crate::loading::{STALE_FRAMES, Scene};
+use crate::place::Place;
 use crate::ripples::Ripples;
 use crate::scene::{MaterialFlags, SceneDesc, SceneStats};
 use crate::shroud::{Shroud, ShroudDesc};
@@ -40,8 +41,17 @@ impl Renderer {
             ));
         }
         self.unload_scene(gpu)?;
-        let studio = self.studio.is_some();
-        let (scene, scope) = gpu.scoped(|gpu| Scene::new(gpu, desc, store, studio))?;
+        let place = if self.rooms.is_some() {
+            Place::Rooms
+        } else if self.studio.is_some() {
+            Place::Studio
+        } else {
+            Place::World
+        };
+        let (scene, scope) = gpu.scoped(|gpu| Scene::new(gpu, desc, store, place))?;
+        if let Some(rooms) = &mut self.rooms {
+            rooms.enter(desc);
+        }
         self.scene_scope = Some(scope);
         if scene.windowed {
             self.pipelines.ensure(gpu, Shader::Windows)?;
@@ -77,6 +87,9 @@ impl Renderer {
     }
 
     pub fn guide(&mut self, instance: usize, transform: Option<Affine3A>) {
+        if let Some(rooms) = &mut self.rooms {
+            rooms.shadows.place(instance, transform);
+        }
         if let Some(scene) = &mut self.scene {
             scene.lamps.follow(instance, transform.as_ref());
             match &scene.live {

@@ -17,6 +17,8 @@ mod projection;
 mod raster;
 mod record;
 mod reservoirs;
+mod room_light;
+mod rooms;
 mod shaders;
 mod surface;
 mod vendor;
@@ -26,8 +28,10 @@ use crate::backdrops::Shown;
 use crate::boards::Boards;
 use crate::frame::FrameData;
 use crate::hidden::Hidden;
+use crate::interior::Rooms;
 use crate::lines::Lines;
 use crate::loading::Scene;
+use crate::place::Place;
 use crate::quads::Quads;
 use crate::resolution::ResolutionScaler;
 use crate::ripples::Ripples;
@@ -117,6 +121,7 @@ pub struct Renderer {
     paths: PathTracer,
     focus: f32,
     studio: Option<Studio>,
+    rooms: Option<Rooms>,
     shroud: Option<Shroud>,
     sprites: Option<Sprites>,
     ruts: Option<Ruts>,
@@ -141,7 +146,7 @@ pub struct Renderer {
 
 impl Renderer {
     pub fn new(gpu: &mut Gpu, config: &RendererConfig, store: &AssetStore) -> Result<Self> {
-        Self::build(gpu, config, store, None)
+        Self::build(gpu, config, store, Place::World)
     }
 
     pub fn for_studio(
@@ -150,21 +155,18 @@ impl Renderer {
         store: &AssetStore,
         studio: Studio,
     ) -> Result<Self> {
-        Self::build(gpu, config, store, Some(studio))
+        let mut renderer = Self::build(gpu, config, store, Place::Studio)?;
+        renderer.studio = Some(studio);
+        Ok(renderer)
     }
 
-    fn build(
-        gpu: &mut Gpu,
-        config: &RendererConfig,
-        store: &AssetStore,
-        studio: Option<Studio>,
-    ) -> Result<Self> {
+    fn build(gpu: &mut Gpu, config: &RendererConfig, store: &AssetStore, place: Place) -> Result<Self> {
         if !gpu.has_pipeline_cache() {
             gpu.load_pipeline_cache(&store.side_file(PIPELINE_FILE))?;
         }
-        let pipelines = Pipelines::new(gpu, store, studio.is_some())?;
+        let pipelines = Pipelines::new(gpu, store, place)?;
         keep_pipelines(gpu);
-        Self::assemble(gpu, config, pipelines, studio)
+        Self::assemble(gpu, config, pipelines)
     }
 
     pub fn prepare(
@@ -176,16 +178,11 @@ impl Renderer {
         if !gpu.has_pipeline_cache() {
             gpu.load_pipeline_cache(&store.side_file(PIPELINE_FILE))?;
         }
-        let pipelines = Pipelines::prepare(gpu, store, false, features)?;
-        Self::assemble(gpu, config, pipelines, None)
+        let pipelines = Pipelines::prepare(gpu, store, Place::World, features)?;
+        Self::assemble(gpu, config, pipelines)
     }
 
-    fn assemble(
-        gpu: &mut Gpu,
-        config: &RendererConfig,
-        pipelines: Pipelines,
-        studio: Option<Studio>,
-    ) -> Result<Self> {
+    fn assemble(gpu: &mut Gpu, config: &RendererConfig, pipelines: Pipelines) -> Result<Self> {
         let mut graph = Graph::default();
         let size = size_of::<FrameData>() as u64;
         Ok(Self {
@@ -228,7 +225,8 @@ impl Renderer {
             reservoirs: None,
             paths: PathTracer::default(),
             focus: 0.0,
-            studio,
+            studio: None,
+            rooms: None,
             shroud: None,
             sprites: None,
             ruts: None,
@@ -431,6 +429,7 @@ impl Renderer {
         }
         self.lines.clear();
         self.sheet.clear();
+        self.rooms.iter_mut().for_each(Rooms::remember);
         self.internal = frames[0].size;
         for (index, data) in frames.iter().enumerate() {
             self.for_eye(index, |renderer| {

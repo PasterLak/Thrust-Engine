@@ -238,7 +238,7 @@ impl Renderer {
             return Err(bad("between 1 and 4 panes can be drawn"));
         }
         let single = [
-            (self.studio.is_some(), "the studio"),
+            (self.confined(), "the studio"),
             (self.dlss_size.is_some(), "DLSS"),
             (self.neural_size.is_some(), "neural rendering"),
             (

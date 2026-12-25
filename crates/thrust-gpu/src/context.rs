@@ -1,5 +1,7 @@
 use crate::failed;
 use crate::host::{DeviceHost, handle, loader, pointer};
+use crate::screens::{can_flip, can_stretch, has_capabilities2, has_instance_extension};
+use crate::selection::{named_device, select_device};
 use ash::{ext, khr, vk};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
 use std::any::Any;
@@ -287,64 +289,6 @@ fn create_messenger(
     Ok((loader, messenger))
 }
 
-fn select_device(
-    instance: &ash::Instance,
-    surface_loader: &khr::surface::Instance,
-    surface: vk::SurfaceKHR,
-) -> Result<(vk::PhysicalDevice, u32)> {
-    let devices = unsafe { instance.enumerate_physical_devices() }.map_err(failed("list devices"))?;
-    let mut best = None;
-    for physical in devices {
-        let properties = unsafe { instance.get_physical_device_properties(physical) };
-        let score = u32::from(properties.device_type == vk::PhysicalDeviceType::DISCRETE_GPU)
-            + 2 * u32::from(has_ray_query(instance, physical)?);
-        if let Some(family) = suitable_family(instance, surface_loader, surface, physical)?
-            && best.is_none_or(|(_, _, other)| score > other)
-        {
-            best = Some((physical, family, score));
-        }
-    }
-    best.map(|(physical, family, _)| (physical, family))
-        .ok_or_else(unsupported)
-}
-
-fn unsupported() -> Error {
-    Error::new("gpu.unsupported", "no GPU with Vulkan 1.3")
-}
-
-fn named_device(
-    instance: &ash::Instance,
-    surface_loader: &khr::surface::Instance,
-    host: &mut dyn DeviceHost,
-) -> Result<(vk::PhysicalDevice, u32)> {
-    let physical = handle(unsafe { host.physical_device(pointer(instance.handle())) }?);
-    let family = suitable_family(instance, surface_loader, vk::SurfaceKHR::null(), physical)?;
-    Ok((physical, family.ok_or_else(unsupported)?))
-}
-
-fn suitable_family(
-    instance: &ash::Instance,
-    surface_loader: &khr::surface::Instance,
-    surface: vk::SurfaceKHR,
-    physical: vk::PhysicalDevice,
-) -> Result<Option<u32>> {
-    let properties = unsafe { instance.get_physical_device_properties(physical) };
-    if properties.api_version < vk::API_VERSION_1_3 {
-        return Ok(None);
-    }
-    let families = unsafe { instance.get_physical_device_queue_family_properties(physical) };
-    let family = (0u32..).zip(&families).find(|(index, family)| {
-        let presents = surface == vk::SurfaceKHR::null()
-            || unsafe { surface_loader.get_physical_device_surface_support(physical, *index, surface) }
-                .unwrap_or(false);
-        presents
-            && family
-                .queue_flags
-                .contains(vk::QueueFlags::GRAPHICS | vk::QueueFlags::COMPUTE)
-    });
-    Ok(family.map(|(index, _)| index))
-}
-
 #[cfg(all(feature = "dlss", windows))]
 fn has_dlss(instance: &ash::Instance, physical: vk::PhysicalDevice) -> Result<bool> {
     for name in crate::dlss::EXTENSIONS {
@@ -390,46 +334,21 @@ fn has_mesh_shaders(instance: &ash::Instance, physical: vk::PhysicalDevice) -> R
     Ok(mesh.mesh_shader == vk::TRUE)
 }
 
-fn has_ray_query(instance: &ash::Instance, physical: vk::PhysicalDevice) -> Result<bool> {
+pub(crate) fn has_ray_query(instance: &ash::Instance, physical: vk::PhysicalDevice) -> Result<bool> {
     Ok(has_extension(instance, physical, khr::ray_query::NAME)?
         && has_extension(instance, physical, khr::acceleration_structure::NAME)?)
 }
 
-fn has_extension(instance: &ash::Instance, physical: vk::PhysicalDevice, name: &CStr) -> Result<bool> {
+pub(crate) fn has_extension(
+    instance: &ash::Instance,
+    physical: vk::PhysicalDevice,
+    name: &CStr,
+) -> Result<bool> {
     let extensions = unsafe { instance.enumerate_device_extension_properties(physical) }
         .map_err(failed("list device extensions"))?;
     Ok(extensions
         .iter()
         .any(|found| found.extension_name_as_c_str() == Ok(name)))
-}
-
-fn has_capabilities2(entry: &ash::Entry) -> Result<bool> {
-    has_instance_extension(entry, khr::get_surface_capabilities2::NAME)
-}
-
-fn has_instance_extension(entry: &ash::Entry, name: &CStr) -> Result<bool> {
-    let extensions = unsafe { entry.enumerate_instance_extension_properties(None) }
-        .map_err(failed("list instance extensions"))?;
-    Ok(extensions
-        .iter()
-        .any(|found| found.extension_name_as_c_str() == Ok(name)))
-}
-
-fn can_flip(entry: &ash::Entry, instance: &ash::Instance, physical: vk::PhysicalDevice) -> Result<bool> {
-    Ok(has_capabilities2(entry)? && has_extension(instance, physical, ext::full_screen_exclusive::NAME)?)
-}
-
-fn can_stretch(entry: &ash::Entry, instance: &ash::Instance, physical: vk::PhysicalDevice) -> Result<bool> {
-    if !has_capabilities2(entry)?
-        || !has_instance_extension(entry, ext::surface_maintenance1::NAME)?
-        || !has_extension(instance, physical, ext::swapchain_maintenance1::NAME)?
-    {
-        return Ok(false);
-    }
-    let mut upkeep = vk::PhysicalDeviceSwapchainMaintenance1FeaturesEXT::default();
-    let mut features = vk::PhysicalDeviceFeatures2::default().push_next(&mut upkeep);
-    unsafe { instance.get_physical_device_features2(physical, &mut features) };
-    Ok(upkeep.swapchain_maintenance1 == vk::TRUE)
 }
 
 fn create_device(

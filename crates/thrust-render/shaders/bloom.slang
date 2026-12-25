@@ -3,7 +3,7 @@
 static const int LAST_LEVEL = 6;
 
 float3 bright(float3 light) {
-    return STUDIO ? max(light - 1.1, 0.0) : light;
+    return STUDIO ? max(light - (INTERIOR ? push.frame->interior.bloomFloor : 1.1), 0.0) : light;
 }
 
 [shader("compute")]

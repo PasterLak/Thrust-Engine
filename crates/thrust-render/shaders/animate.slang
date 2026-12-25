@@ -135,7 +135,7 @@ void park(inout AnimatedInstance output, uint index) {
 }
 
 uint primaryMask(Frame* frame) {
-    return frame->rain > 0.05 ? 7 : 3;
+    return (frame->rain > 0.05 ? 7 : 3) | (INTERIOR ? 64 : 0);
 }
 
 bool offerClusters(RasterHead* head, uint index, uint firstCluster, uint clusterCount) {

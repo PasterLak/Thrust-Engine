@@ -1,3 +1,5 @@
+#include "air.slang"
+#include "dust.slang"
 #include "glare.slang"
 #include "glow.slang"
 #include "grade.slang"
@@ -110,9 +112,17 @@ void main(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID, uint thread: S
         color = sharpenContrast(frame, color, ring);
     }
 
+    if (INTERIOR) {
+        float distance = images[frame->depth][uint2(uv * float2(frame->size))].r;
+        float2 shift = heatShimmer(frame, uv, distance);
+        if (any(shift != 0.0)) color = textures[frame->picture].SampleLevel(samplers[1], uv + shift, 0.0).rgb;
+        color += fireSparks(frame, uv, distance);
+        if (frame->interior.specks > 0.0) color += airSpecks(frame, uv, primaryDirection(frame, uv), distance);
+    }
+
     float3 bloom = smoothTexture(frame->bloom, uv, glowSize(frame), 0.0);
     float aspect = float(frame->outputSize.x) / float(frame->outputSize.y);
-    color = STUDIO ? color + bloom * 0.12 : lerp(color, bloom / 5.0, 0.055);
+    color = STUDIO ? color + bloom * (INTERIOR ? frame->interior.bloomStrength : 0.12) : lerp(color, bloom / 5.0, 0.055);
     if ((frame->features & USE_FLARE) != 0) color += lensFlare(frame, uv, aspect);
     if (!STUDIO && frame->parallel == 0 && (frame->rain > 0.0 || frame->snowfall > 0.0 || frame->tracks != nullptr)) {
         float3 direction = primaryDirection(frame, uv);
@@ -124,11 +134,25 @@ void main(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID, uint thread: S
     }
     float2 centered = uv - 0.5;
     if (!STUDIO && frame->view == 0) color *= 1.0 - dot(centered, centered) * 0.45;
+    if (INTERIOR) {
+        if (any(frame->interior.dust > 0.0)) color += floatingDust(frame, uv, aspect);
+        color *= pow(saturate(1.0 - dot(centered, centered) * 2.0 * frame->interior.vignette), 2.0);
+    }
     float level = frame->exposure[0] * frame->brightness;
+    bool night = isRich(frame) && dot(frame->moonDirection, frame->moonDirection) > 0.5;
+    if (night) {
+        float3 bright = color * level;
+        color = lerp(bright, 0.7 + 0.3 * (1.0 - exp((0.7 - bright) / 0.3)), step(0.7, bright)) / max(level, 1e-6);
+    }
     if (frame->shroud != nullptr) color = applyShroud(frame, uv, color * level) / max(level, 1e-6);
     float scene = luminance(color) * level;
     color = STUDIO ? pow(saturate(color * level), 1.0 / 2.2) : agx(color * level);
+    if (night) color = contrast(color, 0.15);
     if (frame->pictureFilter != 0) color = applyFilter(frame, color, agx(bloom / 5.0 * level), uv, id.xy);
+    if (INTERIOR) {
+        color = lerp(float3(luminance(color)), color, frame->interior.saturation);
+        color = saturate(color + (hash21(float2(id.xy) * 0.71 + float(frame->index % 61) * 3.7) - 0.5) * frame->interior.grain);
+    }
     float noise = hash21(float2(id.xy) + float(frame->index % 64) * 5.3) - 0.5;
     if (frame->debug == 1) {
         uint2 inner = uint2(uv * float2(frame->size));

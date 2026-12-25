@@ -3,6 +3,7 @@ use crate::device::{Gpu, PipelineId};
 use crate::failed;
 use crate::resources::{BufferId, Format, ImageId};
 use ash::vk;
+use bytemuck::Pod;
 use thrust_core::{Error, Result};
 
 pub struct MeshPipeline<'a> {
@@ -76,6 +77,19 @@ pub struct Raster<'a> {
     pub draws: &'a [MeshDraw],
 }
 
+pub struct Tiles {
+    pub name: &'static str,
+    pub depth: ImageId,
+    pub size: [u32; 2],
+    pub arguments: BufferId,
+}
+
+pub struct Tile<P> {
+    pub area: [u32; 4],
+    pub push: P,
+    pub draws: [MeshDraw; 2],
+}
+
 fn missing() -> Error {
     Error::new("gpu.mesh_shader", "the GPU has no VK_EXT_mesh_shader")
 }
@@ -101,15 +115,21 @@ fn mixing(blend: Blend) -> vk::PipelineColorBlendAttachmentState {
         .color_write_mask(vk::ColorComponentFlags::RGBA)
 }
 
-fn whole(size: [u32; 2]) -> (vk::Rect2D, [vk::Viewport; 1]) {
-    let [width, height] = size;
+fn whole([width, height]: [u32; 2]) -> (vk::Rect2D, [vk::Viewport; 1]) {
+    part([0, 0, width, height])
+}
+
+fn part([x, y, width, height]: [u32; 4]) -> (vk::Rect2D, [vk::Viewport; 1]) {
     let area = vk::Rect2D {
-        offset: vk::Offset2D::default(),
+        offset: vk::Offset2D {
+            x: x as i32,
+            y: y as i32,
+        },
         extent: vk::Extent2D { width, height },
     };
     let viewport = vk::Viewport {
-        x: 0.0,
-        y: 0.0,
+        x: x as f32,
+        y: y as f32,
         width: width as f32,
         height: height as f32,
         min_depth: 0.0,
@@ -320,6 +340,48 @@ impl Commands<'_> {
                 let pipeline = gpu.pipelines[draw.pipeline.0 as usize];
                 device.cmd_bind_pipeline(raw, vk::PipelineBindPoint::GRAPHICS, pipeline);
                 mesh.cmd_draw_mesh_tasks_indirect(raw, arguments, draw.arguments_offset, 1, 12);
+            }
+            device.cmd_end_rendering(raw);
+        });
+        Ok(())
+    }
+
+    pub fn raster_tiles<P: Pod>(&mut self, pass: &Tiles, tiles: impl Iterator<Item = Tile<P>>) -> Result<()> {
+        let gpu = &*self.gpu;
+        let mesh = gpu.context.mesh.as_ref().ok_or_else(missing)?;
+        let arguments = gpu.buffer(pass.arguments)?.raw;
+        let depth = vk::RenderingAttachmentInfo::default()
+            .image_view(gpu.images[pass.depth.0 as usize].view)
+            .image_layout(vk::ImageLayout::GENERAL)
+            .load_op(vk::AttachmentLoadOp::LOAD)
+            .store_op(vk::AttachmentStoreOp::STORE);
+        let info = vk::RenderingInfo::default()
+            .render_area(whole(pass.size).0)
+            .layer_count(1)
+            .depth_attachment(&depth);
+        let empty = [vk::ClearAttachment {
+            aspect_mask: vk::ImageAspectFlags::DEPTH,
+            ..vk::ClearAttachment::default()
+        }];
+        self.timed(pass.name, |device, raw| unsafe {
+            device.cmd_begin_rendering(raw, &info);
+            for tile in tiles {
+                let (rect, viewport) = part(tile.area);
+                let cleared = vk::ClearRect {
+                    rect,
+                    base_array_layer: 0,
+                    layer_count: 1,
+                };
+                device.cmd_set_viewport(raw, 0, &viewport);
+                device.cmd_set_scissor(raw, 0, &[rect]);
+                device.cmd_clear_attachments(raw, &empty, &[cleared]);
+                let stages = gpu.context.shader_stages();
+                device.cmd_push_constants(raw, gpu.layout, stages, 0, bytemuck::bytes_of(&tile.push));
+                for draw in tile.draws {
+                    let pipeline = gpu.pipelines[draw.pipeline.0 as usize];
+                    device.cmd_bind_pipeline(raw, vk::PipelineBindPoint::GRAPHICS, pipeline);
+                    mesh.cmd_draw_mesh_tasks_indirect(raw, arguments, draw.arguments_offset, 1, 12);
+                }
             }
             device.cmd_end_rendering(raw);
         });

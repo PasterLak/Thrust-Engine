@@ -1,4 +1,5 @@
 use super::shaders::{COMPUTE, Shader, load};
+use crate::place::Place;
 use crate::scene::MaterialFlags;
 use thrust_asset::AssetStore;
 use thrust_core::{Error, Result};
@@ -11,9 +12,25 @@ const SPRITES: usize = 4;
 const RUTS: usize = 6;
 const CASTERS: usize = 8;
 const PARTICLES: usize = 10;
-const FLAT_CODES: usize = 12;
+const LAMPS: usize = 12;
+const FLAT_CODES: usize = 14;
 const LAYERS: [Blend; 2] = [Blend::Over, Blend::Cover];
 const PRESSES: [Blend; 2] = [Blend::Screen, Blend::Scale];
+const OUTDOORS: [Shader; 6] = [
+    Shader::Gbuffer,
+    Shader::Lighting,
+    Shader::LightingShared,
+    Shader::LightingPlain,
+    Shader::Compose,
+    Shader::Glass,
+];
+const INDOORS: [Shader; 5] = [
+    Shader::InteriorGbuffer,
+    Shader::InteriorLighting,
+    Shader::InteriorCompose,
+    Shader::InteriorShade,
+    Shader::LampCasters,
+];
 const ON_DEMAND: [Shader; 3] = [Shader::Windows, Shader::Path, Shader::PathFilter];
 
 #[derive(Clone, Copy)]
@@ -33,13 +50,19 @@ pub(super) struct Pipelines {
     asleep: Vec<(usize, Vec<u32>)>,
     pub clusters: Option<[PipelineId; 2]>,
     pub shadows: Option<[PipelineId; 2]>,
+    pub lamps: Option<[PipelineId; 2]>,
     pub particles: Option<PipelineId>,
     flat: [FlatPipeline; 2],
     quads: [PipelineId; 2],
     pub sprites: [PipelineId; 2],
     pub ruts: [PipelineId; 2],
-    constants: [u32; 5],
+    constants: [u32; 6],
     features: MaterialFlags,
+}
+
+fn tested(mut constants: [u32; 6], cutout: u32) -> [u32; 6] {
+    constants[2] = cutout;
+    constants
 }
 
 type Recipe = for<'a> fn(&'a [Vec<u32>], &'a [u32]) -> MeshPipeline<'a>;
@@ -60,6 +83,16 @@ fn casting<'a>(codes: &'a [Vec<u32>], constants: &'a [u32]) -> MeshPipeline<'a> 
         mesh: &codes[CASTERS],
         fragment: &codes[CASTERS + 1],
         color: None,
+        ..drawing(codes, constants)
+    }
+}
+
+fn shining<'a>(codes: &'a [Vec<u32>], constants: &'a [u32]) -> MeshPipeline<'a> {
+    MeshPipeline {
+        mesh: &codes[LAMPS],
+        fragment: &codes[LAMPS + 1],
+        color: None,
+        depth: Some(Format::Depth16),
         ..drawing(codes, constants)
     }
 }
@@ -121,26 +154,38 @@ impl Pipelines {
         Ok(())
     }
 
-    pub fn new(gpu: &mut Gpu, store: &AssetStore, studio: bool) -> Result<Self> {
-        let made = Self::prepare(gpu, store, studio, MaterialFlags::ALL)?;
+    pub fn new(gpu: &mut Gpu, store: &AssetStore, place: Place) -> Result<Self> {
+        let features = if place == Place::Rooms {
+            MaterialFlags::INDOOR
+        } else {
+            MaterialFlags::ALL
+        };
+        let made = Self::prepare(gpu, store, place, features)?;
         gpu.finish_pipelines()?;
         Ok(made)
     }
 
-    pub fn prepare(gpu: &mut Gpu, store: &AssetStore, studio: bool, features: MaterialFlags) -> Result<Self> {
+    pub fn prepare(gpu: &mut Gpu, store: &AssetStore, place: Place, features: MaterialFlags) -> Result<Self> {
         let mut shaders = load(store)?;
         let mut codes = shaders.split_off(COMPUTE.len());
         let sheet = codes.split_off(FLAT_CODES + 2);
         let flat = [codes.split_off(FLAT_CODES), sheet].map(|codes| FlatPipeline { codes, made: None });
         let constants = [
-            u32::from(studio),
+            u32::from(place != Place::World),
             u32::from(cfg!(not(windows))),
             0,
             features.0 as u32,
             (features.0 >> 32) as u32,
+            u32::from(place == Place::Rooms),
         ];
+        let unused = if place == Place::Rooms {
+            &OUTDOORS[..]
+        } else {
+            &INDOORS
+        };
         let asleep: Vec<_> = ON_DEMAND
             .iter()
+            .chain(unused)
             .map(|shader| *shader as usize)
             .map(|index| (index, std::mem::take(&mut shaders[index])))
             .collect();
@@ -152,17 +197,18 @@ impl Pipelines {
             .map(|wanted| wanted.then(|| ids.next()).flatten())
             .collect();
         let supported = gpu.caps().mesh_shaders;
-        let [studio, parked, ..] = constants;
         let mut create =
-            |recipe: Recipe, cutout| gpu.create_mesh_pipeline(&recipe(&codes, &[studio, parked, cutout]));
-        let mut pair = |recipe: Recipe| -> Result<_> {
-            Ok(if supported {
+            |recipe: Recipe, cutout| gpu.create_mesh_pipeline(&recipe(&codes, &tested(constants, cutout)));
+        let mut pair = |recipe: Recipe, wanted: bool| -> Result<_> {
+            Ok(if supported && wanted {
                 Some([create(recipe, 0)?, create(recipe, 1)?])
             } else {
                 None
             })
         };
-        let (clusters, shadows) = (pair(drawing)?, pair(casting)?);
+        let clusters = pair(drawing, true)?;
+        let shadows = pair(casting, place != Place::Rooms)?;
+        let lamps = pair(shining, place == Place::Rooms)?;
         let particles = if supported {
             Some(gpu.create_mesh_pipeline(&floating(&codes, &constants[..2]))?)
         } else {
@@ -181,6 +227,7 @@ impl Pipelines {
             asleep,
             clusters,
             shadows,
+            lamps,
             particles,
             flat,
             quads,
@@ -250,10 +297,14 @@ impl Pipelines {
         if let Some(id) = self.particles {
             gpu.replace_mesh_pipeline(id, &floating(codes, &self.constants[..2]))?;
         }
-        let [studio, parked, ..] = self.constants;
-        for (pair, recipe) in [(self.clusters, drawing as Recipe), (self.shadows, casting)] {
+        let pairs = [
+            (self.clusters, drawing as Recipe),
+            (self.shadows, casting),
+            (self.lamps, shining),
+        ];
+        for (pair, recipe) in pairs {
             for (cutout, id) in pair.iter().flatten().enumerate() {
-                gpu.replace_mesh_pipeline(*id, &recipe(codes, &[studio, parked, cutout as u32]))?;
+                gpu.replace_mesh_pipeline(*id, &recipe(codes, &tested(self.constants, cutout as u32)))?;
             }
         }
         for (color, id) in SCREENS.into_iter().zip(self.quads) {

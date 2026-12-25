@@ -27,6 +27,8 @@ struct Surface {
     float ruts;
     bool water;
     float3 body;
+    float coat;
+    float sheen;
 };
 
 float2 rainRings(Frame* frame, float2 p) {

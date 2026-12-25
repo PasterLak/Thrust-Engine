@@ -34,6 +34,9 @@ impl Renderer {
         if let Some(ripples) = &mut self.ripples {
             ripples.shift(way);
         }
+        if let Some(rooms) = &mut self.rooms {
+            rooms.shadows.shift(way);
+        }
         if let Some(shadows) = &mut self.shadows {
             shadows.shift(way);
         }

@@ -5,6 +5,7 @@ use thrust_core::math::Affine3A;
 use thrust_gpu::{BufferId, BufferKind, Gpu};
 
 pub(crate) const COPIES: u32 = 2;
+const HELD: u32 = 64;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -123,6 +124,20 @@ impl Guides {
         if self.list.place(instance, transform, &self.packed) {
             self.stale = COPIES + 1;
         }
+    }
+
+    pub fn hold(&mut self, instance: usize, transform: Affine3A) {
+        if let Ok(slot) = self.list.instances.binary_search(&(instance as u32)) {
+            let packed = self.packed[slot] & 0x00ff_ffff | HELD << 24;
+            self.list.records[slot].place(Some(transform), packed);
+            self.stale = COPIES + 1;
+        }
+    }
+
+    pub fn holds(&self) -> bool {
+        self.list.records[..self.members]
+            .iter()
+            .any(|record| record.packed >> 24 == HELD)
     }
 
     pub fn crowd(&mut self) -> Crowd<'_> {

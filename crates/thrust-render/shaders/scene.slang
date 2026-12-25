@@ -3,11 +3,14 @@
 #include "terrain.slang"
 #include "decals.slang"
 #include "studio.slang"
+#include "interior.slang"
+#include "coating.slang"
 #include "ground_layers.slang"
 
 static const uint MASK_ALL = 7;
 static const uint MASK_ROOMS = 8;
 static const uint MASK_VEILS = 16;
+static const uint MASK_HELD = 64;
 static const uint MASK_CASTERS = 1;
 static const float DIRECT_AMBIENT = 0.8;
 
@@ -43,9 +46,11 @@ bool passesCutout(Frame* frame, uint geometry, uint primitive, float2 bary, floa
     uint3 index = uint3(record.indices[primitive * 3], record.indices[primitive * 3 + 1], record.indices[primitive * 3 + 2]);
     float2 uv = record.vertices[index.x].uv * (1.0 - bary.x - bary.y) + record.vertices[index.y].uv * bary.x +
                 record.vertices[index.z].uv * bary.y;
+    bool passes;
+    if (INTERIOR && passesRoom(frame, material, uv, direction, passes)) return passes;
     if (STUDIO && has(material.flags, FLAG_SIEVE)) return passesSieve(frame, material, uv, front, direction);
     if (has(material.flags, FLAG_DRIP)) return dripVisible(frame, uv);
-    if (STUDIO && !shadow) {
+    if (STUDIO && !INTERIOR && !shadow) {
         Vertex a = record.vertices[index.x];
         Vertex b = record.vertices[index.y];
         Vertex c = record.vertices[index.z];
@@ -136,7 +141,7 @@ float3 finishStudio(Frame* frame, float3 color, float3 direction, float distance
 float traceVisibility(Frame* frame, float3 origin, float3 direction, float limit, uint mask = MASK_CASTERS) {
     RayDesc ray = { origin, 0.0, direction, limit };
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> query;
-    query.TraceRayInline(scene, RAY_FLAG_NONE, mask, ray);
+    query.TraceRayInline(scene, INTERIOR ? RAY_FLAG_CULL_BACK_FACING_TRIANGLES : RAY_FLAG_NONE, mask, ray);
     while (query.Proceed()) {
         uint geometry = query.CandidateInstanceID() + query.CandidateGeometryIndex();
         if (passesCutout(frame, geometry, query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics(), 0.002, query.CandidateTriangleFrontFace(), direction, true)) {
@@ -279,7 +284,14 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
             alongV = (edge2 * uv1.x - edge1 * uv2.x) * inverse;
         }
         lod = 10.0 + 0.5 * log2(max(abs(determinant), 1e-14) / area) + log2(max(cone / facing, 1e-7));
-        lod = clamp(lod + (detailed ? -0.5 : 1.5), 0.0, 9.0);
+        lod = clamp(lod + (detailed ? -0.5 : 1.5), FINEST, 9.0);
+        if (INTERIOR && finished(material.finish, FINISH_FILM)) {
+            float2 grid = float2(material.base & 0xffff, material.base >> 16);
+            uv = filmUv(frame, material, uv);
+            lod = max(lod - 0.5 * log2(grid.x * grid.y), FINEST);
+            alongU *= grid.x;
+            alongV *= grid.y;
+        }
         if (detailed && (frame->features & USE_RELIEF) != 0 && mapped && has(flags, FLAG_RELIEF) && material.height != NO_TEXTURE && hit.distance < 16.0) {
             float fade = smoothstep(16.0, 9.0, hit.distance);
             uv += reliefOffset(frame, material, uv, direction, alongU, alongV, surface.smooth, lod) * fade;
@@ -391,7 +403,11 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
         surface.roughness = lerp(surface.roughness, 0.09, film);
     }
     if (!wintry && has(flags, FLAG_WET)) applyWater(frame, surface, puddled, rawUv);
-    if (STUDIO && has(flags, FLAG_PORTAL)) {
+    if (detailed && isRich(frame)) applyFinish(frame, surface, material, cone / facing);
+    if (INTERIOR && finished(material.finish, FINISH_FLAME)) {
+        surface.emission = flameColor(flameHeat(frame, rawUv)) * material.emissive;
+        surface.albedo = float3(0.0);
+    } else if (STUDIO && has(flags, FLAG_PORTAL)) {
         float2 slant = -float2(dot(direction, normalize(alongU)), dot(direction, normalize(alongV)));
         surface.emission = portalColor(frame, material, uv, slant);
         surface.albedo = float3(0.0);

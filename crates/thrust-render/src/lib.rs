@@ -7,6 +7,9 @@ mod frame;
 mod geometry;
 mod guides;
 mod hidden;
+mod interior;
+mod lamp_maps;
+mod lamp_view;
 mod lamps;
 mod letters;
 mod lines;
@@ -14,12 +17,14 @@ mod live;
 mod loading;
 mod materials;
 mod particles;
+mod place;
 mod placement;
 mod quads;
 mod renderer;
 mod residency;
 mod resolution;
 mod ripples;
+mod room_shadows;
 mod rows;
 mod ruts;
 mod settings;
@@ -46,9 +51,9 @@ pub use renderer::{Eyes, FrameStats, Lens, MAX_PANES, Pane, Panes, Renderer, Ren
 pub use ripples::{MOST_STIRRERS, Stirrer};
 pub use ruts::{Rut, Ruts, RutsDesc};
 pub use scene::{
-    Beam, Board, Burst, Canvas, Decal, Haze, Impact, Instance, Lamp, LightSource, Material, MaterialFlags,
-    Motion, Panel, ParticleKind, ParticleRoom, ParticleShape, Room, SceneDesc, SceneMesh, SceneRoom,
-    SceneStats, Skin, SkinPart, Spot, Studio, View, Visibility,
+    Beam, Board, Burst, Canvas, Decal, Haze, Impact, Instance, Interior, Lamp, LightSource, Material,
+    MaterialFlags, Motion, Panel, ParticleKind, ParticleRoom, ParticleShape, Picture, Room, SceneDesc,
+    SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Spot, Studio, View, Visibility,
 };
 pub use settings::{Lighting, PictureFilter, Settings, Shadows, Upscaler};
 pub use sheet::{MAX_MARKS, Shape, Sheet, Sprite, Style};

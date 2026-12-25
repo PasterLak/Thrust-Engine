@@ -33,11 +33,6 @@ impl Stage {
     }
 }
 
-const VARIANTS: [(&str, &[&str]); 2] = [
-    ("_plain", &["-DTHRUST_PLAIN"]),
-    ("_quiet", &["-DTHRUST_PLAIN", "-DTHRUST_QUIET"]),
-];
-
 const OPTIONS: &[&str] = &[
     "-target",
     "spirv",
@@ -84,7 +79,7 @@ impl Compiler {
     }
 
     pub fn compile(&self, name: &str, stage: Stage) -> Result<Vec<u32>> {
-        let hash = hash_sources(&self.sources, origin(name), stage)?;
+        let hash = hash_sources(&self.sources, name, stage)?;
         let output = self.cache.join(format!("{name}-{hash:016x}.spv"));
         if !output.is_file() {
             self.invoke(name, stage, &output)?;
@@ -131,13 +126,12 @@ impl Compiler {
     }
 
     fn invoke(&self, name: &str, stage: Stage, output: &Path) -> Result<()> {
-        let source = self.sources.join(format!("{}.slang", origin(name)));
+        let source = self.sources.join(format!("{name}.slang"));
         let partial = output.with_extension(format!("{}.partial.spv", std::process::id()));
         let result = Command::new(&self.slangc)
             .arg(&source)
             .args(OPTIONS)
             .args(["-stage", stage.name()])
-            .args(variant(name).1)
             .arg("-I")
             .arg(&self.sources)
             .arg("-o")
@@ -157,19 +151,6 @@ impl Compiler {
         }
         moved.map_err(Error::wrap("shader.cache", output.display()))
     }
-}
-
-fn variant(name: &str) -> (&str, &'static [&'static str]) {
-    for (suffix, defines) in VARIANTS {
-        if let Some(origin) = name.strip_suffix(suffix) {
-            return (origin, defines);
-        }
-    }
-    (name, &[])
-}
-
-fn origin(name: &str) -> &str {
-    variant(name).0
 }
 
 fn includes(text: &str) -> impl Iterator<Item = &str> {
@@ -214,16 +195,6 @@ mod tests {
             assert_eq!(find_compiler(&sdk), Some(folder.join(COMPILER)));
             fs::remove_dir_all(&sdk).unwrap();
         }
-    }
-
-    #[test]
-    fn the_name_of_a_shader_tells_its_variant() {
-        assert_eq!(variant("shade").0, "shade");
-        assert_eq!(variant("shade_plain"), ("shade", &["-DTHRUST_PLAIN"][..]));
-        assert_eq!(
-            variant("shade_quiet"),
-            ("shade", &["-DTHRUST_PLAIN", "-DTHRUST_QUIET"][..])
-        );
     }
 
     #[test]

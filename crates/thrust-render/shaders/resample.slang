@@ -84,7 +84,7 @@ float reshape(Bounce bounce, float3 from, float3 to) {
     return change > 8.0 || change < 0.125 ? 0.0 : change;
 }
 
-void reuse(Frame* frame, uint2 pixel, float distance, float3 position, float3 normal, float3 shading, bool foliage, inout Random random, inout Chosen chosen, inout float total, inout float lampTotal) {
+void reuse(Frame* frame, uint2 pixel, float distance, float3 position, float3 normal, float3 shading, float3 lit, bool foliage, inout Random random, inout Chosen chosen, inout float total, inout float lampTotal) {
     if (frame->previousReservoirs == 0 || frame->reset != 0) return;
     float turn = random.next() * 2.0 * PI;
     for (int i = 0; i <= NEIGHBOURS; i++) {
@@ -118,7 +118,7 @@ void reuse(Frame* frame, uint2 pixel, float distance, float3 position, float3 no
         bounce.position = bounce.sky ? direction : source + direction * length;
         bounce.normal = unpackNormal(stored.state & 0xffff);
         bounce.radiance = unpackLight(stored.radiance);
-        float count = min(float((stored.state >> 16) & 255), HISTORY_LIMIT);
+        float count = min(float((stored.state >> 16) & 255), INTERIOR ? min(frame->interior.memory, HISTORY_LIMIT) : HISTORY_LIMIT);
         float change = reshape(bounce, source, position);
         if (change > 0.0) {
             float target = bounceTarget(position, shading, bounce);
@@ -131,11 +131,11 @@ void reuse(Frame* frame, uint2 pixel, float distance, float3 position, float3 no
                 chosen.bounceKnown = false;
             }
         }
-        if (lampsLit(frame) && stored.lamp < frame->lightCount) {
+        if (lampsLit(frame) && stored.lamp < frame->lightCount && !isBeam(frame, stored.lamp)) {
             float3 toward;
             float span;
-            float lampCount = min(float(stored.state >> 24), LAMP_LIMIT);
-            float target = luminance(lampIrradiance(frame, stored.lamp, position, shading, foliage, toward, span));
+            float lampCount = min(float(stored.state >> 24), INTERIOR ? min(frame->interior.memory, LAMP_LIMIT) : LAMP_LIMIT);
+            float target = luminance(lampIrradiance(frame, stored.lamp, position, lit, foliage, toward, span));
             float weight = target * stored.lampWeight * lampCount;
             lampTotal += weight;
             chosen.lampCount += lampCount;

@@ -7,6 +7,7 @@ use crate::lamps::Lamps;
 use crate::live::{Live, LiveBuffers};
 use crate::materials::NO_TEXTURE;
 use crate::particles::Particles;
+use crate::place::Place;
 use crate::placement::Placement;
 use crate::scene::{Instance, MaterialFlags, Motion, SceneDesc, SceneMesh, SceneStats};
 use crate::skins::{Actors, Cast, skins_by_mesh};
@@ -130,15 +131,15 @@ const TLAS_INSTANCE_BYTES: u64 = 64;
 const TRANSFORM_BYTES: u64 = 48;
 
 impl Scene {
-    pub fn new(gpu: &mut Gpu, desc: &SceneDesc, store: &Arc<AssetStore>, studio: bool) -> Result<Self> {
+    pub fn new(gpu: &mut Gpu, desc: &SceneDesc, store: &Arc<AssetStore>, place: Place) -> Result<Self> {
         let skins = skins_by_mesh(desc)?;
         let clusters = if gpu.caps().mesh_shaders {
-            cluster_meshes(desc, studio)?
+            cluster_meshes(desc, place)?
         } else {
             vec![Vec::new(); desc.meshes.len()]
         };
         let mut uploader = gpu.uploader()?;
-        let textures = TextureStreamer::new(gpu, &mut uploader, &desc.materials, store, desc.room.materials)?;
+        let textures = TextureStreamer::new(gpu, &mut uploader, desc, store)?;
         let mut geometry = Geometry::default();
         let mut first_records = Vec::with_capacity(desc.meshes.len());
         for (index, (mesh, clusters)) in desc.meshes.iter().zip(&clusters).enumerate() {
@@ -314,7 +315,7 @@ impl Scene {
             live,
             tracks,
             room_light: gpu.create_buffer_with(bytemuck::cast_slice(room_light))?,
-            kept_light: if studio {
+            kept_light: if place != Place::World {
                 None
             } else {
                 Some(gpu.create_buffer_with(&vec![0; KEPT_LIGHT_BYTES])?)

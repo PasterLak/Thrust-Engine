@@ -7,7 +7,6 @@ mod context;
 mod device;
 #[cfg(all(feature = "dlss", windows))]
 mod dlss;
-mod draw;
 mod heap;
 mod host;
 mod memory;
@@ -21,6 +20,8 @@ mod ranges;
 mod raster;
 mod resources;
 mod scope;
+mod screens;
+mod selection;
 mod stand_in;
 mod streaming;
 mod swapchain;
@@ -33,7 +34,6 @@ pub use context::SharedWindow;
 pub use device::{Gpu, GpuCaps, GpuConfig, PipelineId};
 #[cfg(all(feature = "dlss", windows))]
 pub use dlss::{DlssGuides, DlssInputs, DlssMode};
-pub use draw::{Cull, Draws, IndirectDraw, RasterPass, RasterPipeline};
 pub use heap::{HeapId, ImageNeeds, ImagePlace};
 pub use host::{DeviceHost, HostImage, NativeDevice};
 #[cfg(all(feature = "dlss", windows))]
@@ -41,7 +41,7 @@ pub use neural::NeuralInputs;
 pub use pool::{PoolSize, PooledMesh, PooledPart};
 pub use progress::PipelineProgress;
 pub use ranges::Ranges;
-pub use raster::{Blend, DrawPipeline, Drawing, MeshDraw, MeshPipeline, Overlay, Raster};
+pub use raster::{Blend, DrawPipeline, Drawing, MeshDraw, MeshPipeline, Overlay, Raster, Tile, Tiles};
 pub use resources::{BufferId, BufferKind, Format, ImageDesc, ImageId};
 pub use scope::Scope;
 pub use stand_in::StandIn;

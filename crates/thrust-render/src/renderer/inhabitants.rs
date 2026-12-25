@@ -87,7 +87,12 @@ impl Renderer {
 
 impl Renderer {
     pub fn set_lamp(&mut self, lamp: usize, look: &Lamp) -> Result<()> {
-        self.inhabited()?.lamps.set(lamp, look)
+        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
+        scene.lamps.set(lamp, look)?;
+        if let Some(rooms) = &mut self.rooms {
+            rooms.set_lamp(lamp, look);
+        }
+        Ok(())
     }
 
     pub fn burst(&mut self, burst: &Burst) -> Result<()> {

@@ -29,7 +29,9 @@ void main(uint3 group: SV_GroupID, uint thread: SV_GroupIndex, OutputVertices<Co
         Vertex vertex = geometry.vertices[geometry.indices[cluster.firstTriangle * 3 + source]];
         float4 clip = transform(frame->viewProjection, place(frame->animated[item.instance].rows, vertex.position));
         float2 shift = frame->jitter * -2.0 / float2(frame->size);
-        corners[thread].position = float4(clip.x + shift.x * clip.w, -clip.y + shift.y * clip.w, NEAR_PLANE, clip.w);
+        float depth = NEAR_PLANE;
+        if (INTERIOR) depth = depth * 0.5 + ((frame->animated[item.instance].packed >> 24) == 64 ? clip.w * 0.5 : 0.0);
+        corners[thread].position = float4(clip.x + shift.x * clip.w, -clip.y + shift.y * clip.w, depth, clip.w);
         corners[thread].uv = vertex.uv;
         corners[thread].albedo = frame->materials[geometry.material].albedo;
     }

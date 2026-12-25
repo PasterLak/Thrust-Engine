@@ -36,6 +36,7 @@
 | 033 | 033-direct-light.md | cheap picture without rays, shadow maps, single ray effects on top |
 | 034 | 034-strategy-worlds.md | painted models, blended ground, tints, shroud, ruts |
 | 037 | 037-spatial-audio.md | sound around the head, walls, doors, echo, voices |
+| 038 | 038-rooms.md | closed rooms at night: finishes, torch, lamp shadow maps |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |
