@@ -5,6 +5,8 @@ pub mod android;
 mod clock;
 mod console;
 mod cores;
+#[cfg(not(target_family = "wasm"))]
+mod crash;
 mod cursor;
 mod download;
 mod entry;
@@ -42,6 +44,8 @@ pub use android::{data_folder, packaged_file};
 pub use clock::{Instant, uptime};
 pub use console::{arguments, log};
 pub use cores::fast_cores;
+#[cfg(not(target_family = "wasm"))]
+pub use crash::{CrashDesc, CrashReport, Crashes, trail};
 pub use cursor::{CursorId, CursorImage};
 pub use download::Download;
 #[doc(hidden)]

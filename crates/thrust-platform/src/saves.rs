@@ -7,6 +7,8 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use store::Store;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) use store::home;
 use thrust_core::Fnv;
 use thrust_core::{Error, Result};
 

@@ -30,12 +30,12 @@ fn there<T>(result: std::io::Result<T>) -> std::io::Result<Option<T>> {
 }
 
 #[cfg(target_os = "android")]
-fn home() -> Option<PathBuf> {
+pub(crate) fn home() -> Option<PathBuf> {
     crate::data_folder()
 }
 
 #[cfg(not(target_os = "android"))]
-fn home() -> Option<PathBuf> {
+pub(crate) fn home() -> Option<PathBuf> {
     let place = |name: &str| {
         std::env::var_os(name)
             .map(PathBuf::from)

@@ -6,6 +6,7 @@ pub fn log(text: &str) {
 #[cfg(not(target_family = "wasm"))]
 pub fn log(text: &str) {
     println!("{text}");
+    crate::trail(text);
 }
 
 #[cfg(target_family = "wasm")]

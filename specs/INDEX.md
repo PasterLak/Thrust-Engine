@@ -68,6 +68,7 @@
 | 066 | 066-ropes.md | ropes that carry, tear and are cut |
 | 067 | 067-digging.md | ground that can be dug, filled, painted and saved |
 | 068 | 068-voice.md | voice chat: microphone, gate, codec, lost packets |
+| 069 | 069-crash-reports.md | what a game leaves behind when it falls |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |
