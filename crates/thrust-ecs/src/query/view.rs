@@ -221,8 +221,10 @@ impl<'w, D: QueryData, F: QueryFilter> Iterator for QueryIter<'w, D, F> {
             let (view, rows) = self.spans.next()?;
             self.rows = rows;
             self.open = unsafe {
-                F::open(&self.state.filter, view)
-                    .and_then(|filter| D::open(&self.state.data, view).map(|data| (filter, data)))
+                match F::open(&self.state.filter, view) {
+                    Some(filter) => D::open(&self.state.data, view).map(|data| (filter, data)),
+                    None => None,
+                }
             };
         }
     }

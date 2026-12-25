@@ -9,6 +9,7 @@ use thrust_core::math::{Vec2, Vec3};
 const TOUCH: f32 = 0.08;
 const PROBE: f32 = 0.1;
 const PATIENCE: f32 = 4.0;
+const WEDGED: f32 = 2.0;
 const PROGRESS: f32 = 0.1;
 const AHEAD: f32 = 0.3;
 const EASE: f32 = 20.0;
@@ -181,6 +182,10 @@ impl Walker {
         (here - flat(self.place)).normalize_or_zero()
     }
 
+    pub fn trading(&self) -> f32 {
+        if self.waited > WEDGED { 0.5 } else { 0.25 }
+    }
+
     fn sees(&self, mesh: &Mesh, to: Vec3) -> bool {
         let trace = mesh.trace(&self.spot, to, &self.gait.costs);
         trace.free && (trace.spot.place.y - to.y).abs() < mesh.shape().step * 2.0
@@ -213,7 +218,12 @@ impl Walker {
                 };
                 return false;
             }
-            let near = away < TOUCH || (self.waited > BLOCKED_AFTER && away < self.gait.radius);
+            let room = match self.waited {
+                waited if waited > WEDGED => self.gait.radius * 2.0,
+                waited if waited > BLOCKED_AFTER => self.gait.radius,
+                _ => TOUCH,
+            };
+            let near = away < room.max(TOUCH);
             if ends && turn.leap.is_none() && near {
                 self.count = 0;
                 self.state = if self.reaches {
