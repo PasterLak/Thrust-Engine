@@ -46,6 +46,7 @@ A draw is one mesh part with all its visible instances. Parts are sorted by prog
 - Veils and the portal are a last, blended step that writes no depth. Their colours are premultiplied: a glow adds, a dot covers.
 - `guide` with an unchanged transform sends nothing to the GPU, so still objects may be guided every frame.
 - Dots with `Motion::Drift` move in the vertex shader and are never culled, so thousands of them cost the CPU almost nothing. `guide` has no effect on them.
+- A `PIT` keeps its normals too. Seen almost along the ground, the normals of its near rim point away from the eye, and turning them around would leave a dark, jagged band.
 - Leaves keep the side they face, so those turned away from the light stay dark, and they mirror nothing. Metal mirrors the flat sky, never objects.
 - A key light from straight above needs `shadow_distance` close to what is really seen: half of it sharpens shadows as much as twice the shadow size.
 - `Renderer::show_overlay` lays a `Canvas` over the picture at output size, with or without a studio.

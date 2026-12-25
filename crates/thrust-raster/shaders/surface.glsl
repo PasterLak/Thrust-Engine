@@ -47,7 +47,8 @@ vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 ori
     vec3 view = toEye / away;
     vec3 smoothNormal = normalize(worldNormal);
     bool leafy = (surface.flags & LEAFY) != 0u;
-    if (!(STUDIO && leafy) && dot(smoothNormal, view) < 0.0) smoothNormal = -smoothNormal;
+    bool kept = STUDIO && (leafy || (surface.flags & PIT) != 0u);
+    if (!kept && dot(smoothNormal, view) < 0.0) smoothNormal = -smoothNormal;
     vec3 normal = smoothNormal;
     if (NORMAL_MAP) normal = bend(smoothNormal, worldPosition, uv);
     vec3 along = vec3(0.0);
