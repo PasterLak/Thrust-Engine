@@ -83,7 +83,7 @@ pub fn write_textures(folder: &Path) -> Result<()> {
     Ok(())
 }
 
-fn block(mesh: &mut Mesh, low: Vec3, high: Vec3, scale: f32) {
+pub fn block(mesh: &mut Mesh, low: Vec3, high: Vec3, scale: f32) {
     for axis in 0..3 {
         for sign in [-1.0, 1.0] {
             let mut normal = Vec3::ZERO;

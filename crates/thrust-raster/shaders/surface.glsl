@@ -114,7 +114,8 @@ vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 ori
     float facing = dot(normal, frame.light);
     float exposed = openness(worldPosition, smoothNormal);
     vec3 lamped = lampLight(worldPosition, normal, depth, leafy);
-    vec3 indirect = mix(bounced, skyLight(normal), exposed) + lamped;
+    vec3 indirect = indirectLight(worldPosition, smoothNormal, normal, exposed) + lamped;
+    exposed = opened;
     vec3 direct = frame.lightColor * shade;
     vec3 color;
     if (leafy) {

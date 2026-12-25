@@ -66,6 +66,7 @@ Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3
 | **Open worlds** | Ground, roads along curves and plants by rules come in tiles around the eye, made on threads within fixed memory. 10 km at 120 m/s through woods with 60 000 things: no frame above 10 ms on an RTX 3060 Ti |
 | **Virtual textures** | Of very large textures only the parts and the detail in view are in memory, paged by the graphics card itself. 383 MB of textures in a pool of 32 MB, of which four views need 16 MB |
 | **Virtual geometry** | Models of any size show as much detail as the picture can, from disk, in fixed memory, for rays and for OpenGL. 232 stones with 1 billion triangles, at most 4 million of them in memory: 5.3 ms a frame on an RTX 3060 Ti at 1280x720 |
+| **Baked light** | Bounced light for OpenGL and phones, prepared in seconds and kept to its room. It follows the hour, the clouds and the night without a new bake. A scene with two rooms goes from 0.31 to 0.47 ms a frame on an RTX 3060 Ti |
 | **Assets** | glTF import, texture compression, mesh simplification, disk cache |
 | **Input** | Keyboard, mouse, touch and up to four gamepads |
 | **Audio and video** | Low-latency output, clips and procedural sound. AV1 video on screens in the world and in the interface. Up to hundreds of sounds around the head for headphones and VR, with Doppler shift, dull behind walls, heard from open doors, echo by size and material of the room |

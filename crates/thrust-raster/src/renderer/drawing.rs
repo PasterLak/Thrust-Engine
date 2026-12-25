@@ -8,12 +8,11 @@ use crate::lamps::CELLS;
 use crate::particles::Around;
 use crate::passes;
 use crate::scene::COPIES;
-use crate::sky::Indoors;
 use crate::soil::Soil;
 use crate::world::Moment;
 use thrust_core::math::{Mat4, Vec3, Vec3Swizzles, Vec4};
 use thrust_core::{Error, HostLayer, Result, bytemuck};
-use thrust_scene::{Environment, Eyes, Sky, View};
+use thrust_scene::{BakedMood, Environment, Eyes, Sky, View};
 
 const VACUUM_EXPOSURE: f32 = 0.2;
 const DARK_EDGES: f32 = 0.45;
@@ -101,12 +100,18 @@ impl<B: Backend> Renderer<B> {
             None => environment.sky(),
         };
         let air = space.map_or(1.0, |space| space.air.clamp(0.0, 1.0));
-        let indoors = Indoors {
-            open: scene.shelter.openness(head),
-            level: scene.lamps.level(head, sky.night),
-        };
+        let lamps = scene.lamps.level(head, sky.night);
+        let indoors = scene.shelter.indoors(head, shot.eyes[0].forward, lamps);
         let light = &mut self.sky;
         let exposure = light.update(&self.device, environment, &sky, indoors, shot.reset, shot.delta)?;
+        let mood = BakedMood {
+            sky: light.ambient,
+            sun: sky.light,
+            sun_color: sky.light_color,
+            night: sky.night,
+        };
+        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
+        scene.shelter.update(&self.device, &scene.shelter_map, mood)?;
         Ok((sky, exposure.powf(air) * VACUUM_EXPOSURE.powf(1.0 - air)))
     }
 

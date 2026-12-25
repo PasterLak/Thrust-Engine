@@ -35,6 +35,8 @@ vec4 shadeGlass(vec3 worldPosition, vec3 worldNormal) {
     float roughness = clamp(surface.roughnessScale, 0.04, 1.0);
     float exposed = openness(worldPosition, normal);
     vec3 lamped = lampLight(worldPosition, normal, depth, false);
+    indirectLight(worldPosition, normal, normal, exposed);
+    exposed = opened;
     vec3 ground = vec3(0.10, 0.11, 0.07) * (frame.lightColor * max(frame.light.y, 0.0) + frame.ambient[0].rgb);
     float share = glassShare(dot(normal, view));
     turnSpread = curve * length(fwidth(worldPosition)) * 2.0;

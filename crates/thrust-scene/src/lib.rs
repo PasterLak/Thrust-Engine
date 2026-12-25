@@ -1,3 +1,6 @@
+mod baked;
+#[cfg(not(target_family = "wasm"))]
+mod baking;
 mod boards;
 mod canvas;
 mod decals;
@@ -20,6 +23,9 @@ mod sun;
 mod tiles;
 mod view;
 
+pub use baked::{BakedLight, BakedMood, Glow, PROBE_TEXELS};
+#[cfg(not(target_family = "wasm"))]
+pub use baking::{BakeDesc, bake};
 pub use boards::Board;
 pub use canvas::{Canvas, Picture};
 pub use decals::Decal;

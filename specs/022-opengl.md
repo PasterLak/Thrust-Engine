@@ -37,7 +37,7 @@ A draw is one mesh part with all its visible instances. Parts are sorted by prog
 - Fog and tone curve use the formulas of the ray traced renderer. Exposure follows an estimate from sun and sky, because reading the picture back stalls phones.
 
 ## What looks different from the ray traced renderer
-- No bounced light and no contact shadows from the sky. Lamps cast shadows and objects are reflected only with the settings of "Effects". Rooms and covered places are too bright by day without `Quality::roofs`, and with it bounced light has no direction and passes walls.
+- No bounced light, unless it is baked (`056-baked-light.md`), and no contact shadows from the sky. Lamps cast shadows and objects are reflected only with the settings of "Effects". Rooms and covered places are too bright by day without `Quality::roofs`, and with it bounced light has no direction and passes walls.
 - Clouds are flat and cast no shadow. No volumetric fog, puddles, tracks, rain or falling snow. Wet and snowy surfaces are only tinted.
 - Water reflects the sky and hides the ground by depth, without refraction. Waves that get smaller than a pixel in the distance fade out, or they would form rings.
 - `TERRAIN` and `BLENDED` materials show their own textures without blending, `WINDOW` is dark glass. Studio materials are drawn as plain ones unless `Quality::studio` is set.

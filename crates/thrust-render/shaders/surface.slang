@@ -297,11 +297,15 @@ float crestFoam(Frame* frame, float2 p, float crest, float cone) {
     return smoothstep(0.95 - crest, 1.6 - crest, lace + crest * 0.3) * 0.7;
 }
 
+static const float3 SAND = float3(0.32, 0.28, 0.2);
+
 float3 seaBed(Frame* frame, uint index, float2 p, float depth, float3 direction, float2 slope, float cone) {
     float3 bent = refract(direction, normalize(float3(-slope.x, 1.0, -slope.y)), 0.75);
     float path = depth / max(-bent.y, 0.3);
     float2 bottom = p + bent.xz * path;
-    float3 bed = worldTexture(frame->materials[index - 4].albedo, bottom, 2.1, cone) * (mirrorsScene(frame) ? 0.5 : 1.1);
+    float3 bed = SAND;
+    if (index >= 4 && finished(frame->materials[index - 4].finish, FINISH_TEXTURED)) bed = worldTexture(frame->materials[index - 4].albedo, bottom, 2.1, cone);
+    bed *= mirrorsScene(frame) ? 0.5 : 1.1;
     return throughWater(frame, bed, frame->materials[index].color, bottom, depth, path);
 }
 

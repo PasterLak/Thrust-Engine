@@ -55,6 +55,7 @@
 | 053 | 053-open-worlds.md | tiles around the eye, roads, rules for plants |
 | 054 | 054-virtual-textures.md | pages of large textures in fixed memory |
 | 055 | 055-virtual-geometry.md | patches of huge models in fixed memory |
+| 056 | 056-baked-light.md | light that bounces, prepared for renderers without rays |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

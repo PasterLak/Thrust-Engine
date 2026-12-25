@@ -17,7 +17,8 @@ pub use thrust_raster::{
     cook_textures,
 };
 #[cfg(not(target_family = "wasm"))]
-pub use thrust_raster::{Detail, DetailDesc, DetailHost, DetailStats, DetailView};
+pub use thrust_raster::{BakeDesc, Detail, DetailDesc, DetailHost, DetailStats, DetailView, bake};
+pub use thrust_raster::{BakedLight, BakedMood};
 
 pub type Painter = thrust_raster::Painter<GlCanvas>;
 pub type Crowd<'a> = thrust_raster::Crowd<'a, OpenGl>;

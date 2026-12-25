@@ -1,7 +1,9 @@
+use crate::baked::BakedLight;
 use crate::decals::Decal;
 use crate::lamps::Lamp;
 use crate::particles::ParticleRoom;
 use std::ops::{BitOr, Range};
+use std::sync::Arc;
 use thrust_asset::{Influence, LightProfile, Mesh, MorphDelta, RigPart, Skeleton};
 use thrust_core::math::Affine3A;
 
@@ -416,6 +418,7 @@ pub struct SceneDesc {
     pub page_megabytes: u32,
     pub room: SceneRoom,
     pub particles: ParticleRoom,
+    pub baked: Option<Arc<BakedLight>>,
 }
 
 #[derive(Clone, Copy, Debug)]

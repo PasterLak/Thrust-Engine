@@ -155,6 +155,30 @@ pub(crate) fn cooked_texture(
     Ok([bytemuck::cast_slice(&header), &texture.data].concat())
 }
 
+pub fn mean_color(job: &TextureJob, store: &AssetStore) -> Result<[f32; 3]> {
+    let texture = load_texture(job, store, GLANCE)?;
+    let bytes = job.kind.mip_bytes([4, 4]);
+    let blocks = &texture.data[..job.kind.mip_bytes(texture.size).min(texture.data.len())];
+    let mut sum = [0.0f32; 3];
+    let mut ends = 0.0f32;
+    for block in blocks.chunks_exact(bytes) {
+        let color = &block[bytes - 8..];
+        for end in color[..4].as_chunks::<2>().0 {
+            let packed = u16::from_le_bytes(*end);
+            let sides = [
+                f32::from(packed >> 11) / 31.0,
+                f32::from(packed >> 5 & 63) / 63.0,
+                f32::from(packed & 31) / 31.0,
+            ];
+            for (sum, side) in sum.iter_mut().zip(sides) {
+                *sum += side.powf(2.2);
+            }
+            ends += 1.0;
+        }
+    }
+    Ok(sum.map(|sum| sum / ends.max(1.0)))
+}
+
 pub(crate) fn alpha_path(albedo: &Path) -> PathBuf {
     albedo.with_extension("alpha.png")
 }

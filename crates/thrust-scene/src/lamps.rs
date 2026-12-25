@@ -44,3 +44,19 @@ impl Default for Lamp {
         }
     }
 }
+
+impl Lamp {
+    pub fn toward(&self, way: Vec3) -> f32 {
+        if let Some(panel) = self.panel {
+            let area = panel.size[0] * panel.size[1];
+            return area * panel.direction.normalize_or(Vec3::NEG_Y).dot(way).clamp(0.0, 1.0);
+        }
+        let Some(spot) = self.spot else {
+            return 1.0;
+        };
+        let edge = spot.outer.clamp(0.01, 3.1).cos();
+        let sharpness = 1.0 / (spot.inner.clamp(0.0, 3.0).cos() - edge).max(1e-3);
+        let along = spot.direction.normalize_or(Vec3::NEG_Y).dot(way);
+        ((along - edge) * sharpness).clamp(0.0, 1.0)
+    }
+}

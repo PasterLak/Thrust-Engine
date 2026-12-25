@@ -80,7 +80,7 @@ float coverAt(vec2 cell, float height) {
 }
 
 float openness(vec3 position, vec3 normal) {
-    if (!SHELTER || frame.shelterSize.y < 1.0) return 1.0;
+    if (!SHELTER || frame.shelterSize.y < 1.0 || frame.shelterSize.w > 0.0) return 1.0;
     vec2 spot = (position.xz - frame.shelterPlace.xy) * frame.shelterPlace.z + normal.xz;
     float height = position.y + normal.y * 0.2;
     vec2 corner = floor(spot);
@@ -166,4 +166,63 @@ vec3 lampLight(vec3 position, vec3 normal, float depth, bool leafy) {
         }
     }
     return sum;
+}
+
+float opened;
+
+ivec2 bakedSpot(ivec3 probe) {
+    ivec3 size = ivec3(frame.shelterSize.xyz);
+    int across = int(frame.shelterSize.w);
+    return ivec2(probe.x + size.x * 3 * (probe.y % across), probe.z + size.z * (probe.y / across));
+}
+
+float freeWay(uint walls, vec3 way) {
+    if (walls == 0u) return 0.0;
+    uvec3 codes = uvec3(way.x < 0.0 ? walls >> 5 : walls, way.y < 0.0 ? walls >> 15 : walls >> 10, way.z < 0.0 ? walls >> 25 : walls >> 20) & 31u;
+    vec3 free = vec3(codes) / 31.0;
+    vec3 seen = max(saturate((free - abs(way)) * 10.0 + 0.5), step(vec3(0.999), free));
+    return seen.x * seen.y * seen.z;
+}
+
+vec3 indirectLight(vec3 position, vec3 smoothNormal, vec3 normal, float covered) {
+    opened = covered;
+    if (frame.shelterSize.w <= 0.0) return mix(bounced, skyLight(normal), covered);
+    vec3 last = frame.shelterSize.xyz - 1.0;
+    vec3 spot = (position - frame.shelterPlace.xyz) * frame.shelterPlace.w + smoothNormal * 0.3;
+    vec3 edge = min(spot, last - spot);
+    float inside = saturate(min(edge.x, min(edge.y, edge.z)));
+    if (inside <= 0.0) return skyLight(normal);
+    vec3 base = min(floor(spot), last - 1.0);
+    vec3 part = spot - base;
+    int wide = int(frame.shelterSize.x);
+    vec3 turned = vec3(0.0);
+    vec3 mean = vec3(0.0);
+    float open = 0.0;
+    float whole = 0.0;
+    for (int i = 0; i < 8; i++) {
+        ivec3 corner = ivec3(i & 1, (i >> 1) & 1, i >> 2);
+        vec3 way = part - vec3(corner);
+        vec3 near = 1.0 - abs(way);
+        ivec2 at = bakedSpot(ivec3(base) + corner);
+        uvec4 bytes = uvec4(shelterTexel(at + ivec2(wide * 2, 0)) * 255.0 + 0.5);
+        uint walls = bytes.x | (bytes.y << 8) | (bytes.z << 16) | (bytes.w << 24);
+        float close = near.x * near.y * near.z;
+        float share = close * 0.00002 + (close + 0.002) * freeWay(walls, way);
+        vec4 code = shelterTexel(at);
+        vec4 toward = shelterTexel(at + ivec2(wide, 0));
+        vec3 glow = code.rgb * exp2(code.a * 255.0 - 128.0) * share;
+        turned += (toward.xyz * 255.0 - 128.0) / 127.0 * dot(glow, vec3(0.2126, 0.7152, 0.0722));
+        mean += glow;
+        open += toward.w * share;
+        whole += share;
+    }
+    whole = max(whole, 1e-9);
+    opened = mix(1.0, open / whole, inside);
+    bounced = mean / whole;
+    turned /= max(dot(mean, vec3(0.2126, 0.7152, 0.0722)), 1e-9);
+    float narrow = clamp(length(turned), 1e-4, 1.0);
+    float even = (1.0 - narrow) / (1.0 + narrow);
+    float along = saturate(0.5 + 0.5 * dot(turned, normal) / narrow);
+    float shape = even + (1.0 - even) * (2.0 + 2.0 * narrow) * pow(along, 1.0 + 2.0 * narrow);
+    return mix(skyLight(normal), bounced * shape, inside);
 }

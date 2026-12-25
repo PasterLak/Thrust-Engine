@@ -2829,6 +2829,7 @@ dependencies = [
  "thrust-asset",
  "thrust-core",
  "thrust-platform",
+ "thrust-spatial",
  "thrust-text",
 ]
 

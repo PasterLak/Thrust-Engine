@@ -1,6 +1,7 @@
 use crate::actors::{Actor, Actors, Rest};
 use crate::backend::{Backend, BufferKind, BufferUse, Filter, Pixels, TextureLayout};
 use crate::crowd::Members;
+use crate::daylight::Daylight;
 use crate::decals::Decals;
 use crate::floors::{Bounds, Floors, UNIT, still};
 use crate::lamps::Lamps;
@@ -10,7 +11,6 @@ use crate::mirrors::Mirrors;
 use crate::particles::Particles;
 use crate::quality::Quality;
 use crate::ranges::Slots;
-use crate::shelter::Shelter;
 use crate::world::World;
 use thrust_asset::{AssetStore, Vertex};
 use thrust_core::math::{Affine3A, Vec3};
@@ -25,7 +25,7 @@ pub(crate) struct Scene<B: Backend> {
     pub actors: Actors<B>,
     pub world: World<B>,
     pub lamps: Lamps,
-    pub shelter: Shelter,
+    pub shelter: Daylight,
     pub shelter_map: B::Texture,
     pub mirrors: Mirrors,
     pub floors: Floors,
@@ -69,11 +69,8 @@ impl<B: Backend> Scene<B> {
             .instances
             .iter()
             .map(|instance| counts.get(instance.mesh).copied().unwrap_or(0));
-        let shelter = if quality.roofs && !quality.studio && device.limits().shelter {
-            Shelter::new(desc)
-        } else {
-            Shelter::default()
-        };
+        let allowed = !quality.studio && device.limits().shelter;
+        let shelter = Daylight::new(desc, quality.roofs, allowed);
         let pixels = shelter.pixels();
         let layout = TextureLayout::plain(Pixels::Rgba8, shelter.size(), Filter::Exact, Some(&pixels));
         let effects = device.limits().effects;
@@ -320,6 +317,7 @@ impl<B: Backend> Scene<B> {
             + self.actors.bytes()
             + B::texture_bytes(self.world.map())
             + B::texture_bytes(&self.shelter_map)
+            + self.shelter.bytes()
             + self.particles.bytes()
             + visible
     }

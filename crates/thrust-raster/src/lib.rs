@@ -4,6 +4,7 @@ mod boards;
 mod cascades;
 mod cook;
 mod crowd;
+mod daylight;
 mod decals;
 mod floors;
 mod frame;
@@ -38,6 +39,9 @@ pub use materials::texture_jobs;
 pub use painter::{Canvas, Painter, Quad};
 pub use quality::Quality;
 pub use renderer::{FrameStats, MemoryUse, Renderer, RendererConfig};
+#[cfg(not(target_family = "wasm"))]
+pub use thrust_scene::{BakeDesc, Detail, DetailDesc, DetailHost, DetailStats, DetailView, bake};
+pub use thrust_scene::{BakedLight, BakedMood};
 pub use thrust_scene::{
     Beam, Board, Burst, Canvas as Overlay, Decal, Environment, Eyes, Globe, Ground, GroundLook, GuiseRoom,
     Haze, Impact, Instance, Lamp, LightSource, Material, MaterialFlags, Motion, ParticleKind, ParticleRoom,
@@ -45,5 +49,3 @@ pub use thrust_scene::{
     SceneStats, Skin, SkinPart, Space, Studio, SurfaceShader, TileDesc, TileHost, TileSpot, Tiles, View,
     Visibility, rolling, turf,
 };
-#[cfg(not(target_family = "wasm"))]
-pub use thrust_scene::{Detail, DetailDesc, DetailHost, DetailStats, DetailView};

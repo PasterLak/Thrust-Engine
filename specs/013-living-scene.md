@@ -27,6 +27,7 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 ## Water
 - The primary ray that meets water in less than 7 m of depth continues as one refracted ray and shades the real bed.
 - Colour is absorbed over the path. Caustics, algae and foam are procedural.
+- Reflections and rays that do not trace the bed take its look from the texture of the material four places before the `SEA` material. Without one the bed is plain sand.
 - Waves come from an inverse FFT of a wind spectrum: three tiles of 256x256 with 93, 17.3 and 3.1 m sides, turned against each other so nothing repeats. Sideways motion sharpens crests, foam grows where the surface folds and fades after. Slopes lost to filtering become roughness.
 - Where the refracted path is shorter than 0.3 m the water surface fades into the wet bed. A thin film of water with foam runs up the beach, so the shoreline has no hard edge. Stones and beach it has touched keep a shining film for some seconds.
 - `Renderer::stir_water` takes the `Stirrer`s of the moment, balls with a place and a radius: hulls, piles, buoys, feet. The water they push away runs as rings and wakes through a height field of 512x512 cells of 0.1 m around the view (`ripples.slang`), fast ones leave foam. At most 256 are watched and the 64 nearest count. The field sleeps 12 s after the last one and then costs nothing.
