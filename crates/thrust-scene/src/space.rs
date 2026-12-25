@@ -70,6 +70,12 @@ impl Globe {
         }
     }
 
+    pub fn pull(&self, place: Place, at_surface: f64) -> Vec3 {
+        let seen = self.seen(place);
+        let share = self.radius / seen.distance.max(self.radius);
+        (seen.toward * (at_surface * share * share)).as_vec3()
+    }
+
     pub fn angle(&self, eye: Place) -> f64 {
         let seen = self.seen(eye);
         (self.radius / (self.radius + seen.height)).asin()
@@ -175,6 +181,8 @@ mod tests {
         for height in [1.8, 1000.0, 4.0e5] {
             let eye = neptune.place + DVec3::Y * (neptune.radius + height);
             assert!((neptune.seen(eye).height - height).abs() < 1e-3);
+            let pull = neptune.pull(eye, 11.15);
+            assert!((pull - Vec3::Y * -11.15).length() < 0.4);
         }
     }
 }

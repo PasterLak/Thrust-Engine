@@ -1,8 +1,8 @@
 use thrust_core::{Error, Result};
 
 pub struct Clip {
-    samples: Vec<f32>,
-    rate: f32,
+    pub(crate) samples: Vec<f32>,
+    pub(crate) rate: f32,
 }
 
 #[derive(Default)]

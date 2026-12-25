@@ -89,6 +89,7 @@ void shadeWindow(Frame* frame, inout Surface surface, Pane pane, float3 directio
     float3 sky = skyAmbient(frame, surface.normal);
     uint which = pane.first + min(uint(pick(seed, 43.7) * float(pane.count)), pane.count - 1);
     RoomRecord room = frame->rooms[which];
+    room.origin += frame->home;
     float3 inward = -surface.normal;
     float3 side = normalize(cross(float3(0.0, 1.0, 0.0), inward)) * (pane.count > 1 && pick(seed, 31.7) < 0.5 ? -1.0 : 1.0);
     float3x3 basis = float3x3(side, float3(0.0, 1.0, 0.0), inward);

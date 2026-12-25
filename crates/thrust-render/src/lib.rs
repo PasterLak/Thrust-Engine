@@ -25,6 +25,7 @@ mod ruts;
 mod settings;
 mod shadows;
 mod sheet;
+mod shifting;
 mod shroud;
 mod skins;
 mod sprites;

@@ -2,6 +2,7 @@ use super::projection::{parallel_projection, projection};
 use super::reservoirs::Reservoirs;
 use super::{Eyes, FRAME_COPIES, LIGHT_LIMIT, Renderer, View};
 use crate::frame::FrameData;
+use crate::shifting::move_frame;
 use crate::sun::Environment;
 use crate::targets::EyeImages;
 use std::mem::swap;
@@ -151,6 +152,12 @@ impl SecondEye {
             }
         }
         self.resize(gpu, size)
+    }
+
+    pub fn shift(&mut self, way: Vec3) {
+        if let Some(previous) = &mut self.previous {
+            move_frame(previous, way);
+        }
     }
 
     pub fn forget(&mut self) {

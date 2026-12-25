@@ -161,6 +161,10 @@ pub(crate) struct FrameData {
     pub plume_count: u32,
     pub rainbow: f32,
     pub autumn: f32,
+    pub home: Vec3,
+    pub home_spare: u32,
+    pub anchor: Vec3,
+    pub anchor_spare: u32,
     pub studio: StudioData,
 }
 

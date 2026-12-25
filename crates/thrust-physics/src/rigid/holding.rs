@@ -1,4 +1,4 @@
-use super::{GRAVITY, Place, RigidBodies, STEP, groups, pose, vector};
+use super::{Place, RigidBodies, STEP, groups, pose, vector};
 use rapier3d::prelude::{
     ColliderBuilder, Group, QueryFilter, Ray, RigidBodyBuilder, RigidBodyHandle, SharedShape, Vector,
 };
@@ -251,7 +251,7 @@ impl RigidBodies {
             let next = held.at(step as f32 / steps as f32);
             let way = (last.1 - at) * PULL + next.1 - last.1;
             let turn = turn_between(turned, last.0) * PULL + turn_between(last.0, next.0);
-            let speed = (way / STEP).clamp_length_max(FASTEST_HOLD) + Vec3::Y * GRAVITY * STEP;
+            let speed = (way / STEP).clamp_length_max(FASTEST_HOLD) - self.pull * STEP;
             let spin = (turn / STEP).clamp_length_max(FASTEST_TURN);
             state.set_linvel(vector(speed), true);
             state.set_angvel(vector(spin), true);

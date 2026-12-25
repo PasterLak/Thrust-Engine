@@ -42,18 +42,18 @@ pub struct Presser {
 
 #[derive(Clone, Copy, PartialEq, Pod, Zeroable)]
 #[repr(C)]
-struct PresserRecord {
-    place: Vec2,
-    height: f32,
-    radius: f32,
+pub(crate) struct PresserRecord {
+    pub(crate) place: Vec2,
+    pub(crate) height: f32,
+    pub(crate) radius: f32,
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
-struct PrintRecord {
-    place: Vec2,
+pub(crate) struct PrintRecord {
+    pub(crate) place: Vec2,
     heading: Vec2,
-    height: f32,
+    pub(crate) height: f32,
     time: f32,
     wet: f32,
     side: f32,
@@ -61,10 +61,10 @@ struct PrintRecord {
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
-struct SplashRecord {
-    place: Vec2,
+pub(crate) struct SplashRecord {
+    pub(crate) place: Vec2,
     drift: Vec2,
-    height: f32,
+    pub(crate) height: f32,
     time: f32,
     strength: f32,
     seed: f32,
@@ -84,18 +84,18 @@ struct SlotRecord {
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
-struct TrackData {
+pub(crate) struct TrackData {
     slots: [SlotRecord; SLOTS],
-    prints: [PrintRecord; PRINTS],
-    splashes: [SplashRecord; SPLASHES],
-    center: Vec2,
+    pub(crate) prints: [PrintRecord; PRINTS],
+    pub(crate) splashes: [SplashRecord; SPLASHES],
+    pub(crate) center: Vec2,
     radius: f32,
     count: u32,
-    walker: Vec2,
+    pub(crate) walker: Vec2,
     reach: f32,
     standing: f32,
-    pressers: [PresserRecord; PRESSERS],
-    earlier: [PresserRecord; PRESSERS],
+    pub(crate) pressers: [PresserRecord; PRESSERS],
+    pub(crate) earlier: [PresserRecord; PRESSERS],
     stir: f32,
     unused: u32,
 }
@@ -120,10 +120,10 @@ impl Lawn {
 }
 
 #[derive(Clone, Copy)]
-struct Slot {
+pub(crate) struct Slot {
     blas: BlasId,
     lawn: Option<u32>,
-    walker: Vec2,
+    pub(crate) walker: Vec2,
     time: f32,
     nudges: u32,
     ready: bool,
@@ -138,15 +138,15 @@ pub(crate) struct Pending {
 }
 
 pub(crate) struct Tracks {
-    data: TrackData,
+    pub(crate) data: TrackData,
     buffers: [BufferId; 2],
-    lawns: Vec<Lawn>,
-    slots: Vec<Slot>,
-    searched: Vec2,
-    before: Vec2,
+    pub(crate) lawns: Vec<Lawn>,
+    pub(crate) slots: Vec<Slot>,
+    pub(crate) searched: Vec2,
+    pub(crate) before: Vec2,
     groups: u32,
     pending: Option<Pending>,
-    settled: [PresserRecord; PRESSERS],
+    pub(crate) settled: [PresserRecord; PRESSERS],
     nudges: u32,
     time: f32,
 }

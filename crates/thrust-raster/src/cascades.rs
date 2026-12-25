@@ -1,20 +1,12 @@
 use crate::frame::{CASCADES, NEAR};
 use crate::quality::Quality;
+pub(crate) use crate::volume::Volume;
 use thrust_core::math::{Mat4, Vec3, Vec4};
 use thrust_scene::View;
 
 const REACH: f32 = 300.0;
 const SLACK: f32 = 1.08;
 const CORNERS: [(f32, f32); 4] = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)];
-
-#[derive(Clone, Copy)]
-pub(crate) struct Volume {
-    sides: [Vec4; 4],
-    front: Vec4,
-    reach: f32,
-    pub smallest: f32,
-    pub shadow: bool,
-}
 
 #[derive(Clone, Copy)]
 pub(crate) struct Eye {
@@ -32,47 +24,6 @@ pub(crate) struct Cascade {
     pub end: f32,
     pub texel: f32,
     pub volume: Volume,
-}
-
-impl Volume {
-    fn new([front, a, b, c, d]: [Vec4; 5], smallest: f32, shadow: bool) -> Self {
-        let sides = Mat4::from_cols(a, b, c, d).transpose();
-        Self {
-            sides: [sides.x_axis, sides.y_axis, sides.z_axis, sides.w_axis],
-            front,
-            reach: f32::INFINITY,
-            smallest,
-            shadow,
-        }
-    }
-
-    #[inline]
-    pub fn touches(&self, center: Vec3, radius: f32) -> bool {
-        let [x, y, z, w] = self.sides;
-        let sides = x * center.x + y * center.y + z * center.z + w;
-        let front = self.front;
-        let ahead = front.x * center.x + front.y * center.y + front.z * center.z + front.w;
-        sides.cmpgt(Vec4::splat(-radius)).all() & (ahead > -radius) & (ahead < self.reach + radius)
-    }
-
-    pub fn shift(&mut self, way: Vec3) {
-        let [x, y, z, w] = &mut self.sides;
-        *w += *x * way.x + *y * way.y + *z * way.z;
-        self.front.w += self.front.truncate().dot(way);
-    }
-
-    pub fn casting(self, smallest: f32, reach: f32) -> Self {
-        Self {
-            reach,
-            smallest,
-            shadow: true,
-            ..self
-        }
-    }
-
-    pub fn before(self, plane: Vec4) -> Self {
-        Self { front: plane, ..self }
-    }
 }
 
 impl Cascade {
@@ -312,19 +263,32 @@ pub(crate) fn cascade(
     let slant = (eye.tan[0] * eye.tan[0] + eye.tan[1] * eye.tan[1]).max(1e-4);
     let middle = ((near + far) * 0.5 * (1.0 + slant)).min(far);
     let radius = ((far - middle).powi(2) + far * far * slant).sqrt().max(0.1) * slack;
+    let center = eye.place + eye.forward * middle;
+    Cascade {
+        end: far,
+        ..boxed(center, light, side, [radius, REACH], anchor)
+    }
+}
+
+pub(crate) fn boxed(
+    center: Vec3,
+    light: Vec3,
+    side: u32,
+    [radius, reach]: [f32; 2],
+    anchor: Vec3,
+) -> Cascade {
     let texel = radius * 2.0 / side as f32;
     let across = if light.y.abs() > 0.99 { Vec3::X } else { Vec3::Y }
         .cross(light)
         .normalize();
     let upward = light.cross(across);
-    let center = eye.place + eye.forward * middle;
     let snap = |axis: Vec3| {
         let (axis, texel) = (axis.as_dvec3(), f64::from(texel));
         let start = anchor.as_dvec3().dot(axis);
         (((center.as_dvec3().dot(axis) + start) / texel).round() * texel - start) as f32
     };
     let (x, y, z) = (snap(across), snap(upward), center.dot(light));
-    let (front, back) = (z + radius + REACH, z - radius);
+    let (front, back) = (z + radius + reach, z - radius);
     let deep = -2.0 / (front - back);
     let row = |axis: Vec3, scale: f32, shift: f32| (axis * scale).extend(shift);
     let rows = [
@@ -336,7 +300,7 @@ pub(crate) fn cascade(
     let matrix = Mat4::from_cols(rows[0], rows[1], rows[2], rows[3]).transpose();
     Cascade {
         matrix,
-        end: far,
+        end: radius,
         texel,
         volume: Volume::new(
             [

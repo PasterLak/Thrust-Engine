@@ -33,11 +33,11 @@ struct StirrerRecord {
 pub(crate) struct Ripples {
     images: [ImageId; 2],
     buffers: [BufferId; 2],
-    stirrers: Vec<Stirrer>,
-    earlier: Vec<Stirrer>,
+    pub(crate) stirrers: Vec<Stirrer>,
+    pub(crate) earlier: Vec<Stirrer>,
     records: Vec<StirrerRecord>,
-    center: Vec2,
-    before: Vec2,
+    pub(crate) center: Vec2,
+    pub(crate) before: Vec2,
     fades_at: f32,
     turn: usize,
 }

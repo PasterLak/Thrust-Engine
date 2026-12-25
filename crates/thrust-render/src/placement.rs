@@ -9,7 +9,7 @@ use crate::guides::matrix_rows;
 const PATCHES: usize = 2048;
 
 pub(crate) struct Placement {
-    records: Vec<InstanceRecord>,
+    pub(crate) records: Vec<InstanceRecord>,
     waiting: Vec<u32>,
     marked: Vec<bool>,
     batch: Vec<InstanceRecord>,

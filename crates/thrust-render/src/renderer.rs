@@ -6,6 +6,7 @@ mod enlarging;
 mod eyes;
 mod framing;
 mod inhabitants;
+mod moving;
 mod output;
 mod pace;
 mod panes;
@@ -52,6 +53,8 @@ use std::sync::Arc;
 use std::time::Instant;
 use thrust_asset::AssetStore;
 use thrust_core::bytemuck::{Zeroable, bytes_of};
+use thrust_core::math::Vec3;
+use thrust_core::world::Origin;
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, PassTiming, Scope, UpscalerVendor};
 use thrust_graph::Graph;
@@ -94,6 +97,9 @@ pub struct Renderer {
     scaler: ResolutionScaler,
     output: [u32; 2],
     previous: Option<FrameData>,
+    origin: Origin,
+    home: Vec3,
+    waiting_shift: Option<Vec3>,
     index: u32,
     timings: Vec<PassTiming>,
     gpu_milliseconds: f32,
@@ -200,6 +206,9 @@ impl Renderer {
             scaler: ResolutionScaler::new(config.target_milliseconds, config.fixed_scale),
             output: config.output,
             previous: None,
+            origin: Origin::default(),
+            home: Vec3::ZERO,
+            waiting_shift: None,
             index: 0,
             timings: Vec::with_capacity(32),
             gpu_milliseconds: 0.0,
@@ -405,7 +414,9 @@ impl Renderer {
         self.declare(frames, &addresses);
         self.declare_quads(gpu, false)?;
         self.graph.prepare(gpu)?;
+        let shift = self.take_shift(gpu)?;
         let mut commands = gpu.begin_frame()?;
+        self.record_shift(&mut commands, shift)?;
         commands.update_pool()?;
         if let Some(scene) = &mut self.scene {
             scene.lamps.upload(&mut commands)?;

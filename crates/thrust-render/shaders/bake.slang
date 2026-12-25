@@ -68,6 +68,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     uint3 cell = uint3(id.x % ROOM_GRID.x, id.y, id.x / ROOM_GRID.x);
     if (cell.y >= ROOM_GRID.y || cell.z >= ROOM_GRID.z) return;
     RoomRecord room = frame->rooms[push.source];
+    room.origin += frame->home;
     float3 local = roomCorner(room) + (room.size - 0.08) * float3(cell) / float3(ROOM_GRID - 1);
     float3 origin = room.origin + local;
     Random random = Random(id.xy, push.target, 17 + push.source);
