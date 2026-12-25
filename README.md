@@ -4,7 +4,7 @@
 
 # Thrust Engine
 
-**A code-only, ray-traced engine framework in Rust and Vulkan.**
+**A code-only, ray-traced engine in Rust and Vulkan.**
 *Games, apps and simulations. No editor, just code.*
 
 ![Rust](https://img.shields.io/badge/Rust-2024_edition-F0401F?style=for-the-badge&logo=rust&logoColor=white)
@@ -13,129 +13,86 @@
 ![Platform](https://img.shields.io/badge/Windows_%7C_Linux_%7C_macOS-x64-0B7BD1?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-MIT-3BA55D?style=for-the-badge)
 
-<img src="docs/media/hero.jpg" alt="A Norwegian village by a fjord at sunset, seen through spruce branches" width="100%">
+<img src="docs/media/hero.jpg" alt="Snowy mountains and a fjord at sunset, seen through spruce branches" width="100%">
 
-[Highlights](#highlights) · [Graphics](#graphics) · [Performance](#performance) · [Getting started](#getting-started) · [Architecture](#architecture) · [Roadmap](#roadmap)
+[Features](#features) · [Gallery](#gallery) · [Performance](#performance) · [Getting started](#getting-started) · [Architecture](#architecture) · [Roadmap](#roadmap)
 
 </div>
 
 > [!NOTE]
-> Thrust Engine is at an early stage. The ray-traced renderer, physics, audio and asset pipeline work today. The API still changes, and the [roadmap](#roadmap) shows what is not written yet.
+> Early stage: everything listed here works today, but the API still changes.
 
-## Highlights
+## Why Thrust
+
+- 🔦 **Ray tracing first.** Shadows, reflections, bounce light and refraction are traced, and a built-in path tracer shows what the picture should look like.
+- ⚡ **Built for speed.** GPU-driven, with fixed memory limits and a steady frame that aims for zero heap allocations.
+- 🧩 **Code only.** A project is a normal Rust crate: easy to diff, review and automate.
+- 🤖 **Open to AI agents.** An agent or a test can read, change, step and replay a running project through MCP.
+- 🖥️ **Headless when needed.** Physics, animation and ECS run without a window, GPU or audio.
+
+## Features
+
+### Rendering
 
 | | |
 |---|---|
-| ⚡ **Built for speed** | CPU time, GPU time and memory drive every design choice. Caches and buffers have fixed limits, and the steady-state frame aims for zero heap allocations. |
-| 🔦 **Ray tracing first** | Shadows, reflections, bounce light and refraction use inline ray queries in compute shaders. |
-| 🧩 **Code only** | No editor and no hidden project state. A project is a normal Rust crate that is easy to diff, review and automate. |
-| 🤖 **Friendly to AI agents** | Short specs, one task list and quiet scripts let people and coding agents work side by side. |
-| 🧪 **Judged against ground truth** | A built-in path tracer shows what the real-time picture should look like. |
-| 🖥️ **Headless simulation** | Physics never touches the window, GPU or audio, so it also runs on a server or in a test. |
+| **Light** | Ray-traced shadows, reflections and global illumination, ReSTIR-style resampling, a radiance cache for weaker GPUs, volumetric fog, path-traced photo mode |
+| **Lamps** | Point, spot, rectangle, IES profiles and glowing meshes. 1000 lamps cost 1.6 times the frame time of 10 |
+| **Materials** | Skin, hair and fur from real strands, lacquer, velvet, brushed metal, tinted and frosted glass with coloured shadows and caustics |
+| **Water** | FFT ocean with foam, caustics, refraction, wakes and wet shores |
+| **Sky and weather** | Ray-marched clouds, rain, snow, rainbow, northern lights, seasons, HDR environment maps |
+| **World** | GPU terrain detail, grass that bends underfoot, footprints, decals, objects added and removed at run time |
+| **Effects** | GPU particles that bounce off the scene, lit smoke, steam and fire |
+| **Geometry** | Render graph, mesh shaders, two-phase occlusion culling, texture streaming within a fixed budget |
+| **Image** | Built-in temporal upscaler, dynamic resolution, HDR, motion blur, depth of field, picture filters |
+| **NVIDIA** | Optional DLSS Super Resolution, DLAA and Ray Reconstruction, and an experimental neural pass (Windows only, libraries not included) |
+| **Views** | VR, split screen, orthographic maps and camera pictures on materials |
+| **2D** | Sprites, shapes and sharp text at any size. 10 000 sprites take 0.14 ms on an RTX 3060 Ti |
+
+Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3.3 / ES 3.0** and **Metal**.
+
+### Engine
+
+| | |
+|---|---|
+| **ECS and jobs** | Archetype chunks, change detection, plain functions as systems, work stealing |
+| **Physics** | Rigid bodies on top of Rapier, buoyancy, a walking capsule, deterministic cloth |
+| **Animation** | glTF skeletons, blending and morph targets, deformed on the GPU |
+| **Assets** | glTF import, texture compression, mesh simplification, disk cache |
+| **Input** | Keyboard, mouse, touch and up to four gamepads |
+| **Audio** | Low-latency output, clips and procedural sound |
+| **VR** | OpenXR with controllers and haptics. The second eye adds about 60 % to the frame, foveation is optional |
+| **Tools** | Hot reload of code and shaders, debug drawing, spatial queries, MCP server |
 
 ## Gallery
 
-All pictures are 1080p captures of ThrustVillage, the engine's demo scene. The one at the top uses DLSS and the experimental neural pass, and the first four below use the built-in renderer. The last two are screenshots taken by hand in the running demo.
-
 | | |
 |:---:|:---:|
-| <img src="docs/media/harbor.jpg" alt="Harbor with clear water"> | <img src="docs/media/islet.jpg" alt="House on a small island"> |
-| Refracted water, caustics and cloth flags | FFT waves and traced reflections |
-| <img src="docs/media/night.jpg" alt="Village street at night"> | <img src="docs/media/window.jpg" alt="Lit windows at night"> |
-| Lamp light and puddles at night | Real rooms behind the windows |
-| <img src="docs/media/village.jpg" alt="Village from above in low sun and fog"> | <img src="docs/media/pier.jpg" alt="Wooden pier with boats below a mountain"> |
-| Low sun, volumetric fog and long shadows | Pier, clear water and mountains in warm light |
+| <img src="docs/media/winter-pier.jpg" alt="Northern lights over a snowy pier"> | <img src="docs/media/winter-street.jpg" alt="Snowy street at night under northern lights"> |
+| Northern lights, snow and dark water | Snow cover, wheel tracks and lamp light |
+| <img src="docs/media/harbor.jpg" alt="Pier over clear water"> | <img src="docs/media/islet.jpg" alt="House on a small island at dawn"> |
+| Refraction down to the sea bed | FFT waves and traced reflections |
+| <img src="docs/media/night.jpg" alt="Wet street at night"> | <img src="docs/media/window.jpg" alt="Lit windows at night"> |
+| Lamp light and puddles | Real rooms behind the windows |
+| <img src="docs/media/village.jpg" alt="Houses from above in low sun"> | <img src="docs/media/pier.jpg" alt="Pier and boats at sunset"> |
+| Low sun, volumetric fog and long shadows | Warm light on water and rock |
 
-## Graphics
-
-### 💡 Light
-- Ray-traced sun and lamp shadows, reflections, contact occlusion and global illumination
-- **ReSTIR**-style reservoir resampling for bounce and lamp light
-- A **radiance cache** as a cheaper tier of bounced light for weaker GPUs
-- Baked light volumes for interiors, combined with live sun, lamps and mirrors
-- Volumetric light and fog, and light that shines through leaves, cloth and wax
-- Progressive **path-traced photo mode** with a noise filter that fades out as samples add up
-
-### 🌊 Water and weather
-- **FFT ocean** in three wave tiles, with foam, caustics and depth-based absorption
-- Refraction down to the real sea bed, and soft wet shorelines
-- Wakes and rings from hulls, piles, buoys and feet
-- Smoke, fire and sparks that show in the water, smoke that casts shadows, and a rainbow opposite the sun
-- Snow that covers the scene, glitters in the sun and keeps footprints, snowfall and northern lights, and an autumn that turns leaves and drops them
-- Lit smoke, steam, dust and fire from one kind of **volume emitter**, described only by numbers
-- Rain, puddles with rings, drops running down windows, splashes from steps and falling objects
-- Ray-marched clouds with multiple scattering, a sun halo and iridescent edges
-- One wind direction shared by waves, grass, trees, rain, clouds and flags
-
-### 🌿 World
-- Quadtree terrain with the level of detail chosen on the GPU
-- Grass that bends underfoot, footprints and wet tracks
-- Roads, gravel and terrain blended by height and noise, without visible repeats
-- Windows that open into **real geometry**, not a flat picture
-- Texture streaming within a fixed memory budget
-
-### ⚙️ Frame
-- **Render graph** that orders passes, places barriers and lets short-lived images share memory
-- **GPU-driven raster** with mesh shaders and two-phase occlusion culling for large triangles, while rays find the dense rest. It switches itself on at high internal resolution, where it is faster. The image matches full ray tracing except for single edge pixels
-- Works without mesh shaders too: every primary ray is then traced
-
-### 🎞️ Image
-- Built-in temporal upscaler with dynamic resolution
-- Optional **NVIDIA DLSS** Super Resolution, DLAA and **Ray Reconstruction**, switchable at run time (Windows only)
-- Experimental NVIDIA neural rendering pass
-- HDR output, motion blur, depth of field, RCAS sharpening and up to 16x anisotropic filtering
-- Nine picture filters, from Natural and Cinematic to Noir
-
-NVIDIA libraries are not part of this repository. Without them the engine uses its own upscaler.
-
-## Beyond rendering
-
-| Area | What it does |
-|---|---|
-| **ECS** | Archetype chunks, sparse components, change detection, families and command buffers. Systems are plain functions, and a missing order between conflicting systems is an error |
-| **Jobs** | Work stealing, parallel loops and job graphs that do not allocate while they run |
-| **Lamps** | Point, spot with cookies, rectangle and IES profile lamps, by day and by night, and glowing meshes that light the scene. 1000 lamps cost 1.6 times the frame time of 10 |
-| **Particles** | Sparks, debris, magic and tracers on the GPU from a fixed pool. They bounce off the real scene, and an empty pool costs nothing |
-| **Glass** | Clear, tinted, frosted and solid glass that bends light, checked against the path tracer. It throws coloured shadows and gathers the sun into bright spots |
-| **Skin** | Light that spreads under the skin and shines red through thin parts, pores, lines and folds that bend with the body, checked against the path tracer |
-| **Hair and fur** | Real strands grown on any mesh, with highlights that follow the strand and light that passes through, checked against the path tracer |
-| **Material layers** | Lacquer over paint, wood or metal, the soft edge of velvet and the stretched highlights of brushed metal, checked against the path tracer |
-| **Environment maps** | A Radiance HDR panorama in place of the sky lights the scene and shows in reflections. Its sun is found by itself and casts sharp shadows |
-| **Panes** | Split screen, a map with an orthographic lens and camera pictures on materials: up to four views in one frame, each with its own size |
-| **2D drawing** | Sprites, round boxes, lines and text over the picture, drawn on the GPU. Text comes from the curves of the font and is sharp at any size, 10 000 sprites take 0.14 ms on an RTX 3060 Ti |
-| **Decals** | Up to 1024 painted boxes with color, roughness and normals, visible in reflections too, added and removed at run time |
-| **Dynamic scene** | Meshes, materials, lamps and instances are added and removed while the program runs, inside a fixed memory limit and without a stall |
-| **Animation** | glTF skeletons, morph targets and clips. Poses are blended headless, vertices are deformed on the GPU, and a character at rest costs nothing |
-| **Physics** | Rigid bodies on top of Rapier, buoyancy, a walking capsule and a deterministic cloth solver whose cloth drapes over things, catches them and can be held |
-| **Spatial queries** | BVH, dynamic tree and k-d tree for ray, range and frustum queries |
-| **Assets** | glTF models, texture compression, mesh simplification and a disk cache |
-| **Input** | Keyboard, mouse and up to four gamepads with hot plugging and vibration (evdev on Linux, XInput and `gilrs` on Windows, so PlayStation and Switch pads work too, GameController without vibration on macOS and iOS), and touch with up to ten fingers. One table per game state maps buttons to keys. |
-| **Audio** | Low-latency output, WAV clips and procedural sound |
-| **Hot reload** | Edited project code and shaders go live in a running program and the world keeps its state. A shipped build links everything statically |
-| **VR** | Ray traced, or with the OpenGL renderer for weaker PCs (tried with a simulated headset only). Two eyes in one frame that share all world updates and the light both can see, at 1.6 times the cost of one, with optional foveation. Sharp windows and signs in the world, held and thrown bodies. The OpenXR session with poses, controllers and haptics starts on a Quest 3 over Link, a longer test while worn is still open. |
-| **Debug drawing** | Lines, arrows, axes, boxes and spheres over the finished picture, without cost when unused |
-| **Agent tooling** | An AI agent or a test reads, changes, steps, saves, replays and compares a running project through seven MCP tools |
+Real-time renderer at 1080p, Ultra preset, with DLAA, Ray Reconstruction and the experimental neural pass. The scene is a demo project that is not published yet.
 
 ## Performance
 
-ThrustVillage on an **RTX 3060 Ti**, 1920x1080 output, default settings, DLSS off:
+Demo scene with 64 000 instances and 1.5 billion instanced triangles on an **RTX 3060 Ti**, default settings, DLSS off:
 
 | Time of day | Median frame | 99th percentile | Slowest frame |
 |---|---:|---:|---:|
-| Morning | 11.4 ms | 13.6 ms | 14.1 ms |
-| Noon | 11.3 ms | 13.7 ms | 14.5 ms |
-| Sunset | 11.2 ms | 14.4 ms | 15.7 ms |
-| Night | 11.4 ms | 13.7 ms | 14.0 ms |
+| Morning | 10.7 ms | 12.4 ms | 12.5 ms |
+| Noon | 11.9 ms | 13.5 ms | 13.6 ms |
+| Sunset | 10.8 ms | 12.7 ms | 13.3 ms |
+| Night | 12.8 ms | 14.5 ms | 14.8 ms |
 
-The scene holds about 56 000 instances and 1.4 billion instanced triangles, and uses about 1.3 GB of VRAM. Dynamic resolution aims for 12.5 ms, so rays are traced at roughly 850x480 here and upscaled to 1080p. The gallery uses the Ultra preset at full resolution, which takes about 18 to 40 ms a frame.
+The output is 1920x1080, traced at about 864x488 and upscaled by the engine. The scene uses 1.8 GB of VRAM.
 
-The Metal renderer on a **MacBook Pro 16** (i7-9750H, Radeon Pro 5300M), example `village` at 1280x720 with 4 samples, mean time until the GPU is done:
-
-| View | Whole frame | GPU |
-|---|---:|---:|
-| Street | 6.2 ms | 4.4 ms |
-| Shore | 4.1 ms | 2.5 ms |
-| Night | 7.0 ms | 5.2 ms |
+The Metal renderer takes 4 to 7 ms a frame at 1280x720 on a MacBook Pro 16 with a Radeon Pro 5300M, in its own `village` example.
 
 ## Getting started
 
@@ -151,35 +108,32 @@ git clone https://github.com/PasterLak/Thrust-Engine.git
 cd Thrust-Engine
 bash tools/setup-sdk.sh
 bash tools/doctor.sh
-bash tools/check.sh
-bash tools/test.sh
+cargo run --release -p thrust-render --example lamps
 ```
 
-On a Mac only the raster renderers run, and they need nothing but Rust and the command line tools of Xcode:
+`setup-sdk.sh` puts the Vulkan SDK with the Slang compiler into `third_party/`, and `doctor.sh` lists anything that is still missing. The example draws ray-traced scenes without a window and saves them as pictures in `.cache/lamps`.
+
+On a Mac only the raster renderers run. They need nothing but Rust and the command line tools of Xcode:
 
 ```bash
 cargo run --release -p thrust-metal --example metal_window
 ```
 
-`setup-sdk.sh` puts the Vulkan SDK with the Slang compiler into `third_party/`. `doctor.sh` lists anything that is still missing. The demo scene is a separate project and is not published yet.
-
-> [!NOTE]
-> Windows is the main system. On Linux the engine builds, passes its tests and opens windows, but so far it has only run on Mesa's software driver, not on a real GPU. Details are in [`specs/007-platform-and-plugins.md`](specs/007-platform-and-plugins.md).
-
-## Agent tooling
-
-A project that adds `thrust-agent` can be observed and controlled while it runs, with or without a window. Answers are short text by default, and pictures come only on request.
+To let an AI agent control a running project, add the MCP server and ask the agent to start `cargo run -p thrust-mcp --example arena`:
 
 ```bash
 cargo build --release -p thrust-mcp
 claude mcp add thrust -- "$PWD/target/release/thrust-mcp"
 ```
 
-Then ask the agent to start `cargo run -p thrust-mcp --example arena` in this folder. That headless sample needs no GPU. The commands and the setup of an own project are in [`specs/006-agent-tooling.md`](specs/006-agent-tooling.md).
+More: [platforms](specs/007-platform-and-plugins.md) · [agent tooling](specs/006-agent-tooling.md)
 
 ## Architecture
 
 Small crates in layers. A crate depends only on the layers below it.
+
+<details>
+<summary><b>All crates</b></summary>
 
 | Crate | Role |
 |---|---|
@@ -208,25 +162,18 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-jobs` | Work-stealing job system |
 | `thrust-core` | Errors, events, hashing, random numbers, parallel helpers |
 
+</details>
+
 The full design is in [`specs/`](specs/INDEX.md), and the reasons behind it are in [`decisions.md`](specs/decisions.md).
 
 ## Roadmap
 
-- [x] Ray-traced renderer with a reference path tracer
-- [x] DLSS Super Resolution and Ray Reconstruction
-- [x] Physics, cloth, audio and spatial queries
-- [x] ECS and job system
-- [x] Render graph and GPU-driven raster path
-- [x] Agent tooling: observe and control a running project
-- [x] Hot reload of project code and shaders
-- [x] Linux: builds, passes tests and opens windows
-- [x] Second renderer for OpenGL 3.3 and ES 3.0, tested on one Windows PC
-- [x] Raster renderer on Metal, tested on one Intel Mac
-- [ ] Metal on Apple GPUs
-- [ ] OpenGL renderer on old PCs and phones
-- [ ] Linux on real GPUs
-- [x] Stereo rendering for VR
-- [x] VR tested in a headset
+Still open:
+
+- [ ] Linux on real GPUs. It builds, passes its tests and opens windows, but has only run on a software driver
+- [ ] Metal on Apple GPUs. Tested on one Intel Mac so far
+- [ ] OpenGL renderer on old PCs and phones. Tested on one Windows PC so far
+- [ ] A longer VR test while worn. The session starts on a Quest 3 over Link
 - [ ] Multiplayer
 
 Milestones and their exit checks are in [`plan/ROADMAP.md`](plan/ROADMAP.md).
