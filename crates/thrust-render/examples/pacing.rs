@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use support::yard;
 use thrust_asset::AssetStore;
+use thrust_core::math::Vec3;
 use thrust_core::{Error, Result};
 use thrust_gpu::{Gpu, GpuConfig, Latency, LowLatency, Pacing, PresentRecord};
 use thrust_render::{Renderer, RendererConfig, Settings};
@@ -189,7 +190,7 @@ impl Shown {
         while start.elapsed() < row.load.work {
             std::hint::spin_loop();
         }
-        yard::move_things(&mut self.renderer, time);
+        yard::move_things(&mut self.renderer, time, Vec3::ZERO);
         self.renderer
             .sheet()
             .rect([40.0, 40.0, 200.0, 40.0], [30, 40, 60, 255]);

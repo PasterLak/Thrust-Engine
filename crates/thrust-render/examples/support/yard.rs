@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use thrust_asset::{AssetStore, Mesh};
 use thrust_core::Result;
-use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
+use thrust_core::math::{Affine3A, Quat, Vec3, Vec3A, vec3};
 use thrust_gpu::Gpu;
 use thrust_render::{
     Environment, Instance, MaterialFlags, Motion, Renderer, RendererConfig, SceneDesc, SceneMesh, View,
@@ -104,9 +104,11 @@ fn mover(index: usize, time: f32) -> Affine3A {
     Affine3A::from_rotation_translation(Quat::from_rotation_y(-phase), place)
 }
 
-pub fn move_things(renderer: &mut Renderer, time: f32) {
+pub fn move_things(renderer: &mut Renderer, time: f32, moved: Vec3) {
     for index in 0..MOVERS {
-        renderer.guide(index, Some(mover(index, time)));
+        let mut place = mover(index, time);
+        place.translation -= Vec3A::from(moved);
+        renderer.guide(index, Some(place));
     }
 }
 

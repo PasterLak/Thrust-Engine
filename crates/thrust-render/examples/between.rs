@@ -5,6 +5,8 @@ use std::sync::Arc;
 use std::time::Instant;
 use support::yard;
 use thrust_asset::{AssetStore, save_png};
+use thrust_core::math::{I64Vec3, Vec3};
+use thrust_core::world::Shift;
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Gpu, GpuConfig, ImageId};
 use thrust_render::{Renderer, RendererConfig, Settings};
@@ -22,6 +24,7 @@ struct Eye {
     gpu: Gpu,
     renderer: Renderer,
     pages: [BufferId; 2],
+    moved: Vec3,
 }
 
 struct Shot {
@@ -104,17 +107,26 @@ impl Eye {
                 gpu.create_buffer(bytes, BufferKind::Readback)?,
             ],
             gpu,
+            moved: Vec3::ZERO,
         })
     }
 
+    fn jump(&mut self) {
+        let cells = if self.moved == Vec3::ZERO { 1 } else { -1 };
+        let shift = Shift(I64Vec3::new(cells, 0, cells));
+        self.renderer.shift(shift);
+        self.moved += shift.meters();
+    }
+
     fn step(&mut self, time: f32, delta: f32, keep: bool) -> Result<Option<Shot>> {
-        yard::move_things(&mut self.renderer, time);
+        yard::move_things(&mut self.renderer, time, self.moved);
         self.renderer.sheet().rect(PANEL, [30, 40, 60, 255]).circle(
             thrust_core::math::vec2(290.0, 105.0),
             30.0,
             [240, 200, 40, 255],
         );
-        let view = yard::view(time, delta, time == 0.0);
+        let mut view = yard::view(time, delta, time == 0.0);
+        view.eye -= self.moved;
         let mut commands = self.renderer.render(&mut self.gpu, &view, &yard::environment())?;
         let generated = self.renderer.generated_picture();
         if keep {
@@ -179,6 +191,7 @@ fn compare(store: &Arc<AssetStore>, folder: &Path, scale: f32) -> Result<u32> {
     let mut truth = Eye::new(store, false, scale)?;
     let mut plain = Eye::new(store, false, scale)?;
     let repeat = std::env::args().any(|argument| argument == "--repeat");
+    let shifted = std::env::args().any(|argument| argument == "--shifted");
     let mut half = Eye::new(store, !repeat, scale)?;
     println!("  renderers made");
     let mut score = Score::default();
@@ -198,6 +211,9 @@ fn compare(store: &Arc<AssetStore>, folder: &Path, scale: f32) -> Result<u32> {
         };
         let exact = truth.step(time, HALF_STEP, sampled)?;
         let other = plain.step(time, HALF_STEP * 2.0, sampled)?;
+        if shifted && sampled {
+            half.jump();
+        }
         let shot = half.step(time, HALF_STEP * 2.0, keep)?;
         for pass in half.renderer.stats().passes {
             if ["keep", "flow", "between"].contains(&pass.name) && frame > WARMUP {
