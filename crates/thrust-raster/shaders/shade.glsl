@@ -5,6 +5,7 @@ vec2 encodeSky(vec3 d) {
 }
 
 vec3 skyRadiance(vec3 direction, float lod) {
+    if (STUDIO) return frame.studioSky;
     vec3 sky = skyTexel(encodeSky(direction), lod);
     float below = saturate(-direction.y * 6.0);
     return mix(sky, sky * vec3(0.30, 0.28, 0.24), below);

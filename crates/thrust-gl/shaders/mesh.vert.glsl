@@ -26,8 +26,8 @@ void main() {
     bent.number = gl_VertexID;
     Placed placed = placeVertex(instance, shape, bent);
     surfaceUv = uv;
-    worldPosition = placed.world;
-    worldNormal = placed.normal;
+    worldPosition = VEIL ? placed.eye : placed.world;
+    worldNormal = VEIL ? placed.local : placed.normal;
     origin = placed.origin;
     if (SHADOW) {
         gl_Position = frame.cascades[cascade] * vec4(placed.world, 1.0);

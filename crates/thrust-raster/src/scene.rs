@@ -60,7 +60,7 @@ impl<B: Backend> Scene<B> {
                 instances: desc.instances.len(),
                 textures: materials.texture_count(),
             },
-            world: World::new(device, limit, meshes.shapes.len(), views)?,
+            world: World::new(device, limit, meshes.shapes.len(), views, quality.studio)?,
             actors: Actors::new(device, desc, &rest)?,
             lamps: Lamps::new(&desc.lights, quality.lamps_per_cell),
             material_slots: Slots::new(desc.materials.len(), desc.room.materials),

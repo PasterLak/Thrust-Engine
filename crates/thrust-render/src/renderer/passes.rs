@@ -252,8 +252,25 @@ impl Renderer {
             t.moments[before],
         ]);
         let exposure = Resource::Buffer(self.exposure);
+        let held = self.second.as_ref().filter(|_| data.first_eye != 0);
+        if let Some(first) = held.map(|second| second.held(now)) {
+            let push = PushData {
+                source: f.filter_a.slot(),
+                ..push
+            };
+            declaring
+                .compute("share", Shader::Share, push, size)
+                .reads(
+                    Usage::Compute,
+                    &images([depth, normals, first[0], first[1], f.filter_a]),
+                )
+                .writes(Usage::Compute, &images([f.light, t.moments[now]]));
+        }
+        let marks = [image(t.moments[now])];
+        let marks = if data.first_eye != 0 { &marks[..] } else { &[] };
         let lighting = declaring
             .tracing("lighting", Shader::Lighting, push, size)
+            .reads(Usage::Compute, marks)
             .reads(Usage::Compute, &images([depth, normals, f.material, f.motion]))
             .reads(Usage::Compute, &old)
             .reads(Usage::Compute, &[exposure])
@@ -269,6 +286,7 @@ impl Renderer {
             let blocks = data.size.map(|side| side.div_ceil(16));
             declaring
                 .tracing("lighting", Shader::Lighting, push, blocks)
+                .reads(Usage::Compute, marks)
                 .reads(Usage::Compute, &images([depth, normals, f.material, f.motion]))
                 .reads(Usage::Compute, &old)
                 .reads(Usage::Compute, &[exposure])
@@ -287,6 +305,7 @@ impl Renderer {
         declaring
             .compute("temporal", Shader::Temporal, push, size)
             .reads(Usage::Compute, &images([depth, normals, f.motion, f.light]))
+            .reads(Usage::Compute, marks)
             .reads(Usage::Compute, &old)
             .writes(Usage::Compute, &images([f.filter_a, t.moments[now]]));
         let chain = [
@@ -440,31 +459,6 @@ impl Renderer {
         if self.reconstructing() {
             dlss.reads(Usage::Compute, &images(f.guides));
         }
-    }
-
-    fn declare_neural(&self, declaring: &mut Declaring<'_>, data: &FrameData, push: PushData) {
-        let screen = image(self.screen());
-        let [color, motion, output] = images(self.targets.frame.neural);
-        let groups = |size: [u32; 2]| size.map(|side| side.div_ceil(8));
-        declaring
-            .compute(
-                "neural_inputs",
-                Shader::NeuralInputs,
-                push,
-                groups(data.neural_size),
-            )
-            .reads(Usage::Compute, &[screen, image(self.targets.frame.motion)])
-            .writes(Usage::Compute, &[color, motion]);
-        declaring
-            .graph
-            .pass("neural", Work::Neural)
-            .reads(Usage::Compute, &[color, motion])
-            .writes(Usage::Compute, &[output])
-            .writes(Usage::Transfer, &[output]);
-        declaring
-            .compute("neural_resolve", Shader::NeuralResolve, push, groups(self.output))
-            .reads(Usage::Compute, &[color, output])
-            .writes(Usage::Compute, &[screen]);
     }
 
     pub(super) fn history(&self) -> (usize, usize) {

@@ -42,10 +42,11 @@ pub(super) enum Shader {
     Glass,
     Boards,
     Panes,
+    Share,
     Ripples,
 }
 
-const COMPUTE: [&str; 35] = [
+const COMPUTE: [&str; 36] = [
     "sky_map",
     "gbuffer",
     "lighting",
@@ -80,6 +81,7 @@ const COMPUTE: [&str; 35] = [
     "glass",
     "boards",
     "view_panes",
+    "share",
     "ripples",
 ];
 const DRAWING: [(&str, Stage); 8] = [

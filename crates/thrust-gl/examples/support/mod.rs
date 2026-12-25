@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub mod layers;
 pub mod moving;
 pub mod scene;
 pub mod window;
@@ -24,9 +25,12 @@ pub fn budget() -> f32 {
 }
 
 pub fn cache(name: &str) -> Result<PathBuf> {
-    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../.cache")
-        .join(name);
+    let root = if cfg!(target_os = "ios") {
+        std::env::temp_dir()
+    } else {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.cache")
+    };
+    let folder = root.join(name);
     std::fs::create_dir_all(&folder).map_err(Error::wrap("example.cache", folder.display()))?;
     Ok(folder)
 }

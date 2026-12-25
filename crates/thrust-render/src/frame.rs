@@ -143,7 +143,7 @@ pub(crate) struct FrameData {
     pub watchers: [[f32; 4]; 3],
     pub pane: u32,
     pub parallel: u32,
-    pub pane_spare: [u32; 2],
+    pub first_eye: u64,
     pub ripples: [u32; 2],
     pub ripple_center: Vec2,
     pub ripple_before: Vec2,

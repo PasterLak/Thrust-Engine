@@ -485,7 +485,7 @@ struct Frame {
     float4 watchers[3];
     uint pane;
     uint parallel;
-    uint paneSpare[2];
+    Frame* firstEye;
     uint ripples[2];
     float2 rippleCenter;
     float2 rippleBefore;
@@ -525,6 +525,7 @@ struct Push {
 [[vk::push_constant]] ConstantBuffer<Push> push;
 
 static const uint NO_TEXTURE = 0xffffffff;
+static const float SHARED_COUNT = 64.0;
 static const float COAT_KIND = 2.0 / 255.0;
 static const float SHEEN_KIND = 5.0 / 255.0;
 static const float BRUSHED_METAL_KIND = 8.0 / 255.0;
@@ -806,6 +807,10 @@ bool isHidden(Frame* frame, float2 uv) {
     if (frame->hidden == nullptr) return false;
     uint2 cell = min(uint2(uv * 64.0), uint2(63));
     return (frame->hidden[cell.y * 2 + (cell.x >> 5)] >> (cell.x & 31) & 1) != 0;
+}
+
+bool isShared(Frame* frame, uint2 pixel) {
+    return frame->firstEye != nullptr && images[frame->moments][pixel].z >= SHARED_COUNT;
 }
 
 bool isAside(Frame* frame, float2 uv) {

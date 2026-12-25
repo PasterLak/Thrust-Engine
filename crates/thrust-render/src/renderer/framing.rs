@@ -4,7 +4,7 @@ use super::projection::halton;
 use crate::backdrops::NO_BACKDROP;
 use crate::frame::FrameData;
 use crate::ripples::NO_RIPPLES;
-use crate::studio::StudioData;
+use crate::studio::{self, StudioData};
 use crate::sun::Environment;
 use thrust_core::bytemuck::Zeroable;
 use thrust_core::math::Vec2;
@@ -49,7 +49,6 @@ impl Renderer {
             backdrop_spare: [0; 3],
             watchers: self.watchers,
             pane: camera.pane,
-            pane_spare: [0; 2],
             ripples: [NO_RIPPLES; 2],
             ripple_center: Vec2::ZERO,
             ripple_before: Vec2::ZERO,
@@ -181,6 +180,12 @@ impl Renderer {
             parallel: u32::from(camera.parallel),
             hidden: 0,
             ahead: Vec2::new(0.5 - x / tan_x * 0.5, 0.5 + y / tan_y * 0.5),
+            first_eye: match &self.second {
+                Some(second) if camera.order == 2 && self.shares_light() => {
+                    gpu.address(second.constants(gpu.frame_slot()))?
+                }
+                _ => 0,
+            },
             shared_exposure: match &self.second {
                 Some(second) if camera.order == 2 => gpu.address(second.exposure)?,
                 _ => 0,
@@ -223,7 +228,7 @@ impl Renderer {
             ripples.apply(gpu, &mut data)?;
         }
         if let Some(studio) = &self.studio {
-            studio.apply(&mut data);
+            studio::apply(studio, &mut data);
         }
         if let Some(previous) = &self.previous
             && !moment.reset

@@ -14,6 +14,7 @@ mod shaders;
 mod surface;
 mod vendor;
 
+use crate::Studio;
 use crate::backdrops::Shown;
 use crate::boards::Boards;
 use crate::frame::FrameData;
@@ -26,7 +27,6 @@ use crate::scene::{MaterialFlags, SceneDesc, SceneStats, View};
 use crate::settings::{Settings, Upscaler};
 use crate::sheet::Sheet;
 use crate::skins::Actor;
-use crate::studio::Studio;
 use crate::sun::Environment;
 use crate::targets::Targets;
 use crate::volumes::{VolumeEmitter, Volumes};

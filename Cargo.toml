@@ -45,10 +45,11 @@ objc2-core-graphics = { version = "0.3", default-features = false, features = ["
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSError", "NSRange", "NSString"] }
 objc2-game-controller = { version = "0.3", default-features = false, features = ["std", "GCController", "GCControllerAxisInput", "GCControllerButtonInput", "GCControllerDirectionPad", "GCControllerElement", "GCDevice", "GCExtendedGamepad", "GCPhysicalInputProfile"] }
 objc2-metal = { version = "0.3", default-features = false, features = ["std", "MTLBlitCommandEncoder", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLDepthStencil", "MTLDevice", "MTLDrawable", "MTLFunctionConstantValues", "MTLLibrary", "MTLPixelFormat", "MTLRenderCommandEncoder", "MTLRenderPass", "MTLRenderPipeline", "MTLResource", "MTLSampler", "MTLTexture", "MTLTypes", "MTLAllocation", "MTLArgument", "MTLDataType", "MTLStageInputOutputDescriptor", "block2", "objc2-core-foundation"] }
-objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "objc2-core-foundation", "objc2-core-graphics", "objc2-metal"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "CATransaction", "objc2-core-foundation", "objc2-core-graphics", "objc2-metal"] }
 openxr = { version = "0.23", default-features = false }
 rapier3d = { version = "0.36", default-features = false, features = ["dim3", "f32", "std"] }
 png = "0.18"
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIResponder", "UIView", "objc2-core-foundation", "objc2-quartz-core"] }
 raw-window-handle = "0.6"
 serde_json = "1.0"
 texpresso = { version = "2.0", default-features = false }

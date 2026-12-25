@@ -242,12 +242,17 @@ impl Theatre {
 
     fn check(&mut self) -> Result<()> {
         let both = self.pictures(&[0, 1])?;
+        self.share(false)?;
+        let apiece = self.pictures(&[0, 1])?.remove(1);
+        self.share(true)?;
         let single = [self.pictures(&[0])?.remove(0), self.pictures(&[1])?.remove(0)];
         self.foveate(Some(FULL_RATE_ANGLE))?;
         let foveated = self.pictures(&[0, 1])?.remove(0);
         self.foveate(None)?;
         let everywhere = vec![true; both[0].len() / 4];
         let same = [0, 1].map(|eye| difference(&both[eye], &single[eye], &everywhere));
+        let own = difference(&apiece, &single[1], &everywhere);
+        println!("right eye with its own light {own:.3}");
         let again = self.pictures(&[0])?.remove(0);
         let noise = difference(&single[0], &again, &everywhere);
         let apart = difference(&both[0], &both[1], &everywhere);
@@ -319,6 +324,14 @@ impl Theatre {
             return Err(Error::new("stereo.eyes", "an eye shows a wrong picture"));
         }
         Ok(())
+    }
+
+    fn share(&mut self, shared_light: bool) -> Result<()> {
+        let settings = Settings {
+            shared_light,
+            ..self.stage.renderer.settings()
+        };
+        self.stage.renderer.apply(&mut self.stage.gpu, settings)
     }
 
     fn foveate(&mut self, foveation: Option<f32>) -> Result<()> {
@@ -393,6 +406,10 @@ fn main() -> Result<()> {
         theatre.monitor()?;
         let one = theatre.measure("one eye", &[0])?;
         let two = theatre.measure("two eyes", &[0, 1])?;
+        theatre.share(false)?;
+        let apiece = theatre.measure("two eyes, light for each", &[0, 1])?;
+        println!("shared light saves {:.2} ms", apiece - two);
+        theatre.share(true)?;
         theatre.foveate(Some(FULL_RATE_ANGLE))?;
         let foveated = theatre.measure("two eyes, foveated lighting", &[0, 1])?;
         println!("foveated lighting saves {:.2} ms", two - foveated);

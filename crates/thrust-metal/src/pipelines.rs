@@ -26,8 +26,6 @@ const LIGHT_MAPS: &str = include_str!("../shaders/light.maps.metal");
 const SURFACE_MAPS: &str = include_str!("../shaders/surface.maps.metal");
 const COPY_MAPS: &str = include_str!("../shaders/copy.maps.metal");
 const MAIN: &str = include_str!("../shaders/main.metal");
-const LOOKS: usize = 8;
-const DEPTH_LOOKS: usize = 4;
 
 pub(crate) type Pipeline = Retained<ProtocolObject<dyn MTLRenderPipelineState>>;
 pub(crate) type DepthState = Retained<ProtocolObject<dyn MTLDepthStencilState>>;
@@ -63,12 +61,12 @@ struct Plan<'a> {
 }
 
 fn library_source() -> String {
-    use shaders::{BLOCKS, COPY, CUTOUT, LIGHT, NOISE, PLACE, SHADE, SKY, SURFACE, WATER};
+    use shaders::{BLOCKS, COPY, CUTOUT, LAYERS, LIGHT, NOISE, PLACE, SHADE, SKY, STUDIO, SURFACE, WATER};
     let mut text = [DIALECT, BLOCKS].concat();
     let groups: [(&str, &[&str]); 6] = [
         ("Place", &[PLACE_MAPS, NOISE, PLACE]),
         ("Holes", &[HOLE_MAPS, CUTOUT]),
-        ("Sky", &[SKY_MAPS, NOISE, SHADE, SKY]),
+        ("Sky", &[SKY_MAPS, NOISE, SHADE, STUDIO, SKY]),
         ("Water", &[SKY_MAPS, LIGHT_MAPS, NOISE, SHADE, LIGHT, WATER]),
         (
             "Shading",
@@ -79,7 +77,9 @@ fn library_source() -> String {
                 SURFACE_MAPS,
                 NOISE,
                 SHADE,
+                STUDIO,
                 LIGHT,
+                LAYERS,
                 SURFACE,
             ],
         ),
@@ -129,6 +129,8 @@ impl Shaders {
             let value = NonNull::from(flag).cast();
             unsafe { values.setConstantValue_type_atIndex(value, MTLDataType::Bool, index) };
         }
+        let layered = NonNull::from(&look.layered).cast();
+        unsafe { values.setConstantValue_type_atIndex(layered, MTLDataType::Bool, 6) };
         let numbers = [
             quality.shadow_cascades as i32,
             quality.shadow_taps as i32,
@@ -174,25 +176,12 @@ impl Shaders {
     }
 }
 
-fn look(index: usize) -> Look {
-    Look {
-        water: false,
-        skinned: index & 2 != 0,
-        cutout: index & 1 != 0,
-        bumpy: index & 4 != 0,
-    }
-}
-
-fn index(look: Look) -> usize {
-    usize::from(look.bumpy) * 4 + usize::from(look.skinned) * 2 + usize::from(look.cutout)
-}
-
 impl Pipelines {
     pub fn new(gpu: &Gpu, shaders: &Shaders, quality: &Quality, windowed: bool) -> Result<Self> {
         let lit = Plan {
             vertex: "mesh_vertex",
             fragment: Some("surface_fragment"),
-            look: look(0),
+            look: Look::numbered(0),
             color: Some(PICTURE),
             depth: Some(DEPTH),
             samples: quality.samples,
@@ -200,8 +189,10 @@ impl Pipelines {
         };
         let build = |plan: Plan| shaders.pipeline(gpu, &plan, quality);
         let holes = |look: Look| look.cutout.then_some("hole_fragment");
-        let solid = (0..LOOKS).map(look).map(|look| build(Plan { look, ..lit }));
-        let early = (0..DEPTH_LOOKS).step_by(2).map(look).map(|look| {
+        let solid = (0..Look::COUNT)
+            .map(Look::numbered)
+            .map(|look| build(Plan { look, ..lit }));
+        let early = (0..Look::DEPTH_COUNT).step_by(2).map(Look::numbered).map(|look| {
             build(Plan {
                 vertex: "early_vertex",
                 fragment: None,
@@ -209,7 +200,7 @@ impl Pipelines {
                 ..lit
             })
         });
-        let shadow = (0..DEPTH_LOOKS).map(look).map(|look| {
+        let shadow = (0..Look::DEPTH_COUNT).map(Look::numbered).map(|look| {
             build(Plan {
                 vertex: "shadow_vertex",
                 fragment: holes(look),
@@ -248,10 +239,10 @@ impl Pipelines {
 
     pub fn of(&self, step: Step, look: Look) -> &Pipeline {
         match step {
-            Step::Shadow(_) => &self.shadow[index(look) % DEPTH_LOOKS],
+            Step::Shadow(_) => &self.shadow[look.index() % Look::DEPTH_COUNT],
             Step::Early => &self.early[usize::from(look.skinned)],
             _ if look.water => &self.water,
-            _ => &self.solid[index(look)],
+            _ => &self.solid[look.index()],
         }
     }
 }
