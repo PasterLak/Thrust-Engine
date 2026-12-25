@@ -6,6 +6,7 @@ use rapier3d::prelude::{
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 
 mod barring;
+mod breaking;
 mod doll;
 mod feeling;
 mod holding;
@@ -16,6 +17,7 @@ mod shifting;
 mod tiles;
 
 pub use barring::Spot;
+pub use breaking::{BreakDesc, Piece, Seam};
 pub use doll::{BoneState, Doll, Sets};
 pub use holding::{Contact, Surroundings};
 pub use muscles::Bone;
@@ -90,6 +92,7 @@ pub struct RigidBodies {
     stale: bool,
     shifted: bool,
     pull: Vec3,
+    breakables: Vec<breaking::Breakable>,
 }
 
 impl Shape {
@@ -161,6 +164,7 @@ impl RigidBodies {
             stale: false,
             shifted: false,
             pull: Vec3::Y * -GRAVITY,
+            breakables: Vec::new(),
         }
     }
 
@@ -287,13 +291,14 @@ impl RigidBodies {
             self.pull(step, steps);
             self.float();
             self.world.step();
+            self.feel_hits();
             self.sleep_on();
             for body in &mut self.bodies {
                 let Some(state) = self.world.bodies.get_mut(body.handle) else {
                     continue;
                 };
                 body.before = body.now;
-                if !state.is_sleeping() && state.is_enabled() {
+                if !state.is_sleeping() && state.is_enabled() && !state.is_fixed() {
                     let place = state.position();
                     body.now = (
                         Quat::from_array(place.rotation.to_array()),
@@ -330,7 +335,7 @@ impl RigidBodies {
             let Some(state) = self.world.bodies.get_mut(body.handle) else {
                 continue;
             };
-            if state.is_sleeping() || body.held.is_some() {
+            if state.is_sleeping() || state.is_fixed() || body.held.is_some() {
                 continue;
             }
             let speed = state.linvel().length();

@@ -11,6 +11,7 @@ mod plain;
 mod reduce;
 mod repaint;
 mod rig;
+mod shatter;
 mod simplify;
 mod store;
 mod texture;
@@ -31,6 +32,7 @@ pub use rig::{
     Bind, Channel, Clip, Influence, Interpolation, Joint, Local, MorphDelta, Rig, RigPart, Skeleton, Track,
     load_rig, read_rig,
 };
+pub use shatter::{Bond, Shard, seeds, shatter};
 pub use simplify::simplify_surface;
 pub use store::AssetStore;
 pub use texture::{

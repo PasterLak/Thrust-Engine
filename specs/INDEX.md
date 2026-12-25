@@ -41,6 +41,7 @@
 | 039 | 039-pacing.md | low latency, frame limit, frame generation |
 | 040 | 040-android.md | Android: entry, life cycle, package script, emulator, tile-based GPUs |
 | 041 | 041-web.md | programs in a browser: WebAssembly, WebGL 2, downloads, packs, what is missing |
+| 042 | 042-breaking.md | shards, seams, breakable walls, panes and crates |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |
