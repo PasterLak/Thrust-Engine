@@ -24,7 +24,7 @@ impl Gpu {
         Ok(())
     }
 
-    pub(crate) fn initialize_layout(&self, image: vk::Image, mips: u32) -> Result<()> {
+    pub(crate) fn initialize_layout(&self, image: vk::Image, desc: ImageDesc) -> Result<()> {
         self.submit_once(|device, commands| {
             let barrier = [vk::ImageMemoryBarrier2::default()
                 .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
@@ -32,7 +32,7 @@ impl Gpu {
                 .old_layout(vk::ImageLayout::UNDEFINED)
                 .new_layout(vk::ImageLayout::GENERAL)
                 .image(image)
-                .subresource_range(color_range(0, mips))];
+                .subresource_range(desc.format.range(desc.mips))];
             let info = vk::DependencyInfo::default().image_memory_barriers(&barrier);
             unsafe { device.cmd_pipeline_barrier2(commands, &info) };
         })
@@ -70,6 +70,33 @@ impl Gpu {
         staging.destroy(&self.context, &mut self.memory);
         let slot = self.stream.vacant_slot();
         self.add_image(image, slot)
+    }
+
+    pub fn gather(&mut self, parts: &[(BufferId, u64, u64)]) -> Result<BufferId> {
+        let size = parts.iter().map(|part| part.2).sum();
+        let target = self.create_buffer(size, BufferKind::Device)?;
+        let raw = self.buffer(target)?.raw;
+        let mut end = 0;
+        let mut copies = Vec::with_capacity(parts.len());
+        for (source, offset, size) in parts {
+            let source = self.buffer(*source)?;
+            if offset + size > source.size {
+                return Err(Error::new("gpu.gather", "a part leaves its buffer"));
+            }
+            let copy = vk::BufferCopy::default()
+                .src_offset(*offset)
+                .dst_offset(end)
+                .size(*size);
+            copies.push((source.raw, copy));
+            end += size;
+        }
+        self.wait_idle()?;
+        self.submit_once(|device, commands| {
+            for (source, copy) in &copies {
+                unsafe { device.cmd_copy_buffer(commands, *source, raw, &[*copy]) };
+            }
+        })?;
+        Ok(target)
     }
 
     pub fn uploader(&mut self) -> Result<Uploader> {

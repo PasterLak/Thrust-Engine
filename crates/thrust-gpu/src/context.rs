@@ -15,7 +15,6 @@ pub trait SharedWindow: HasWindowHandle + HasDisplayHandle + Clone + Send + 'sta
 impl<W: HasWindowHandle + HasDisplayHandle + Clone + Send + 'static> SharedWindow for W {}
 
 pub(crate) struct Context {
-    #[cfg_attr(not(all(feature = "dlss", windows)), expect(dead_code))]
     pub entry: ash::Entry,
     pub instance: ash::Instance,
     pub device: ash::Device,
@@ -30,6 +29,9 @@ pub(crate) struct Context {
     pub scratch_alignment: u64,
     pub max_anisotropy: f32,
     pub timestamp_period: f32,
+    pub direct_flip: bool,
+    pub stretches: bool,
+    pub rays: bool,
     #[cfg(all(feature = "dlss", windows))]
     pub dlss_ready: bool,
     messenger: Option<(ext::debug_utils::Instance, vk::DebugUtilsMessengerEXT)>,
@@ -60,9 +62,9 @@ struct Shown {
 }
 
 impl Context {
-    pub fn new<W: SharedWindow>(window: Option<&W>, validation: bool) -> Result<Self> {
+    pub fn new<W: SharedWindow>(window: Option<&W>, validation: bool, rays: bool) -> Result<Self> {
         let Some(window) = window else {
-            return Self::create(None, validation, None);
+            return Self::create(None, validation, rays, None);
         };
         let display = window
             .display_handle()
@@ -75,14 +77,19 @@ impl Context {
             window: handle.as_raw(),
             owner: Box::new(window.clone()),
         };
-        Self::create(Some(shown), validation, None)
+        Self::create(Some(shown), validation, rays, None)
     }
 
     pub fn hosted(validation: bool, host: &mut dyn DeviceHost) -> Result<Self> {
-        Self::create(None, validation, Some(host))
+        Self::create(None, validation, true, Some(host))
     }
 
-    fn create(shown: Option<Shown>, validation: bool, mut host: Option<&mut dyn DeviceHost>) -> Result<Self> {
+    fn create(
+        shown: Option<Shown>,
+        validation: bool,
+        rays: bool,
+        mut host: Option<&mut dyn DeviceHost>,
+    ) -> Result<Self> {
         let entry = unsafe { ash::Entry::load() }.map_err(Error::wrap("gpu.loader", "Vulkan loader"))?;
         let validation = validation && has_validation_layer(&entry)?;
         let instance = create_instance(
@@ -108,10 +115,15 @@ impl Context {
             Some(host) => named_device(&instance, &surface_loader, *host)?,
             None => select_device(&instance, &surface_loader, surface)?,
         };
+        let shows = surface != vk::SurfaceKHR::null();
+        let rays = rays && has_ray_query(&instance, physical)?;
         let meshes = has_mesh_shaders(&instance, physical)?;
         let wanted = Wanted {
-            present: surface != vk::SurfaceKHR::null(),
+            present: shows,
             prioritized: false,
+            rays,
+            flips: shows && can_flip(&entry, &instance, physical)?,
+            stretches: shows && can_stretch(&entry, &instance, physical)?,
             meshes,
             vendor: vendor_extensions(&instance, physical)?,
         };
@@ -138,6 +150,9 @@ impl Context {
             scratch_alignment: u64::from(
                 accel_properties.min_acceleration_structure_scratch_offset_alignment,
             ),
+            direct_flip: wanted.flips,
+            stretches: wanted.stretches,
+            rays,
             entry,
             #[cfg(all(feature = "dlss", windows))]
             dlss_ready: has_dlss(&instance, physical)?,
@@ -156,10 +171,12 @@ impl Context {
     }
 
     pub fn shader_stages(&self) -> vk::ShaderStageFlags {
+        let stages =
+            vk::ShaderStageFlags::COMPUTE | vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT;
         if self.mesh.is_some() {
-            vk::ShaderStageFlags::COMPUTE | vk::ShaderStageFlags::MESH_EXT | vk::ShaderStageFlags::FRAGMENT
+            stages | vk::ShaderStageFlags::MESH_EXT
         } else {
-            vk::ShaderStageFlags::COMPUTE
+            stages
         }
     }
 }
@@ -222,6 +239,12 @@ fn create_instance(
         {
             extensions.push(ext::swapchain_colorspace::NAME.as_ptr());
         }
+        if has_capabilities2(entry)? {
+            extensions.push(khr::get_surface_capabilities2::NAME.as_ptr());
+            if has_instance_extension(entry, ext::surface_maintenance1::NAME)? {
+                extensions.push(ext::surface_maintenance1::NAME.as_ptr());
+            }
+        }
     }
     if validation {
         extensions.push(ext::debug_utils::NAME.as_ptr());
@@ -273,7 +296,8 @@ fn select_device(
     let mut best = None;
     for physical in devices {
         let properties = unsafe { instance.get_physical_device_properties(physical) };
-        let score = u32::from(properties.device_type == vk::PhysicalDeviceType::DISCRETE_GPU);
+        let score = u32::from(properties.device_type == vk::PhysicalDeviceType::DISCRETE_GPU)
+            + 2 * u32::from(has_ray_query(instance, physical)?);
         if let Some(family) = suitable_family(instance, surface_loader, surface, physical)?
             && best.is_none_or(|(_, _, other)| score > other)
         {
@@ -287,7 +311,7 @@ fn select_device(
 fn unsupported() -> Error {
     Error::new(
         "gpu.unsupported",
-        "no GPU with Vulkan 1.3, VK_KHR_acceleration_structure and VK_KHR_ray_query",
+        "no GPU with Vulkan 1.3",
     )
 }
 
@@ -308,7 +332,7 @@ fn suitable_family(
     physical: vk::PhysicalDevice,
 ) -> Result<Option<u32>> {
     let properties = unsafe { instance.get_physical_device_properties(physical) };
-    if properties.api_version < vk::API_VERSION_1_3 || !has_ray_query(instance, physical)? {
+    if properties.api_version < vk::API_VERSION_1_3 {
         return Ok(None);
     }
     let families = unsafe { instance.get_physical_device_queue_family_properties(physical) };
@@ -352,6 +376,9 @@ fn vendor_extensions(_: &ash::Instance, _: vk::PhysicalDevice) -> Result<&'stati
 struct Wanted {
     present: bool,
     prioritized: bool,
+    rays: bool,
+    flips: bool,
+    stretches: bool,
     meshes: bool,
     vendor: &'static [&'static CStr],
 }
@@ -377,6 +404,35 @@ fn has_extension(instance: &ash::Instance, physical: vk::PhysicalDevice, name: &
     Ok(extensions
         .iter()
         .any(|found| found.extension_name_as_c_str() == Ok(name)))
+}
+
+fn has_capabilities2(entry: &ash::Entry) -> Result<bool> {
+    has_instance_extension(entry, khr::get_surface_capabilities2::NAME)
+}
+
+fn has_instance_extension(entry: &ash::Entry, name: &CStr) -> Result<bool> {
+    let extensions = unsafe { entry.enumerate_instance_extension_properties(None) }
+        .map_err(failed("list instance extensions"))?;
+    Ok(extensions
+        .iter()
+        .any(|found| found.extension_name_as_c_str() == Ok(name)))
+}
+
+fn can_flip(entry: &ash::Entry, instance: &ash::Instance, physical: vk::PhysicalDevice) -> Result<bool> {
+    Ok(has_capabilities2(entry)? && has_extension(instance, physical, ext::full_screen_exclusive::NAME)?)
+}
+
+fn can_stretch(entry: &ash::Entry, instance: &ash::Instance, physical: vk::PhysicalDevice) -> Result<bool> {
+    if !has_capabilities2(entry)?
+        || !has_instance_extension(entry, ext::surface_maintenance1::NAME)?
+        || !has_extension(instance, physical, ext::swapchain_maintenance1::NAME)?
+    {
+        return Ok(false);
+    }
+    let mut upkeep = vk::PhysicalDeviceSwapchainMaintenance1FeaturesEXT::default();
+    let mut features = vk::PhysicalDeviceFeatures2::default().push_next(&mut upkeep);
+    unsafe { instance.get_physical_device_features2(physical, &mut features) };
+    Ok(upkeep.swapchain_maintenance1 == vk::TRUE)
 }
 
 fn create_device(
@@ -407,6 +463,9 @@ fn with_device_info<T>(
     Wanted {
         present,
         prioritized,
+        rays,
+        flips,
+        stretches,
         meshes,
         vendor,
     }: Wanted,
@@ -422,13 +481,22 @@ fn with_device_info<T>(
         queue = queue.push_next(&mut global);
     }
     let queues = [queue];
-    let mut extensions = vec![
-        khr::acceleration_structure::NAME.as_ptr(),
-        khr::ray_query::NAME.as_ptr(),
-        khr::deferred_host_operations::NAME.as_ptr(),
-    ];
+    let mut extensions = Vec::with_capacity(16);
+    if rays {
+        extensions.extend([
+            khr::acceleration_structure::NAME.as_ptr(),
+            khr::ray_query::NAME.as_ptr(),
+            khr::deferred_host_operations::NAME.as_ptr(),
+        ]);
+    }
     if present {
         extensions.push(khr::swapchain::NAME.as_ptr());
+    }
+    if flips {
+        extensions.push(ext::full_screen_exclusive::NAME.as_ptr());
+    }
+    if stretches {
+        extensions.push(ext::swapchain_maintenance1::NAME.as_ptr());
     }
     if prioritized {
         extensions.push(khr::global_priority::NAME.as_ptr());
@@ -444,8 +512,12 @@ fn with_device_info<T>(
         .shader_int16(true)
         .shader_sampled_image_array_dynamic_indexing(true)
         .sampler_anisotropy(true)
-        .texture_compression_bc(true)
-        .geometry_shader(meshes);
+        .multi_draw_indirect(true)
+        .draw_indirect_first_instance(true)
+        .geometry_shader(true)
+        .fragment_stores_and_atomics(true)
+        .depth_clamp(true)
+        .texture_compression_bc(true);
     let mut vulkan12 = vk::PhysicalDeviceVulkan12Features::default()
         .buffer_device_address(true)
         .descriptor_indexing(true)
@@ -470,9 +542,15 @@ fn with_device_info<T>(
         .enabled_extension_names(&extensions)
         .enabled_features(&features)
         .push_next(&mut vulkan12)
-        .push_next(&mut vulkan13)
-        .push_next(&mut accel)
-        .push_next(&mut ray_query);
+        .push_next(&mut vulkan13);
+    let mut upkeep =
+        vk::PhysicalDeviceSwapchainMaintenance1FeaturesEXT::default().swapchain_maintenance1(true);
+    if stretches {
+        info = info.push_next(&mut upkeep);
+    }
+    if rays {
+        info = info.push_next(&mut accel).push_next(&mut ray_query);
+    }
     if meshes {
         info = info.push_next(&mut mesh);
     }

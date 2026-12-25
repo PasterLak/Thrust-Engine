@@ -1,3 +1,5 @@
+
+use crate::keyboard::{COUNT, KeyButton};
 use crate::layout::{Layout, Repeats, turning};
 use crate::typing::MOST_TYPED;
 use crate::{GAMEPADS, Gamepad, GamepadState};
@@ -41,10 +43,20 @@ pub enum Key {
 
 const KEY_COUNT: usize = Key::Light as usize + 1;
 
+struct Held([bool; COUNT]);
+
+impl Default for Held {
+    fn default() -> Self {
+        Self([false; COUNT])
+    }
+}
+
 #[derive(Default)]
 pub struct Input {
     held: [bool; KEY_COUNT],
     pressed: [bool; KEY_COUNT],
+    buttons_held: Held,
+    buttons_pressed: Held,
     gamepads: [Option<Gamepad>; GAMEPADS],
     gamepad_last: bool,
     button_held: [bool; KEY_COUNT],
@@ -60,6 +72,14 @@ pub struct Input {
 }
 
 impl Input {
+    pub fn button_held(&self, button: KeyButton) -> bool {
+        self.buttons_held.0[button.index()]
+    }
+
+    pub fn button_pressed(&self, button: KeyButton) -> bool {
+        self.buttons_pressed.0[button.index()]
+    }
+
     pub fn held(&self, key: Key) -> bool {
         self.held[key as usize] || self.button_held[key as usize]
     }
@@ -95,6 +115,12 @@ impl Input {
         self.gamepad_last && self.gamepads.iter().any(Option::is_some)
     }
 
+    pub fn set_button(&mut self, button: KeyButton, down: bool) {
+        let slot = button.index();
+        self.buttons_pressed.0[slot] |= down && !self.buttons_held.0[slot];
+        self.buttons_held.0[slot] = down;
+    }
+
     pub fn set_gamepad(&mut self, slot: usize, state: Option<GamepadState>) {
         let Some(place) = self.gamepads.get_mut(slot) else {
             return;
@@ -128,6 +154,8 @@ impl Input {
     }
 
     pub fn end_frame(&mut self) {
+        self.buttons_pressed = Held::default();
+        self.typed.clear();
         self.pressed = [false; KEY_COUNT];
         self.gamepads.iter_mut().flatten().for_each(Gamepad::end_frame);
         self.look = [0.0; 2];
@@ -154,6 +182,7 @@ impl Input {
 
     pub(crate) fn release_all(&mut self) {
         self.held = [false; KEY_COUNT];
+        self.buttons_held = Held::default();
         self.button_held = [false; KEY_COUNT];
         self.modifiers = Modifiers::default();
         self.touches.clear();
@@ -212,4 +241,17 @@ mod tests {
         input.set_gamepad(0, None);
         assert!(!input.uses_gamepad());
     }
+
+    #[test]
+    fn any_key_works_by_its_name() {
+        let mut input = Input::default();
+        let button = KeyButton::named("T").unwrap();
+        input.set_button(button, true);
+        assert!(input.button_pressed(button) && input.button_held(button));
+        input.end_frame();
+        assert!(!input.button_pressed(button) && input.button_held(button));
+        input.release_all();
+        assert!(!input.button_held(button));
+    }
+
 }

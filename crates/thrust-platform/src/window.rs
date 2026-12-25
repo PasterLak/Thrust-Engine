@@ -1,4 +1,6 @@
+
 use crate::gamepad::Pads;
+use crate::keyboard::KeyButton;
 use crate::picture;
 use crate::typing::strokes;
 use crate::{GAMEPADS, Input, Key, Layout, Rumble};
@@ -115,14 +117,14 @@ impl Window {
         captured
     }
 
-    fn toggle_fullscreen(&self) {
-        let next = self
-            .0
+    pub fn fullscreen(&self) -> bool {
+        self.0.window.fullscreen().is_some()
+    }
+
+    pub fn set_fullscreen(&self, full: bool) {
+        self.0
             .window
-            .fullscreen()
-            .is_none()
-            .then_some(Fullscreen::Borderless(None));
-        self.0.window.set_fullscreen(next);
+            .set_fullscreen(full.then_some(Fullscreen::Borderless(None)));
     }
 }
 
@@ -259,7 +261,7 @@ impl<H: Host> Runner<'_, H> {
         self.input.play(self.host.buttons(), delta);
         let Some(window) = &self.window else { return };
         if self.input.pressed(Key::Fullscreen) {
-            window.toggle_fullscreen();
+            window.set_fullscreen(!window.fullscreen());
         }
         let menu = self.host.menu_open();
         if let Some(open) = menu {
@@ -414,6 +416,11 @@ impl<H: Host> ApplicationHandler for Runner<'_, H> {
                 let modifiers = self.input.modifiers;
                 let input = &mut self.input;
                 strokes(&event, modifiers, |stroke| input.stroke(stroke));
+                if let PhysicalKey::Code(code) = event.physical_key
+                    && let Some(button) = KeyButton::from_code(code)
+                {
+                    self.input.set_button(button, event.state == ElementState::Pressed);
+                }
                 if let PhysicalKey::Code(code) = event.physical_key
                     && let Some(key) = map_key(code)
                 {

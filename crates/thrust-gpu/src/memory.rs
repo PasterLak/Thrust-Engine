@@ -4,6 +4,7 @@ use ash::vk;
 use thrust_core::{Error, Result};
 
 const BLOCK_SIZE: u64 = 64 << 20;
+const SHARED_BLOCK_SIZE: u64 = 32 << 20;
 const DEDICATED_LIMIT: u64 = BLOCK_SIZE / 4;
 
 #[derive(Clone, Copy)]
@@ -68,7 +69,12 @@ impl Memory {
                 }
             }
         }
-        let size = if dedicated { needs.size } else { BLOCK_SIZE };
+        let shared = vk::MemoryPropertyFlags::DEVICE_LOCAL | vk::MemoryPropertyFlags::HOST_VISIBLE;
+        let size = match flags.contains(shared) {
+            _ if dedicated => needs.size,
+            true => SHARED_BLOCK_SIZE,
+            false => BLOCK_SIZE,
+        };
         let mut block = self.create_block(context, memory_type, linear, size, flags)?;
         block.used = needs.size;
         block.dedicated = dedicated;

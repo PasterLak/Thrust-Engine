@@ -9,6 +9,8 @@ pub(crate) struct Swapchain {
     pub images: Vec<vk::Image>,
     pub rendered: Vec<vk::Semaphore>,
     pub extent: vk::Extent2D,
+    window: [u32; 2],
+    stretched: bool,
 }
 
 fn surface_formats(context: &Context) -> Result<Vec<vk::SurfaceFormatKHR>> {
@@ -31,7 +33,13 @@ pub(crate) fn wide_range_format(context: &Context) -> Result<Option<vk::SurfaceF
 }
 
 impl Swapchain {
-    pub fn new(context: &Context, size: [u32; 2], old: Option<&Swapchain>, wide: bool) -> Result<Self> {
+    pub fn new(
+        context: &Context,
+        window: [u32; 2],
+        picture: [u32; 2],
+        old: Option<&Swapchain>,
+        wide: bool,
+    ) -> Result<Self> {
         let (surface, instance) = (context.surface, &context.surface_loader);
         let caps = unsafe { instance.get_physical_device_surface_capabilities(context.physical, surface) }
             .map_err(failed("surface capabilities"))?;
@@ -53,16 +61,24 @@ impl Swapchain {
         } else {
             vk::PresentModeKHR::FIFO
         };
-        let extent = vk::Extent2D {
-            width: size[0].clamp(caps.min_image_extent.width, caps.max_image_extent.width),
-            height: size[1].clamp(caps.min_image_extent.height, caps.max_image_extent.height),
+        let stretched = can_stretch(context, mode, picture)?;
+        let [width, height] = picture;
+        let extent = if stretched {
+            vk::Extent2D { width, height }
+        } else {
+            vk::Extent2D {
+                width: window[0].clamp(caps.min_image_extent.width, caps.max_image_extent.width),
+                height: window[1].clamp(caps.min_image_extent.height, caps.max_image_extent.height),
+            }
         };
         let maximum = if caps.max_image_count == 0 {
             u32::MAX
         } else {
             caps.max_image_count
         };
-        let info = vk::SwapchainCreateInfoKHR::default()
+        let mut flip = vk::SurfaceFullScreenExclusiveInfoEXT::default()
+            .full_screen_exclusive(vk::FullScreenExclusiveEXT::ALLOWED);
+        let mut info = vk::SwapchainCreateInfoKHR::default()
             .surface(surface)
             .min_image_count((caps.min_image_count + 1).min(maximum))
             .image_format(format.format)
@@ -75,6 +91,14 @@ impl Swapchain {
             .present_mode(mode)
             .clipped(true)
             .old_swapchain(old.map_or(vk::SwapchainKHR::null(), |old| old.raw));
+        let mut stretch = vk::SwapchainPresentScalingCreateInfoEXT::default()
+            .scaling_behavior(vk::PresentScalingFlagsEXT::STRETCH);
+        if stretched {
+            info = info.push_next(&mut stretch);
+        }
+        if context.direct_flip {
+            info = info.push_next(&mut flip);
+        }
         let loader = khr::swapchain::Device::new(&context.instance, &context.device);
         let raw = unsafe { loader.create_swapchain(&info, None) }.map_err(failed("create swapchain"))?;
         let images = unsafe { loader.get_swapchain_images(raw) }.map_err(failed("swapchain images"))?;
@@ -93,7 +117,18 @@ impl Swapchain {
             images,
             rendered,
             extent,
+            window,
+            stretched,
         })
+    }
+
+    pub fn sizes(&self) -> ([u32; 2], [u32; 2]) {
+        (self.window, [self.extent.width, self.extent.height])
+    }
+
+    pub fn fits(&self, window: [u32; 2], picture: [u32; 2]) -> bool {
+        let drawn = [self.extent.width, self.extent.height];
+        self.window == window && (!self.stretched || drawn == picture)
     }
 
     pub fn acquire(&self, signal: vk::Semaphore) -> Result<Option<u32>> {
@@ -114,7 +149,7 @@ impl Swapchain {
             .swapchains(&chains)
             .image_indices(&indices);
         match unsafe { self.loader.queue_present(queue, &info) } {
-            Ok(suboptimal) => Ok(!suboptimal),
+            Ok(suboptimal) => Ok(!suboptimal || self.stretched),
             Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => Ok(false),
             Err(error) => Err(failed("present")(error)),
         }
@@ -128,4 +163,25 @@ impl Swapchain {
             self.loader.destroy_swapchain(self.raw, None);
         }
     }
+}
+
+fn can_stretch(context: &Context, mode: vk::PresentModeKHR, picture: [u32; 2]) -> Result<bool> {
+    if !context.stretches {
+        return Ok(false);
+    }
+    let loader = khr::get_surface_capabilities2::Instance::new(&context.entry, &context.instance);
+    let mut mode = vk::SurfacePresentModeEXT::default().present_mode(mode);
+    let info = vk::PhysicalDeviceSurfaceInfo2KHR::default()
+        .surface(context.surface)
+        .push_next(&mut mode);
+    let mut scaling = vk::SurfacePresentScalingCapabilitiesEXT::default();
+    let mut caps = vk::SurfaceCapabilities2KHR::default().push_next(&mut scaling);
+    unsafe { loader.get_physical_device_surface_capabilities2(context.physical, &info, &mut caps) }
+        .map_err(failed("surface scaling"))?;
+    let (low, high) = (scaling.min_scaled_image_extent, scaling.max_scaled_image_extent);
+    Ok(scaling
+        .supported_present_scaling
+        .contains(vk::PresentScalingFlagsEXT::STRETCH)
+        && (low.width..=high.width).contains(&picture[0])
+        && (low.height..=high.height).contains(&picture[1]))
 }

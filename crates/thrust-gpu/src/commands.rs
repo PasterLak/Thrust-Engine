@@ -123,11 +123,9 @@ impl Commands<'_> {
 
     pub(crate) fn bind_resources(&self) {
         let gpu = &self.gpu;
-        let points = [vk::PipelineBindPoint::COMPUTE, vk::PipelineBindPoint::GRAPHICS];
-        let count = 1 + usize::from(gpu.context.mesh.is_some());
-        for point in &points[..count] {
-            let device = &gpu.context.device;
-            unsafe { device.cmd_bind_descriptor_sets(self.raw, *point, gpu.layout, 0, &[gpu.set], &[]) };
+        let device = &gpu.context.device;
+        for point in [vk::PipelineBindPoint::COMPUTE, vk::PipelineBindPoint::GRAPHICS] {
+            unsafe { device.cmd_bind_descriptor_sets(self.raw, point, gpu.layout, 0, &[gpu.set], &[]) };
         }
     }
 
@@ -275,11 +273,13 @@ impl Commands<'_> {
         if size.contains(&0) {
             return self.submit();
         }
+        let desc = self.gpu.images[source.0 as usize].desc;
+        let picture = [desc.width, desc.height];
         let acquired = self.gpu.frames[self.gpu.frame].acquired;
-        self.gpu.ensure_swapchain(size)?;
+        self.gpu.ensure_swapchain(size, picture)?;
         let mut index = self.gpu.acquire(acquired)?;
         if index.is_none() {
-            self.gpu.recreate_swapchain(size)?;
+            self.gpu.recreate_swapchain(size, picture)?;
             index = self.gpu.acquire(acquired)?;
         }
         let Some(index) = index else { return self.submit() };
@@ -289,7 +289,7 @@ impl Commands<'_> {
         };
         let (target, extent) = (swapchain.images[index as usize], swapchain.extent);
         let rendered = swapchain.rendered[index as usize];
-        self.blit_to_screen(source, target, extent);
+        self.timed("screen", |_, _| self.blit_to_screen(source, target, extent));
         let gpu = self.gpu;
         let device = &gpu.context.device;
         let fence = gpu.frames[gpu.frame].fence;
@@ -312,7 +312,7 @@ impl Commands<'_> {
             None => true,
         };
         if !healthy {
-            gpu.recreate_swapchain(size)?;
+            gpu.recreate_swapchain(size, picture)?;
         }
         Ok(())
     }
@@ -390,28 +390,29 @@ impl Gpu {
         if granted != self.wide_range {
             self.wide_range = granted;
             if let Some(chain) = &self.swapchain {
-                self.recreate_swapchain([chain.extent.width, chain.extent.height])?;
+                let (size, picture) = chain.sizes();
+                self.recreate_swapchain(size, picture)?;
             }
         }
         Ok(granted)
     }
 
-    fn ensure_swapchain(&mut self, size: [u32; 2]) -> Result<()> {
+    fn ensure_swapchain(&mut self, size: [u32; 2], picture: [u32; 2]) -> Result<()> {
         let fits = self
             .swapchain
             .as_ref()
-            .is_some_and(|chain| [chain.extent.width, chain.extent.height] == size);
+            .is_some_and(|chain| chain.fits(size, picture));
         if fits {
             Ok(())
         } else {
-            self.recreate_swapchain(size)
+            self.recreate_swapchain(size, picture)
         }
     }
 
-    fn recreate_swapchain(&mut self, size: [u32; 2]) -> Result<()> {
+    fn recreate_swapchain(&mut self, size: [u32; 2], picture: [u32; 2]) -> Result<()> {
         self.wait_idle()?;
         let old = self.swapchain.take();
-        let new = Swapchain::new(&self.context, size, old.as_ref(), self.wide_range)?;
+        let new = Swapchain::new(&self.context, size, picture, old.as_ref(), self.wide_range)?;
         if let Some(old) = old {
             old.destroy(&self.context);
         }
