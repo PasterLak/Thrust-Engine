@@ -36,5 +36,5 @@ pub use thrust_scene::{
     Beam, Board, Burst, Canvas as Overlay, Decal, Environment, Eyes, Globe, Ground, GroundLook, Haze, Impact,
     Instance, Lamp, LightSource, Material, MaterialFlags, Motion, ParticleKind, ParticleRoom, ParticleShape,
     Relief, Ring, Room, Rough, SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Space, Studio,
-    View, Visibility,
+    SurfaceShader, View, Visibility,
 };

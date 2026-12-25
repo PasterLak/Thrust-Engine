@@ -47,6 +47,7 @@ impl Step {
         Look {
             bumpy: look.bumpy && !self.depth_only(),
             layered: look.layered && !self.depth_only(),
+            shader: if self.depth_only() { 0 } else { look.shader },
             ..look
         }
     }

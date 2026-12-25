@@ -74,6 +74,26 @@ vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 ori
         occlusion = mix(0.35, 1.0, surfaceUv.x);
     }
     if ((surface.flags & TINTED) != 0u) albedo *= mix(0.8, 1.2, hash21(origin));
+#ifdef DRESSED
+    Dress dress;
+    dress.place = worldPosition + frame.anchor.xyz;
+    dress.view = view;
+    dress.uv = surfaceUv;
+    dress.time = frame.time;
+    dress.away = away;
+    dress.normal = normal;
+    dress.color = albedo;
+    dress.glow = vec3(0.0);
+    dress.roughness = roughness;
+    dress.metal = metal;
+    dress.shade = occlusion;
+    dressSurface(dress);
+    normal = normalize(dress.normal);
+    albedo = max(dress.color, 0.0);
+    roughness = clamp(dress.roughness, 0.04, 1.0);
+    metal = saturate(dress.metal);
+    occlusion = saturate(dress.shade);
+#endif
     if ((surface.flags & WINDOW) != 0u) {
         albedo = vec3(0.02);
         roughness = 0.05;
@@ -140,6 +160,9 @@ vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 ori
         color += surroundings(worldPosition, turned, 0.05, ground, exposed) * (over * occlusion);
     }
     if ((surface.flags & GLOW) != 0u) color = albedo * surface.emissive;
+#ifdef DRESSED
+    color += dress.glow;
+#endif
     if ((surface.flags & LIGHT) != 0u) color = albedo * surface.emissive;
     if ((surface.flags & LAMP) != 0u) color += vec3(1.0, 0.68, 0.36) * surface.emissive * frame.night;
     if (STUDIO) return finishStudio(addHaze(color, worldPosition.y), -view, away);

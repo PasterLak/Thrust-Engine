@@ -13,6 +13,7 @@ pub use crate::meshes::{Batch, INDEX, INFLUENCE, Part, VERTEX};
 pub use crate::particles::{KindData, Speck};
 pub use crate::passes::{Step, Target};
 pub use thrust_scene::GroundVertex;
+use thrust_scene::SurfaceShader;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum BufferKind {
@@ -133,6 +134,9 @@ pub trait Backend: Sized {
     fn set_paint(&mut self, _frame: &Frame<Self>, _paint: &Paint) {}
     fn draw_painted(&mut self, _frame: &Frame<Self>, _part: &Part, _instance: u32) {}
     fn draw_particles(&mut self, _specks: &Self::Buffer, _kinds: &Self::Buffer, _count: u32) {}
+    fn add_surface_shader(&mut self, _shader: &SurfaceShader) -> Result<()> {
+        Err(Error::new("raster.shader", "this renderer takes no own shaders"))
+    }
     fn has_ground(&self) -> bool {
         false
     }

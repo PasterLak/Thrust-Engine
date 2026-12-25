@@ -231,6 +231,15 @@ impl<B: Backend> Scene<B> {
         Ok(())
     }
 
+    pub fn dress(&mut self, device: &B, id: usize, shader: u8, values: [f32; 8]) -> Result<()> {
+        let index = self.material_slots.find(id);
+        let index = index.filter(|index| self.materials.exists(*index));
+        let index = index.ok_or_else(|| unknown("material"))?;
+        self.materials.dress(device, index, shader, values)?;
+        self.meshes.look_again(&self.materials);
+        Ok(())
+    }
+
     pub fn remove_material(&mut self, id: usize) -> Result<()> {
         let index = self
             .material_slots

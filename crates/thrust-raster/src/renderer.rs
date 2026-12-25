@@ -18,8 +18,8 @@ use thrust_core::math::{Affine3A, Vec3};
 use thrust_core::world::{Origin, Shift};
 use thrust_core::{Error, HostLayer, Result, ScaleController, ScaleLimits, bytemuck};
 use thrust_scene::{
-    Board, Burst, Canvas, Decal, Ground, Instance, Lamp, Material, ParticleKind, SceneDesc, SceneMesh,
-    SceneStats, Space, Studio,
+    Board, Burst, Canvas, Decal, Ground, Instance, Lamp, MOST_SURFACE_SHADERS, Material, ParticleKind,
+    SceneDesc, SceneMesh, SceneStats, Space, Studio, SurfaceShader,
 };
 
 pub struct RendererConfig {
@@ -63,6 +63,7 @@ pub struct Renderer<B: Backend> {
     origin: Origin,
     globes: Globes<B>,
     soil: Option<Soil<B>>,
+    surface_shaders: u8,
 }
 
 const SMALLEST_SCALE: f32 = 0.5;
@@ -109,6 +110,7 @@ impl<B: Backend> Renderer<B> {
             origin: Origin::default(),
             globes: Globes::new(&device)?,
             soil: None,
+            surface_shaders: 0,
             scale: controller(&limits, &quality),
             shadows: Shadows::new(),
             lamp_shadows: LampShadows::new(0),
@@ -281,6 +283,26 @@ impl<B: Backend> Renderer<B> {
         self.device.make_current()?;
         let scene = self.scene.as_mut().ok_or_else(no_scene)?;
         scene.set_material(&self.device, id, material)
+    }
+
+    pub fn add_surface_shader(&mut self, shader: &SurfaceShader) -> Result<usize> {
+        if usize::from(self.surface_shaders) == MOST_SURFACE_SHADERS {
+            return Err(Error::new("raster.limit", "too many surface shaders"));
+        }
+        self.device.make_current()?;
+        self.device.add_surface_shader(shader)?;
+        self.surface_shaders += 1;
+        Ok(usize::from(self.surface_shaders) - 1)
+    }
+
+    pub fn dress(&mut self, material: usize, shader: Option<usize>, values: [f32; 8]) -> Result<()> {
+        let shader = shader.map_or(0, |shader| shader + 1);
+        if shader > usize::from(self.surface_shaders) {
+            return Err(Error::new("raster.shader", "unknown surface shader"));
+        }
+        self.device.make_current()?;
+        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
+        scene.dress(&self.device, material, shader as u8, values)
     }
 
     pub fn set_lamp(&mut self, lamp: usize, look: &Lamp) -> Result<()> {
