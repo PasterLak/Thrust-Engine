@@ -1,9 +1,16 @@
 #![allow(dead_code)]
 
 use super::colored;
-use thrust_asset::Mesh;
+use std::sync::Arc;
+use std::time::Duration;
+use thrust_asset::{AssetStore, Mesh};
+use thrust_core::Result;
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
-use thrust_render::{Environment, Instance, Motion, Renderer, SceneDesc, SceneMesh, View, Visibility};
+use thrust_gpu::Gpu;
+use thrust_render::{
+    Environment, Instance, MaterialFlags, Motion, Renderer, RendererConfig, SceneDesc, SceneMesh, View,
+    Visibility,
+};
 
 const TILES: usize = 48;
 const POSTS: usize = 60;
@@ -16,6 +23,14 @@ const COLORS: [[f32; 3]; 6] = [
     [0.80, 0.62, 0.16],
     [0.24, 0.48, 0.22],
 ];
+
+pub fn renderer(gpu: &mut Gpu, config: &RendererConfig, store: &Arc<AssetStore>) -> Result<Renderer> {
+    let renderer = Renderer::prepare(gpu, config, store, MaterialFlags::TEXTURED)?;
+    while !gpu.pipelines_ready()? {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    Ok(renderer)
+}
 
 fn block(half: Vec3) -> Mesh {
     let mut mesh = Mesh::default();

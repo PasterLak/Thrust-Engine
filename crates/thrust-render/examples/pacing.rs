@@ -79,7 +79,11 @@ fn rows() -> Vec<Row> {
         work: Duration::from_millis(1),
     };
     let generate = argument("--generate");
-    let loads: &[Load] = if generate { &[heavy] } else { &[heavy, busy, light] };
+    let all = [heavy, busy, light];
+    let loads = match value("--load").map(|load| load as usize) {
+        Some(load) if load < all.len() => &all[load..=load],
+        _ => &all[..],
+    };
     let modes = [
         (LowLatency::Off, true),
         (LowLatency::On, false),
@@ -154,7 +158,7 @@ impl Shown {
             target_milliseconds: 100.0,
             fixed_scale: Some(1.0),
         };
-        let mut renderer = Renderer::new(&mut gpu, &config, &store)?;
+        let mut renderer = yard::renderer(&mut gpu, &config, &store)?;
         renderer.load_scene(&mut gpu, &yard::scene(), &store)?;
         let watched = gpu.watch_presents(true)?;
         println!("{}, present times: {watched}", gpu.caps().name);

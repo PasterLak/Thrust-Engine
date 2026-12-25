@@ -2,7 +2,7 @@ use crate::commands::Commands;
 use crate::context::Context;
 use crate::device::Gpu;
 use crate::failed;
-use crate::latency::{Latency, LowLatency, Planner, PresentRecord, sleep_until};
+use crate::latency::{Latency, LowLatency, Planner, PresentRecord, SLOWEST, sleep_until};
 use crate::presenter::{Job, Picture, Presenter};
 use crate::reflex::Reflex;
 use crate::resources::{ImageId, color_layer, color_range};
@@ -60,10 +60,20 @@ impl Pacer {
 
     fn paces(&self) -> bool {
         self.latency.mode != LowLatency::Off
+            || (self.presenter.is_some() && self.pacing == Pacing::Steady)
     }
 
     fn wants_watch(&self) -> bool {
-        self.watching || (self.paces() && self.pacing == Pacing::Steady)
+        self.watching || (self.pacing == Pacing::Steady && self.paces())
+    }
+
+    fn display_keeps_up(&self) -> bool {
+        self.pacing != Pacing::Steady
+            || self
+                .watch
+                .as_ref()
+                .and_then(Watch::refresh)
+                .is_some_and(|refresh| refresh * 2.0 < SLOWEST)
     }
 
     fn stop_presenter(&mut self, context: &Context) {
@@ -146,7 +156,9 @@ impl Gpu {
 
     pub fn may_generate(&mut self) -> bool {
         self.context.surface == vk::SurfaceKHR::null()
-            || (self.pacer.presenter.is_some() && self.pacer.planner.may_generate())
+            || (self.pacer.presenter.is_some()
+                && self.pacer.display_keeps_up()
+                && self.pacer.planner.may_generate())
     }
 
     fn arrange_pacing(&mut self) -> Result<()> {
@@ -157,7 +169,8 @@ impl Gpu {
             (Some(_), _) if !pacer.wants_watch() => pacer.watch = None,
             _ => {}
         }
-        let vendor = pacer.paces() && pacer.latency.vendor && pacer.presenter.is_none();
+        let queued = pacer.pacing == Pacing::Steady && self.context.present_wait.is_some();
+        let vendor = pacer.paces() && pacer.latency.vendor && !queued && pacer.presenter.is_none();
         match (&self.context.low_latency, pacer.reflex.is_some()) {
             (Some(loader), false) if vendor => {
                 pacer.reflex = Some(Reflex::new(&self.context, loader.clone())?);
@@ -200,8 +213,10 @@ impl Gpu {
             let waited = self.await_slot()?;
             let pacer = &mut self.pacer;
             let mut target = pacer.planner.after_gpu(Instant::now(), waited);
-            let shown = pacer.watch.as_ref().and_then(Watch::shown);
-            if let Some(shown) = shown.filter(|_| pacer.pacing == Pacing::Steady)
+            let queued = if pacer.presenter.is_some() { 2 } else { 1 };
+            let oldest = pacer.id.saturating_sub(queued);
+            let steady = pacer.watch.as_ref().filter(|_| pacer.pacing == Pacing::Steady);
+            if let Some(shown) = steady.and_then(|watch| watch.await_shown(oldest))
                 && let Some(refresh) = pacer.planner.after_refresh(shown, pacer.id)
             {
                 target = target.max(refresh);

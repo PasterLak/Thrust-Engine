@@ -30,28 +30,28 @@ pub(super) struct Between {
 
 pub(super) type Generation = (Between, Scope);
 
-impl Between {
-    fn new(gpu: &mut Gpu, [width, height]: [u32; 2]) -> Result<Self> {
-        let desc = ImageDesc {
-            width,
-            height,
-            mips: 1,
-            format: Format::Rgba8Unorm,
-        };
-        let bytes = (size_of::<BetweenData>() + size_of::<FrameData>()) as u64;
-        Ok(Self {
-            data: [
-                gpu.create_buffer(bytes, BufferKind::Upload)?,
-                gpu.create_buffer(bytes, BufferKind::Upload)?,
-            ],
-            field: gpu.create_buffer(u64::from(width) * u64::from(height) * 4, BufferKind::Device)?,
-            kept: [gpu.create_target(desc)?, gpu.create_target(desc)?],
-            picture: gpu.create_target(desc)?,
-            address: 0,
-            ready: false,
-            shown: false,
-        })
-    }
+fn buffers(gpu: &mut Gpu, output: [u32; 2]) -> Result<[BufferId; 3]> {
+    let pixels = u64::from(output[0]) * u64::from(output[1]);
+    let bytes = (size_of::<BetweenData>() + size_of::<FrameData>()) as u64;
+    Ok([
+        gpu.create_buffer(bytes, BufferKind::Upload)?,
+        gpu.create_buffer(bytes, BufferKind::Upload)?,
+        gpu.create_buffer(pixels * 4, BufferKind::Device)?,
+    ])
+}
+
+fn pictures(gpu: &mut Gpu, [width, height]: [u32; 2]) -> Result<[ImageId; 3]> {
+    let desc = ImageDesc {
+        width,
+        height,
+        mips: 1,
+        format: Format::Rgba8Unorm,
+    };
+    Ok([
+        gpu.create_target(desc)?,
+        gpu.create_target(desc)?,
+        gpu.create_target(desc)?,
+    ])
 }
 
 impl Renderer {
@@ -84,12 +84,26 @@ impl Renderer {
     }
 
     pub(super) fn resize_generation(&mut self, gpu: &mut Gpu) -> Result<()> {
-        if let Some((_, scope)) = self.between.take() {
+        if let Some((between, scope)) = self.between.take() {
             gpu.release_scope(scope)?;
+            for buffer in between.data.into_iter().chain([between.field]) {
+                gpu.release_buffer(buffer)?;
+            }
         }
         if self.settings.generate_frames {
             let output = self.output;
-            self.between = Some(gpu.scoped(|gpu| Between::new(gpu, output))?);
+            let [first, second, field] = buffers(gpu, output)?;
+            let ([now, before, picture], scope) = gpu.scoped(|gpu| pictures(gpu, output))?;
+            let between = Between {
+                data: [first, second],
+                field,
+                kept: [now, before],
+                picture,
+                address: 0,
+                ready: false,
+                shown: false,
+            };
+            self.between = Some((between, scope));
         }
         Ok(())
     }

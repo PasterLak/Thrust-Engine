@@ -2,14 +2,14 @@ use std::time::{Duration, Instant};
 
 const SAMPLES: usize = 8;
 const INTERVALS: usize = 64;
-const PROBE: u32 = 32;
+const PROBE: u32 = 256;
 const PROBES: u32 = 2;
 const MARGIN: Duration = Duration::from_micros(400);
 const LEAST_MARGIN: f32 = 0.0008;
 const MOST_MARGIN: f32 = 0.006;
 const LONGEST_WAIT: Duration = Duration::from_millis(100);
 const WAKE_EARLY: Duration = Duration::from_micros(700);
-const SLOWEST: f32 = 1.0 / 40.0;
+pub(crate) const SLOWEST: f32 = 1.0 / 40.0;
 const FAST_ENOUGH: f32 = 1.0 / 45.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -80,6 +80,7 @@ impl Recent {
 pub(crate) struct Intervals {
     values: [f32; INTERVALS],
     count: usize,
+    kept: Option<f32>,
 }
 
 impl Default for Intervals {
@@ -87,6 +88,7 @@ impl Default for Intervals {
         Self {
             values: [f32::MAX; INTERVALS],
             count: 0,
+            kept: None,
         }
     }
 }
@@ -95,12 +97,20 @@ impl Intervals {
     pub fn push(&mut self, value: f32) {
         self.values[self.count % INTERVALS] = value;
         self.count += 1;
+        if self.count >= SAMPLES {
+            let found = self.second_least();
+            self.kept = Some(match self.kept {
+                Some(kept) if found > kept * 1.2 => kept,
+                _ => found,
+            });
+        }
     }
 
     pub fn refresh(&self) -> Option<f32> {
-        if self.count < SAMPLES {
-            return None;
-        }
+        self.kept
+    }
+
+    fn second_least(&self) -> f32 {
         let mut least = [f32::MAX; 2];
         for value in self.values {
             if value < least[0] {
@@ -109,7 +119,7 @@ impl Intervals {
                 least[1] = value;
             }
         }
-        Some(least[1])
+        least[1]
     }
 }
 
@@ -217,7 +227,7 @@ impl Planner {
             return None;
         }
         let ahead = last.saturating_sub(shown.id).min(4) as f32 + 1.0;
-        let work = self.cpu.longest() + self.gpu.mean() + self.margin;
+        let work = self.cpu.longest() + self.gpu.longest() + self.margin;
         Some(shown.at + Duration::from_secs_f32((ahead * refresh - work).max(0.0)))
     }
 }
@@ -309,6 +319,9 @@ mod tests {
         assert!(intervals.refresh().is_none());
         for index in 0..INTERVALS {
             intervals.push(if index % 20 == 0 { 0.016 } else { 0.032 });
+        }
+        for _ in 0..INTERVALS * 3 {
+            intervals.push(0.032);
         }
         assert_eq!(intervals.refresh(), Some(0.016));
     }

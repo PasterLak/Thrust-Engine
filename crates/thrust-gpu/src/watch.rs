@@ -3,12 +3,13 @@ use ash::{khr, vk};
 use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use thrust_core::{Error, Result};
 
 const PENDING: usize = 16;
 const RECORDS: usize = 512;
 const PATIENCE: u64 = 20_000_000;
+const LONGEST: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Copy)]
 pub(crate) struct Pending {
@@ -78,12 +79,13 @@ impl WatchHandle {
     }
 
     fn follow(&self, waiter: &khr::present_wait::Device, next: Pending) -> Option<Instant> {
+        let start = Instant::now();
         loop {
             match unsafe { waiter.wait_for_present(next.chain, next.id, PATIENCE) } {
                 Ok(()) => return Some(Instant::now()),
                 Err(vk::Result::TIMEOUT) => {
                     let state = locked(&self.0.state);
-                    if state.flushing || state.stopped || !state.pending.is_empty() {
+                    if state.flushing || state.stopped || start.elapsed() > LONGEST {
                         return None;
                     }
                 }
@@ -148,8 +150,18 @@ impl Watch {
         self.handle.clone()
     }
 
-    pub fn shown(&self) -> Option<Shown> {
-        locked(&self.handle.0.state).shown
+    pub fn refresh(&self) -> Option<f32> {
+        locked(&self.handle.0.state).intervals.refresh()
+    }
+
+    pub fn await_shown(&self, id: u64) -> Option<Shown> {
+        let shared = &self.handle.0;
+        let late = |state: &mut State| state.shown.is_some_and(|shown| shown.id < id);
+        let (state, _) = shared
+            .changed
+            .wait_timeout_while(locked(&shared.state), LONGEST, late)
+            .unwrap_or_else(PoisonError::into_inner);
+        state.shown
     }
 
     pub fn take(&self, records: &mut Vec<PresentRecord>) {

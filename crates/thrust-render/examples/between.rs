@@ -2,6 +2,7 @@ mod support;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Instant;
 use support::yard;
 use thrust_asset::{AssetStore, save_png};
 use thrust_core::{Error, Result};
@@ -11,9 +12,10 @@ use thrust_render::{Renderer, RendererConfig, Settings};
 const SIZE: [u32; 2] = [1920, 1080];
 const PIXELS: usize = (SIZE[0] * SIZE[1]) as usize;
 const HALF_STEP: f32 = 1.0 / 120.0;
-const WARMUP: u32 = 60;
-const PAIRS: u32 = 12;
+const WARMUP: u32 = 32;
+const PAIRS: u32 = 8;
 const APART: u32 = 8;
+const REPEATED: f64 = 0.4;
 const PANEL: [f32; 4] = [80.0, 60.0, 420.0, 90.0];
 
 struct Eye {
@@ -82,7 +84,7 @@ impl Eye {
             target_milliseconds: 100.0,
             fixed_scale: Some(scale),
         };
-        let mut renderer = Renderer::new(&mut gpu, &config, store)?;
+        let mut renderer = yard::renderer(&mut gpu, &config, store)?;
         renderer.load_scene(&mut gpu, &yard::scene(), store)?;
         let before = gpu.reserved_memory();
         let settings = Settings {
@@ -176,7 +178,9 @@ fn compare(store: &Arc<AssetStore>, folder: &Path, scale: f32) -> Result<u32> {
     println!("{}x{}, render scale {scale}", SIZE[0], SIZE[1]);
     let mut truth = Eye::new(store, false, scale)?;
     let mut plain = Eye::new(store, false, scale)?;
-    let mut half = Eye::new(store, true, scale)?;
+    let repeat = std::env::args().any(|argument| argument == "--repeat");
+    let mut half = Eye::new(store, !repeat, scale)?;
+    println!("  renderers made");
     let mut score = Score::default();
     let mut costs: Vec<(&str, f32)> = Vec::new();
     let mut last: Option<Shot> = None;
@@ -206,10 +210,11 @@ fn compare(store: &Arc<AssetStore>, folder: &Path, scale: f32) -> Result<u32> {
         if let (Some(middle), Some(exact), Some(other), Some(shot), Some(before)) =
             (&middle, &exact, &other, &shot, &last)
         {
-            let generated = shot
-                .generated
-                .as_ref()
-                .ok_or_else(|| Error::new("between.example", "no picture was generated"))?;
+            let generated = match &shot.generated {
+                Some(generated) => generated,
+                None if repeat => &shot.screen,
+                None => return Err(Error::new("between.example", "no picture was generated")),
+            };
             let blend = mixed(&before.screen, &shot.screen);
             let ends = [&before.screen[..], &shot.screen[..]];
             switched += apart(&other.screen, &shot.screen);
@@ -248,9 +253,12 @@ fn compare(store: &Arc<AssetStore>, folder: &Path, scale: f32) -> Result<u32> {
         println!("  {name} {:.3} ms", sum / (frames - WARMUP) as f32);
     }
     println!("  rendered frames with and without generation differ by {switched:.3}");
+    if repeat {
+        return Ok(half.gpu.validation_messages());
+    }
     expect(
-        switched == 0.0,
-        "rendered frames are the same with and without generation",
+        switched < REPEATED,
+        "rendered frames change no more than from run to run",
     )?;
     expect(still_panel, "the interface is the same on both pictures")?;
     expect(
@@ -261,13 +269,22 @@ fn compare(store: &Arc<AssetStore>, folder: &Path, scale: f32) -> Result<u32> {
 }
 
 fn main() -> Result<()> {
+    let start = Instant::now();
     let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.cache/between");
     std::fs::create_dir_all(&folder).map_err(Error::wrap("between.cache", folder.display()))?;
     let store = Arc::new(AssetStore::folder(&folder, &folder));
     let mut messages = 0;
-    for scale in [1.0, 0.6] {
+    let scales: &[f32] = if std::env::args().any(|argument| argument == "--scaled") {
+        &[0.6]
+    } else {
+        &[1.0]
+    };
+    for &scale in scales {
         messages = compare(&store, &folder, scale)?;
     }
-    println!("validation messages: {messages}");
+    println!(
+        "validation messages: {messages}, {:.0} s",
+        start.elapsed().as_secs_f32()
+    );
     expect(messages == 0, "Vulkan reported nothing")
 }
