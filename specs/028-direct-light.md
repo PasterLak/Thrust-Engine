@@ -6,7 +6,7 @@ A game that does not need traced light gets an ordinary, cheap picture from the 
 ## Design
 
 ### Setting
-`Settings::lighting` is `Traced` or `Direct { shadows }`, with `Shadows::{None, Mapped, Traced}`. `Settings::simple()` is the cheap preset: direct light, mapped shadows, no volumetric light, no bounces, a sky renewed 15 times a second, and smooth edges from the temporal pass alone. `Settings::uses_rays` says whether any choice needs rays. The names are those of the raster renderer on branch `lightmare`.
+`Settings::lighting` is `Traced` or `Direct { shadows }`, with `Shadows::{None, Mapped, Traced}`. `Settings::simple()` is the cheap preset: direct light, mapped shadows, no volumetric light, no bounces, a sky renewed 15 times a second, fourfold anisotropy, and smooth edges from the temporal pass alone. Up to fourfold, only surfaces seen at less than 30 degrees are sampled with it. `Settings::uses_rays` says whether any choice needs rays. The names are those of the raster renderer on branch `lightmare`.
 
 If nothing needs rays, no pass casts one, and neither the scene structure nor moving shapes are built or refitted for them. The shaders are the same sources compiled with `THRUST_NO_RAYS`, which leaves no ray query in them.
 
@@ -20,7 +20,7 @@ Rays can be added one effect at a time, and the frame below stays the same:
 Either one brings back the scene structure. Bounced light needs the denoiser and stays with `Lighting::Traced`.
 
 ### Frame
-1. `animate` offers every instance in view to the cluster path of `004-rendering.md`. Below 3 pixels a triangle it offers the coarse shape, below a radius of 0.12 pixels nothing.
+1. `animate` offers every instance in view to the cluster path of `004-rendering.md`. A list of more than 16 clusters is written by the whole group of 64 threads, because a ground of thousands of clusters would otherwise hold up the pass. Below 3 pixels a triangle it offers the coarse shape, below a radius of 0.12 pixels nothing.
 2. `casters` finds the instances every due shadow map needs, then sorts their clusters into one opaque and one tested list a map. It leaves out what is smaller than a texel, what an inner map already covers, and what neither stands in the view nor can throw a shadow into it.
 3. One depth-only pass per map draws them.
 4. The clusters of the view go through both culling phases into the visibility buffer.
@@ -32,7 +32,7 @@ Loading reduces every opaque part of 160 triangles or more to an eighth, but not
 ### Shadows
 - Three maps of 2048 texels cover the view between the two distances of `Renderer::shadow_range`. The slices are 70 % logarithmic. A camera high above the ground should pass the distance to the nearest ground, otherwise the first map is wasted on air.
 - A map is a square around the sphere of its slice, in steps of whole texels, so it does not crawl when the camera moves or turns.
-- The second map is drawn in every second frame and the third in every fourth. All are drawn when a frame takes over 20 ms, and a map is drawn at once when its centre moved by 4 % of its radius.
+- The maps are drawn at most 120, 60 and 30 times a second, the second only in every second frame and the third in every fourth. Frames without a due map skip the casters too. All are drawn when a frame takes over 20 ms, and a map is drawn at once when its centre moved by 4 % of its radius.
 - Casters between the light and the map are pressed onto its near side by the depth clamp of the pipeline. Clamping vertices instead would tilt large triangles.
 - A fourth map looks straight down and replaces the rays that find what stands under a roof in rain and snow. It is drawn every 64 frames, only in such weather.
 

@@ -44,14 +44,14 @@ float4 sampleHistory(Frame* frame, float2 uv) {
 }
 
 bool leftBehind(Frame* frame, float2 uv) {
-    int2 center = int2(uv * float2(frame->previousSize));
-    for (int y = -1; y <= 1; y++) {
-        for (int x = -1; x <= 1; x++) {
-            int2 pixel = clamp(center + int2(x, y), int2(0), int2(frame->previousSize) - 1);
-            if (isMoving(textures[frame->previousDepth][pixel].r)) return true;
-        }
+    float2 size = float2(frame->previousSize);
+    float2 center = floor(uv * size);
+    uint4 found = uint4(0);
+    for (int i = 0; i < 4; i++) {
+        float2 corner = (center + float2(i & 1, i >> 1)) / size;
+        found |= asuint(textures[frame->previousDepth].GatherRed(samplers[1], corner));
     }
-    return false;
+    return any((found & 1) != 0);
 }
 
 struct Nearby {

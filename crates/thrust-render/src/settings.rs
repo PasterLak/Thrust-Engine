@@ -77,6 +77,7 @@ pub struct Settings {
 
 const SIMPLE_SKY_RATE: f32 = 15.0;
 const SIMPLE_SEA_RATE: f32 = 60.0;
+const SIMPLE_ANISOTROPY: u32 = 4;
 
 impl Default for Settings {
     fn default() -> Self {
@@ -128,6 +129,7 @@ impl Settings {
             sky_rate: Some(SIMPLE_SKY_RATE),
             sea_rate: Some(SIMPLE_SEA_RATE),
             edge_smoothing: false,
+            anisotropy: SIMPLE_ANISOTROPY,
             ..Self::default()
         }
     }

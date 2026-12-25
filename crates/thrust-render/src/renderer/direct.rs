@@ -61,6 +61,9 @@ impl Renderer {
         let (Some(shadows), Some(scene), Some(clusters)) = (self.maps(), &self.scene, self.clusters()) else {
             return;
         };
+        if shadows.due().next().is_none() {
+            return;
+        }
         let work = [Resource::Buffer(shadows.work)];
         let seen = [
             Resource::Buffer(scene.animated),

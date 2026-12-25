@@ -33,6 +33,9 @@ struct Triangle {
     }
 }
 
+static bool holding = false;
+static Triangle held;
+
 bool passesCutout(Frame* frame, uint geometry, uint primitive, float2 bary, float footprint, bool front, float3 direction, bool shadow) {
     GeometryRecord record = frame->geometries[geometry];
     Material material = frame->materials[record.material];
@@ -186,7 +189,8 @@ float3 groundNormal(Frame* frame, uint terrain, Surface surface) {
 Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, float spread, bool detailed) {
     GeometryRecord record = frame->geometries[hit.geometry];
     Material material = frame->materials[record.material];
-    Triangle triangle = Triangle(record, hit.primitive);
+    Triangle triangle = holding ? held : Triangle(record, hit.primitive);
+    holding = false;
     float3 weights = float3(1.0 - hit.barycentrics.x - hit.barycentrics.y, hit.barycentrics);
     float2 rawUv = triangle.a.uv * weights.x + triangle.b.uv * weights.y + triangle.c.uv * weights.z;
     float2 uv = rawUv * material.uvScale;

@@ -1,4 +1,5 @@
 #include "shadow_common.slang"
+#include "expansion.slang"
 
 static const uint VIEW_SHIFT = 28;
 static const uint CLUSTER_MASK = (1u << VIEW_SHIFT) - 1;
@@ -40,9 +41,7 @@ void offer(Frame* frame, uint id) {
         InterlockedAdd(head->candidateCount, count, first);
         uint end = min(first + count, head->candidateLimit);
         if (first >= end) return;
-        for (uint i = first; i < end; i++) {
-            head->candidates[i] = ClusterRef(id, (index << VIEW_SHIFT) | (start + i - first));
-        }
+        writeList(head->candidates, first, end - first, id, (index << VIEW_SHIFT) | start);
         InterlockedMax(head->groups[0], (end + 63) / 64);
     }
 }
@@ -72,10 +71,12 @@ void sort(Frame* frame, uint id) {
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void main(uint3 id: SV_DispatchThreadID) {
+void main(uint3 id: SV_DispatchThreadID, uint lane: SV_GroupIndex) {
     Frame* frame = push.frame;
     if (push.source == 0) {
+        openLists(lane);
         if (id.x < frame->instanceCount) offer(frame, id.x);
+        closeLists(frame->shadows->candidates, lane);
     } else if (id.x < min(frame->shadows->candidateCount, frame->shadows->candidateLimit)) {
         sort(frame, id.x);
     }

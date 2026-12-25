@@ -1,4 +1,4 @@
-#include "clusters.slang"
+#include "expansion.slang"
 
 void pose(Frame* frame, InstanceRecord record, float time, out float4 rows[3]) {
     rows = record.rows;
@@ -101,10 +101,7 @@ bool offerClusters(RasterHead* head, uint index, uint firstCluster, uint cluster
     if (first >= head->limit) return false;
     uint end = min(first + clusterCount, head->limit);
     bool fits = first + clusterCount <= head->limit;
-    for (uint i = first; i < end; i++) {
-        head->candidates[i].instance = fits ? index : NO_INSTANCE;
-        head->candidates[i].cluster = firstCluster + i - first;
-    }
+    writeList(head->candidates, first, end - first, fits ? index : NO_INSTANCE, firstCluster);
     InterlockedMax(head->firstGroups[0], (end + 63) / 64);
     return fits;
 }
@@ -165,10 +162,7 @@ bool staysUnseen(Frame* frame, InstanceRecord record) {
     return !reachesView(frame, place(record.rows, mesh.center), mesh.radius * reach + length(mesh.center) * (reach - reach / SWAY));
 }
 
-[shader("compute")]
-[numthreads(64, 1, 1)]
-void main(uint3 id: SV_DispatchThreadID) {
-    Frame* frame = push.frame;
+void animate(Frame* frame, uint3 id) {
     if (id.x >= frame->instanceCount) return;
     InstanceRecord record = frame->instances[id.x];
     AnimatedInstance output;
@@ -219,4 +213,13 @@ void main(uint3 id: SV_DispatchThreadID) {
     float4 before[3];
     pose(frame, record, frame->previousTime, before);
     for (int row = 0; row < 3; row++) frame->previousTransforms[id.x * 3 + row] = before[row];
+}
+
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void main(uint3 id: SV_DispatchThreadID, uint lane: SV_GroupIndex) {
+    Frame* frame = push.frame;
+    openLists(lane);
+    animate(frame, id);
+    if (frame->raster != nullptr) closeLists(frame->raster->candidates, lane);
 }

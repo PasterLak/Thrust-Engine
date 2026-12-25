@@ -24,6 +24,7 @@ const RADIUS_STEPS: f32 = 4.0;
 const CASTER_ROOM: f32 = 150.0;
 const PERIODS: [u32; CASCADES] = [1, 2, 4];
 const TURNS: [u32; CASCADES] = [0, 0, 1];
+const PACES: [f32; CASCADES] = [1.0 / 120.0, 1.0 / 60.0, 1.0 / 30.0];
 const SLOW_FRAME: f32 = 0.02;
 const DRIFT: f32 = 0.04;
 const MARGIN: f32 = 1.0 + DRIFT;
@@ -58,6 +59,7 @@ pub(crate) struct Shadows {
     pub maps: [ImageId; VIEWS],
     head: ShadowHead,
     centers: [Vec3; CASCADES],
+    waited: [f32; CASCADES],
     fresh: bool,
 }
 
@@ -156,6 +158,7 @@ impl Shadows {
             maps,
             head,
             centers: [Vec3::ZERO; CASCADES],
+            waited: [0.0; CASCADES],
             fresh: true,
         })
     }
@@ -167,12 +170,14 @@ impl Shadows {
         for index in 0..CASCADES {
             let ball = surround(data, edges[index], edges[index + 1]);
             let moved = (ball.center - self.centers[index]).length() > ball.radius * DRIFT;
-            let turn = data.index % PERIODS[index] == TURNS[index];
+            self.waited[index] += data.delta;
+            let turn = data.index % PERIODS[index] == TURNS[index] && self.waited[index] >= PACES[index];
             let waits = !turn && data.delta < SLOW_FRAME;
             if waits && !every && !moved {
                 self.head.views[index].due = 0;
                 continue;
             }
+            self.waited[index] = 0.0;
             self.centers[index] = ball.center;
             self.head.views[index] = look_along(data.light_direction, ball, self.maps[index].slot());
         }

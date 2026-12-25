@@ -17,6 +17,10 @@ Hit drawnHit(Frame* frame, uint2 pixel, float3 direction) {
     hit.instance = found.instance;
     hit.toWorld = float3x4(instance.rows[0], instance.rows[1], instance.rows[2]);
     Triangle triangle = Triangle(frame->geometries[hit.geometry], hit.primitive);
+#ifdef THRUST_DIRECT
+    held = triangle;
+    holding = true;
+#endif
     float3 a = place(instance.rows, triangle.a.position) - frame->eye;
     float3 ab = mul(float3x3(hit.toWorld), triangle.b.position - triangle.a.position);
     float3 ac = mul(float3x3(hit.toWorld), triangle.c.position - triangle.a.position);
