@@ -2,7 +2,7 @@
 
 static const float VACUUM_EXPOSURE = 0.24;
 
-float measured(Frame* frame) {
+float averageLight(Frame* frame) {
     float sum = 0.0;
     float weight = 0.0;
     for (int y = 0; y < 24; y++) {
@@ -14,7 +14,27 @@ float measured(Frame* frame) {
             weight += w;
         }
     }
-    float average = exp2(sum / weight);
+    return exp2(sum / weight);
+}
+
+float adapted(Frame* frame) {
+    static const float COMFORT = 0.0022;
+    float2 range = frame->interior.adaptation;
+    if (range.y <= range.x) return 1.0;
+    float seen = averageLight(frame) * max(frame->studioExposure, 1e-4);
+    float target = clamp(pow(COMFORT / max(seen, 1e-5), 0.3), range.x, range.y);
+    float before = frame->exposure[2];
+    if (frame->reset != 0 || !(before > 0.0)) return target;
+    float rate = target > before ? 0.45 : 2.2;
+    return lerp(before, target, 1.0 - exp(-frame->delta * rate));
+}
+
+float measured(Frame* frame) {
+    if (INTERIOR) {
+        frame->exposure[2] = adapted(frame);
+        return frame->studioExposure * frame->exposure[2];
+    }
+    float average = averageLight(frame);
     float target = clamp(0.4 * (1.0 + (0.7 + 0.8 * frame->rain) * frame->night) * pow(average, -0.72), 0.12, 20.0);
     if (frame->globeCount > 0) target = pow(target, frame->air) * pow(VACUUM_EXPOSURE, 1.0 - frame->air);
     if (STUDIO) target = frame->studioExposure;

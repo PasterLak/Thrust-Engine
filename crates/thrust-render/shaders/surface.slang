@@ -188,8 +188,8 @@ float3 meadowTint(Frame* frame, float2 p) {
 float2 reliefOffset(Frame* frame, Material material, float2 uv, float3 view, float3 alongU, float3 alongV, float3 normal, float lod) {
     float3 local = float3(dot(view, alongU) / max(dot(alongU, alongU), 1e-9), dot(view, alongV) / max(dot(alongV, alongV), 1e-9),
                           max(-dot(view, normal), 0.18));
-    const float DEPTH = 0.085;
-    const int STEPS = 22;
+    const float DEPTH = INTERIOR ? frame->interior.relief : 0.085;
+    const int STEPS = INTERIOR ? 14 : 22;
     float2 stride = local.xy / local.z * DEPTH / STEPS;
     float level = 1.0;
     float2 current = uv;

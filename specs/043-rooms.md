@@ -13,6 +13,10 @@ Closed, dark rooms at night, lit by lamps, candles, fire and a torch in the hand
 
 ## Finishes
 Material flags of rooms: `LACQUER` wood, `TILES`, `PUDDLES`, `VARNISH` on polished floors, `FABRIC`, `THIN` cloth that lets light through, `FILM` for a television, `FLAME` for a burning card, `PANE` for thin glass without a body. `verge` holds the opacity of a pane, the seconds of a film and the height of puddles and stains. Patterns stay fixed in the world when the origin shifts.
+- `AGED` lays stains, cracks, streaks, loose wallpaper above 1.12 m, dust and crumbs over the shell of a room (`ageing.slang`). It expects the floor at height 0 and walls of 3 m.
+- `WEB` together with `PANE` draws a cobweb. The texture coordinates are metres from its hub.
+- `RELIEF` uses `Material::height`, white is the surface and black lies `Interior::relief` metres below.
+- `Interior::adaptation` is the range by which the eye changes the exposure, quickly down and slowly up. Equal values turn it off.
 
 ## Direct light
 `Lighting::Direct` draws rooms with clusters and without rays. It is a plain classic picture: no finishes, no reflections, panes and flames are dithered.

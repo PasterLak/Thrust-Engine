@@ -29,9 +29,9 @@ pub(crate) struct InteriorData {
     specks: f32,
     first_lamp: u32,
     pub lamp_atlas: u32,
-    padding: u32,
+    relief: f32,
     pub shadows: u64,
-    spare: [u32; 2],
+    adaptation: [f32; 2],
 }
 
 pub(crate) struct Rooms {
@@ -90,6 +90,8 @@ impl Rooms {
             heat: interior.heat,
             chroma: interior.chroma,
             specks: interior.specks,
+            relief: interior.relief,
+            adaptation: interior.adaptation,
             first_lamp: first_lamp as u32,
             ..data.interior
         };

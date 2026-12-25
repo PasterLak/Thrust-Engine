@@ -1,6 +1,7 @@
 #ifndef THRUST_COATING
 #define THRUST_COATING
 #include "surface.slang"
+#include "ageing.slang"
 
 float2 filmUv(Frame* frame, Material material, float2 uv) {
     float2 grid = float2(material.base & 0xffff, material.base >> 16);
@@ -165,6 +166,7 @@ void applyFinish(Frame* frame, inout Surface surface, Material material, float c
     }
     if (cloth) applyFabric(surface, material.sheen, cone);
     if (!finished(finish, FINISH_LACQUER | FINISH_TILES | FINISH_PUDDLES | FINISH_PANE | FINISH_FILM)) applyPolish(surface, material);
+    if (finished(finish, FINISH_AGED)) applyAge(surface, cone);
 }
 
 #endif
