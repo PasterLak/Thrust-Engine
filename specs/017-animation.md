@@ -24,6 +24,14 @@ Characters with skeletons and morph targets. Poses are computed headless on the 
 - `Mask` gives each joint a share: `blend_masked` for a layer such as an upper body, `add` for the difference between two poses.
 - `Retarget` carries a pose to another skeleton by the turn from the rest pose. Both rest poses must have the same stance.
 
+## Motion matching
+For recordings instead of hand-made states: the engine picks the moment of the recordings that fits best.
+- `Library::new` reads clips (`Shot`, looped or not) 30 times a second: the path and the facing at 0.33, 0.67 and 1 s ahead (`GLANCES`), places and speeds of the feet, speed of the hips. Each group is divided by its spread and multiplied by its share in `Weights`.
+- `Matcher::advance` takes the wanted `Way` in the space of the actor. Ten times a second, and at once when the wish changes suddenly, it looks for the nearest moment, and changes with the fade of `Player` only when that beats the clip it plays by 8 %. `Way::toward` makes a way from the speed now, the wanted speed and the wanted facing.
+- `Matcher::planted` goes to `Pose::grip`.
+- 128 bytes for each moment and 14.5 us for a search in 5.3 minutes of recordings (9627 moments, i7-12700K). Boxes around 16 moments skip most of them.
+- The library holds no pose, clips stay where they are and may be packed. A recording should hold starts, stops and turns. Without them the matcher still changes, but the fade has to hide it.
+
 ## Inverse kinematics
 All places are in the space of the actor. Each solver places the joints it needs and works on top of any pose, with a weight.
 - `Pose::reach` bends a `Limb` of two bones to a `Goal`, exact, with a direction for the knee or elbow and an easing before full length, so it does not snap straight.

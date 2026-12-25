@@ -23,7 +23,7 @@ A person that walks, runs, jumps, falls and gets up in any game or editor, with 
 Made by code at start: two smooth meshes, 17 joints, no files and no foreign licence. `without_meshes` is for servers. `scene_mesh`, `skin` and `materials` fit every renderer.
 
 ## Limits
-- A step costs 2.8 us on an i7-12700K, the mannequin takes 10 ms to build and has 36 000 triangles (`third_person`).
+- A step costs 4.1 us on an i7-12700K, the mannequin takes 10 ms to build and has 36 000 triangles (`third_person`).
 - One body shape. Other models need the same joint names.
 - Getting up is one movement for all lying poses.
 

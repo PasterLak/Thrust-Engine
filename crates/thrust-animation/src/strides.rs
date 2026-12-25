@@ -149,65 +149,22 @@ impl Stride {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::person;
-    use crate::{Grip, Limb, Motion, Player, State, joint_named};
-    use thrust_asset::{Channel, Clip, Interpolation, Track};
+    use crate::testing::{Walk, person};
+    use crate::{Grip, Limb, Motion, Player, State};
+    use thrust_asset::Clip;
     use thrust_core::math::{Affine3A, vec3};
 
-    const KEYS: usize = 48;
     const FRAME: f32 = 1.0 / 60.0;
 
     fn walk(velocity: Vec2, duration: f32, stance: f32, begin: f32, rooted: bool) -> Clip {
-        let skeleton = person();
-        let feet = ["ankle", "other_ankle"].map(|name| joint_named(&skeleton, name).unwrap());
-        let legs = feet.map(|foot| Limb::new(&skeleton, foot, Vec3::Z).unwrap());
-        let reach = velocity * duration * stance;
-        let poses: Vec<Pose> = (0..=KEYS)
-            .map(|key| {
-                let share = key as f32 / KEYS as f32;
-                let mut pose = Pose::rest(&skeleton);
-                pose.joints[0].position.y = 0.82;
-                for (side, leg) in legs.iter().enumerate() {
-                    let phase = (share + begin + side as f32 * 0.5).fract();
-                    let (along, lift) = if phase < stance {
-                        (0.5 - phase / stance, 0.0)
-                    } else {
-                        let part = (phase - stance) / (1.0 - stance);
-                        (part - 0.5, (part * std::f32::consts::PI).sin() * 0.15)
-                    };
-                    let place = reach * along;
-                    let across = if side == 0 { 0.1 } else { -0.1 };
-                    let goal = crate::Goal::at(vec3(across + place.x, 0.1 + lift, place.y));
-                    pose.reach(&skeleton, leg, &goal);
-                }
-                if rooted {
-                    let gone = velocity * duration * share;
-                    pose.joints[0].position += vec3(gone.x, 0.0, gone.y);
-                }
-                pose
-            })
-            .collect();
-        let track = |joint, channel| Track {
-            joint,
-            times: (0..=KEYS)
-                .map(|key| key as f32 / KEYS as f32 * duration)
-                .collect(),
-            interpolation: Interpolation::Linear,
-            channel,
-        };
-        let mut tracks: Vec<_> = (0..skeleton.joints.len())
-            .map(|joint| {
-                let turns = poses.iter().map(|pose| pose.joints[joint].rotation);
-                track(joint, Channel::Rotation(turns.collect()))
-            })
-            .collect();
-        let places = poses.iter().map(|pose| pose.joints[0].position).collect();
-        tracks.push(track(0, Channel::Position(places)));
-        Clip {
-            name: String::new(),
+        crate::testing::walk(&Walk {
+            velocity,
             duration,
-            tracks,
-        }
+            stance,
+            begin,
+            rooted,
+            turn: 0.0,
+        })
     }
 
     #[test]
