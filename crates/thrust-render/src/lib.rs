@@ -29,6 +29,7 @@ mod sheet;
 mod shifting;
 mod shroud;
 mod skins;
+mod soil;
 mod sprites;
 mod streaming;
 mod studio;
@@ -49,9 +50,10 @@ pub use renderer::{
 pub use ripples::{MOST_STIRRERS, Stirrer};
 pub use ruts::{Rut, Ruts, RutsDesc};
 pub use scene::{
-    Beam, Board, Burst, Canvas, Decal, Globe, GuiseRoom, Haze, Impact, Instance, Lamp, LightSource, Material,
-    MaterialFlags, Motion, Panel, ParticleKind, ParticleRoom, ParticleShape, Ring, Room, SceneDesc,
-    SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Space, Spot, Studio, View, Visibility,
+    Beam, Board, Burst, Canvas, Decal, Globe, Ground, GroundLook, GuiseRoom, Haze, Impact, Instance, Lamp,
+    LightSource, Material, MaterialFlags, Motion, Panel, ParticleKind, ParticleRoom, ParticleShape, Relief,
+    Ring, Room, Rough, SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Space, Spot, Studio,
+    View, Visibility,
 };
 pub use settings::{Lighting, PictureFilter, Settings, Shadows, Upscaler};
 pub use sheet::{MAX_MARKS, Shape, Sheet, Sprite, Style};

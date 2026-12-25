@@ -98,10 +98,11 @@ impl Guides {
     pub fn new(
         gpu: &mut Gpu,
         mut list: GuideList,
-        [room, crowd]: [usize; 2],
+        [room, ground, crowd]: [usize; 3],
         (shapes, guises): (Vec<Option<Shape>>, Vec<Shape>),
     ) -> Result<Self> {
         let spawned = list.reserve(room);
+        list.reserve(ground);
         let members = list.reserve(crowd);
         let size = (list.records.len().max(1) * size_of::<GuideRecord>()) as u64;
         Ok(Self {

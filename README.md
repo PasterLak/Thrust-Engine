@@ -61,7 +61,7 @@ Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3
 | **Physics** | Rigid bodies on top of Rapier, buoyancy, a walking capsule, deterministic cloth |
 | **Animation** | glTF skeletons and morph targets on the GPU, smooth states, layers, root motion, inverse kinematics for limbs, feet and gaze, spring bones, retargeting, ragdolls with muscles, compressed clips. Crowds of thousands that share poses and coarser bodies with distance |
 | **Navigation** | Walkable ground from collision meshes in tiles that can be rebuilt while the game runs, ways with jumps and costly areas, crowds that avoid each other and gather, sight, patrol, flight and search |
-| **Large worlds** | Exact places at any distance and an origin that moves without a visible jump, for physics, cloth, sound and the Vulkan and OpenGL renderers. Planets, moons, rings and suns at true size and distance in both. With OpenGL also landing from orbit to the ground without a loading screen, shadows of mountains, and the gravity of each body |
+| **Large worlds** | Exact places at any distance and an origin that moves without a visible jump, for physics, cloth, sound and the Vulkan and OpenGL renderers. Planets, moons, rings and suns at true size and distance, and landing from orbit to the ground without a loading screen, with shadows of mountains and the gravity of each body |
 | **Assets** | glTF import, texture compression, mesh simplification, disk cache |
 | **Input** | Keyboard, mouse, touch and up to four gamepads |
 | **Audio** | Low-latency output, clips and procedural sound. Up to hundreds of sounds around the head for headphones and VR, with Doppler shift, dull behind walls, heard from open doors, echo by size and material of the room |

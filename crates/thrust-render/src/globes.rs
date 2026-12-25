@@ -26,6 +26,10 @@ impl Globes {
         self.table.space()
     }
 
+    pub fn slot(&self, globe: usize) -> usize {
+        self.table.slot(globe)
+    }
+
     pub fn count(&self) -> u32 {
         self.table.count() as u32
     }

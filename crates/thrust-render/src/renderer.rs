@@ -7,6 +7,7 @@ mod enlarging;
 mod eyes;
 mod framing;
 mod inhabitants;
+mod landing;
 mod moving;
 mod output;
 mod pace;
@@ -372,6 +373,9 @@ impl Renderer {
         if let Some(scene) = &mut self.scene {
             scene.textures.set_budget(gpu, self.settings.texture_budget);
             scene.textures.prepare(gpu)?;
+        }
+        self.follow_ground(gpu, cameras[0].eye, false)?;
+        if let Some(scene) = &mut self.scene {
             scene.guides.upload(gpu)?;
             scene.placement.upload(gpu)?;
             scene.lamps.prepare();
@@ -393,6 +397,7 @@ impl Renderer {
         if let Some(globes) = &mut self.globes {
             globes.upload(gpu, self.origin.place(cameras[0].eye))?;
         }
+        self.upload_ground(gpu)?;
         if let Some(quads) = &mut self.quads {
             quads.upload(gpu)?;
         }

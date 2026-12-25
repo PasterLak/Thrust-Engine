@@ -84,7 +84,7 @@ fn main() -> Result<()> {
         let expected = globes[index].angle(shot.eye).tan() * scale * 2.0;
         let mut shining = globes.clone();
         shining[index].glow = Vec3::splat(2.0);
-        shining[index].air_depth = 0.0;
+        shining.iter_mut().for_each(|globe| globe.air_depth = 0.0);
         let settings = stage.renderer.settings();
         let plain = Settings {
             lens_flare: false,

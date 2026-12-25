@@ -7,6 +7,7 @@ use crate::clusters::ClusterBuffers;
 use crate::frame::{FrameData, PushData};
 use crate::quads::QuadPush;
 use crate::ruts::Press;
+use crate::soil::{self, Soil};
 use crate::sprites::Layer;
 use thrust_core::Result;
 use thrust_core::bytemuck::bytes_of;
@@ -34,6 +35,10 @@ pub(super) enum Work {
         push: PushData,
     },
     SkinRefit,
+    Soil {
+        push: PushData,
+    },
+    SoilShapes,
     SpawnParticles {
         push: PushData,
     },
@@ -106,6 +111,20 @@ impl Renderer {
                     (push, [job.groups, 1])
                 });
                 commands.dispatch_each(name, self.pipelines.compute(Shader::Skin)?, jobs);
+                Ok(())
+            }
+            Work::Soil { push } => {
+                let soil = self.scene.as_ref().and_then(|scene| scene.soil.as_ref());
+                let jobs = (0..soil.map_or(0, Soil::jobs))
+                    .map(|source| (PushData { source, ..*push }, [soil::GROUPS, 1]));
+                commands.dispatch_each(name, self.pipelines.compute(Shader::Soil)?, jobs);
+                Ok(())
+            }
+            Work::SoilShapes => {
+                if let Some(soil) = self.scene.as_ref().and_then(|scene| scene.soil.as_ref()) {
+                    commands.rebuild_shapes("soil_build", &soil.builds);
+                    commands.refit_blas("soil_refit", &soil.refits);
+                }
                 Ok(())
             }
             Work::SkinRefit => {

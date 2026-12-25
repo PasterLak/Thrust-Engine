@@ -13,7 +13,7 @@ const WORKERS: usize = 3;
 const JOBS: usize = 12;
 const FACES: usize = 6;
 const MOST_WISHES: usize = 256;
-const SMALLEST_REACH: f64 = 1.8;
+const SMALLEST_REACH: f64 = 1.1;
 const DEEPEST: u8 = 24;
 
 #[derive(Clone, Copy, Debug)]
@@ -372,10 +372,18 @@ mod tests {
 
     #[test]
     fn a_landing_shows_every_place_once_and_stays_in_its_limit() {
+        [1280, 512].into_iter().for_each(land);
+    }
+
+    fn land(patches: usize) {
         let relief = Rough::earth(RADIUS, 3);
         let up = DVec3::new(0.1, 1.0, 0.05).normalize();
         let floor = RADIUS + relief.height(up, 1.0);
-        let mut forest = Forest::new(Ground::new(0, Arc::new(relief)), RADIUS).expect("forest");
+        let ground = Ground {
+            patches,
+            ..Ground::new(0, Arc::new(relief))
+        };
+        let mut forest = Forest::new(ground, RADIUS).expect("forest");
         for height in [4.0e7, 4.0e5, 2.0e4, 900.0, 2.0] {
             let eye = up * (floor + height);
             forest.finish(eye, |_, _| Ok(())).expect("patches");

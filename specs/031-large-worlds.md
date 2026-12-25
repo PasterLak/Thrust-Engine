@@ -1,13 +1,13 @@
 # 031 Large worlds
 
-Status: places, physics, cloth, characters and the raster renderers are built and tested with OpenGL, globes in the sky and landing on them too. `thrust-render` moves its origin and draws globes, ground is missing there. Metal has neither. Answers Q5 of `decisions.md`.
+Status: places, physics, cloth, characters and `thrust-render` and the raster renderers are built, globes in the sky and landing on them too. The raster part is tested with OpenGL. Metal has neither globes nor ground. Answers Q5 of `decisions.md`.
 
 ## Goal
 A world without edges. The picture and the physics are as exact a million kilometres from the centre as at the centre, and a solar system fits at its true size.
 
 ## Where precision is lost
 - A 32 bit number has steps of 0.5 mm at 4 km, 8 mm at 100 km and 6 cm at 1000 km. Scenes, shaders, ray tracing structures and physics all use them.
-- Rays end at 20 km (`FAR` in `common.slang`), so nothing larger or farther can be seen.
+- Rays ended at 20 km, so nothing larger or farther could be seen. `FAR` in `common.slang` is now 100 000 km, farther things are globes in the sky.
 - Noise, fog, kept light and lamp cells are found by world position, so they jump when positions change their meaning.
 
 ## Exact places
@@ -36,9 +36,10 @@ A world without edges. The picture and the physics are as exact a million kilome
 - Globes are drawn with the sky, near ones cover far ones, throw shadows on each other and on their ring. A globe below one pixel keeps its brightness as a point. All distances get the same light, as an adapted eye sees it.
 - The scene keeps +Y as up, so a landing place lies on the side of the globe that looks to +Y.
 - `Ground` gives a globe a real surface: `Renderer::set_ground` takes the globe and a `Relief`, which returns height and colour for a direction and a cell size. `Rough` is a ready one with land, mountains, hills and sea.
-- `Forest` halves the six sides of a cube around the globe into patches of 32 by 32 cells by distance. Three threads build them in `f64`, each patch keeps small numbers around its own centre. The pool is fixed (1280 patches, 50 MB), the oldest unseen patch goes first. When it is full, the reach of fine patches shrinks.
+- `Forest` halves the six sides of a cube around the globe into patches of 32 by 32 cells by distance. Three threads build them in `f64`, each patch keeps small numbers around its own centre. The pool is fixed (1280 patches, 50 MB), the oldest unseen patch goes first. When it is full, the reach of fine patches shrinks, so a pool of 512 still shows the finest ground under the eye.
 - A patch slides to the shape of its parent before it is replaced, so there are no jumps and no cracks. A missing patch leaves its parent visible, skirts close the gap. `finish_ground` waits for all patches after a jump of the camera.
 - Ground beyond 3 km is drawn first with its own depth range, then the sky, then the depth is cleared for the scene. The near layer reaches 6 km, so both overlap.
+- In `thrust-render` the pool is reserved by `SceneDesc::ground_patches`, because every patch has its own ray tracing structure and instance. The GPU slides the vertices (`soil.slang`) and builds a structure again when its patch is new. While a patch only slides, the structure is refitted. Patches that keep their shape cost nothing. One patch takes 0.2 MB, most of it the structure: 1024 patches need 194 MB. Shadows, reflections and bounced light see the ground without extra maps.
 - `Ground::above` tells how high a place is above the ground. `RigidBodies::follow_ground` with `GroundTiles` keeps at most 64 colliders of 32 by 32 m around the given places, so bodies roll on the same ground that is drawn (within 2 cm).
 - The ground throws shadows: near ones into the cascades, far ones into one map of 2048 by 2048 (8 MB, only with a ground) over at least 16 km around the eye. It is drawn again when the eye has moved 4 % of its reach, the star has moved or new patches have come. Things in the scene stand in the shadow of a mountain too. Cost 0.1 to 0.2 ms.
 - `Globe::pull` gives the gravity at a place, `RigidBodies::set_pull` and `Cloth::set_pull` take it. `Doll` keeps the gravity of the foreign set, the character has its own in `Settings::gravity`. The character and its camera still stand along +Y.
@@ -59,3 +60,4 @@ A world without edges. The picture and the physics are as exact a million kilome
 - `cargo run --release -p thrust-gl --example solar_system`: sizes on the screen agree with the angles computed in `f64` within 1 % and 1.5 pixels, from the ground of the Earth to Neptune.
 - `cargo run --release -p thrust-render --example traced_planets` checks the same views with ray tracing within 1 % and 2 pixels.
 - `cargo run --release -p thrust-gl --example landing`: from 400 km down to 1.8 m on an earth and a moon. Between two frames of a descent the picture changes by less than 1 of 255. With `--measure` a frame takes 1.3 to 3.3 ms at 1280x720 on an RTX 3060 Ti, and all patches after a jump are there within 0.2 s.
+- `cargo run --release -p thrust-render --example traced_landing` makes the same flight with ray tracing and a pool of 1024, with zero validation messages. A moved origin changes the picture by less than 0.2 of 255 more than two frames without one. With `--measure` and 1280 patches a frame takes 2.2 to 5.2 ms on the same card, up to 0.8 ms of it for sliding patches while landing.

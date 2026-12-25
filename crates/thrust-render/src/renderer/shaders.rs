@@ -47,6 +47,7 @@ pub(super) enum Shader {
     ShadePlain,
     Smooth,
     Skin,
+    Soil,
     ParticleSpawn,
     ParticleStep,
     Glass,
@@ -62,7 +63,7 @@ pub(super) enum Shader {
     Between,
 }
 
-pub(super) const COMPUTE: [&str; 52] = [
+pub(super) const COMPUTE: [&str; 53] = [
     "sky_map",
     "gbuffer",
     "lighting",
@@ -102,6 +103,7 @@ pub(super) const COMPUTE: [&str; 52] = [
     "shade_plain",
     "smooth",
     "skin",
+    "soil",
     "particle_spawn",
     "particle_step",
     "glass",

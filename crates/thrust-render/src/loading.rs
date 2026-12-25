@@ -8,8 +8,9 @@ use crate::live::{Live, LiveBuffers};
 use crate::materials::NO_TEXTURE;
 use crate::particles::Particles;
 use crate::placement::Placement;
-use crate::scene::{Instance, MaterialFlags, Motion, SceneDesc, SceneMesh, SceneStats};
+use crate::scene::{Instance, Material, MaterialFlags, Motion, SceneDesc, SceneMesh, SceneStats};
 use crate::skins::{Actors, Cast, skins_by_mesh};
+use crate::soil::Soil;
 use crate::streaming::TextureStreamer;
 use crate::tracks::{Lawn, Tracks, pool};
 use std::iter::repeat_n;
@@ -45,6 +46,7 @@ pub(crate) struct Scene {
     pub actors: Actors,
     pub first_guise: usize,
     pub live: Option<Live>,
+    pub soil: Option<Soil>,
     pub tracks: Option<Tracks>,
     pub clusters: Option<ClusterBuffers>,
     pub stats: SceneStats,
@@ -140,7 +142,14 @@ impl Scene {
             vec![Vec::new(); desc.meshes.len()]
         };
         let mut uploader = gpu.uploader()?;
-        let textures = TextureStreamer::new(gpu, &mut uploader, &desc.materials, store, desc.room.materials)?;
+        let mut materials = desc.materials.clone();
+        if desc.ground_patches > 0 {
+            materials.push(Material {
+                flags: MaterialFlags::SOIL,
+                ..Material::default()
+            });
+        }
+        let textures = TextureStreamer::new(gpu, &mut uploader, &materials, store, desc.room.materials)?;
         let mut geometry = Geometry::default();
         let mut first_records = Vec::with_capacity(desc.meshes.len());
         for (index, (mesh, clusters)) in desc.meshes.iter().zip(&clusters).enumerate() {
@@ -234,11 +243,13 @@ impl Scene {
             });
         }
         let first_member = guides.len() + desc.room.instances;
-        instances.extend((0..desc.crowd).map(|member| InstanceRecord {
-            kind: 5,
-            motion: [(first_member + member) as f32, 0.0, 0.0, 0.0],
-            ..InstanceRecord::zeroed()
-        }));
+        instances.extend(
+            (0..desc.ground_patches + desc.crowd).map(|member| InstanceRecord {
+                kind: 5,
+                motion: [(first_member + member) as f32, 0.0, 0.0, 0.0],
+                ..InstanceRecord::zeroed()
+            }),
+        );
         let placed = instances.len();
         instances.resize(placed + desc.room.instances, InstanceRecord::zeroed());
         let shapes: Vec<_> = blases
@@ -300,6 +311,16 @@ impl Scene {
         } else {
             Some(Tracks::new(gpu, lawns, &grass, first)?)
         };
+        let soil = match desc.ground_patches {
+            0 => None,
+            room => Some(Soil::new(
+                gpu,
+                room,
+                first_member,
+                desc.materials.len(),
+                &mut geometry.records,
+            )?),
+        };
         let parts = geometry.records.len();
         geometry
             .records
@@ -357,7 +378,13 @@ impl Scene {
             stirred: Vec::with_capacity(geometry.flexible.len()),
             flexible: geometry.flexible,
             poses: geometry.poses,
-            guides: Guides::new(gpu, guides, [desc.room.instances, desc.crowd], (shapes, guises))?,
+            guides: Guides::new(
+                gpu,
+                guides,
+                [desc.room.instances, desc.ground_patches, desc.crowd],
+                (shapes, guises),
+            )?,
+            soil,
             actors,
             first_guise: still,
             windowed: MaterialFlags::needs(desc).contains(MaterialFlags::WINDOW),
@@ -375,7 +402,8 @@ impl Scene {
 
 impl Scene {
     pub fn rasterizes(&self) -> bool {
-        let whole = self.live.is_none() && self.actors.is_empty() && !self.textures.glassy();
+        let whole =
+            self.live.is_none() && self.soil.is_none() && self.actors.is_empty() && !self.textures.glassy();
         whole && self.clusters.is_some()
     }
 
