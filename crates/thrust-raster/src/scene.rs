@@ -1,10 +1,11 @@
 use crate::actors::{Actor, Actors, Rest};
-use crate::backend::{Backend, BufferKind, BufferUse};
+use crate::backend::{Backend, BufferKind, BufferUse, Filter, Pixels, TextureLayout};
 use crate::lamps::Lamps;
 use crate::materials::Materials;
 use crate::meshes::Meshes;
 use crate::quality::Quality;
 use crate::ranges::Slots;
+use crate::shelter::Shelter;
 use crate::world::World;
 use thrust_asset::{AssetStore, Vertex};
 use thrust_core::math::Affine3A;
@@ -19,6 +20,8 @@ pub(crate) struct Scene<B: Backend> {
     pub actors: Actors<B>,
     pub world: World<B>,
     pub lamps: Lamps,
+    pub shelter: Shelter,
+    pub shelter_map: B::Texture,
     pub visible: Vec<B::Buffer>,
     material_slots: Slots,
     mesh_slots: Slots,
@@ -53,7 +56,16 @@ impl<B: Backend> Scene<B> {
             .instances
             .iter()
             .map(|instance| counts.get(instance.mesh).copied().unwrap_or(0));
+        let shelter = if quality.roofs && !quality.studio && device.limits().shelter {
+            Shelter::new(desc)
+        } else {
+            Shelter::default()
+        };
+        let pixels = shelter.pixels();
+        let layout = TextureLayout::plain(Pixels::Rgba8, shelter.size(), Filter::Exact, Some(&pixels));
         let mut scene = Self {
+            shelter_map: device.texture(layout)?,
+            shelter,
             stats: SceneStats {
                 unique_triangles: counts.iter().sum(),
                 instanced_triangles: instanced.sum(),
@@ -201,6 +213,7 @@ impl<B: Backend> Scene<B> {
             + self.meshes.buffer_bytes()
             + self.actors.bytes()
             + B::texture_bytes(self.world.map())
+            + B::texture_bytes(&self.shelter_map)
             + visible
     }
 
@@ -209,6 +222,7 @@ impl<B: Backend> Scene<B> {
         self.meshes.delete(device);
         self.actors.delete(device);
         self.world.delete(device);
+        device.delete_texture(self.shelter_map);
         for buffer in self.visible {
             device.delete_buffer(buffer);
         }

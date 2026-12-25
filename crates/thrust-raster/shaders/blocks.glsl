@@ -48,6 +48,8 @@ BLOCK(Frame) {
     float edges;
     PACKED axis;
     float lampCount;
+    vec4 shelterPlace;
+    vec4 shelterSize;
     PACKED studioSky;
     float pitGlow;
     PACKED studioAmbient;

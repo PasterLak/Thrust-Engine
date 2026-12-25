@@ -29,6 +29,7 @@ constant int LAMP_LAYERS [[function_constant(5)]];
 constant bool LAYERED [[function_constant(6)]];
 constant bool STUDIO = false;
 constant bool VEIL = false;
+constant bool SHELTER = false;
 
 constant float NEAR = 0.1;
 constant float FAR = 6000.0;

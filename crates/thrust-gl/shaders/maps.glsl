@@ -5,6 +5,7 @@ uniform sampler2D skyMap;
 uniform sampler2D sourceMap;
 uniform sampler2DArrayShadow shadowMap;
 uniform usampler2D cellMap;
+uniform sampler2D shelterMap;
 
 vec4 albedoTexel(vec2 uv) {
     return texture(albedoMap, uv);
@@ -36,6 +37,10 @@ vec4 overlayTexel(vec2 uv) {
 
 float shadowTexel(int layer, vec3 spot) {
     return texture(shadowMap, vec4(spot.xy, float(layer), spot.z));
+}
+
+vec4 shelterTexel(ivec2 spot) {
+    return texelFetch(shelterMap, spot, 0);
 }
 
 uvec4 cellTexel(ivec2 spot) {

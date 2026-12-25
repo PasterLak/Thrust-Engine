@@ -61,6 +61,7 @@ impl Backend for OpenGl {
             hides_covered: can.embedded,
             exact_timer: !cfg!(target_os = "macos"),
             studio: true,
+            shelter: true,
         }
     }
 
@@ -145,6 +146,7 @@ impl Backend for OpenGl {
         device.bind_block(Block::Lamps, frame.lamps(), 0, size_of::<LampData>());
         device.bind_texture(Unit::Sky, frame.sky());
         device.bind_texture(Unit::Cells, frame.cells());
+        device.bind_texture(Unit::Shelter, frame.shelter());
         device.bind_texture(Unit::Instances, frame.instances());
         let [bones, morphs] = frame.bones_and_morphs();
         device.bind_texture(Unit::Bones, bones);

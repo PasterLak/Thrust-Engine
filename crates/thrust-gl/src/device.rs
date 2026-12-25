@@ -14,7 +14,7 @@ use thrust_platform::{GlContext, GlFlavor};
 use thrust_raster::backend::{BufferKind, BufferUse};
 
 const BLOCKS: [&str; 3] = ["Frame", "Surface", "Lamps"];
-const SAMPLERS: [&str; 10] = [
+const SAMPLERS: [&str; 11] = [
     "albedoMap",
     "armMap",
     "normalMap",
@@ -25,6 +25,7 @@ const SAMPLERS: [&str; 10] = [
     "boneMap",
     "morphMap",
     "sourceMap",
+    "shelterMap",
 ];
 const TIMERS: usize = 4;
 const SHOWN_MESSAGES: u32 = 20;
@@ -48,6 +49,7 @@ pub(crate) enum Unit {
     Bones,
     Morphs,
     Source,
+    Shelter,
 }
 
 pub struct Buffer {

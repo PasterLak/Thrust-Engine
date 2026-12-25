@@ -51,6 +51,7 @@ pub struct FrameData {
     edges: f32,
     axis: Vec3,
     lamps: f32,
+    shelter: [[f32; 4]; 2],
     studio: StudioData,
 }
 
@@ -92,6 +93,7 @@ pub(crate) struct FrameInput<'a, B: Backend> {
     pub time: f32,
     pub edges: f32,
     pub lamps: usize,
+    pub shelter: [[f32; 4]; 2],
     pub environment: &'a Environment,
     pub sky: &'a Sky,
     pub light: &'a SkyLight<B>,
@@ -166,6 +168,7 @@ impl FrameData {
             edges: input.edges,
             axis: eye.axis(),
             lamps: input.lamps as f32,
+            shelter: input.shelter,
             studio: StudioData::new(input.studio),
             ..data
         }
@@ -192,6 +195,10 @@ impl<'a, B: Backend> Frame<'a, B> {
 
     pub fn cells(&self) -> &'a B::Texture {
         &self.copy.cells
+    }
+
+    pub fn shelter(&self) -> &'a B::Texture {
+        &self.scene.shelter_map
     }
 
     pub fn sky(&self) -> &'a B::Texture {

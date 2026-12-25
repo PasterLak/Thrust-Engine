@@ -9,6 +9,8 @@ pub const CELLS: [usize; 3] = [16, 9, 16];
 const NEAR: f32 = 0.5;
 const FAR: f32 = 120.0;
 const EMPTY: u8 = 255;
+const BRIGHTNESS: Vec3 = Vec3::new(0.2126, 0.7152, 0.0722);
+const LIT: f32 = 0.22;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -78,6 +80,18 @@ impl Lamps {
         let place = self.sources.get_mut(self.first + lamp);
         *place.ok_or_else(|| Error::new("render.unknown", "unknown lamp"))? = *look;
         Ok(())
+    }
+
+    pub fn level(&self, place: Vec3, night: f32) -> f32 {
+        let shares = self.sources.iter().map(|lamp| {
+            let squared = lamp.position.distance_squared(place);
+            let ratio = squared / (lamp.radius * lamp.radius);
+            let window = (1.0 - ratio * ratio).max(0.0);
+            let shown = if lamp.night_only { night } else { 1.0 };
+            let color = lamp.color.dot(BRIGHTNESS) * beam(lamp).0;
+            color * shown * window * window / (squared + 1.5)
+        });
+        shares.sum::<f32>() * LIT
     }
 
     pub fn assign(&mut self, eye: &Eye, volume: &Volume, night: f32) {

@@ -57,7 +57,7 @@ pub(crate) fn paint_source(embedded: bool) -> Source {
 pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
     let defines = |kind: &str, shadow: bool, look: Look| {
         format!(
-            "#define {kind}\nconst bool SHADOW = {shadow};\nconst bool SKINNED = {};\nconst bool CUTOUT = {};\nconst bool NORMAL_MAP = {};\nconst bool LAYERED = {};\nconst int CASCADES = {};\nconst int SHADOW_TAPS = {};\nconst int LAMP_LAYERS = {};\nconst bool STUDIO = {};\nconst bool VEIL = {};\n",
+            "#define {kind}\nconst bool SHADOW = {shadow};\nconst bool SKINNED = {};\nconst bool CUTOUT = {};\nconst bool NORMAL_MAP = {};\nconst bool LAYERED = {};\nconst int CASCADES = {};\nconst int SHADOW_TAPS = {};\nconst int LAMP_LAYERS = {};\nconst bool STUDIO = {};\nconst bool VEIL = {};\nconst bool SHELTER = {};\n",
             look.skinned,
             look.cutout,
             look.bumpy,
@@ -66,7 +66,8 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
             quality.shadow_taps,
             quality.lamp_layers(),
             quality.studio,
-            look.veil
+            look.veil,
+            quality.roofs && !quality.studio
         )
     };
     let mesh = [
@@ -222,7 +223,12 @@ mod tests {
             studio: true,
             ..Quality::desktop()
         };
+        let roofs = Quality {
+            roofs: true,
+            ..Quality::desktop()
+        };
         let levels = [
+            ("roofs", roofs),
             ("desktop", Quality::desktop()),
             ("phone", Quality::phone()),
             ("studio", studio),

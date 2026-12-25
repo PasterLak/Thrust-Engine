@@ -5,6 +5,7 @@ use crate::frame::{CASCADES, Frame, FrameCopy, FrameData, FrameInput};
 use crate::lamps::CELLS;
 use crate::passes;
 use crate::scene::COPIES;
+use crate::sky::Indoors;
 use crate::world::Moment;
 use thrust_core::{Error, HostLayer, Result, bytemuck};
 use thrust_scene::{Environment, Eyes, Sky, View};
@@ -78,8 +79,13 @@ impl<B: Backend> Renderer<B> {
             (sky, studio.exposure)
         } else {
             let sky = environment.sky();
+            let head = shot.eyes[0].place;
+            let indoors = Indoors {
+                open: scene.shelter.openness(head),
+                level: scene.lamps.level(head, sky.night),
+            };
             let light = &mut self.sky;
-            let exposure = light.update(device, environment, &sky, shot.reset, shot.delta)?;
+            let exposure = light.update(device, environment, &sky, indoors, shot.reset, shot.delta)?;
             (sky, exposure)
         };
         let whole = match shot.eyes {
@@ -142,6 +148,7 @@ impl<B: Backend> Renderer<B> {
                 time: shot.time,
                 edges: shot.edges,
                 lamps: scene.lamps.shown,
+                shelter: scene.shelter.place(),
                 environment,
                 sky: &sky,
                 light: &self.sky,

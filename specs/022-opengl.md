@@ -32,10 +32,11 @@ A draw is one mesh part with all its visible instances. Parts are sorted by prog
 - Sky: single scattering computed on the CPU into a 64 x 64 texture, two rows per frame when the hour changes. Its spherical harmonics light the ambient side.
 - `Renderer::set_lamp` and `set_material` change what is loaded. `paint_board` and `place_board` are those of `024-boards.md`: boards are quads in the scene pass, so edges and what stands before them are smoothed with the samples, and only changed rows are sent. `thrust-metal` does not draw them yet.
 - Lamps: the 64 nearest in view go into 16 x 9 x 16 view cells. A cell keeps 4 or 8 lamps, nearest first.
+- `Quality::roofs`, off by default, is for scenes with rooms. When the scene is loaded, the CPU notes the height of the roof for every 0.75 m of ground, from its still, solid instances below 60 m of radius, without leaves, glass, water and terrain. The shader reads 3 x 3 cells of this map, smoothly weighted. Below a roof light and reflections of the sky give way to what lamps would bounce, and exposure follows the lamps when the eye is there. The map takes 4 bytes per cell, at most 1024 x 1024; a wider scene has none. Instances added later, things that move, poles and what is below 1.8 m are no roofs. `thrust-metal` ignores it.
 - Fog and tone curve use the formulas of the ray traced renderer. Exposure follows an estimate from sun and sky, because reading the picture back stalls phones.
 
 ## What looks different from the ray traced renderer
-- No bounced light, reflections of objects, contact shadows from the sky or lamp shadows. Rooms and covered places are too bright by day.
+- No bounced light, reflections of objects, contact shadows from the sky or lamp shadows. Rooms and covered places are too bright by day without `Quality::roofs`, and with it bounced light has no direction and passes walls.
 - Clouds are flat and cast no shadow. No volumetric fog, particles, puddles, tracks, rain or falling snow. Wet and snowy surfaces are only tinted.
 - Water reflects the sky and hides the ground by depth, without refraction. Waves that get smaller than a pixel in the distance fade out, or they would form rings.
 - `TERRAIN` and `BLENDED` materials show their own textures without blending, `WINDOW` is dark glass. Studio materials are drawn as plain ones unless `Quality::studio` is set.
@@ -52,7 +53,7 @@ A draw is one mesh part with all its visible instances. Parts are sorted by prog
 - A key light from straight above needs `shadow_distance` close to what is really seen: half of it sharpens shadows as much as twice the shadow size.
 - `Renderer::show_overlay` lays a `Canvas` over the picture at output size, with or without a studio.
 
-`Quality` is a plain struct. `Quality::desktop()` and `Quality::phone()` fill it: render scale, samples, shadow size, cascades and distance, lamps per cell, normal maps, depth pass, resting shadows, frame budget, texture side and texture megabytes. `Renderer::change_quality` releases the scene, so the caller loads it again.
+`Quality` is a plain struct. `Quality::desktop()` and `Quality::phone()` fill it: render scale, samples, shadow size, cascades and distance, lamps per cell, normal maps, depth pass, resting shadows, roofs, frame budget, texture side and texture megabytes. `Renderer::change_quality` releases the scene, so the caller loads it again.
 
 ## Limits
 - Fixed when the scene is loaded: instances, meshes, parts, materials, bones, vertices and indices, from the scene and `SceneRoom`, as in spec 018. Nothing is allocated per frame.

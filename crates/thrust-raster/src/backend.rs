@@ -63,6 +63,7 @@ pub struct Limits {
     pub hides_covered: bool,
     pub exact_timer: bool,
     pub studio: bool,
+    pub shelter: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default)]

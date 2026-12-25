@@ -20,6 +20,12 @@ const NIGHT_GLOW: Vec3 = Vec3::new(0.0016, 0.0028, 0.0062);
 
 type Texel = [f32; 3];
 
+#[derive(Clone, Copy)]
+pub(crate) struct Indoors {
+    pub open: f32,
+    pub level: f32,
+}
+
 pub(crate) struct SkyLight<B: Backend> {
     textures: Vec<B::Texture>,
     current: usize,
@@ -181,6 +187,7 @@ impl<B: Backend> SkyLight<B> {
         device: &B,
         environment: &Environment,
         sky: &Sky,
+        indoors: Indoors,
         reset: bool,
         delta: f32,
     ) -> Result<f32> {
@@ -214,7 +221,9 @@ impl<B: Backend> SkyLight<B> {
         }
         let ground = 0.12 * (luminance(sky.light_color) * sky.light.y.max(0.0) + luminance(self.ambient[0]));
         let average = (self.average.max(1e-5).log2() * 0.4 + ground.max(1e-5).log2() * 0.6).exp2();
-        let target = 0.4 * (1.0 + (0.7 + 0.8 * environment.rain) * sky.night) * average.powf(-0.72);
+        let average = average.powf(indoors.open) * indoors.level.max(1e-3).powf(1.0 - indoors.open);
+        let target =
+            0.4 * (1.0 + (0.7 + 0.8 * environment.rain) * sky.night * indoors.open) * average.powf(-0.72);
         let target = target.clamp(0.12, 20.0);
         let current = self.exposure.filter(|_| !reset).unwrap_or(target);
         let exposure = current + (target - current) * (1.0 - (-delta * 2.5).exp());

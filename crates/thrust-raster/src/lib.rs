@@ -15,6 +15,7 @@ mod ranges;
 mod renderer;
 mod scene;
 pub mod shaders;
+mod shelter;
 mod sky;
 mod world;
 
