@@ -71,5 +71,7 @@ pub use skins::Actor;
 pub use smoke::{MOST_SMOKE_BOXES, MOST_SMOKE_SOURCES, SmokeDesc, SmokeSource};
 pub use sprites::{SpriteShape, Sprites, SpritesDesc, WorldSprite};
 pub use sun::Environment;
+#[cfg(not(target_family = "wasm"))]
+pub use thrust_scene::{Detail, DetailDesc, DetailHost, DetailStats, DetailView};
 pub use tracks::{Footprint, Presser, Splash};
 pub use volumes::{VolumeEmitter, VolumeMedium};

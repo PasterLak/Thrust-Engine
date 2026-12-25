@@ -1,4 +1,6 @@
 mod backdrop;
+#[cfg(not(target_family = "wasm"))]
+mod carving;
 mod cluster;
 mod etc2;
 mod faces;
@@ -21,6 +23,8 @@ mod texture;
 mod without_meshopt;
 
 pub use backdrop::{Backdrop, BackdropSun};
+#[cfg(not(target_family = "wasm"))]
+pub use carving::{CarvedGroup, CarvedPatch, Carving, carve};
 pub use cluster::{Cluster, Clusters, add_coarse, bounding_sphere, build_clusters};
 pub use faces::morph_names;
 pub use fur::Fur;

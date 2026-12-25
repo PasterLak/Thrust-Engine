@@ -16,6 +16,8 @@ pub use thrust_raster::{
     SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Space, Studio, SurfaceShader, View, Visibility,
     cook_textures,
 };
+#[cfg(not(target_family = "wasm"))]
+pub use thrust_raster::{Detail, DetailDesc, DetailHost, DetailStats, DetailView};
 
 pub type Painter = thrust_raster::Painter<GlCanvas>;
 pub type Crowd<'a> = thrust_raster::Crowd<'a, OpenGl>;

@@ -54,6 +54,7 @@
 | 052 | 052-scripts.md | Arabic, Hindi and other joined scripts, fallback fonts |
 | 053 | 053-open-worlds.md | tiles around the eye, roads, rules for plants |
 | 054 | 054-virtual-textures.md | pages of large textures in fixed memory |
+| 055 | 055-virtual-geometry.md | patches of huge models in fixed memory |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

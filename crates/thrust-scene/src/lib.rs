@@ -1,6 +1,8 @@
 mod boards;
 mod canvas;
 mod decals;
+#[cfg(not(target_family = "wasm"))]
+mod detail;
 mod globe_table;
 mod ground;
 mod interior;
@@ -21,6 +23,8 @@ mod view;
 pub use boards::Board;
 pub use canvas::{Canvas, Picture};
 pub use decals::Decal;
+#[cfg(not(target_family = "wasm"))]
+pub use detail::{Detail, DetailDesc, DetailHost, DetailStats, DetailView};
 pub use globe_table::{GlobeData, GlobeTable};
 pub use ground::{
     Forest, Ground, GroundLook, GroundVertex, PATCH_INDICES, PATCH_VERTICES, Relief, Rough, SPLIT_REACH,

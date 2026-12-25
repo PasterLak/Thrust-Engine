@@ -1,6 +1,6 @@
 use bytemuck::{Pod, Zeroable};
 
-#[derive(Clone, Copy, Pod, Zeroable, Debug, PartialEq)]
+#[derive(Clone, Copy, Default, Pod, Zeroable, Debug, PartialEq)]
 #[repr(C)]
 pub struct Vertex {
     pub position: [f32; 3],

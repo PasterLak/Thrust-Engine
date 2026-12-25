@@ -45,3 +45,5 @@ pub use thrust_scene::{
     SceneStats, Skin, SkinPart, Space, Studio, SurfaceShader, TileDesc, TileHost, TileSpot, Tiles, View,
     Visibility, rolling, turf,
 };
+#[cfg(not(target_family = "wasm"))]
+pub use thrust_scene::{Detail, DetailDesc, DetailHost, DetailStats, DetailView};
