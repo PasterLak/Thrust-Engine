@@ -46,7 +46,7 @@ impl Camera {
     pub fn on_monitor(view: &View, roll: f32, output: [u32; 2]) -> Self {
         let aspect = output[0] as f32 / output[1] as f32;
         let tan_y = (view.vertical_fov * 0.5).tan();
-        let level = view.forward.cross(Vec3::Y).normalize();
+        let level = view.forward.cross(Vec3::Y).normalize_or(Vec3::X);
         let (sin, cos) = roll.sin_cos();
         let right = level * cos + level.cross(view.forward) * sin;
         Self {

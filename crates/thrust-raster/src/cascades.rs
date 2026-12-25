@@ -50,10 +50,12 @@ impl From<&thrust_core::Eye> for Eye {
 }
 
 impl Eye {
-    pub fn on_monitor(view: &View, [width, height]: [u32; 2]) -> Self {
+    pub fn on_monitor(view: &View, roll: f32, [width, height]: [u32; 2]) -> Self {
         let tan = (view.vertical_fov * 0.5).tan();
         let forward = view.forward.normalize();
-        let right = forward.cross(Vec3::Y).normalize_or(Vec3::X);
+        let level = forward.cross(Vec3::Y).normalize_or(Vec3::X);
+        let (sin, cos) = roll.sin_cos();
+        let right = level * cos + level.cross(forward) * sin;
         Self {
             place: view.eye,
             right,

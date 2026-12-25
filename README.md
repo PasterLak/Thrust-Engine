@@ -160,7 +160,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-graph` | Render graph: pass order, barriers and shared memory |
 | `thrust-physics` | Rigid bodies, ragdolls and cloth, headless |
 | `thrust-animation` | Skeleton poses: clips, players, inverse kinematics, spring bones, crowds, headless |
-| `thrust-character` | Third-person person: movement, camera, live animation, falling and getting up, a mannequin made by code |
+| `thrust-character` | Third-person person: movement, camera, live animation, falling and getting up, gravity in any direction, a mannequin made by code |
 | `thrust-scene` | Scene description, camera and weather, shared by the renderers |
 | `thrust-asset` | Models, animated rigs, textures, simplification, cache |
 | `thrust-gpu` | The only crate that touches Vulkan |
