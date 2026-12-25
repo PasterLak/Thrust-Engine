@@ -30,9 +30,9 @@ float snowReach(Frame* frame, Surface surface, float3 p) {
     for (int i = 0; i < 8; i++) {
         float turn = float(i) * 2.39996;
         float reach = i < 4 ? 0.5 : 1.0;
-        float2 uv = (p.xz + float2(cos(turn), sin(turn)) * reach) / SHELTER_EXTENT + 0.5;
+        float2 uv = (p.xz - frame->home.xz + float2(cos(turn), sin(turn)) * reach) / SHELTER_EXTENT + 0.5;
         if (any(uv <= 0.0) || any(uv >= 1.0)) return 1.0;
-        float roof = textures[frame->shelter].SampleLevel(samplers[1], uv, 0.0).r - p.y;
+        float roof = textures[frame->shelter].SampleLevel(samplers[1], uv, 0.0).r - (p.y - frame->home.y);
         open += 1.0 - smoothstep(0.45 + reach, 0.8 + reach * 1.2, roof);
     }
     return saturate(open * 0.25);
@@ -64,7 +64,7 @@ float pressedSnow(float2 p, float2 track) {
 }
 
 void pressTread(inout Surface surface, float2 track, float3 across, float3 along, float cone) {
-    float amount = surface.ruts * smoothstep(0.115, 0.09, track.x) * saturate(1.5 - cone * 70.0) * smoothstep(0.3, 0.6, fbm(surface.position.xz * 0.7 + 3.0, 2));
+    float amount = surface.ruts * smoothstep(0.115, 0.09, track.x) * saturate(1.5 - cone * 70.0) * smoothstep(0.3, 0.6, fbm(surface.place.xz * 0.7 + 3.0, 2));
     if (amount <= 0.0) return;
     const float STEP = 0.004;
     float here = treadHeight(track);
@@ -76,11 +76,11 @@ void pressTread(inout Surface surface, float2 track, float3 across, float3 along
 }
 
 float snowCover(Frame* frame, Surface surface, float cone, float lumps) {
-    float3 p = surface.position;
+    float3 p = surface.place;
     bool grass = has(surface.flags, FLAG_GRASS);
     bool leafy = has(surface.flags, FLAG_LEAFY);
     float shore = smoothstep(0.18, 0.6, p.y + (lumps - 0.5) * 0.35);
-    float open = snowReach(frame, surface, p + float3(0.0, leafy ? 0.3 : 0.12, 0.0));
+    float open = snowReach(frame, surface, surface.position + float3(0.0, leafy ? 0.3 : 0.12, 0.0));
     float reached = smoothstep(0.1, 0.75, open + (lumps - 0.5) * 0.7) * shore;
     if (grass) return reached * frame->snow * smoothstep(1.0, 0.15, surface.occlusion) * 0.9;
     float level = lerp(surface.smooth.y, surface.shading.y, leafy ? 0.0 : 0.35);
@@ -93,9 +93,9 @@ float snowCover(Frame* frame, Surface surface, float cone, float lumps) {
 }
 
 void applySnow(Frame* frame, inout Surface surface, float cone, bool detailed) {
-    if (STUDIO || frame->snow <= 0.0 || surface.position.y < 0.0) return;
+    if (STUDIO || frame->snow <= 0.0 || surface.place.y < 0.0) return;
     if (has(surface.flags, FLAG_LAMP | FLAG_DRIP | FLAG_WAX | FLAG_CLOTH)) return;
-    float3 p = surface.position;
+    float3 p = surface.place;
     float2 q = p.xz + p.y * 0.31;
     float near = saturate(1.7 - cone * 2.5);
     float lumps = lerp(fbm(q * 0.11, 4), fbm(q * 1.9, 3), near);

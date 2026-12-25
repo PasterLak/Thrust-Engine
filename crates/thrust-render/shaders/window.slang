@@ -42,7 +42,7 @@ Pane paneAt(Frame* frame, Hit hit) {
     pane.first = material.base & 0xffff;
     pane.count = material.base >> 16;
     bool shared = pane.count == 1;
-    float seed = hash21((shared ? float2(0.0) : floor(pane.uv.xx)) + hit.toWorld._m03_m23 * 0.37);
+    float seed = hash21((shared ? float2(0.0) : floor(pane.uv.xx)) + rooted(hit.toWorld._m03_m23) * 0.37);
     pane.seed = seed;
     pane.warm = lerp(float3(1.0, 0.5, 0.19), float3(1.0, 0.72, 0.42), pick(seed, 97.1));
     pane.on = shared ? 0.8 : pick(seed, 101.3) > 0.34 ? lerp(0.55, 1.25, pick(seed, 103.7)) : 0.02;

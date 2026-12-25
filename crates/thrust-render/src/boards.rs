@@ -34,8 +34,8 @@ struct Picture {
 }
 
 #[derive(Default)]
-struct Slot {
-    board: Option<Board>,
+pub(crate) struct Slot {
+    pub(crate) board: Option<Board>,
     picture: Option<Picture>,
 }
 
@@ -48,7 +48,7 @@ struct Job {
 }
 
 pub(crate) struct Boards {
-    slots: Vec<Slot>,
+    pub(crate) slots: Vec<Slot>,
     records: [BufferId; 2],
     jobs: [Vec<Job>; MAX_PANES],
 }

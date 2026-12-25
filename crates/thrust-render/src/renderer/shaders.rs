@@ -56,12 +56,13 @@ pub(super) enum Shader {
     Ripples,
     Bloom,
     Dilate,
+    Shift,
     Keep,
     Flow,
     Between,
 }
 
-pub(super) const COMPUTE: [&str; 51] = [
+pub(super) const COMPUTE: [&str; 52] = [
     "sky_map",
     "gbuffer",
     "lighting",
@@ -110,6 +111,7 @@ pub(super) const COMPUTE: [&str; 51] = [
     "ripples",
     "bloom",
     "dilate",
+    "shift",
     "keep",
     "flow",
     "between",

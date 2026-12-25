@@ -69,7 +69,7 @@ float3 pressRuts(Ruts* ruts, float3 p, LayerWeights weights, float land, float s
 void shadeLayers(Frame* frame, Material ground, LayerWeights weights, inout Surface surface, float cone, float distance, bool detailed) {
     static const float NEAR_SHARE = 0.23;
     static const float BROAD_METERS = 420.0;
-    float3 p = surface.position;
+    float3 p = surface.place;
     float3 n = surface.smooth;
     float3 sides = pow(abs(n), 4.0);
     sides /= max(sides.x + sides.y + sides.z, 1e-4);
@@ -135,7 +135,7 @@ void shadeLayers(Frame* frame, Material ground, LayerWeights weights, inout Surf
     float3 slope = float3(0.0);
     if (detailed && frame->ruts != nullptr) {
         float land = band > 0.0 ? smoothstep(-0.1, 0.25, p.y) : 1.0;
-        slope = pressRuts(frame->ruts, p, weights, land, surface.snow, albedo);
+        slope = pressRuts(frame->ruts, surface.position, weights, land, surface.snow, albedo);
     }
     surface.albedo = albedo;
     surface.roughness = lerp(ground.roughness, 0.45, wet);
@@ -146,7 +146,7 @@ void shadeLayers(Frame* frame, Material ground, LayerWeights weights, inout Surf
 
 void dustSnow(Frame* frame, float share, float coated, inout Surface surface) {
     float amount = saturate(frame->snow) * share;
-    float3 p = surface.position;
+    float3 p = surface.place;
     if (amount <= 0.0 || p.y < 0.13) return;
     float3 base = pow(max(surface.albedo, 0.0), 1.0 / 2.2);
     float leaf = smoothstep(0.03, 0.12, base.g - max(base.r, base.b));

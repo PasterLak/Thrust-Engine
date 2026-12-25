@@ -75,15 +75,15 @@ Widens the range of projects:
 - [x] X.17 | 006 | Debug lines and shapes | Costs nothing when unused
 - [x] X.18 | 028 | Orthographic camera, split screen and render to texture | A sample shows two views and a minimap
 - [x] X.19 | 004, 008 | HDRI environment maps | A loaded map lights the scene and shows in reflections
-- [ ] X.20 | 004 | Large worlds by origin shifting per view, open question Q5 | No jitter 100 km from the origin
+- [x] X.20 | 004 | Large worlds by origin shifting per view, open question Q5 | No jitter 100 km from the origin
 
 Performance and hardware reach:
 - [x] X.21 | 002, 004 | Opacity micromaps for leaves and other cutouts (measured and not built, D88) | Measured in ThrustVillage, kept only if faster
 - [ ] X.22 | 002, 003 | Async compute, first for acceleration structure builds | Measured in ThrustVillage, kept only if faster
 - [x] X.23 | 004 | Radiance cache as the cheap tier of global illumination | Faster than resampled tracing, error recorded against the path tracer
 - [ ] X.24 | 004 | FSR and XeSS upscaler providers | Switch at run time, missing library falls back
-- [~] X.25 | 004 | Frame generation | Frame pacing and added latency measured
-- [~] X.26 | 002 | Low-latency mode such as Reflex | Input latency measured before and after
+- [x] X.25 | 004 | Frame generation | Frame pacing and added latency measured
+- [x] X.26 | 002 | Low-latency mode such as Reflex | Input latency measured before and after
 - [x] X.28 | 018 | `load_scene` frees the memory of the scene before it | Loading a scene 20 times keeps memory constant
 - [ ] X.29 | 002 | Keep compiled pipelines in a cache file of the engine (done: `pipelines.bin`, without a proof that a start with an empty driver cache compiles nothing), because the driver drops its own when it is full | The second start of ThrustVillage compiles nothing, whatever the state of the driver cache
 - [x] X.30 | 004 | Bloom without square edges around very bright small sources | The night picture of the `particles` example shows round halos

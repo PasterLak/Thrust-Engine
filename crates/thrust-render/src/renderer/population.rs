@@ -9,7 +9,8 @@ use crate::shroud::{Shroud, ShroudDesc};
 use crate::skins::Actor;
 use std::sync::Arc;
 use thrust_asset::{AssetStore, Vertex};
-use thrust_core::math::Affine3A;
+use thrust_core::math::{Affine3A, Vec3};
+use thrust_core::world::Origin;
 use thrust_core::{Error, Result};
 use thrust_gpu::Gpu;
 
@@ -57,6 +58,8 @@ impl Renderer {
             }
         }
         self.scene = Some(scene);
+        self.origin = Origin::default();
+        (self.home, self.waiting_shift) = (Vec3::ZERO, None);
         self.previous = None;
         let states = self.second.iter_mut().chain(&mut self.panes);
         states.for_each(SecondEye::forget);

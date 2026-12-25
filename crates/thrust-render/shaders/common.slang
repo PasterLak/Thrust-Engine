@@ -591,6 +591,10 @@ struct Frame {
     uint plumeCount;
     float rainbow;
     float autumn;
+    float3 home;
+    uint homeSpare;
+    float3 anchor;
+    uint anchorSpare;
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;
@@ -763,6 +767,15 @@ float3 coneDirection(float3 axis, float angle, float2 u) {
     return normalize(axis + t * (r * cos(phi)) + b * (r * sin(phi)));
 }
 
+float3 anchored(float3 world) {
+    Frame* frame = push.frame;
+    return float3(world.x + frame->anchor.x, world.y - frame->home.y, world.z + frame->anchor.z);
+}
+
+float2 rooted(float2 root) {
+    return floor((root + push.frame->anchor.xz) * 16.0 + 0.5) / 16.0;
+}
+
 float hash21(float2 p) {
     float3 q = fract(float3(p.xyx) * 0.1031);
     q += dot(q, q.yzx + 33.33);
@@ -869,10 +882,10 @@ bool mirrorsScene(Frame* frame) {
 }
 
 float openToSky(Frame* frame, float3 position) {
-    float2 uv = position.xz / SHELTER_EXTENT + 0.5;
+    float2 uv = (position.xz - frame->home.xz) / SHELTER_EXTENT + 0.5;
     if (any(uv <= 0.0) || any(uv >= 1.0)) return 1.0;
     float roof = textures[frame->shelter].SampleLevel(samplers[1], uv, 0.0).r;
-    return 1.0 - smoothstep(0.35, 0.7, roof - position.y);
+    return 1.0 - smoothstep(0.35, 0.7, roof - (position.y - frame->home.y));
 }
 
 float gust(Frame* frame, float2 p, float time) {

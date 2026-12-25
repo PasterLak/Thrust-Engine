@@ -31,8 +31,8 @@ const MARGIN: f32 = 1.0 + DRIFT;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
-struct ShadowView {
-    rows: [[f32; 4]; 3],
+pub(crate) struct ShadowView {
+    pub(crate) rows: [[f32; 4]; 3],
     texel: f32,
     scale: f32,
     map: u32,
@@ -41,11 +41,11 @@ struct ShadowView {
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
-struct ShadowHead {
+pub(crate) struct ShadowHead {
     groups: [u32; 4],
     draws: [[u32; 3]; VIEWS * LISTS],
     drawn: [u32; VIEWS * LISTS],
-    views: [ShadowView; VIEWS],
+    pub(crate) views: [ShadowView; VIEWS],
     items: u64,
     candidates: u64,
     limit: u32,
@@ -57,8 +57,8 @@ struct ShadowHead {
 pub(crate) struct Shadows {
     pub work: BufferId,
     pub maps: [ImageId; VIEWS],
-    head: ShadowHead,
-    centers: [Vec3; CASCADES],
+    pub(crate) head: ShadowHead,
+    pub(crate) centers: [Vec3; CASCADES],
     waited: [f32; CASCADES],
     fresh: bool,
 }
@@ -92,15 +92,17 @@ fn surround(data: &FrameData, near: f32, far: f32) -> Ball {
     }
 }
 
-fn look_along(light: Vec3, ball: Ball, map: u32) -> ShadowView {
+fn look_along(light: Vec3, ball: Ball, map: u32, anchor: Vec3) -> ShadowView {
     let level = if light.y.abs() > 0.99 { Vec3::X } else { Vec3::Y };
     let right = level.cross(light).normalize();
     let up = light.cross(right);
     let scale = 1.0 / ball.radius;
     let texel = ball.radius * 2.0 / SUN_SIZE as f32;
     let aside = |axis: Vec3| {
-        let middle = (ball.center.dot(axis) / texel).floor() * texel;
-        (axis * scale).extend(-middle * scale).to_array()
+        let (axis64, step) = (axis.as_dvec3(), f64::from(texel));
+        let start = anchor.as_dvec3().dot(axis64);
+        let middle = ((start + ball.center.as_dvec3().dot(axis64)) / step).floor() * step - start;
+        (axis * scale).extend(-middle as f32 * scale).to_array()
     };
     let depth = 0.5 / (ball.radius + CASTER_ROOM);
     let along = (light * depth).extend(0.5 - ball.center.dot(light) * depth);
@@ -167,6 +169,7 @@ impl Shadows {
         let every = data.reset != 0 || self.fresh;
         self.fresh = false;
         let edges = splits(range);
+        let anchor = data.anchor.with_y(-data.home.y);
         for index in 0..CASCADES {
             let ball = surround(data, edges[index], edges[index + 1]);
             let moved = (ball.center - self.centers[index]).length() > ball.radius * DRIFT;
@@ -179,7 +182,7 @@ impl Shadows {
             }
             self.waited[index] = 0.0;
             self.centers[index] = ball.center;
-            self.head.views[index] = look_along(data.light_direction, ball, self.maps[index].slot());
+            self.head.views[index] = look_along(data.light_direction, ball, self.maps[index].slot(), anchor);
         }
         let weather = data.rain + data.wetness + data.snow + data.snowfall > 0.0;
         let turn = weather && data.index.is_multiple_of(ROOF_PERIOD);
@@ -231,10 +234,20 @@ mod tests {
     }
 
     #[test]
+    fn a_moved_origin_keeps_the_grid_of_a_map() {
+        let light = Vec3::new(0.3, 0.8, 0.2).normalize();
+        let (center, way) = (Vec3::new(31.0, 4.0, -17.0), Vec3::new(2048.0, 0.0, -1024.0));
+        let at = |center, anchor| look_along(light, Ball { center, radius: 24.0 }, 0, anchor);
+        let still = seen(&at(center, Vec3::ZERO), center);
+        let moved = seen(&at(center - way, way), center - way);
+        assert!((0..2).all(|axis| (still[axis] - moved[axis]).abs() * SUN_SIZE as f32 * 0.5 < 0.05));
+    }
+
+    #[test]
     fn a_map_covers_its_slice_of_the_view() {
         let data = camera();
         let light = Vec3::new(0.3, 0.8, 0.2).normalize();
-        let view = look_along(light, surround(&data, 20.0, 90.0), 0);
+        let view = look_along(light, surround(&data, 20.0, 90.0), 0, Vec3::ZERO);
         let right = Vec3::X;
         let up = right.cross(data.forward);
         for depth in [20.0, 90.0] {
@@ -253,7 +266,7 @@ mod tests {
     #[test]
     fn a_small_step_keeps_the_texels_in_place() {
         let light = Vec3::new(0.3, 0.8, 0.2).normalize();
-        let at = |center| look_along(light, Ball { center, radius: 64.0 }, 0);
+        let at = |center| look_along(light, Ball { center, radius: 64.0 }, 0, Vec3::ZERO);
         let (from, to) = (at(Vec3::ZERO), at(Vec3::new(0.7, 0.1, 0.4)));
         for row in 0..2 {
             let texels = (from.rows[row][3] - to.rows[row][3]) * SUN_SIZE as f32 * 0.5;

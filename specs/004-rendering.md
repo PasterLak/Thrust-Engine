@@ -94,7 +94,7 @@ Surfaces too rough for a reflection ray take the sky in the mirror direction. Wh
 | DLSS Ray Reconstruction | Replaces the denoiser when ray tracing is on |
 | FSR, XeSS | Later, same interface |
 | DLSS 5 neural rendering | Later, separate pass after lighting, see below |
-| Frame generation | Built in, own shaders, see `035-pacing.md` |
+| Frame generation | Built in, own shaders, see `039-pacing.md` |
 
 The native upscaler takes the motion of the nearest of nine pixels. The pass `dilate` finds it once for each traced pixel, together with places a moving thing has just left. With 0.9 million traced and 4.7 million shown pixels for each eye both passes take 0.93 ms in place of 1.27 ms.
 

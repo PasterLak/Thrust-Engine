@@ -59,8 +59,7 @@ impl Pacer {
     }
 
     fn paces(&self) -> bool {
-        self.latency.mode != LowLatency::Off
-            || (self.presenter.is_some() && self.pacing == Pacing::Steady)
+        self.latency.mode != LowLatency::Off || (self.presenter.is_some() && self.pacing == Pacing::Steady)
     }
 
     fn wants_watch(&self) -> bool {

@@ -29,8 +29,8 @@ pub struct RutsDesc {
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
-struct RutsRecord {
-    origin: [f32; 2],
+pub(crate) struct RutsRecord {
+    pub(crate) origin: [f32; 2],
     inverse: [f32; 2],
     texel: [f32; 2],
     picture: u32,
@@ -55,7 +55,7 @@ pub(crate) struct Press {
 
 pub struct Ruts {
     pub(crate) scope: Scope,
-    record: RutsRecord,
+    pub(crate) record: RutsRecord,
     picture: ImageId,
     size: [u32; 2],
     limit: usize,

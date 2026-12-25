@@ -56,7 +56,7 @@ struct VolumeRecord {
 }
 
 pub(crate) struct Volumes {
-    emitters: Vec<VolumeEmitter>,
+    pub(crate) emitters: Vec<VolumeEmitter>,
     nearest: Vec<(bool, f32, u32)>,
     records: Vec<VolumeRecord>,
     pub buffers: [BufferId; COPIES],
