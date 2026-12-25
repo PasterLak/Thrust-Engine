@@ -2590,6 +2590,7 @@ dependencies = [
  "thrust-core",
  "thrust-gpu",
  "thrust-graph",
+ "thrust-physics",
  "thrust-platform",
  "thrust-raster",
  "thrust-scene",
