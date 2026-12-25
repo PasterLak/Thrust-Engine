@@ -244,7 +244,7 @@ impl<B: Backend> Renderer<B> {
             });
         }
         scene.world.cull(&volumes[..views], &moment);
-        let list = bytemuck::cast_slice(&scene.world.visible);
+        let list = bytemuck::cast_slice(scene.world.visible());
         device.write_buffer(&scene.visible[self.index], 0, list)?;
         self.stats = FrameStats {
             gpu_milliseconds: self.stats.gpu_milliseconds,

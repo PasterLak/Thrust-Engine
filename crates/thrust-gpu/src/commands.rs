@@ -1,7 +1,6 @@
 use crate::device::{FrameSlot, Gpu, MAX_PASSES, PUSH_BYTES, PipelineId};
 use crate::failed;
-use crate::resources::{BufferId, ImageId, color_layer, color_range};
-use crate::swapchain::{Pacing, Swapchain, wide_range_format};
+use crate::resources::{BufferId, ImageId, color_layer};
 use ash::vk;
 use thrust_core::bytemuck::{Pod, bytes_of};
 use thrust_core::{Error, Result};
@@ -45,9 +44,9 @@ impl Gpu {
     }
 
     pub fn wait_frame(&mut self, timings: &mut Vec<PassTiming>) -> Result<()> {
+        self.await_slot()?;
         let device = &self.context.device;
         let slot = &self.frames[self.frame];
-        unsafe { device.wait_for_fences(&[slot.fence], true, u64::MAX) }.map_err(failed("wait for frame"))?;
         let mut passes = slot.passes.borrow_mut();
         timings.clear();
         let count = passes.len() * 2;
@@ -57,6 +56,7 @@ impl Gpu {
             unsafe { device.get_query_pool_results(slot.queries, 0, &mut ticks[..count], flags) }
                 .map_err(failed("read timestamps"))?;
             let period = self.context.timestamp_period / 1e6;
+            self.pacer.note_ticks(&ticks[..count], period);
             timings.extend(
                 passes
                     .iter()
@@ -255,6 +255,7 @@ impl Commands<'_> {
     }
 
     pub fn submit(self) -> Result<()> {
+        self.gpu.pacer.generated = None;
         let slot = &self.gpu.frames[self.gpu.frame];
         let (device, fence) = (&self.gpu.context.device, slot.fence);
         unsafe { device.end_command_buffer(self.raw) }.map_err(failed("end commands"))?;
@@ -267,165 +268,6 @@ impl Commands<'_> {
                 .map_err(failed("submit frame"))?;
         }
         self.gpu.frame = (self.gpu.frame + 1) % self.gpu.frames.len();
-        Ok(())
-    }
-
-    pub fn submit_and_present(self, source: ImageId, size: [u32; 2]) -> Result<()> {
-        if size.contains(&0) {
-            return self.submit();
-        }
-        let acquired = self.gpu.frames[self.gpu.frame].acquired;
-        self.gpu.ensure_swapchain(size)?;
-        let mut index = self.gpu.acquire(acquired)?;
-        if index.is_none() {
-            self.gpu.recreate_swapchain(size)?;
-            index = self.gpu.acquire(acquired)?;
-        }
-        let Some(index) = index else { return self.submit() };
-        self.full_barrier();
-        let Some(swapchain) = &self.gpu.swapchain else {
-            return self.submit();
-        };
-        let (target, extent) = (swapchain.images[index as usize], swapchain.extent);
-        let rendered = swapchain.rendered[index as usize];
-        self.blit_to_screen(source, target, extent);
-        let gpu = self.gpu;
-        let device = &gpu.context.device;
-        let fence = gpu.frames[gpu.frame].fence;
-        unsafe { device.end_command_buffer(self.raw) }.map_err(failed("end commands"))?;
-        let (raw, waits, signals) = ([self.raw], [acquired], [rendered]);
-        let submit = [vk::SubmitInfo::default()
-            .command_buffers(&raw)
-            .wait_semaphores(&waits)
-            .wait_dst_stage_mask(&[vk::PipelineStageFlags::TRANSFER])
-            .signal_semaphores(&signals)];
-        unsafe {
-            device.reset_fences(&[fence]).map_err(failed("reset fence"))?;
-            device
-                .queue_submit(gpu.context.queue, &submit, fence)
-                .map_err(failed("submit frame"))?;
-        }
-        gpu.frame = (gpu.frame + 1) % gpu.frames.len();
-        let healthy = match &gpu.swapchain {
-            Some(swapchain) => swapchain.present(gpu.context.queue, index)?,
-            None => true,
-        };
-        if !healthy {
-            gpu.recreate_swapchain(size)?;
-        }
-        Ok(())
-    }
-
-    fn blit_to_screen(&self, source: ImageId, target: vk::Image, extent: vk::Extent2D) {
-        let image = &self.gpu.images[source.0 as usize];
-        let device = &self.gpu.context.device;
-        let transition = |old, new, source_access, target_stage, target_access| {
-            let barrier = [vk::ImageMemoryBarrier2::default()
-                .src_stage_mask(vk::PipelineStageFlags2::ALL_TRANSFER)
-                .src_access_mask(source_access)
-                .dst_stage_mask(target_stage)
-                .dst_access_mask(target_access)
-                .old_layout(old)
-                .new_layout(new)
-                .image(target)
-                .subresource_range(color_range(0, 1))];
-            let info = vk::DependencyInfo::default().image_memory_barriers(&barrier);
-            unsafe { device.cmd_pipeline_barrier2(self.raw, &info) };
-        };
-        let corner = |width: u32, height: u32| vk::Offset3D {
-            x: width as i32,
-            y: height as i32,
-            z: 1,
-        };
-        let region = [vk::ImageBlit::default()
-            .src_subresource(color_layer(0))
-            .src_offsets([
-                vk::Offset3D::default(),
-                corner(image.desc.width, image.desc.height),
-            ])
-            .dst_subresource(color_layer(0))
-            .dst_offsets([vk::Offset3D::default(), corner(extent.width, extent.height)])];
-        let ready = vk::ImageLayout::TRANSFER_DST_OPTIMAL;
-        let write = vk::AccessFlags2::TRANSFER_WRITE;
-        let none = vk::AccessFlags2::NONE;
-        transition(
-            vk::ImageLayout::UNDEFINED,
-            ready,
-            none,
-            vk::PipelineStageFlags2::ALL_TRANSFER,
-            write,
-        );
-        unsafe {
-            let general = vk::ImageLayout::GENERAL;
-            device.cmd_blit_image(
-                self.raw,
-                image.raw,
-                general,
-                target,
-                ready,
-                &region,
-                vk::Filter::LINEAR,
-            );
-        }
-        transition(
-            ready,
-            vk::ImageLayout::PRESENT_SRC_KHR,
-            write,
-            vk::PipelineStageFlags2::NONE,
-            none,
-        );
-    }
-}
-
-impl Gpu {
-    fn acquire(&self, signal: vk::Semaphore) -> Result<Option<u32>> {
-        self.swapchain
-            .as_ref()
-            .map_or(Ok(None), |swapchain| swapchain.acquire(signal))
-    }
-
-    pub fn set_wide_range(&mut self, wanted: bool) -> Result<bool> {
-        let granted = wanted && wide_range_format(&self.context)?.is_some();
-        if granted != self.wide_range {
-            self.wide_range = granted;
-            if let Some(chain) = &self.swapchain {
-                self.recreate_swapchain([chain.extent.width, chain.extent.height])?;
-            }
-        }
-        Ok(granted)
-    }
-
-    pub fn set_pacing(&mut self, pacing: Pacing) -> Result<()> {
-        if pacing == self.pacing {
-            return Ok(());
-        }
-        self.pacing = pacing;
-        match &self.swapchain {
-            Some(chain) => self.recreate_swapchain([chain.extent.width, chain.extent.height]),
-            None => Ok(()),
-        }
-    }
-
-    fn ensure_swapchain(&mut self, size: [u32; 2]) -> Result<()> {
-        let fits = self
-            .swapchain
-            .as_ref()
-            .is_some_and(|chain| [chain.extent.width, chain.extent.height] == size);
-        if fits {
-            Ok(())
-        } else {
-            self.recreate_swapchain(size)
-        }
-    }
-
-    fn recreate_swapchain(&mut self, size: [u32; 2]) -> Result<()> {
-        self.wait_idle()?;
-        let old = self.swapchain.take();
-        let new = Swapchain::new(&self.context, size, old.as_ref(), self.wide_range, self.pacing)?;
-        if let Some(old) = old {
-            old.destroy(&self.context);
-        }
-        self.swapchain = Some(new);
         Ok(())
     }
 }

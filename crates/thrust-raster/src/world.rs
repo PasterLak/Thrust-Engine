@@ -1,12 +1,13 @@
+mod culling;
 mod members;
 
-pub(crate) use members::Look;
-
+use self::culling::{Culling, Instances};
+pub(crate) use self::members::Look;
 use crate::actors::{matrix_rows, stretch};
 use crate::backend::{Backend, Filter, Pixels, TextureLayout};
 use crate::cascades::Volume;
 use crate::meshes::Shape;
-use crate::motion::{hash, moves, posed, rooted};
+use crate::motion::{moves, posed};
 use thrust_core::bytemuck::{self, Pod, Zeroable};
 use thrust_core::math::{Affine3A, Vec2, Vec3, Vec3A, Vec4};
 use thrust_core::{Error, Result};
@@ -61,14 +62,10 @@ pub(crate) struct World<B: Backend> {
     figures: Vec<Figure>,
     map: B::Texture,
     changed: Vec<u32>,
-    masks: Vec<u16>,
-    starts: Vec<u32>,
-    counts: Vec<u32>,
-    mesh_count: usize,
+    culling: Culling,
     veils: bool,
     floats: Vec<u32>,
     stirred: Vec<[f32; 4]>,
-    pub visible: Vec<u32>,
 }
 
 fn first_state(visibility: Visibility, motion: Motion, veils: bool) -> u8 {
@@ -129,14 +126,10 @@ impl<B: Backend> World<B> {
             figures: Vec::new(),
             map: device.texture(layout)?,
             changed: Vec::with_capacity(limit * 2),
-            masks: vec![0; limit],
-            starts: vec![0; meshes * views + 1],
-            counts: vec![0; meshes * views],
-            mesh_count: meshes,
+            culling: Culling::new(limit, meshes, views),
             veils,
             floats: Vec::new(),
             stirred: Vec::with_capacity(MOST_STIRRED),
-            visible: Vec::with_capacity(limit * views),
         })
     }
 
@@ -363,90 +356,28 @@ impl<B: Backend> World<B> {
         Ok(())
     }
 
-    fn hidden(&self, index: usize, state: u8, moment: &Moment) -> bool {
-        let record = &self.records[index];
-        if state & CHOOSES != 0 {
-            return !chosen(record, moment.eye, moment.anchor);
-        }
-        if state & RAINY != 0 {
-            return moment.environment.rain <= 0.05;
-        }
-        let snow = moment.environment.snow;
-        if snow <= 0.0 {
-            return false;
-        }
-        let root = rooted(record.rows[0][3], record.rows[2][3], moment.anchor);
-        let bare = 0.2 + 0.5 * hash(root.x, root.y);
-        snow * record.motion[2] > 0.9 || record.motion[1] < 0.0 && snow > bare
+    pub fn cull(&mut self, views: &[Volume], moment: &Moment) {
+        let count = self.count.next_multiple_of(4);
+        let instances = Instances {
+            records: &self.records[..count],
+            spheres: &self.spheres[..count],
+            meshes: &self.meshes[..count],
+            states: &self.states[..count],
+            floats: &self.floats,
+        };
+        self.culling.run(&instances, views, moment);
     }
 
-    pub fn cull(&mut self, views: &[Volume], moment: &Moment) {
-        self.counts.fill(0);
-        for index in 0..self.count {
-            let state = self.states[index];
-            if state & SEEN == 0 {
-                self.masks[index] = 0;
-                continue;
-            }
-            let mut mask = 0;
-            let special = state & (CHOOSES | RAINY | SWAYS) != 0;
-            if !(special && self.hidden(index, state, moment)) {
-                let [x, y, z, radius] = self.spheres[index];
-                let center = Vec3::new(x, y, z);
-                let mesh = self.meshes[index] as usize;
-                let reach = radius * moment.pixels;
-                let near = reach * reach >= center.distance_squared(moment.eye);
-                let casts = state & CASTS != 0;
-                for (view, volume) in views.iter().enumerate() {
-                    let large = if volume.shadow {
-                        casts & (radius >= volume.smallest)
-                    } else {
-                        near
-                    };
-                    let shown = large & volume.touches(center, radius);
-                    mask |= u16::from(shown) << view;
-                    self.counts[view * self.mesh_count + mesh] += u32::from(shown);
-                }
-            }
-            self.masks[index] = mask;
-        }
-        for index in &self.floats {
-            self.counts[self.meshes[*index as usize] as usize] += 1;
-        }
-        let mut sum = 0;
-        for (start, count) in self.starts.iter_mut().zip(&mut self.counts) {
-            *start = sum;
-            sum += *count;
-            *count = 0;
-        }
-        self.starts[self.mesh_count * views.len()..].fill(sum);
-        self.visible.resize(sum as usize, 0);
-        for index in 0..self.count {
-            let mut mask = self.masks[index];
-            while mask != 0 {
-                let view = mask.trailing_zeros() as usize;
-                mask &= mask - 1;
-                let slot = view * self.mesh_count + self.meshes[index] as usize;
-                self.visible[(self.starts[slot] + self.counts[slot]) as usize] = index as u32;
-                self.counts[slot] += 1;
-            }
-        }
-        for index in &self.floats {
-            let slot = self.meshes[*index as usize] as usize;
-            self.visible[(self.starts[slot] + self.counts[slot]) as usize] = *index;
-            self.counts[slot] += 1;
-        }
+    pub fn visible(&self) -> &[u32] {
+        &self.culling.visible
     }
 
     pub fn group(&self, view: usize, mesh: usize) -> [u32; 2] {
-        let slot = view * self.mesh_count + mesh;
-        [self.starts[slot], self.counts[slot]]
+        self.culling.group(view, mesh)
     }
 
     pub fn seen(&self, view: usize) -> u32 {
-        self.counts[view * self.mesh_count..][..self.mesh_count]
-            .iter()
-            .sum()
+        self.culling.seen(view)
     }
 
     pub fn delete(self, device: &B) {

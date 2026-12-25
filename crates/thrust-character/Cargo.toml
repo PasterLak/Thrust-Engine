@@ -17,6 +17,7 @@ thrust-physics = { path = "../thrust-physics" }
 thrust-gpu.workspace = true
 thrust-render.workspace = true
 thrust-gl.workspace = true
+thrust-navigation = { path = "../thrust-navigation" }
 thrust-platform = { workspace = true, features = ["gl"] }
 
 [lints]

@@ -16,10 +16,11 @@ It is not a backend behind `thrust-gpu`: bindless textures, buffer addresses, co
 ## Baseline
 - One GLSL source. A short header makes it `#version 330 core` or `#version 300 es`.
 - No compute, storage buffers, indirect draws or base instance.
-- Optional and detected: BC textures, timer queries, debug output, anisotropic filtering, framebuffer invalidation on desktop.
+- Optional and detected: BC textures, timer queries, debug output, anisotropic filtering, framebuffer invalidation on desktop, shader compile on driver threads.
+- All programs are started before the first is asked for its result, on 3 driver threads. More are faster on a first start, but each keeps 20 to 25 MB of driver memory. `change_quality` keeps the programs when no constant in them changes.
 
 ## Frame
-1. The CPU tests bounding spheres against the camera and every shadow cascade, picks `Motion::Detail` levels, and groups what is visible by mesh.
+1. The CPU tests bounding spheres, four at once, against the camera and every shadow cascade, picks `Motion::Detail` levels, and groups what is visible by mesh.
 2. Only a list of 32 bit instance numbers is sent per frame. Transforms stay in a texture that the vertex shader reads, changed ones are patched.
 3. Shadow cascades are drawn into one depth array, the far ones not in every frame.
 4. On desktop a depth pass, then a forward pass with multisampling, tone mapping in the fragment shader into 8 bit colour: no float render target is needed. Then sky, then water, blended.

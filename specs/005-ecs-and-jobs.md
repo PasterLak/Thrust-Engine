@@ -28,7 +28,7 @@ The schedule is built once from access sets and explicit ordering. Two systems t
 Commands are applied at a sync point placed before the first system ordered after them, and at the end of the run, in schedule order. `Commands::spawn` returns a `NewEntity`, valid only for commands of the same system run, because handing out real ids in parallel would depend on thread timing. Commands for a dead entity are skipped. If a system fails, the rest of the run finishes and the first error in schedule order is returned.
 
 ## Jobs
-- One worker per logical processor by default, `JobsConfig::workers` changes it. The calling thread is one of them. Work stealing, no other thread pools in the engine.
+- One worker per logical processor by default, `JobsConfig::workers` changes it. The calling thread is one of them. Work stealing, no other thread pools in the engine. Workers and the thread that makes `Jobs` register with the deque at the start, so the first steal in a later frame does not allocate. Other guests do it at their first steal.
 - Up to `JobsConfig::guests` outside threads may run work at once. A further one runs its work alone.
 - Scoped parallel loops with grain size, ordered reductions, and `JobGraph` for jobs with dependencies. Nothing allocates while they run.
 - Each worker queues at most 64 jobs. When its queue is full, a job runs at once on the thread that made it.

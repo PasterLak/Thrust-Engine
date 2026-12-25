@@ -57,9 +57,12 @@ pub(super) enum Shader {
     Bloom,
     Dilate,
     Shift,
+    Keep,
+    Flow,
+    Between,
 }
 
-pub(super) const COMPUTE: [&str; 49] = [
+pub(super) const COMPUTE: [&str; 52] = [
     "sky_map",
     "gbuffer",
     "lighting",
@@ -109,6 +112,9 @@ pub(super) const COMPUTE: [&str; 49] = [
     "bloom",
     "dilate",
     "shift",
+    "keep",
+    "flow",
+    "between",
 ];
 pub(super) const DRAWING: [(&str, Stage); 16] = [
     ("cluster_mesh", Stage::Mesh),

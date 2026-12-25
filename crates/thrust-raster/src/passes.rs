@@ -164,7 +164,7 @@ fn walk<B: Backend>(device: &mut B, frame: &Frame<B>, view: usize, step: Step) {
     let mut material = None;
     for batch in frame.batches(view, step.layer()) {
         let part = batch.part;
-        if step == Step::Early && part.look.cutout {
+        if step == Step::Early && (part.look.cutout || part.thin) {
             continue;
         }
         let look = step.look(part.look);

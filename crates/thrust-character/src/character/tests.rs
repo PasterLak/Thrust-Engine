@@ -174,3 +174,22 @@ fn a_lying_character_gets_up() {
     (0..90).for_each(|_| test.step(walk(0.0, 0.0)));
     assert!((test.character.joint(0).translation.y - 0.95).abs() < 0.03);
 }
+
+#[test]
+fn a_wish_becomes_input_that_leads_there_from_any_view() {
+    for (view, wish) in [
+        (0.0, vec3(1.0, 0.0, 0.5)),
+        (2.0, vec3(-0.6, 0.0, 0.9)),
+        (-1.0, vec3(0.0, 0.0, 3.0)),
+    ] {
+        let mut test = Try::new(|_| 0.0);
+        test.character.memory.look.x = view;
+        let input = Input::toward(wish, view, &test.character.settings);
+        (0..120).for_each(|_| test.step(input));
+        let velocity = test.last.velocity;
+        assert!(
+            vec2(velocity.x - wish.x, velocity.z - wish.z).length() < 0.03,
+            "{velocity} {wish}"
+        );
+    }
+}

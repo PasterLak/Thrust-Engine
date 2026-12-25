@@ -19,9 +19,11 @@ ab_glyph.workspace = true
 thrust-animation.workspace = true
 thrust-physics = { path = "../thrust-physics" }
 thrust-platform = { path = "../thrust-platform" }
+winit.workspace = true
 
 [features]
 dlss = ["thrust-gpu/dlss"]
+upscalers = ["thrust-gpu/upscalers"]
 
 [lints]
 workspace = true

@@ -7,6 +7,7 @@ pub mod window;
 
 use scene::{shots, village, write_textures};
 use std::path::PathBuf;
+use std::str::FromStr;
 use std::time::Instant;
 use thrust_asset::{AssetStore, TextureCoding, save_png};
 use thrust_core::math::Vec3;
@@ -19,9 +20,10 @@ pub fn asked(name: &str) -> bool {
     std::env::args().any(|argument| argument == name)
 }
 
-pub fn budget() -> f32 {
-    let mut arguments = std::env::args().skip_while(|argument| argument != "--budget");
-    arguments.nth(1).and_then(|text| text.parse().ok()).unwrap_or(0.0)
+pub fn number<T: FromStr>(name: &str, otherwise: T) -> T {
+    let mut arguments = std::env::args().skip_while(|argument| argument != name);
+    let text = arguments.nth(1);
+    text.and_then(|text| text.parse().ok()).unwrap_or(otherwise)
 }
 
 pub fn cache(name: &str) -> Result<PathBuf> {
@@ -39,7 +41,11 @@ pub fn show<B: Backend>(stage: &mut Stage<B>, suffix: &str) -> Result<()> {
     let measured = asked("--measure");
     write_textures(&stage.folder)?;
     println!("{}", stage.renderer.device_name()?);
-    stage.load(&village(20_000, 600))?;
+    let desc = village(number("--grass", 20_000), 600);
+    let start = Instant::now();
+    stage.load(&desc)?;
+    stage.renderer.wait_idle()?;
+    println!("scene loaded in {:.1} ms", start.elapsed().as_secs_f32() * 1000.0);
     println!(
         "memory {:?}, texture side {}",
         stage.renderer.memory(),
@@ -87,7 +93,7 @@ impl<B: Backend> Stage<B> {
         let config = RendererConfig {
             output: SIZE,
             quality: Quality {
-                frame_budget: budget(),
+                frame_budget: number("--budget", 0.0),
                 fresh_shadows: asked("--fresh-shadows"),
                 ..quality
             },
@@ -99,8 +105,15 @@ impl<B: Backend> Stage<B> {
                 None
             },
         };
+        let start = Instant::now();
+        let renderer = Renderer::new(context, &config)?;
+        renderer.wait_idle()?;
+        println!(
+            "renderer ready in {:.1} ms",
+            start.elapsed().as_secs_f32() * 1000.0
+        );
         Ok(Self {
-            renderer: Renderer::new(context, &config)?,
+            renderer,
             environment: Environment::default(),
             eye: Vec3::Y,
             target: Vec3::ZERO,
