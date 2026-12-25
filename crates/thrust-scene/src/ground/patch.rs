@@ -174,8 +174,12 @@ pub fn patch_indices() -> Vec<u16> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Rough;
+    use super::super::{Ground, Rough};
     use super::*;
+    use crate::Globe;
+    use std::sync::Arc;
+    use thrust_core::math::Quat;
+    use thrust_core::world::Place;
 
     fn wide(value: [i16; 4], scale: f64) -> DVec3 {
         DVec3::new(value[0].into(), value[1].into(), value[2].into()) * (scale / 32767.0)
@@ -207,6 +211,37 @@ mod tests {
                     let apart = found.distance(wanted);
                     assert!(apart < size * 1e-4, "{level} {apart}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn drawn_ground_and_asked_height_agree() {
+        let ground = Ground::new(0, Arc::new(Rough::earth(6.371e6, 3)));
+        let globe = Globe {
+            place: Place::meters(DVec3::new(3.0e11, 5.0e8, -2.0e12)),
+            radius: 6.371e6,
+            turn: Quat::from_rotation_z(0.6),
+            ..Globe::default()
+        };
+        let turn = globe.turn.as_dquat().normalize();
+        let cell = ground.finest_cell(globe.radius);
+        let level = (globe.radius * 2.0 * FRAC_PI_4 / 32.0 / cell).log2().round() as u8;
+        let mut patch = vec![GroundVertex::zeroed(); PATCH_VERTICES];
+        for tile in [0, 40, 900] {
+            let middle = 1 << (level - 1);
+            let key = Key {
+                face: 2,
+                level,
+                x: middle + tile,
+                y: middle - tile,
+            };
+            let size = cell * 32.0;
+            let bounds = Scratch::new().build(key, globe.radius, size, &*ground.relief, &mut patch);
+            for index in [1 + FINE, 17 * FINE + 9, 30 * FINE + 30] {
+                let local = bounds.center + wide(patch[index].place, bounds.radius);
+                let above = ground.above(&globe, globe.place + turn * local);
+                assert!(above.abs() < 0.02, "{tile} {index}: {above} m");
             }
         }
     }

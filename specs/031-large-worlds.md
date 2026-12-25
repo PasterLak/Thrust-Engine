@@ -1,6 +1,6 @@
 # 031 Large worlds
 
-Status: places, physics, cloth, characters and the raster renderers are built and tested with OpenGL, globes in the sky and landing on them too. `thrust-render`, globes on Metal, and physics and shadows of the ground are not built. Answers Q5 of `decisions.md`.
+Status: places, physics, cloth, characters and the raster renderers are built and tested with OpenGL, globes in the sky and landing on them too. `thrust-render`, globes on Metal, and shadows thrown by the ground are not built. Answers Q5 of `decisions.md`.
 
 ## Goal
 A world without edges. The picture and the physics are as exact a million kilometres from the centre as at the centre, and a solar system fits at its true size.
@@ -38,7 +38,8 @@ A world without edges. The picture and the physics are as exact a million kilome
 - `Forest` halves the six sides of a cube around the globe into patches of 32 by 32 cells by distance. Three threads build them in `f64`, each patch keeps small numbers around its own centre. The pool is fixed (1280 patches, 50 MB), the oldest unseen patch goes first. When it is full, the reach of fine patches shrinks.
 - A patch slides to the shape of its parent before it is replaced, so there are no jumps and no cracks. A missing patch leaves its parent visible, skirts close the gap. `finish_ground` waits for all patches after a jump of the camera.
 - Ground beyond 3 km is drawn first with its own depth range, then the sky, then the depth is cleared for the scene. The near layer reaches 6 km, so both overlap.
-- Gravity towards a body and an up direction per place belong to the physics, not to the renderer.
+- `Ground::above` tells how high a place is above the ground. `RigidBodies::follow_ground` with `GroundTiles` keeps at most 64 colliders of 32 by 32 m around the given places, so bodies roll on the same ground that is drawn (within 2 cm).
+- Gravity towards a body and an up direction per place belong to the physics, not to the renderer. They are not built, gravity is along -Y.
 
 ## Order of work
 1. `Place` with property tests against exact whole numbers.
