@@ -6,7 +6,7 @@ use scene::{shots, village, write_textures};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
-use thrust_asset::{AssetStore, save_png};
+use thrust_asset::{AssetStore, TextureJob, TextureKind, load_textures, save_png};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferKind, Gpu, GpuConfig};
 use thrust_platform::{Flow, Host, Input, Window, WindowConfig};
@@ -60,7 +60,10 @@ fn options() -> Result<Options> {
         frames: number("--frames"),
         pack: after("--pack").map(PathBuf::from).or_else(|| bundled(&folder)),
         save: after("--save-pack").map(PathBuf::from),
-        picture: after("--picture").map(PathBuf::from),
+        picture: after("--picture").map(|name| match cfg!(target_os = "ios") {
+            true => folder.join(name),
+            false => PathBuf::from(name),
+        }),
         milliseconds: number("--milliseconds").unwrap_or(16.0),
         scale: number("--scale"),
         folder,
@@ -167,12 +170,41 @@ impl Host for Show {
     }
 }
 
+fn pack(folder: &Path, target: &Path) -> Result<()> {
+    write_textures(folder)?;
+    let store = AssetStore::folder(folder, folder);
+    let jobs: Vec<_> = village(20_000, 600)
+        .materials
+        .iter()
+        .flat_map(|material| {
+            let color = if material.cutout {
+                TextureKind::ColorCutout
+            } else {
+                TextureKind::Color
+            };
+            [
+                (&material.albedo, color),
+                (&material.normal, TextureKind::Normal),
+                (&material.arm, TextureKind::Data),
+                (&material.height, TextureKind::Height),
+            ]
+        })
+        .filter_map(|(path, kind)| path.clone().map(|path| TextureJob { path, kind }))
+        .collect();
+    load_textures(&jobs, &store, 128)?;
+    Renderer::pack_shaders(&store)?;
+    store.export(target)
+}
+
 fn main() -> Result<()> {
     let config = WindowConfig {
         title: "Thrust traced".into(),
         width: 1280,
         height: 720,
     };
+    if let Some(target) = after("--pack-only") {
+        return pack(&options()?.folder, Path::new(&target));
+    }
     let now = Instant::now();
     let mut show = Show {
         options: options()?,

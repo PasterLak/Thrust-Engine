@@ -66,6 +66,9 @@ impl Gpu {
     }
 
     pub fn load_pipeline_cache(&mut self, file: &Path) -> Result<()> {
+        if std::env::var_os("MTL_SHADER_VALIDATION").is_some_and(|value| value != "0") {
+            return Ok(());
+        }
         self.archive = Some(Archive {
             raw: open(&self.device, file)?,
             file: file.to_path_buf(),

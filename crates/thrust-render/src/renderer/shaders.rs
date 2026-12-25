@@ -288,6 +288,10 @@ impl Renderer {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("shaders")
     }
 
+    pub fn pack_shaders(store: &AssetStore) -> Result<()> {
+        load(store).map(drop)
+    }
+
     pub fn watch_shaders(&mut self, folder: &Path) -> Result<()> {
         let drawing = shader_compiler()?.compile_all(&DRAWING)?;
         let watcher = compiler_for(folder)?.watch(&Self::shader_folder(), all().collect())?;

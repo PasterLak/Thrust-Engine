@@ -2,7 +2,7 @@
 
 [shader("fragment")]
 uint main(Corner corner, uint id: SV_PrimitiveID): SV_Target {
-    if (CUTOUT) {
+    if (CUTOUT && corner.albedo != NO_TEXTURE) {
         Frame* frame = push.frame;
         float2 ndc = (corner.position.xy + frame->jitter) / float2(frame->size) * 2.0 - 1.0;
         float distance = length(float3(ndc * float2(frame->tanX, frame->tanY), 1.0)) / corner.position.w;

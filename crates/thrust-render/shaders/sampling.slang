@@ -29,6 +29,7 @@ void sendNote(Frame* frame, uint2 pixel) {
 }
 
 float4 sampleMap(uint entry, float2 uv, float lod) {
+    if (entry == NO_TEXTURE) return float4(1.0);
     uint slot = entry & 0xffff;
     float level = lod - float(int(entry) >> 16);
     noteLevel(slot, level);
@@ -36,6 +37,7 @@ float4 sampleMap(uint entry, float2 uv, float lod) {
 }
 
 float4 sampleStretched(uint entry, float2 uv, float2 along, float2 across) {
+    if (entry == NO_TEXTURE) return float4(1.0);
     Frame* frame = push.frame;
     uint slot = entry & 0xffff;
     float shorter = max(length(across), length(along) / float(1u << (frame->anisotropy - 1)));
