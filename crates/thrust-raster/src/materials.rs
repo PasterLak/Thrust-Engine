@@ -27,6 +27,7 @@ pub struct SurfaceData {
 pub struct Look {
     pub water: bool,
     pub veil: bool,
+    pub glass: bool,
     pub skinned: bool,
     pub cutout: bool,
     pub bumpy: bool,
@@ -41,6 +42,7 @@ impl Look {
         Self {
             water: false,
             veil: false,
+            glass: false,
             cutout: index & 1 != 0,
             skinned: index & 2 != 0,
             bumpy: index & 4 != 0,
@@ -61,6 +63,7 @@ pub enum Layer {
     Solid,
     Water,
     Veil,
+    Glass,
 }
 
 impl Look {
@@ -68,6 +71,7 @@ impl Look {
         match (self.water, self.veil) {
             (true, _) => Layer::Water,
             (_, true) => Layer::Veil,
+            _ if self.glass => Layer::Glass,
             _ => Layer::Solid,
         }
     }
@@ -90,6 +94,7 @@ pub(crate) struct Materials<B: Backend> {
     pub stride: usize,
     bumpy: bool,
     studio: bool,
+    clear: bool,
     pub texture_bytes: usize,
     pub texture_side: u32,
 }
@@ -210,6 +215,7 @@ impl<B: Backend> Materials<B> {
             stride,
             bumpy: quality.normal_maps,
             studio: quality.studio,
+            clear: device.limits().effects && !quality.studio,
             texture_side: side,
         };
         for (index, material) in materials.iter().enumerate() {
@@ -229,6 +235,7 @@ impl<B: Backend> Materials<B> {
                 *slot = Some(*place);
             }
         }
+        let glass = self.clear && material.flags.contains(MaterialFlags::GLASS);
         let data = SurfaceData {
             tint: material.color,
             emissive: material.emissive,
@@ -237,7 +244,11 @@ impl<B: Backend> Materials<B> {
             uv_scale: material.uv_scale,
             cutoff: 0.5,
             flags: material.flags.0,
-            layers: layers(material),
+            layers: if glass {
+                [material.ior.max(1.0), 0.0, 0.0]
+            } else {
+                layers(material)
+            },
         };
         device.write_buffer(&self.surfaces, index * self.stride, bytemuck::bytes_of(&data))?;
         let has = |flag| self.studio && material.flags.contains(flag);
@@ -249,7 +260,8 @@ impl<B: Backend> Materials<B> {
                 skinned: false,
                 cutout: material.cutout && textures[0].is_some() || has(MaterialFlags::SHELL),
                 bumpy: textures[2].is_some(),
-                layered: data.layers != [0.0; 3],
+                glass,
+                layered: !glass && data.layers != [0.0; 3],
             },
             hidden: material.flags.contains(MaterialFlags::DRIP),
         });

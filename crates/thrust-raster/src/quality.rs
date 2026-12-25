@@ -1,3 +1,7 @@
+use crate::lamp_shadows::FRESH_FACES;
+
+const MOST_FACES: u32 = 96;
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Quality {
     pub render_scale: f32,
@@ -17,6 +21,10 @@ pub struct Quality {
     pub smallest_pixels: f32,
     pub studio: bool,
     pub roofs: bool,
+    pub lamp_shadows: u32,
+    pub lamp_shadow_side: u32,
+    pub reflections: u32,
+    pub mirror_scale: f32,
 }
 
 impl Quality {
@@ -39,6 +47,10 @@ impl Quality {
             smallest_pixels: 0.7,
             studio: false,
             roofs: false,
+            lamp_shadows: 0,
+            lamp_shadow_side: 512,
+            reflections: 0,
+            mirror_scale: 0.0,
         }
     }
 
@@ -61,6 +73,10 @@ impl Quality {
             smallest_pixels: 1.5,
             studio: false,
             roofs: false,
+            lamp_shadows: 0,
+            lamp_shadow_side: 512,
+            reflections: 0,
+            mirror_scale: 0.0,
         }
     }
 
@@ -75,7 +91,20 @@ impl Quality {
         self.lamps_per_cell = if self.lamps_per_cell > 4 { 8 } else { 4 };
         self.texture_side = self.texture_side.clamp(64, largest);
         self.anisotropy = self.anisotropy.max(1.0);
+        self.lamp_shadows = self.lamp_shadows.min(MOST_FACES);
+        self.lamp_shadow_side = self.lamp_shadow_side.clamp(64, 2048.min(largest));
+        self.reflections = self.reflections.min(1024).next_power_of_two() * u32::from(self.reflections > 0);
+        self.mirror_scale = self.mirror_scale.clamp(0.0, 1.0);
+        if self.studio {
+            (self.lamp_shadows, self.reflections, self.mirror_scale) = (0, 0, 0.0);
+        }
         self
+    }
+
+    pub(crate) fn views(&self) -> usize {
+        let lamps = if self.lamp_shadows > 0 { FRESH_FACES } else { 0 };
+        let others = usize::from(self.reflections > 0) + usize::from(self.mirror_scale > 0.0);
+        1 + self.shadow_cascades as usize + lamps + others
     }
 
     pub fn lamp_layers(&self) -> u32 {

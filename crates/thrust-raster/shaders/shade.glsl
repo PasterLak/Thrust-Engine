@@ -36,7 +36,20 @@ vec3 applyFog(vec3 color, vec3 direction, float away, float height) {
     return mix(color, skyRadiance(bent, 3.0), amount);
 }
 
+vec3 packLight(vec3 color) {
+    vec3 seen = max(color * frame.exposure, 0.0);
+    return sqrt(seen / (1.0 + seen));
+}
+
+vec3 unpackLight(vec3 code) {
+    vec3 square = code * code;
+    return square / (max(1.0 - square, 0.004) * frame.exposure);
+}
+
+float seenAway;
+
 vec4 finish(vec3 color, float alpha) {
+    if (frame.passing.x > 0.0) return vec4(packLight(color), frame.passing.w > 0.0 ? seenAway / (seenAway + 4.0) : alpha);
     vec2 centered = pixel / frame.size - 0.5;
     color *= 1.0 - dot(centered, centered) * frame.edges;
     float grain = hash21(pixel) - 0.5;

@@ -1,0 +1,126 @@
+use crate::backend::OpenGl;
+use crate::device::{Attribute, Block, Buffer, Device, Format, Target, Unit};
+use crate::targets::Shadows;
+use crate::texture::Texture;
+use thrust_core::Result;
+use thrust_raster::Quality;
+use thrust_raster::backend::{Frame, KindData, Paint, Part, Pixels, Speck, VERTEX};
+
+const SMALL: u32 = 4;
+
+pub(crate) struct Extras {
+    pub lamps: Shadows,
+    pub lamp_side: u32,
+    pub probe: Texture,
+    pub probe_side: u32,
+    pub probe_target: Option<Target>,
+    pub nothing: Texture,
+}
+
+impl Extras {
+    pub fn new(device: &Device, quality: &Quality) -> Result<Self> {
+        let on = quality.lamp_shadows > 0;
+        let lamp_side = if on { quality.lamp_shadow_side } else { SMALL };
+        let probe_side = quality.reflections.max(SMALL);
+        let probe = device.cube(probe_side, probe_side.ilog2() - 1)?;
+        let probe_target = if quality.reflections > 0 {
+            Some(device.probe_target(&probe, probe_side)?)
+        } else {
+            None
+        };
+        Ok(Self {
+            lamps: Shadows::with(device, Pixels::Depth16, lamp_side, quality.lamp_shadows.max(1))?,
+            lamp_side,
+            probe,
+            probe_side,
+            probe_target,
+            nothing: device.cube(SMALL, 1)?,
+        })
+    }
+
+    pub fn bytes(&self) -> usize {
+        let depth = self.probe_target.as_ref().map_or(0, |target| target.bytes);
+        self.lamps.map.bytes + self.probe.bytes + depth
+    }
+
+    pub fn delete(self, device: &Device) {
+        self.lamps.delete(device);
+        if let Some(target) = self.probe_target {
+            device.delete_target(target);
+        }
+        device.delete_texture(self.probe);
+        device.delete_texture(self.nothing);
+    }
+}
+
+fn overlap(one: [i32; 4], other: [i32; 4]) -> [i32; 4] {
+    let start = [0, 1].map(|axis| one[axis].max(other[axis]));
+    let end = [0, 1].map(|axis| (one[axis] + one[axis + 2]).min(other[axis] + other[axis + 2]));
+    let [width, height] = [0, 1].map(|axis| (end[axis] - start[axis]).max(0));
+    [start[0], start[1], width, height]
+}
+
+impl OpenGl {
+    pub(crate) fn start_paint(&self, frame: &Frame<Self>, paint: &Paint) {
+        let device = &self.device;
+        let program = &self.programs.paint;
+        device.use_program(program);
+        device.set_paint(program, paint.rows, paint.opacity);
+        device.scissor(Some(
+            self.window
+                .map_or(paint.window, |other| overlap(paint.window, other)),
+        ));
+        let (surfaces, offset, size) = frame.surface(paint.material);
+        device.bind_block(Block::Surface, surfaces, offset, size);
+        let [albedo, arm, normal] = frame.textures(paint.material);
+        device.bind_texture(Unit::Albedo, albedo);
+        device.bind_texture(Unit::Arm, arm);
+        device.bind_texture(Unit::Normal, normal);
+    }
+
+    pub(crate) fn paint_part(&self, frame: &Frame<Self>, part: &Part, instance: u32) {
+        let device = &self.device;
+        self.bind_corners(frame, part, true);
+        device.without_attributes(3..4);
+        device.set_instance(3, instance);
+        let start = part.first_index as usize * thrust_raster::backend::INDEX;
+        device.draw_indexed(part.indices, start, part.wide, 1);
+    }
+
+    pub(crate) fn bind_corners(&self, frame: &Frame<Self>, part: &Part, normals: bool) {
+        let device = &self.device;
+        let start = part.first_vertex as usize * VERTEX;
+        let vertex = |slot, count, format, offset| Attribute {
+            slot,
+            count,
+            format,
+            stride: VERTEX as i32,
+            offset: start + offset,
+            per_instance: false,
+        };
+        device.attribute(frame.vertices(), &vertex(0, 3, Format::Float, 0));
+        if normals {
+            device.attribute(frame.vertices(), &vertex(1, 2, Format::SignedUnit16, 12));
+        }
+        device.attribute(frame.vertices(), &vertex(2, 2, Format::Float, 16));
+    }
+
+    pub(crate) fn throw_specks(&self, specks: &Buffer, kinds: &Buffer, count: u32) {
+        let device = &self.device;
+        device.use_program(&self.programs.speck);
+        device.bind_block(Block::Kinds, kinds, 0, size_of::<KindData>());
+        for slot in 0..4 {
+            let attribute = Attribute {
+                slot,
+                count: 4,
+                format: Format::Float,
+                stride: size_of::<Speck>() as i32,
+                offset: slot as usize * 16,
+                per_instance: true,
+            };
+            device.attribute(specks, &attribute);
+        }
+        device.draw_quads(count);
+        device.without_attributes(0..6);
+    }
+}

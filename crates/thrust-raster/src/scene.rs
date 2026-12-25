@@ -1,8 +1,12 @@
 use crate::actors::{Actor, Actors, Rest};
 use crate::backend::{Backend, BufferKind, BufferUse, Filter, Pixels, TextureLayout};
+use crate::decals::Decals;
+use crate::floors::{Bounds, Floors, UNIT, still};
 use crate::lamps::Lamps;
-use crate::materials::Materials;
-use crate::meshes::Meshes;
+use crate::materials::{Layer, Materials};
+use crate::meshes::{Batch, Meshes};
+use crate::mirrors::Mirrors;
+use crate::particles::Particles;
 use crate::quality::Quality;
 use crate::ranges::Slots;
 use crate::shelter::Shelter;
@@ -10,7 +14,7 @@ use crate::world::World;
 use thrust_asset::{AssetStore, Vertex};
 use thrust_core::math::Affine3A;
 use thrust_core::{Error, Result};
-use thrust_scene::{Instance, Material, SceneDesc, SceneMesh, SceneStats};
+use thrust_scene::{Decal, Instance, Material, ParticleRoom, SceneDesc, SceneMesh, SceneStats};
 
 pub(crate) const COPIES: usize = 3;
 
@@ -22,11 +26,16 @@ pub(crate) struct Scene<B: Backend> {
     pub lamps: Lamps,
     pub shelter: Shelter,
     pub shelter_map: B::Texture,
+    pub mirrors: Mirrors,
+    pub floors: Floors,
+    pub decals: Decals,
+    pub particles: Particles<B>,
     pub visible: Vec<B::Buffer>,
     material_slots: Slots,
     mesh_slots: Slots,
     instance_slots: Slots,
     alive: Vec<bool>,
+    still: Vec<bool>,
     pub stats: SceneStats,
 }
 
@@ -40,7 +49,7 @@ fn unknown(what: &str) -> Error {
 
 impl<B: Backend> Scene<B> {
     pub fn new(device: &B, desc: &SceneDesc, store: &AssetStore, quality: &Quality) -> Result<Self> {
-        let views = quality.shadow_cascades as usize + 1;
+        let views = quality.views();
         let rest = Rest::new(desc)?;
         let materials = Materials::new(device, &desc.materials, desc.room.materials, store, quality)?;
         let meshes = Meshes::new(device, desc, &materials, &rest)?;
@@ -63,6 +72,8 @@ impl<B: Backend> Scene<B> {
         };
         let pixels = shelter.pixels();
         let layout = TextureLayout::plain(Pixels::Rgba8, shelter.size(), Filter::Exact, Some(&pixels));
+        let effects = device.limits().effects;
+        let nothing = ParticleRoom::default();
         let mut scene = Self {
             shelter_map: device.texture(layout)?,
             shelter,
@@ -79,6 +90,20 @@ impl<B: Backend> Scene<B> {
             mesh_slots: Slots::new(desc.meshes.len(), desc.room.meshes),
             instance_slots: Slots::new(desc.instances.len(), desc.room.instances),
             alive: vec![false; limit],
+            still: vec![false; limit],
+            mirrors: if quality.mirror_scale > 0.0 && effects {
+                Mirrors::new(desc)
+            } else {
+                Mirrors::default()
+            },
+            floors: if desc.particles.capacity > 0 && effects {
+                let bounds = |mesh: usize| meshes.shapes.get(mesh).and_then(|shape| shape.bounds);
+                Floors::new(desc, |mesh| bounds(mesh).unwrap_or(Bounds::EMPTY))
+            } else {
+                Floors::default()
+            },
+            decals: Decals::new(&[], 0, |_, _, _| ()),
+            particles: Particles::new(device, if effects { &desc.particles } else { &nothing })?,
             materials,
             meshes,
             visible,
@@ -89,7 +114,29 @@ impl<B: Backend> Scene<B> {
             }
             scene.put(index, instance);
         }
+        if effects {
+            if desc
+                .decals
+                .iter()
+                .any(|decal| decal.material >= desc.materials.len())
+            {
+                return Err(unknown("material of a decal"));
+            }
+            scene.decals = Decals::new(&desc.decals, desc.room.decals, |bounds, transform, found| {
+                scene.receivers(bounds, transform, found);
+            });
+        }
         Ok(scene)
+    }
+
+    pub fn batches(&self, view: usize, layer: Layer) -> impl Iterator<Item = Batch<'_>> {
+        let parts = self.meshes.parts.iter();
+        parts
+            .filter(move |part| part.look.layer() == layer && part.indices > 0)
+            .filter_map(move |part| {
+                let [start, count] = self.world.group(view, part.mesh as usize);
+                (count > 0).then_some(Batch { part, start, count })
+            })
     }
 
     fn put(&mut self, index: usize, instance: &Instance) {
@@ -98,6 +145,41 @@ impl<B: Backend> Scene<B> {
         let skin = self.actors.motion(index);
         self.world.set(index, instance, shape, skin);
         self.alive[index] = true;
+        self.still[index] = still(instance);
+    }
+
+    fn receivers(&self, bounds: &Bounds, transform: &Affine3A, found: &mut Vec<u32>) {
+        for index in 0..self.alive.len() {
+            if !(self.alive[index] && self.still[index]) || found.len() == found.capacity() {
+                continue;
+            }
+            let Some(own) = self.meshes.shapes[self.world.mesh_of(index)].bounds else {
+                continue;
+            };
+            let matrix = self.world.matrix(index);
+            if !own.moved(&matrix).meets(bounds) {
+                continue;
+            }
+            let local = UNIT.moved(&(matrix.inverse() * *transform));
+            if own.meets(&local) {
+                found.push(index as u32);
+            }
+        }
+    }
+
+    pub fn add_decal(&mut self, decal: &Decal) -> Result<usize> {
+        let index = self.material_slots.find(decal.material);
+        let index = index.filter(|index| self.materials.exists(*index));
+        let decal = Decal {
+            material: index.ok_or_else(|| unknown("material"))?,
+            ..*decal
+        };
+        let mut decals = std::mem::replace(&mut self.decals, Decals::new(&[], 0, |_, _, _| ()));
+        let added = decals.add(&decal, |bounds, transform, found| {
+            self.receivers(bounds, transform, found);
+        });
+        self.decals = decals;
+        added
     }
 
     fn instance(&self, id: usize) -> Option<usize> {
@@ -214,6 +296,7 @@ impl<B: Backend> Scene<B> {
             + self.actors.bytes()
             + B::texture_bytes(self.world.map())
             + B::texture_bytes(&self.shelter_map)
+            + self.particles.bytes()
             + visible
     }
 
@@ -223,6 +306,7 @@ impl<B: Backend> Scene<B> {
         self.actors.delete(device);
         self.world.delete(device);
         device.delete_texture(self.shelter_map);
+        self.particles.delete(device);
         for buffer in self.visible {
             device.delete_buffer(buffer);
         }

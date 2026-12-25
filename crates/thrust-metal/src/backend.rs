@@ -357,7 +357,7 @@ impl Backend for Metal {
         autoreleasepool(|_| {
             let plan = match target {
                 Target::Shadow(layer) => &self.shadows.layers[layer],
-                Target::Scene => &self.targets.scene,
+                _ => &self.targets.scene,
             };
             let encoder = self.encoder(plan)?;
             bind_frame(&encoder, frame, &self.pipelines.sampler);
@@ -374,7 +374,7 @@ impl Backend for Metal {
         let state = match step {
             Step::Shadow(_) => &self.shaders.shadow_depth,
             Step::Early | Step::Solid => &self.shaders.solid_depth,
-            Step::Sky | Step::Water | Step::Veil => &self.shaders.behind_depth,
+            _ => &self.shaders.behind_depth,
         };
         encoder.setDepthStencilState(Some(state));
         if let Step::Shadow(layer) = step {

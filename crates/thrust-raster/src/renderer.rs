@@ -4,15 +4,20 @@ use crate::actors::Actor;
 use crate::backend::{Backend, Limits};
 use crate::boards::Boards;
 use crate::cascades::Shadows;
-use crate::frame::{Frame, FrameCopy};
+use crate::frame::FrameCopy;
+use crate::lamp_shadows::LampShadows;
 use crate::materials::Layer;
+use crate::probe::Probe;
 use crate::quality::Quality;
 use crate::scene::{COPIES, Scene};
 use crate::sky::SkyLight;
 use thrust_asset::{AssetStore, TextureCoding, Vertex};
 use thrust_core::math::Affine3A;
 use thrust_core::{Error, HostLayer, Result, ScaleController, ScaleLimits, bytemuck};
-use thrust_scene::{Board, Canvas, Instance, Lamp, Material, SceneDesc, SceneMesh, SceneStats, Studio};
+use thrust_scene::{
+    Board, Burst, Canvas, Decal, Instance, Lamp, Material, ParticleKind, SceneDesc, SceneMesh, SceneStats,
+    Studio,
+};
 
 pub struct RendererConfig {
     pub output: [u32; 2],
@@ -43,6 +48,8 @@ pub struct Renderer<B: Backend> {
     quality: Quality,
     scale: Option<ScaleController>,
     shadows: Shadows,
+    lamp_shadows: LampShadows,
+    probe: Probe,
     sky: SkyLight<B>,
     copies: Vec<FrameCopy<B>>,
     scene: Option<Scene<B>>,
@@ -95,6 +102,8 @@ impl<B: Backend> Renderer<B> {
             boards: Boards::new(),
             scale: controller(&limits, &quality),
             shadows: Shadows::new(),
+            lamp_shadows: LampShadows::new(0),
+            probe: Probe::default(),
             quality,
             device,
         })
@@ -107,7 +116,14 @@ impl<B: Backend> Renderer<B> {
         }
         let scene = Scene::new(&self.device, desc, store, &self.quality)?;
         self.device.check("load scene")?;
+        let limits = self.device.limits();
         self.shadows.forget();
+        self.lamp_shadows = LampShadows::new(if limits.effects {
+            self.quality.lamp_shadows
+        } else {
+            0
+        });
+        self.probe.forget();
         Ok(self.scene.insert(scene).stats)
     }
 
@@ -212,6 +228,28 @@ impl<B: Backend> Renderer<B> {
         self.boards.place(index, board)
     }
 
+    pub fn burst(&mut self, burst: &Burst) -> Result<()> {
+        self.scene.as_mut().ok_or_else(no_scene)?.particles.burst(burst)
+    }
+
+    pub fn set_particle_kind(&mut self, kind: usize, look: &ParticleKind) -> Result<()> {
+        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
+        scene.particles.set_kind(kind, look)
+    }
+
+    pub fn add_decal(&mut self, decal: &Decal) -> Result<usize> {
+        self.scene.as_mut().ok_or_else(no_scene)?.add_decal(decal)
+    }
+
+    pub fn set_decal(&mut self, decal: usize, opacity: f32) -> Result<()> {
+        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
+        scene.decals.fade(decal, opacity)
+    }
+
+    pub fn remove_decal(&mut self, decal: usize) -> Result<()> {
+        self.scene.as_mut().ok_or_else(no_scene)?.decals.remove(decal)
+    }
+
     pub fn remove_material(&mut self, material: usize) -> Result<()> {
         self.scene
             .as_mut()
@@ -303,17 +341,18 @@ impl<B: Backend> Renderer<B> {
 }
 
 impl FrameStats {
-    fn count<B: Backend>(&mut self, frame: &Frame<B>) {
-        for view in 0..frame.views {
-            for batch in [Layer::Solid, Layer::Water, Layer::Veil]
-                .into_iter()
-                .filter(|layer| view == 0 || *layer == Layer::Solid)
-                .flat_map(|layer| frame.batches(view, layer))
-            {
-                self.draws += 1;
-                self.triangles += u64::from(batch.part.indices / 3) * u64::from(batch.count);
+    fn count<B: Backend>(&mut self, scene: &Scene<B>, views: usize) {
+        for view in 0..views {
+            for layer in [Layer::Solid, Layer::Water, Layer::Veil, Layer::Glass] {
+                if view > 0 && layer != Layer::Solid {
+                    continue;
+                }
+                for batch in scene.batches(view, layer) {
+                    self.draws += 1;
+                    self.triangles += u64::from(batch.part.indices / 3) * u64::from(batch.count);
+                }
             }
-            let seen = frame.scene.world.seen(view);
+            let seen = scene.world.seen(view);
             if view == 0 {
                 self.instances = seen;
             } else {

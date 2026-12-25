@@ -1,4 +1,5 @@
 use crate::cascades::{Eye, Volume};
+use crate::lamp_shadows::LampShadows;
 use thrust_core::bytemuck::{Pod, Zeroable};
 use thrust_core::math::Vec3;
 use thrust_core::{Error, Result};
@@ -18,6 +19,7 @@ pub struct LampData {
     pub places: [[f32; 4]; LAMPS],
     pub colors: [[f32; 4]; LAMPS],
     pub cones: [[f32; 4]; LAMPS],
+    pub shades: [[f32; 4]; LAMPS],
 }
 
 pub(crate) struct Lamps {
@@ -60,6 +62,11 @@ fn beam(lamp: &Lamp) -> (f32, [f32; 4], f32) {
     (1.0, cone(spot.direction, edge), sharpness)
 }
 
+pub(crate) fn power(lamp: &Lamp, night: f32) -> f32 {
+    let shown = if lamp.night_only { night } else { 1.0 };
+    lamp.color.dot(BRIGHTNESS) * beam(lamp).0 * shown
+}
+
 impl Lamps {
     pub fn new(lights: &[LightSource], lamps: &[Lamp], per_cell: u32) -> Self {
         let per_cell = per_cell as usize;
@@ -82,19 +89,30 @@ impl Lamps {
         Ok(())
     }
 
-    pub fn level(&self, place: Vec3, night: f32) -> f32 {
+    pub fn sources(&self) -> &[Lamp] {
+        &self.sources
+    }
+
+    pub fn source(&self, index: u32) -> &Lamp {
+        &self.sources[index as usize]
+    }
+
+    pub fn glow_at(&self, place: Vec3, night: f32) -> Vec3 {
         let shares = self.sources.iter().map(|lamp| {
             let squared = lamp.position.distance_squared(place);
             let ratio = squared / (lamp.radius * lamp.radius);
             let window = (1.0 - ratio * ratio).max(0.0);
             let shown = if lamp.night_only { night } else { 1.0 };
-            let color = lamp.color.dot(BRIGHTNESS) * beam(lamp).0;
-            color * shown * window * window / (squared + 1.5)
+            lamp.color * (beam(lamp).0 * shown * window * window / (squared + 1.5))
         });
-        shares.sum::<f32>() * LIT
+        shares.sum()
     }
 
-    pub fn assign(&mut self, eye: &Eye, volume: &Volume, night: f32) {
+    pub fn level(&self, place: Vec3, night: f32) -> f32 {
+        self.glow_at(place, night).dot(BRIGHTNESS) * LIT
+    }
+
+    pub fn assign(&mut self, eye: &Eye, volume: &Volume, night: f32, shadows: &LampShadows) {
         self.near.clear();
         for (index, lamp) in self.sources.iter().enumerate() {
             let place = lamp.position;
@@ -117,6 +135,7 @@ impl Lamps {
             self.data.places[slot] = lamp.position.extend(lamp.radius).to_array();
             self.data.colors[slot] = (lamp.color * (strength * shown)).extend(sharpness).to_array();
             self.data.cones[slot] = cone;
+            self.data.shades[slot] = shadows.data(self, self.near[slot].1);
             self.mark(eye, lamp.position - eye.place, lamp.radius, slot as u8);
         }
     }
@@ -200,7 +219,7 @@ mod tests {
             color: [1.0; 3],
         };
         let mut lamps = Lamps::new(&[lamp], &[], 4);
-        lamps.assign(&eye, &eye.volume(), 1.0);
+        lamps.assign(&eye, &eye.volume(), 1.0, &LampShadows::new(0));
         let [scale, bias] = slices();
         let mut found = 0;
         for step in 0..4000 {

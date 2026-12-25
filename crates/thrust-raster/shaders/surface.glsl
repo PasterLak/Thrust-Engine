@@ -44,6 +44,7 @@ vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 ori
     vec4 base = albedoTexel(uv);
     vec3 toEye = frame.eye - worldPosition;
     float away = length(toEye);
+    seenAway = away;
     vec3 view = toEye / away;
     vec3 smoothNormal = normalize(worldNormal);
     bool leafy = (surface.flags & LEAFY) != 0u;
@@ -115,23 +116,28 @@ vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 ori
         color += tint * (direct * saturate(facing) * sheenShape(normal, view, frame.light) + indirect * occlusion * share);
     }
     vec3 ground = vec3(0.10, 0.11, 0.07) * (frame.lightColor * max(frame.light.y, 0.0) + frame.ambient[0].rgb);
-    vec3 mirrored = reflect(-view, normal);
+    vec3 turned = reflect(-view, normal);
+    turnSpread = length(fwidth(turned));
     vec3 reflected = vec3(0.0);
     if (LAYERED && surface.brushed != 0.0) {
         vec2 widths = groovedWidths(roughness, abs(surface.brushed) * 0.95 * bare);
         color += groovedSpecular(normal, along, view, frame.light, f0, widths) * direct;
-        reflected = groovedAround(normal, along, view, widths, ground);
+        reflected = mix(bounced, groovedAround(normal, along, view, widths, ground), exposed);
         roughness = sqrt(widths.y);
     } else {
         if (!leafy) color += keySpecular(normal, view, frame.light, f0, roughness) * direct;
-        if (!(STUDIO && leafy)) reflected = around(mirrored, roughness, ground);
+        if (leafy) {
+            if (!STUDIO) reflected = mix(bounced, around(turned, roughness, ground), exposed);
+        } else {
+            reflected = surroundings(worldPosition, turned, roughness, ground, exposed);
+            reflected = mirrored(worldPosition, normal, roughness, reflected);
+        }
     }
-    reflected = mix(bounced, reflected, exposed);
     color += reflected * environmentScale(f0, roughness, nv) * occlusion;
     if (LAYERED && surface.coat > 0.0) {
         float over = coatShare(nv) * bare;
         color = color * (1.0 - over) + keySpecular(normal, view, frame.light, vec3(0.04), 0.05) * direct * (surface.coat * bare);
-        color += mix(bounced, around(mirrored, 0.05, ground), exposed) * (over * occlusion);
+        color += surroundings(worldPosition, turned, 0.05, ground, exposed) * (over * occlusion);
     }
     if ((surface.flags & GLOW) != 0u) color = albedo * surface.emissive;
     if ((surface.flags & LIGHT) != 0u) color = albedo * surface.emissive;
