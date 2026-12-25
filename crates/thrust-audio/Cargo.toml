@@ -5,7 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+music = ["dep:symphonia"]
+
 [dependencies]
+symphonia = { workspace = true, optional = true }
 thrust-core.workspace = true
 thrust-spatial.workspace = true
 
@@ -16,6 +20,10 @@ cpal.workspace = true
 js-sys.workspace = true
 wasm-bindgen.workspace = true
 web-sys.workspace = true
+
+[[example]]
+name = "music"
+required-features = ["music"]
 
 [lints]
 workspace = true

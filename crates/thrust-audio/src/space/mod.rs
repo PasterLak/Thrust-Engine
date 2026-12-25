@@ -27,6 +27,7 @@ use thrust_core::world::Shift;
 const BLOCK: usize = 128;
 const TAPS: usize = 6;
 const ROOM_RAYS: usize = 8;
+pub const GROUPS: usize = 8;
 const CLOSE: f32 = 0.2;
 const FASTEST: f32 = 300.0;
 const JUMP: f32 = 2.0;
@@ -63,6 +64,7 @@ pub struct Sound {
     pub looped: bool,
     pub travels: bool,
     pub doppler: bool,
+    pub group: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,6 +91,8 @@ struct Slot {
 pub struct Space {
     pub listener: Listener,
     pub volume: f32,
+    pub groups: [f32; GROUPS],
+    loudest: [f32; GROUPS],
     slots: Vec<Slot>,
     link: Mutex<(End, Box<Packet>)>,
     paths: Paths,
@@ -122,6 +126,7 @@ impl Default for Sound {
             looped: false,
             travels: false,
             doppler: true,
+            group: 0,
         }
     }
 }
@@ -266,6 +271,8 @@ impl Space {
         let space = Self {
             listener: Listener::default(),
             volume: 1.0,
+            groups: [1.0; GROUPS],
+            loudest: [0.0; GROUPS],
             slots: std::iter::repeat_with(Slot::empty).take(limits.sounds).collect(),
             link: Mutex::new((space, draft)),
             paths: Paths::new(),
@@ -335,6 +342,10 @@ impl Space {
         self.heard
     }
 
+    pub fn loudest(&self, group: u8) -> f32 {
+        self.loudest.get(usize::from(group)).copied().unwrap_or(0.0)
+    }
+
     pub fn set_openings(&mut self, openings: &[Opening]) {
         self.paths.set(openings);
     }
@@ -377,11 +388,19 @@ impl Space {
         self.look(walls, ear, jumped, limit, rays);
 
         let (link, draft) = self.link.get_mut().unwrap_or_else(PoisonError::into_inner);
+        self.loudest = [0.0; GROUPS];
         for (index, slot) in self.slots.iter_mut().enumerate() {
             if !slot.used || slot.pending.as_ref().is_some_and(|_| slot.turn == 0) {
                 continue;
             }
-            draft.cues[index] = slot.cue(&self.paths, &self.listener, room.size, seconds);
+            let mut cue = slot.cue(&self.paths, &self.listener, room.size, seconds);
+            let group = usize::from(slot.sound.group).min(GROUPS - 1);
+            if !cue.stop {
+                self.loudest[group] = self.loudest[group].max(cue.gain);
+            }
+            cue.gain *= self.groups[group];
+            cue.send *= self.groups[group];
+            draft.cues[index] = cue;
             if let Some(tape) = slot.pending.take() {
                 let away = slot.distance.unwrap_or(0.0);
                 let wait = if slot.sound.travels {

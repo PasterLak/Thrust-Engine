@@ -1,3 +1,4 @@
+mod actions;
 #[cfg(target_os = "android")]
 #[doc(hidden)]
 pub mod android;
@@ -24,6 +25,7 @@ mod layout;
 mod message;
 #[cfg(all(feature = "metal", any(target_os = "macos", target_os = "ios")))]
 mod metal;
+mod names;
 mod packaged;
 mod picture;
 mod touch;
@@ -32,6 +34,7 @@ mod typing;
 mod web;
 mod window;
 
+pub use actions::{Action, Actions, Answer, Slot};
 #[cfg(target_os = "android")]
 pub use android::{data_folder, packaged_file};
 pub use clock::{Instant, uptime};

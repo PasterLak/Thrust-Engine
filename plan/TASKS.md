@@ -121,3 +121,5 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.87 | 059 | Encrypted packets | A match goes on while packets are repeated and changed, a false server gets no player
 - [x] X.88 | 060 | Rooms: players meet by a code, a list or in the local network | Direct ways through simulated routers, over the broker where there is none
 - [x] X.89 | 061 | Interface: widgets for menus on every renderer, by mouse, keys and gamepad | Same picture with OpenGL and Vulkan, no allocation, headless tests
+- [x] X.90 | 062 | Music from compressed files, groups of sounds | Seamless loops in three formats, a change exact on the bar, nothing allocated in the audio thread
+- [x] X.91 | 063 | Actions with keys and buttons the player chooses | Rebinding with rivals, kept as text, headless tests

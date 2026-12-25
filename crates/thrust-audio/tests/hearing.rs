@@ -152,3 +152,23 @@ fn a_sound_through_the_head_stays_finite() {
     });
     assert!(frames.iter().flatten().all(|sample| sample.abs() < 0.6));
 }
+
+#[test]
+fn a_group_is_turned_down_alone_and_tells_how_loud_it_is() {
+    let level_of = |group: u8, groups: [f32; thrust_audio::GROUPS]| {
+        let (mut space, mut mixer) = space();
+        space.groups = groups;
+        let sound = Sound {
+            group,
+            ..at(0.0, 0.0, -2.0)
+        };
+        space.stream(tone(400.0), sound).unwrap();
+        let frames = run(&mut space, &mut mixer, &(), 40, |_, _| {}).split_off(20 * support::FRAME);
+        assert!(space.loudest(group) > 0.1 && space.loudest(7) == 0.0);
+        level(&frames, 0)
+    };
+    let mut groups = [1.0; thrust_audio::GROUPS];
+    groups[2] = 0.25;
+    let (loud, quiet) = (level_of(1, groups), level_of(2, groups));
+    assert!((quiet / loud - 0.25).abs() < 0.01, "{quiet} {loud}");
+}
