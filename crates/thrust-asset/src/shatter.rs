@@ -122,7 +122,7 @@ fn faces(mesh: &Mesh) -> Vec<Face> {
             uv: Vec2::from_array(vertex.uv),
         }
     };
-    let triangles = mesh.indices.chunks_exact(3);
+    let triangles = mesh.indices.as_chunks::<3>().0.iter();
     triangles
         .map(|corners| Face {
             corners: corners.iter().map(corner).collect(),
@@ -258,7 +258,7 @@ pub fn seeds(convex: &Mesh, count: usize, focus: Option<(Vec3, f32)>, seed: u64)
     let mut random = Random::new(seed);
     let mut share = || vec3(random.unit(), random.unit(), random.unit());
     let place = |index: usize| match focus {
-        Some((middle, reach)) if index % 2 == 0 => {
+        Some((middle, reach)) if index.is_multiple_of(2) => {
             let way = share() * 2.0 - 1.0;
             (middle + way * way.length() * reach).clamp(low, high)
         }
@@ -311,7 +311,7 @@ mod tests {
                     assert!(back.middle.distance(bond.middle) < 1e-2);
                 }
                 for mesh in [&shard.outside, &shard.inside] {
-                    for corners in mesh.indices.chunks_exact(3) {
+                    for corners in mesh.indices.as_chunks::<3>().0 {
                         let [a, b, c] = [0, 1, 2]
                             .map(|corner| Vec3::from_array(mesh.vertices[corners[corner] as usize].position));
                         let normal = (b - a).cross(c - a);
