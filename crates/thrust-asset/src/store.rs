@@ -40,15 +40,26 @@ impl AssetStore {
     }
 
     pub fn pack(path: &Path) -> Result<Self> {
+        let size = fs::metadata(path)
+            .map_err(Error::wrap("asset.pack", path.display()))?
+            .len();
+        Self::pack_within(path, 0..size)
+    }
+
+    pub fn pack_within(path: &Path, part: Range<u64>) -> Result<Self> {
         let wrap = || Error::wrap("asset.pack", path.display());
         let mut file = File::open(path).map_err(wrap())?;
-        let size = file.metadata().map_err(wrap())?.len();
-        let entries = read_table(&mut file, size).ok_or_else(|| {
+        file.seek(SeekFrom::Start(part.start)).map_err(wrap())?;
+        let size = part.end.saturating_sub(part.start);
+        let mut entries = read_table(&mut file, size).ok_or_else(|| {
             Error::new(
                 "asset.pack",
                 format!("{} is damaged or has another version", path.display()),
             )
         })?;
+        for (range, _) in entries.values_mut() {
+            *range = range.start + part.start..range.end + part.start;
+        }
         Ok(Self(Source::Pack {
             path: path.to_owned(),
             entries,
@@ -272,6 +283,10 @@ mod tests {
         fs::remove_file(root.join("a.txt")).unwrap();
         assert_eq!(pack.cooked("a.txt", "x", |_| Ok(Vec::new())).unwrap(), cooked);
         let bytes = fs::read(&file).unwrap();
+        let package = root.join("package.zip");
+        fs::write(&package, [&[9; 77], &bytes[..], &[9; 5]].concat()).unwrap();
+        let inner = AssetStore::pack_within(&package, 77..77 + bytes.len() as u64).unwrap();
+        assert_eq!(inner.cooked("a.txt", "x", |_| Ok(Vec::new())).unwrap(), cooked);
         for length in [0, 7, 15, 40, bytes.len() - 1] {
             assert!(read_table(&mut &bytes[..length], length as u64).is_none());
         }

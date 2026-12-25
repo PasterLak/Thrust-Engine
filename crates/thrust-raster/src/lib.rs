@@ -2,6 +2,7 @@ mod actors;
 pub mod backend;
 mod boards;
 mod cascades;
+mod cook;
 mod decals;
 mod floors;
 mod frame;
@@ -30,6 +31,7 @@ mod world;
 
 pub use actors::Actor;
 pub use backend::Backend;
+pub use cook::cook_textures;
 pub use painter::{Canvas, Painter, Quad};
 pub use quality::Quality;
 pub use renderer::{FrameStats, MemoryUse, Renderer, RendererConfig};

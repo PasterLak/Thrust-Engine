@@ -1,5 +1,8 @@
 #![allow(unsafe_code)]
 
+#[cfg(target_os = "android")]
+mod surfaces;
+
 use crate::Window;
 use glutin::config::{Config, ConfigTemplateBuilder};
 use glutin::context::{
@@ -9,9 +12,12 @@ use glutin::context::{
 use glutin::display::{Display, DisplayApiPreference, GlDisplay};
 use glutin::surface::{GlSurface, Surface, SurfaceAttributesBuilder, SwapInterval, WindowSurface};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
+use std::cell::RefCell;
 use std::ffi::{CStr, c_void};
 use std::num::NonZeroU32;
 use std::rc::Rc;
+#[cfg(target_os = "android")]
+pub(crate) use surfaces::{release as release_surfaces, restore as restore_surfaces};
 use thrust_core::{Error, Result};
 
 const OLDEST: [u32; 2] = [3, 3];
@@ -31,7 +37,7 @@ pub struct GlConfig {
 
 #[derive(Clone)]
 pub struct GlContext {
-    surface: Option<Rc<Surface<WindowSurface>>>,
+    surface: Option<Rc<RefCell<Option<Surface<WindowSurface>>>>>,
     context: Rc<PossiblyCurrentContext>,
     display: Display,
     flavor: GlFlavor,
@@ -135,9 +141,19 @@ impl GlContext {
             SwapInterval::DontWait
         };
         let _ = surface.set_swap_interval(&context, interval);
+        let surface = Rc::new(RefCell::new(Some(surface)));
+        let context = Rc::new(context);
+        #[cfg(target_os = "android")]
+        surfaces::keep(surfaces::Kept {
+            display: display.clone(),
+            config: chosen,
+            interval,
+            context: Rc::downgrade(&context),
+            surface: Rc::downgrade(&surface),
+        });
         Ok(Self {
-            surface: Some(Rc::new(surface)),
-            context: Rc::new(context),
+            surface: Some(surface),
+            context,
             display,
             flavor: config.flavor,
             size,
@@ -161,14 +177,16 @@ impl GlContext {
         if self.context.is_current() {
             return Ok(());
         }
-        match &self.surface {
+        let surface = self.surface.as_ref().map(|surface| surface.borrow());
+        match surface.as_ref().and_then(|surface| surface.as_ref()) {
             Some(surface) => self.context.make_current(surface).map_err(failed("make current")),
             None => hidden::make_current(&self.context),
         }
     }
 
     pub fn present(&mut self, size: [u32; 2]) -> Result<()> {
-        let Some(surface) = &self.surface else {
+        let surface = self.surface.as_ref().map(|surface| surface.borrow());
+        let Some(surface) = surface.as_ref().and_then(|surface| surface.as_ref()) else {
             return Ok(());
         };
         surface.swap_buffers(&self.context).map_err(failed("present"))?;

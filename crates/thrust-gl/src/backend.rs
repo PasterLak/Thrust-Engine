@@ -76,7 +76,7 @@ impl Backend for OpenGl {
             uniform_alignment: can.uniform_alignment,
             samples: can.samples,
             hides_covered: can.embedded,
-            exact_timer: !cfg!(target_os = "macos"),
+            exact_timer: self.device.has_timers() && !cfg!(target_os = "macos"),
             studio: true,
             shelter: true,
             effects: true,
@@ -364,8 +364,8 @@ impl Backend for OpenGl {
             (Pass::Mirror, Some(mirror)) => {
                 if let Some(resolved) = &mirror.resolved {
                     device.resolve(&mirror.scene, resolved, mirror.size);
-                    device.discard(&mirror.scene, true);
                 }
+                device.discard(&mirror.scene, mirror.resolved.is_some());
             }
             _ => {}
         }

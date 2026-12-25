@@ -8,7 +8,7 @@ use thrust_core::{Error, Result, parallel};
 use thrust_scene::{Material, MaterialFlags};
 
 const BATCH: usize = 8;
-const GLANCE: u32 = 16;
+pub(crate) const GLANCE: u32 = 16;
 const LEAST_SIDE: u32 = 64;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -125,7 +125,7 @@ fn layers(material: &Material) -> [f32; 3] {
     }
 }
 
-fn jobs(material: &Material, bumpy: bool) -> [Option<TextureJob>; 3] {
+pub(crate) fn jobs(material: &Material, bumpy: bool) -> [Option<TextureJob>; 3] {
     let color = if material.cutout {
         TextureKind::ColorCutout
     } else {

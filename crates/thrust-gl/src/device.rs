@@ -2,6 +2,7 @@
 
 mod drawing;
 mod images;
+mod tiles;
 
 use glow::HasContext;
 use std::cell::Cell;
@@ -31,6 +32,7 @@ const SAMPLERS: [&str; 15] = [
     "lampShadowMap",
     "farShadeMap",
 ];
+const TIMER_EXTENSION: &str = "GL_EXT_disjoint_timer_query";
 const TIMERS: usize = 4;
 const SHOWN_MESSAGES: u32 = 20;
 
@@ -94,6 +96,7 @@ pub(crate) struct Capabilities {
     pub uniform_alignment: usize,
     pub samples: u32,
     timers: bool,
+    tile_samples: Option<tiles::Storage>,
     invalidate: bool,
 }
 
@@ -173,7 +176,10 @@ impl Device {
             largest_texture: get(glow::MAX_TEXTURE_SIZE) as u32,
             uniform_alignment: get(glow::UNIFORM_BUFFER_OFFSET_ALIGNMENT).max(16) as usize,
             samples: get(glow::MAX_SAMPLES).max(1) as u32,
-            timers: !embedded,
+            timers: !embedded || has(TIMER_EXTENSION),
+            tile_samples: (embedded && has(tiles::EXTENSION))
+                .then(|| tiles::storage(context.function(c"glRenderbufferStorageMultisampleEXT")))
+                .flatten(),
             invalidate: embedded || version >= (4, 3) || has("GL_ARB_invalidate_subdata"),
         };
         if get(glow::MAX_VERTEX_TEXTURE_IMAGE_UNITS) < 3 {
@@ -241,6 +247,10 @@ impl Device {
         }
         self.can.coding = coding;
         Ok(())
+    }
+
+    pub fn has_timers(&self) -> bool {
+        self.can.timers
     }
 
     pub fn has_window(&self) -> bool {

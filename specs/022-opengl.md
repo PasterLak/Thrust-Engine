@@ -94,11 +94,9 @@ The letters and the list of quads live in `thrust-raster`, `GlCanvas` draws them
 - `picture` draws into memory and also works without a window.
 
 ## Phones
-Nothing has run on a phone yet. On macOS the renderer runs on OpenGL 4.1, but `thrust-metal` is faster there. Linux works: `village`, `moving` and `window` pass on an Intel HD Graphics 3000 with Mesa 25.2.8. Missing for `aarch64-linux-android`:
-- The Rust target, and `CC` and the linker pointed at an NDK: `meshopt` and `zstd` build C and C++.
-- `winit` needs its feature `android-native-activity` or `android-game-activity`, and `thrust_platform::run` needs the `AndroidApp` of the program.
-- The window surface dies when the program goes to the background. `GlContext` has to drop and create it again.
-- Touch input, asset files from the package, and real numbers for `Quality::phone`.
+Android is described in `040-android.md`. It has run in the emulator, never on a real phone, so real numbers for `Quality::phone` are missing. On macOS the renderer runs on OpenGL 4.1, but `thrust-metal` is faster there. Linux works: `village`, `moving` and `window` pass on an Intel HD Graphics 3000 with Mesa 25.2.8.
+
+With OpenGL ES, `GL_EXT_multisampled_render_to_texture` replaces the multisampled buffers and the resolve, and `GL_EXT_disjoint_timer_query` gives GPU times. `cook_textures` cooks what a list of materials needs without a GPU, for release packs.
 
 ## Errors
 `gl.context`, `gl.shader`, `gl.limit` (the device is below the baseline), `gl.memory`, the shared `raster.scene`, `raster.memory` and `raster.limit`, and `render.room` as in spec 018.

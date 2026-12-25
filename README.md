@@ -49,7 +49,7 @@
 | **Views** | VR, split screen, orthographic maps and camera pictures on materials |
 | **2D** | Sprites, shapes and sharp text at any size. 10 000 sprites take 0.14 ms on an RTX 3060 Ti |
 
-Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3.3 / ES 3.0** and **Metal**. With OpenGL a game can give materials its own shaders.
+Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3.3 / ES 3.0** and **Metal**. With OpenGL a game can give materials its own shaders. The OpenGL renderer also builds as an Android package, tested in the emulator only.
 
 ### Engine
 
@@ -174,7 +174,7 @@ Still open:
 
 - [ ] Linux on real GPUs. It builds, passes its tests and opens windows, but has only run on a software driver
 - [ ] Metal on Apple GPUs. Tested on one Intel Mac so far
-- [ ] OpenGL renderer on old PCs and phones. Tested on one Windows PC so far
+- [ ] OpenGL renderer on old PCs and phones. Android packages build with `bash tools/android.sh build thrust-gl phone` and run in the emulator, a real phone is still missing
 - [ ] A longer VR test while worn. The session starts on a Quest 3 over Link
 - [ ] Multiplayer
 
