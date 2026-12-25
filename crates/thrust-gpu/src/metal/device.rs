@@ -1,7 +1,8 @@
 use crate::metal::accel::{Scene, Shape};
 use crate::metal::archive::{Archive, Shelf};
 use crate::metal::images::{Buffer, Image};
-use crate::metal::pipeline::{Pipeline, compile};
+use crate::metal::pipeline::{Computing, Pipeline, compile};
+use crate::metal::raster::draws_meshes;
 use crate::metal::recorder::RawFence;
 use crate::metal::residency::Residency;
 use crate::metal::screen::{Screen, SharedWindow};
@@ -19,9 +20,9 @@ use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 use objc2::sel;
 use objc2_metal::{
     MTLBuffer, MTLCommandBuffer, MTLCommandBufferStatus, MTLCommandQueue, MTLCreateSystemDefaultDevice,
-    MTLDevice, MTLHazardTrackingMode, MTLHeapDescriptor, MTLHeapType, MTLResourceID, MTLSamplerAddressMode,
-    MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerMipFilter, MTLSamplerState, MTLSize,
-    MTLStorageMode, MTLTexture,
+    MTLDevice, MTLGPUFamily, MTLHazardTrackingMode, MTLHeapDescriptor, MTLHeapType, MTLResourceID,
+    MTLSamplerAddressMode, MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerMipFilter,
+    MTLSamplerState, MTLSize, MTLStorageMode, MTLTexture,
 };
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -53,6 +54,7 @@ pub struct Gpu {
     pub(crate) spare: Option<Shape>,
     pub(crate) pool: Option<Pool>,
     pub(crate) heaps: Vec<Option<RawHeap>>,
+    pub(crate) heaps_hold_shapes: bool,
     pub(crate) stream: Stream,
     pub(crate) frames: [Frame; FRAMES],
     pub(crate) frame: usize,
@@ -60,7 +62,7 @@ pub struct Gpu {
     pub(crate) problems: Cell<u32>,
     pub(crate) archive: Option<Archive>,
     pub(crate) table: RawBuffer,
-    pub(crate) instances: Pipeline,
+    pub(crate) instances: Computing,
     pub(crate) screen: Option<Screen>,
     pub(crate) fence: RawFence,
     pub(crate) residency: Rc<Residency>,
@@ -134,6 +136,7 @@ impl Gpu {
             spare: None,
             pool: None,
             heaps: Vec::new(),
+            heaps_hold_shapes: device.supportsFamily(MTLGPUFamily::Apple6),
             stream: Stream::default(),
             frames,
             frame: 0,
@@ -169,7 +172,8 @@ impl Gpu {
     pub fn caps(&self) -> GpuCaps {
         GpuCaps {
             name: self.device.name().to_string(),
-            mesh_shaders: false,
+            mesh_shaders: draws_meshes(&self.device),
+            mesh_clusters: self.device.supportsFamily(MTLGPUFamily::Apple7),
         }
     }
 
@@ -192,7 +196,7 @@ impl Gpu {
             .newBufferWithLength_options(length.max(16) as usize, options)
             .ok_or_else(missing("a buffer"))?;
         let storage = match kind {
-            BufferKind::AccelStorage => Some(self.allocate_heap(size)?),
+            BufferKind::AccelStorage if self.heaps_hold_shapes => Some(self.allocate_heap(size)?),
             _ => None,
         };
         let mapped = match kind {

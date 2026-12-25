@@ -7,13 +7,14 @@ use crate::types::{
 };
 use objc2::runtime::ProtocolObject;
 use objc2_metal::{
-    MTLBlitCommandEncoder, MTLCommandBuffer, MTLCommandQueue, MTLComputeCommandEncoder, MTLSize,
+    MTLBlitCommandEncoder, MTLCommandBuffer, MTLCommandQueue, MTLComputeCommandEncoder,
+    MTLRenderCommandEncoder, MTLSize,
 };
 use std::ptr::NonNull;
 use thrust_core::bytemuck::{Pod, bytes_of};
 use thrust_core::{Error, Result};
 
-const PUSH_SLOT: usize = 1;
+pub(crate) const PUSH_SLOT: usize = 1;
 
 pub struct Commands<'a> {
     pub(crate) gpu: &'a mut Gpu,
@@ -103,6 +104,30 @@ impl Commands<'_> {
         self.timing = None;
     }
 
+    pub(crate) fn start_drawing(
+        &mut self,
+        name: &'static str,
+        encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+    ) {
+        let timer = &mut self.gpu.frames[self.gpu.frame].timer;
+        self.timing = timer.open(name);
+        self.sample_drawing(encoder, 0);
+    }
+
+    pub(crate) fn stop_drawing(&mut self, encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>) {
+        self.sample_drawing(encoder, 1);
+        self.timing = None;
+    }
+
+    fn sample_drawing(&self, encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>, side: usize) {
+        let timer = &self.gpu.frames[self.gpu.frame].timer;
+        if let (Some(index), Some(samples)) = (self.timing, &timer.samples) {
+            unsafe {
+                encoder.sampleCountersInBuffer_atSampleIndex_withBarrier(samples, index + side, false);
+            }
+        }
+    }
+
     fn sample(&self, side: usize) {
         let timer = &self.gpu.frames[self.gpu.frame].timer;
         if let (Some(index), Some(samples)) = (self.timing, &timer.samples) {
@@ -127,7 +152,7 @@ impl Commands<'_> {
         }
         let encoder = self.record.compute(&self.gpu.table)?;
         self.start(pass.name);
-        let pipeline = &self.gpu.pipelines[pass.pipeline.0 as usize];
+        let pipeline = self.gpu.pipelines[pass.pipeline.0 as usize].computing()?;
         encoder.setComputePipelineState(&pipeline.raw);
         set_push(&encoder, pass.push);
         match pass.groups {
@@ -158,7 +183,9 @@ impl Commands<'_> {
             return;
         };
         self.start(name);
-        let pipeline = &self.gpu.pipelines[pipeline.0 as usize];
+        let Ok(pipeline) = self.gpu.pipelines[pipeline.0 as usize].computing() else {
+            return;
+        };
         encoder.setComputePipelineState(&pipeline.raw);
         for (push, count) in jobs.filter(|(_, count)| !count.contains(&0)) {
             set_push(&encoder, bytes_of(&push));

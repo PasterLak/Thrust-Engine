@@ -20,7 +20,14 @@ void main(uint3 group: SV_GroupID, uint thread: SV_GroupIndex, OutputVertices<Co
     Cluster cluster = head->clusters[item.cluster];
     uint vertexCount = drawn ? cluster.counts & 0xffff : 0;
     uint triangleCount = drawn ? cluster.counts >> 16 : 0;
-    SetMeshOutputCounts(vertexCount, triangleCount);
+    SetMeshOutputCounts(max(vertexCount, FEWEST_TRIANGLES * 3), max(triangleCount, FEWEST_TRIANGLES));
+    if (!drawn && thread < FEWEST_TRIANGLES) {
+        Corner nothing = {};
+        Face face = {};
+        for (uint i = 0; i < 3; i++) corners[i] = nothing;
+        triangles[0] = uint3(0, 1, 2);
+        faces[0] = face;
+    }
     if (!drawn) return;
     GeometryRecord geometry = frame->geometries[cluster.geometry & CLUSTER_GEOMETRY];
     uint* words = head->words + cluster.firstWord;
@@ -29,13 +36,16 @@ void main(uint3 group: SV_GroupID, uint thread: SV_GroupIndex, OutputVertices<Co
         Vertex vertex = geometry.vertices[geometry.indices[cluster.firstTriangle * 3 + source]];
         float4 clip = transform(frame->viewProjection, place(frame->animated[item.instance].rows, vertex.position));
         float2 shift = frame->jitter * -2.0 / float2(frame->size);
-        corners[thread].position = float4(clip.x + shift.x * clip.w, -clip.y + shift.y * clip.w, NEAR_PLANE, clip.w);
-        corners[thread].uv = vertex.uv;
-        corners[thread].albedo = frame->materials[geometry.material].albedo;
+        Corner corner;
+        corner.position = screenUp(float4(clip.x + shift.x * clip.w, -clip.y + shift.y * clip.w, NEAR_PLANE, clip.w));
+        corner.uv = vertex.uv;
+        corner.albedo = frame->materials[geometry.material].albedo;
+        corners[thread] = corner;
     }
     uint start = (vertexCount + 1) / 2 * 4;
     for (uint i = thread; i < triangleCount; i += 64) {
         triangles[i] = uint3(localIndex(words, start, i * 3), localIndex(words, start, i * 3 + 1), localIndex(words, start, i * 3 + 2));
-        faces[i].id = ((slot << 7) | i) + 1;
+        Face face = { ((slot << 7) | i) + 1 };
+        faces[i] = face;
     }
 }

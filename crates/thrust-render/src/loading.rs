@@ -127,7 +127,7 @@ const TRANSFORM_BYTES: u64 = 48;
 impl Scene {
     pub fn new(gpu: &mut Gpu, desc: &SceneDesc, store: &Arc<AssetStore>, studio: bool) -> Result<Self> {
         let skins = skins_by_mesh(desc)?;
-        let clusters = if gpu.caps().mesh_shaders {
+        let clusters = if gpu.caps().mesh_clusters {
             cluster_meshes(desc, studio)?
         } else {
             vec![Vec::new(); desc.meshes.len()]

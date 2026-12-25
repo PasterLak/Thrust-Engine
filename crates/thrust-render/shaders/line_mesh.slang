@@ -1,3 +1,4 @@
+#define PUSH_LIST Line
 #include "line_draw.slang"
 
 static const uint PER_GROUP = 64;
@@ -16,12 +17,16 @@ struct Line {
 void main(uint3 group: SV_GroupID, uint thread: SV_GroupIndex, OutputVertices<Stroke, 256> corners,
           OutputIndices<uint3, 128> triangles) {
     Frame* frame = push.frame;
-    Line* lines = (Line*)(uint64_t(push.source) | (uint64_t(push.target) << 32));
     uint first = (group.y * 256 + group.x) * PER_GROUP;
     uint count = first < push.stepSize ? min(push.stepSize - first, PER_GROUP) : 0;
-    SetMeshOutputCounts(count * 4, count * 2);
+    SetMeshOutputCounts(max(count * 4, FEWEST_TRIANGLES * 3), max(count * 2, FEWEST_TRIANGLES));
+    if (count == 0 && thread < FEWEST_TRIANGLES) {
+        Stroke nothing = {};
+        for (uint i = 0; i < 3; i++) corners[i] = nothing;
+        triangles[0] = uint3(0, 1, 2);
+    }
     if (thread >= count) return;
-    Line line = lines[first + thread];
+    Line line = push.list[first + thread];
     float2 ahead = float2(dot(line.from - frame->eye, frame->forward), dot(line.to - frame->eye, frame->forward));
     bool seen = max(ahead.x, ahead.y) > NEAREST;
     float3 from = line.from;
@@ -45,7 +50,7 @@ void main(uint3 group: SV_GroupID, uint thread: SV_GroupIndex, OutputVertices<St
         float2 shift = (side * across + along * (last ? reach : -reach)) / middle;
         clip.xy += shift * clip.w;
         Stroke corner;
-        corner.position = seen ? float4(clip.x, -clip.y, clip.w * 0.5, clip.w) : float4(0.0, 0.0, 0.0, 1.0);
+        corner.position = screenUp(seen ? float4(clip.x, -clip.y, clip.w * 0.5, clip.w) : float4(0.0, 0.0, 0.0, 1.0));
         corner.across = across;
         corner.place = last ? to : from;
         corner.color = color;

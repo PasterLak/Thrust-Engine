@@ -15,7 +15,7 @@ type Compute = Retained<ProtocolObject<dyn MTLComputeCommandEncoder>>;
 type Blit = Retained<ProtocolObject<dyn MTLBlitCommandEncoder>>;
 type Build = Retained<ProtocolObject<dyn MTLAccelerationStructureCommandEncoder>>;
 
-const TABLE_SLOT: usize = 0;
+pub(crate) const TABLE_SLOT: usize = 0;
 const MARKS_SLOT: usize = 2;
 
 enum Encoder {

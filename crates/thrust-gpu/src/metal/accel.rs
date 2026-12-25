@@ -1,7 +1,7 @@
 use crate::metal::commands::Commands;
 use crate::metal::device::Gpu;
 use crate::metal::images::{Buffer, extent};
-use crate::metal::pipeline::Pipeline;
+use crate::metal::pipeline::Computing;
 use crate::metal::recorder::Recorder;
 use crate::metal::{RawBuffer, RawShape, missing};
 use crate::types::{BlasGeometry, BlasId, BufferId, BufferKind};
@@ -219,7 +219,7 @@ impl Scene {
     fn record(
         &self,
         record: &mut Recorder,
-        convert: &Pipeline,
+        convert: &Computing,
         table: &ProtocolObject<dyn MTLBuffer>,
         spare: u64,
         count: u32,

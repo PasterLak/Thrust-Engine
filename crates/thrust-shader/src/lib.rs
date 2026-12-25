@@ -97,9 +97,6 @@ impl Compiler {
     }
 
     pub fn compile(&self, name: &str, stage: Stage) -> Result<Vec<u32>> {
-        if METAL && stage != Stage::Compute {
-            return Ok(Vec::new());
-        }
         let hash = hash_sources(&self.sources, name, stage)?;
         let output = self.cache.join(format!("{name}-{hash:016x}.{EXTENSION}"));
         if !output.is_file() {
@@ -107,7 +104,7 @@ impl Compiler {
         }
         let bytes = fs::read(&output).map_err(Error::wrap("shader.read", output.display()))?;
         if METAL {
-            return self.pack(name, &bytes);
+            return self.pack(name, stage, &bytes);
         }
         Ok(bytes
             .as_chunks()
@@ -149,10 +146,15 @@ impl Compiler {
         })
     }
 
-    fn pack(&self, name: &str, text: &[u8]) -> Result<Vec<u32>> {
+    fn pack(&self, name: &str, stage: Stage, text: &[u8]) -> Result<Vec<u32>> {
         let source = self.sources.join(format!("{name}.slang"));
         let source = fs::read_to_string(&source).map_err(Error::wrap("shader.sources", source.display()))?;
-        let [width, height, depth] = group_size(&source).ok_or_else(|| {
+        let size = if stage == Stage::Fragment {
+            Some([0; 3])
+        } else {
+            group_size(&source)
+        };
+        let [width, height, depth] = size.ok_or_else(|| {
             Error::new(
                 "shader.group",
                 format!("{name} has no numthreads with three numbers"),

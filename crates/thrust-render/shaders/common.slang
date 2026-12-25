@@ -493,8 +493,12 @@ struct Frame {
 
 struct Push {
     Frame* frame;
+#ifdef PUSH_LIST
+    PUSH_LIST* list;
+#else
     uint source;
     uint target;
+#endif
     uint stepSize;
     uint filterShadow;
 };
@@ -520,6 +524,19 @@ ConstantBuffer<Push> push;
 [[vk::binding(3)]] RaytracingAccelerationStructure rayScene;
 [[vk::push_constant]] ConstantBuffer<Push> push;
 #endif
+
+#ifdef __METAL__
+static const uint FEWEST_TRIANGLES = 1;
+#else
+static const uint FEWEST_TRIANGLES = 0;
+#endif
+
+float4 screenUp(float4 position) {
+#ifdef __METAL__
+    position.y = -position.y;
+#endif
+    return position;
+}
 
 static const uint NO_TEXTURE = 0xffffffff;
 static const float COAT_KIND = 2.0 / 255.0;

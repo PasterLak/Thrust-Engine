@@ -3,8 +3,9 @@ use objc2::rc::Retained;
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 use objc2::sel;
 use objc2_metal::{
-    MTLAccelerationStructureCommandEncoder, MTLCommandQueue, MTLComputeCommandEncoder, MTLDevice, MTLHeap,
-    MTLResidencySet, MTLResidencySetDescriptor, MTLResource, MTLResourceUsage,
+    MTLAccelerationStructureCommandEncoder, MTLCommandQueue, MTLComputeCommandEncoder, MTLDevice,
+    MTLGPUFamily, MTLHeap, MTLRenderCommandEncoder, MTLRenderStages, MTLResidencySet,
+    MTLResidencySetDescriptor, MTLResource, MTLResourceUsage,
 };
 use std::cell::{Cell, RefCell};
 use std::ptr::NonNull;
@@ -27,7 +28,8 @@ pub(crate) struct Residency {
 }
 
 fn create_set(device: &RawDevice) -> Option<Retained<ProtocolObject<dyn MTLResidencySet>>> {
-    if !device.respondsToSelector(sel!(newResidencySetWithDescriptor:error:)) {
+    let known = device.respondsToSelector(sel!(newResidencySetWithDescriptor:error:));
+    if !known || !device.supportsFamily(MTLGPUFamily::Apple6) {
         return None;
     }
     let descriptor = MTLResidencySetDescriptor::new();
@@ -120,6 +122,23 @@ impl Residency {
             }
             if let Some(first) = NonNull::new(listed.heaps.as_mut_ptr()).filter(|_| heaps > 0) {
                 encoder.useHeaps_count(first, heaps);
+            }
+        }
+    }
+
+    pub fn use_in_drawing(
+        &self,
+        encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
+        stages: MTLRenderStages,
+    ) {
+        let mut listed = self.listed.borrow_mut();
+        let (resources, heaps) = (listed.resources.len(), listed.heaps.len());
+        unsafe {
+            if let Some(first) = NonNull::new(listed.resources.as_mut_ptr()).filter(|_| resources > 0) {
+                encoder.useResources_count_usage_stages(first, resources, MTLResourceUsage::Read, stages);
+            }
+            if let Some(first) = NonNull::new(listed.heaps.as_mut_ptr()).filter(|_| heaps > 0) {
+                encoder.useHeaps_count_stages(first, heaps, stages);
             }
         }
     }

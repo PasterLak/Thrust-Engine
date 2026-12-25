@@ -9,7 +9,12 @@ void main(uint3 group: SV_GroupID, uint thread: SV_GroupIndex, OutputVertices<Ma
           OutputIndices<uint3, 128> triangles) {
     uint first = (group.y * 256 + group.x) * PER_GROUP;
     uint count = first < push.stepSize ? min(push.stepSize - first, PER_GROUP) : 0;
-    SetMeshOutputCounts(count * 4, count * 2);
+    SetMeshOutputCounts(max(count * 4, FEWEST_TRIANGLES * 3), max(count * 2, FEWEST_TRIANGLES));
+    if (count == 0 && thread < FEWEST_TRIANGLES) {
+        MarkCorner nothing = {};
+        for (uint i = 0; i < 3; i++) corners[i] = nothing;
+        triangles[0] = uint3(0, 1, 2);
+    }
     if (thread >= count) return;
     uint item = first + thread + 1;
     Mark mark = sheetMarks()[item];
@@ -22,7 +27,7 @@ void main(uint3 group: SV_GroupID, uint thread: SV_GroupIndex, OutputVertices<Ma
         float2 local = float2((i & 1) != 0 ? reach.x : -reach.x, (i >> 1) != 0 ? reach.y : -reach.y);
         float2 place = mark.center + mark.axis * local.x + float2(-mark.axis.y, mark.axis.x) * local.y;
         MarkCorner corner;
-        corner.position = seen ? float4(place / size * 2.0 - 1.0, 0.5, 1.0) : float4(0.0, 0.0, 0.0, 1.0);
+        corner.position = screenUp(seen ? float4(place / size * 2.0 - 1.0, 0.5, 1.0) : float4(0.0, 0.0, 0.0, 1.0));
         corner.local = local;
         corner.item = item;
         corners[thread * 4 + i] = corner;

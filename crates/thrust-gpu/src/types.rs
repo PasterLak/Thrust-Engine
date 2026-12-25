@@ -19,6 +19,7 @@ pub struct GpuConfig {
 pub struct GpuCaps {
     pub name: String,
     pub mesh_shaders: bool,
+    pub mesh_clusters: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

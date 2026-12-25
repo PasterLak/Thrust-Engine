@@ -27,8 +27,17 @@ Needs a GPU with ray tracing in compute shaders and argument buffers of tier 2. 
 - Mathematics are relaxed, not fast: shaders test for NaN, and fast mathematics removes such tests. Relaxed took 8 % off the frame of `layers`.
 - The first start compiles for minutes on AMD, whose driver builds ray tracing in software: 52 s for `lighting` and 90 s for `compose` on a Radeon Pro 5300M. Later starts take 1 to 4 s.
 
-## Not there yet
-Mesh shaders, and with them the raster path of the first hit, particles, lines and the sheet. VR and DLSS stay with Vulkan.
+## Mesh shaders
+Particles, lines, panes and the sheet are drawn with mesh shaders as on Vulkan. `screenUp` turns the picture, whose vertical axis is the other way round. A list address in the push constants is a typed pointer (`PUSH_LIST`): the compiler of the AMD driver crashes on one put together from two words.
+
+AMD's Navi 1x GPUs can hang when a mesh group puts out no triangle at all. Mesa answers with one empty triangle, and so do these shaders on Metal (`FEWEST_TRIANGLES`). Before that, `crowd`, `stereo` and `particles` each made macOS restart a Radeon Pro 5300M. The three have not run again since the change: whether it cures the hang is open.
+
+The first hit is drawn with mesh shaders only on Apple GPUs (`GpuCaps::mesh_clusters`), elsewhere rays find it at every size. On an Apple GPU it has not run yet.
+
+AMD cannot place acceleration structures in heaps, so the mesh pool makes each one by itself there.
+
+## Not there
+VR and DLSS stay with Vulkan.
 
 ## iPhone
 `traced_window` shows the village of the raster examples. The phone has no shader compiler, so it reads a pack made on the Mac:

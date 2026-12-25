@@ -1,5 +1,6 @@
 use crate::metal::archive::{Shelf, describe};
 use crate::metal::device::Gpu;
+use crate::metal::raster::Drawing;
 use crate::metal::{RawDevice, failed, missing};
 use crate::types::PipelineId;
 use objc2::rc::Retained;
@@ -15,24 +16,73 @@ use thrust_core::{Error, Result, bytemuck, parallel};
 const HEADER_WORDS: usize = 4;
 
 #[derive(Clone)]
-pub(crate) struct Pipeline {
+pub(crate) struct Computing {
     pub raw: Retained<ProtocolObject<dyn MTLComputePipelineState>>,
     pub group: MTLSize,
+}
+
+#[derive(Clone)]
+pub(crate) enum Pipeline {
+    Computing(Computing),
+    Drawing(Drawing),
+}
+
+impl Pipeline {
+    pub fn computing(&self) -> Result<&Computing> {
+        match self {
+            Self::Computing(pipeline) => Ok(pipeline),
+            Self::Drawing(_) => Err(Error::new("gpu.pipeline", "the pipeline does not compute")),
+        }
+    }
 }
 
 pub(crate) type RawFunction = Retained<ProtocolObject<dyn MTLFunction>>;
 
 pub(crate) struct Compiled {
-    pub pipeline: Pipeline,
+    pub pipeline: Computing,
     fresh: Option<RawFunction>,
 }
 
-fn read(code: &[u32]) -> Option<(MTLSize, &str)> {
+fn unpack(code: &[u32]) -> Option<(MTLSize, &str)> {
     let (header, words) = code.split_first_chunk::<HEADER_WORDS>()?;
     let [width, height, depth, bytes] = header.map(|word| word as usize);
     let text = bytemuck::cast_slice::<u32, u8>(words).get(..bytes)?;
     let group = MTLSize { width, height, depth };
     Some((group, std::str::from_utf8(text).ok()?))
+}
+
+pub(crate) fn read(code: &[u32]) -> Result<(MTLSize, &str)> {
+    unpack(code).ok_or_else(|| Error::new("gpu.shader", "the shader was not made for Metal"))
+}
+
+pub(crate) fn constant_values(constants: &[u32]) -> Retained<MTLFunctionConstantValues> {
+    let values = MTLFunctionConstantValues::new();
+    for (index, constant) in constants.iter().enumerate() {
+        let value = *constant != 0;
+        unsafe {
+            values.setConstantValue_type_atIndex(NonNull::from(&value).cast(), MTLDataType::Bool, index);
+        }
+    }
+    values
+}
+
+pub(crate) fn function(
+    device: &RawDevice,
+    text: &str,
+    values: &MTLFunctionConstantValues,
+) -> Result<RawFunction> {
+    let options = MTLCompileOptions::new();
+    options.setMathMode(MTLMathMode::Relaxed);
+    let library = device
+        .newLibraryWithSource_options_error(&NSString::from_str(text), Some(&options))
+        .map_err(failed("compile shader"))?;
+    let name = library
+        .functionNames()
+        .firstObject()
+        .ok_or_else(missing("a shader without functions"))?;
+    library
+        .newFunctionWithName_constantValues_error(&name, values)
+        .map_err(failed("specialize shader"))
 }
 
 pub(crate) fn compile(
@@ -42,25 +92,7 @@ pub(crate) fn compile(
     constants: &[u32],
     shelf: &Shelf<'_>,
 ) -> Result<Compiled> {
-    let options = MTLCompileOptions::new();
-    options.setMathMode(MTLMathMode::Relaxed);
-    let library = device
-        .newLibraryWithSource_options_error(&NSString::from_str(text), Some(&options))
-        .map_err(failed("compile shader"))?;
-    let values = MTLFunctionConstantValues::new();
-    for (index, constant) in constants.iter().enumerate() {
-        let value = *constant != 0;
-        unsafe {
-            values.setConstantValue_type_atIndex(NonNull::from(&value).cast(), MTLDataType::Bool, index);
-        }
-    }
-    let name = library
-        .functionNames()
-        .firstObject()
-        .ok_or_else(missing("a shader without functions"))?;
-    let function = library
-        .newFunctionWithName_constantValues_error(&name, &values)
-        .map_err(failed("specialize shader"))?;
+    let function = function(device, text, &constant_values(constants))?;
     let info = describe(&function, shelf.archive());
     let create =
         |options| device.newComputePipelineStateWithDescriptor_options_reflection_error(&info, options, None);
@@ -80,7 +112,7 @@ pub(crate) fn compile(
         return Err(Error::new("gpu.group_size", text));
     }
     Ok(Compiled {
-        pipeline: Pipeline { raw, group },
+        pipeline: Computing { raw, group },
         fresh,
     })
 }
@@ -89,13 +121,12 @@ impl Gpu {
     fn compile_pipelines(&mut self, shaders: &[Vec<u32>], constants: &[u32]) -> Result<Vec<Pipeline>> {
         let (device, shelf) = (&self.device, self.shelf());
         let compiled = parallel::map(shaders, |code| {
-            let (group, text) =
-                read(code).ok_or_else(|| Error::new("gpu.shader", "the shader was not made for Metal"))?;
+            let (group, text) = read(code)?;
             compile(device, text, group, constants, &shelf)
         })?;
         let mut pipelines = Vec::with_capacity(compiled.len());
         for made in compiled {
-            pipelines.push(made.pipeline);
+            pipelines.push(Pipeline::Computing(made.pipeline));
             if let Some(archive) = &mut self.archive {
                 archive.fresh.extend(made.fresh);
             }
@@ -137,7 +168,7 @@ mod tests {
         assert_eq!([group.width, group.height, group.depth], [8, 4, 1]);
         assert_eq!(text, "hello");
         code[3] = 9;
-        assert!(read(&code).is_none());
-        assert!(read(&code[..2]).is_none());
+        assert!(read(&code).is_err());
+        assert!(read(&code[..2]).is_err());
     }
 }

@@ -1,5 +1,6 @@
 #ifndef THRUST_SHEET_DRAW
 #define THRUST_SHEET_DRAW
+#define PUSH_LIST Mark
 #include "common.slang"
 
 static const uint SHAPE = 0;
@@ -27,7 +28,7 @@ struct MarkCorner {
 };
 
 Mark* sheetMarks() {
-    return (Mark*)(uint64_t(push.source) | (uint64_t(push.target) << 32));
+    return push.list;
 }
 
 float4 unpackColor(uint packed) {

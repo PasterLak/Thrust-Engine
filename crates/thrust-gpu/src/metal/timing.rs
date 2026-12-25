@@ -22,6 +22,7 @@ fn create(device: &RawDevice) -> Option<RawSamples> {
     let points = [
         MTLCounterSamplingPoint::AtDispatchBoundary,
         MTLCounterSamplingPoint::AtBlitBoundary,
+        MTLCounterSamplingPoint::AtDrawBoundary,
     ];
     if !points
         .into_iter()

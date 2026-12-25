@@ -121,6 +121,7 @@ impl Gpu {
         GpuCaps {
             name: self.context.name.clone(),
             mesh_shaders: self.context.mesh.is_some(),
+            mesh_clusters: self.context.mesh.is_some(),
         }
     }
 

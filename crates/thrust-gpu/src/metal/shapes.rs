@@ -4,6 +4,7 @@ use crate::metal::device::Gpu;
 use crate::metal::{RawShape, missing};
 use crate::pool::{Build, Patch};
 use crate::types::{BlasGeometry, BufferId, ShapeNeeds};
+use objc2::runtime::ProtocolObject;
 use objc2_metal::{MTLAccelerationStructureCommandEncoder, MTLBlitCommandEncoder, MTLDevice, MTLHeap};
 use thrust_core::Result;
 
@@ -49,18 +50,25 @@ impl Gpu {
         offset: u64,
         size: u64,
     ) -> Result<(Structure, u64)> {
-        let heap = self
-            .buffer(storage)?
-            .storage
-            .as_ref()
-            .ok_or_else(missing("a structure outside a heap"))?;
-        let raw = unsafe { heap.newAccelerationStructureWithSize_offset(size as usize, offset as usize) }
-            .ok_or_else(missing("a pooled acceleration structure"))?;
+        let raw = match &self.buffer(storage)?.storage {
+            Some(heap) => unsafe {
+                heap.newAccelerationStructureWithSize_offset(size as usize, offset as usize)
+            },
+            None => self.device.newAccelerationStructureWithSize(size as usize),
+        }
+        .ok_or_else(missing("a pooled acceleration structure"))?;
+        if !self.heaps_hold_shapes {
+            self.residency.add(ProtocolObject::from_ref(&*raw));
+        }
         let address = handle(&raw);
         Ok((raw, address))
     }
 
-    pub(crate) fn destroy_structure(&self, _: Structure) {}
+    pub(crate) fn destroy_structure(&self, raw: Structure) {
+        if !self.heaps_hold_shapes {
+            self.residency.remove(ProtocolObject::from_ref(&*raw));
+        }
+    }
 }
 
 impl Commands<'_> {

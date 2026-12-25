@@ -193,15 +193,15 @@ impl Pipelines {
         for (index, _) in &asleep {
             compute.insert(*index, compute[0]);
         }
-        let supported = gpu.caps().mesh_shaders;
+        let caps = gpu.caps();
         let [studio, parked] = constants;
         let mut create = |cutout| gpu.create_mesh_pipeline(&drawing(&codes, &[studio, parked, cutout]));
-        let clusters = if supported {
+        let clusters = if caps.mesh_clusters {
             Some([create(0)?, create(1)?])
         } else {
             None
         };
-        let particles = if supported {
+        let particles = if caps.mesh_shaders {
             Some(gpu.create_mesh_pipeline(&floating(&codes, &constants))?)
         } else {
             None
