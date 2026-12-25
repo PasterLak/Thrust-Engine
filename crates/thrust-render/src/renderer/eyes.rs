@@ -2,6 +2,7 @@ use super::projection::{parallel_projection, projection};
 use super::reservoirs::Reservoirs;
 use super::{Eyes, FRAME_COPIES, LIGHT_LIMIT, Renderer, View};
 use crate::frame::FrameData;
+use crate::shifting::move_frame;
 use crate::sun::Environment;
 use crate::targets::EyeImages;
 use std::mem::swap;
@@ -42,10 +43,12 @@ pub(super) struct SecondEye {
 }
 
 impl Camera {
-    pub fn on_monitor(view: &View, output: [u32; 2]) -> Self {
+    pub fn on_monitor(view: &View, roll: f32, output: [u32; 2]) -> Self {
         let aspect = output[0] as f32 / output[1] as f32;
         let tan_y = (view.vertical_fov * 0.5).tan();
-        let right = view.forward.cross(Vec3::Y).normalize();
+        let level = view.forward.cross(Vec3::Y).normalize();
+        let (sin, cos) = roll.sin_cos();
+        let right = level * cos + level.cross(view.forward) * sin;
         Self {
             eye: view.eye,
             right,
@@ -149,6 +152,12 @@ impl SecondEye {
             }
         }
         self.resize(gpu, size)
+    }
+
+    pub fn shift(&mut self, way: Vec3) {
+        if let Some(previous) = &mut self.previous {
+            move_frame(previous, way);
+        }
     }
 
     pub fn forget(&mut self) {

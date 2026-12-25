@@ -24,8 +24,8 @@ trait Shining {
 
 #[derive(Clone, Copy, Pod, Zeroable, PartialEq, Debug)]
 #[repr(C)]
-struct LampRecord {
-    position: [f32; 3],
+pub(crate) struct LampRecord {
+    pub(crate) position: [f32; 3],
     radius: f32,
     color: [f32; 3],
     flags: u32,
@@ -59,8 +59,8 @@ struct Emitter {
 }
 
 pub(crate) struct Lamps {
-    records: Vec<LampRecord>,
-    bounds: Vec<Option<Bounds>>,
+    pub(crate) records: Vec<LampRecord>,
+    pub(crate) bounds: Vec<Option<Bounds>>,
     tree: Tree,
     slots: Slots,
     first_lamp: usize,
@@ -73,7 +73,7 @@ pub(crate) struct Lamps {
     bright_meshes: Vec<bool>,
     daylight: usize,
     changed: bool,
-    moved: bool,
+    pub(crate) moved: bool,
 }
 
 fn axes(direction: Vec3, up: Vec3) -> [Vec3; 2] {

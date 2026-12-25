@@ -56,7 +56,7 @@ struct VolumeRecord {
 }
 
 pub(crate) struct Volumes {
-    emitters: Vec<VolumeEmitter>,
+    pub(crate) emitters: Vec<VolumeEmitter>,
     nearest: Vec<(bool, f32, u32)>,
     records: Vec<VolumeRecord>,
     pub buffers: [BufferId; COPIES],
@@ -173,8 +173,8 @@ impl Volumes {
             nearest: Vec::new(),
             records: Vec::with_capacity(MOST_VISIBLE),
             buffers: [
-                gpu.create_buffer(size, BufferKind::Upload)?,
-                gpu.create_buffer(size, BufferKind::Upload)?,
+                gpu.create_buffer(size, BufferKind::Shared)?,
+                gpu.create_buffer(size, BufferKind::Shared)?,
             ],
         })
     }

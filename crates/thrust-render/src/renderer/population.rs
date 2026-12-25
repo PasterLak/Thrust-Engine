@@ -1,0 +1,140 @@
+use super::Renderer;
+use super::eyes::SecondEye;
+use super::shaders::Shader;
+use crate::crowd::Crowd;
+use crate::loading::{STALE_FRAMES, Scene};
+use crate::ripples::Ripples;
+use crate::scene::{MaterialFlags, SceneDesc, SceneStats};
+use crate::shroud::{Shroud, ShroudDesc};
+use crate::skins::Actor;
+use std::sync::Arc;
+use thrust_asset::{AssetStore, Vertex};
+use thrust_core::math::{Affine3A, Vec3};
+use thrust_core::world::Origin;
+use thrust_core::{Error, Result};
+use thrust_gpu::Gpu;
+
+impl Renderer {
+    pub fn unload_scene(&mut self, gpu: &mut Gpu) -> Result<()> {
+        if let Some(mut scene) = self.scene.take() {
+            self.graph.forget();
+            scene.textures.drop_all(gpu);
+        }
+        match self.scene_scope.take() {
+            Some(scope) => gpu.release_scope(scope),
+            None => Ok(()),
+        }
+    }
+
+    pub fn load_scene(
+        &mut self,
+        gpu: &mut Gpu,
+        desc: &SceneDesc,
+        store: &Arc<AssetStore>,
+    ) -> Result<SceneStats> {
+        let needs = MaterialFlags::needs(desc);
+        if !self.pipelines.features().contains(needs) {
+            return Err(Error::new(
+                "render.features",
+                format!("the scene needs {needs:?}, more than the renderer was prepared for"),
+            ));
+        }
+        self.unload_scene(gpu)?;
+        let studio = self.studio.is_some();
+        let (scene, scope) = gpu.scoped(|gpu| Scene::new(gpu, desc, store, studio))?;
+        self.scene_scope = Some(scope);
+        if scene.windowed {
+            self.pipelines.ensure(gpu, Shader::Windows)?;
+        }
+        let stats = scene.stats;
+        if desc
+            .materials
+            .iter()
+            .any(|material| material.flags.contains(MaterialFlags::SEA))
+        {
+            self.targets.ensure_sea(gpu)?;
+            if self.ripples.is_none() {
+                self.ripples = Some(Ripples::new(gpu)?);
+            }
+        }
+        self.scene = Some(scene);
+        self.origin = Origin::default();
+        (self.home, self.waiting_shift) = (Vec3::ZERO, None);
+        self.previous = None;
+        let states = self.second.iter_mut().chain(&mut self.panes);
+        states.for_each(SecondEye::forget);
+        Ok(stats)
+    }
+
+    pub fn pose(&mut self, mesh: usize, part: usize) -> Option<&mut [Vertex]> {
+        let poses = &mut self.scene.as_mut()?.poses;
+        let index = poses
+            .binary_search_by_key(&(mesh, part), |pose| (pose.mesh, pose.part))
+            .ok()?;
+        let pose = &mut poses[index];
+        pose.stale = STALE_FRAMES;
+        Some(&mut pose.vertices)
+    }
+
+    pub fn guide(&mut self, instance: usize, transform: Option<Affine3A>) {
+        if let Some(scene) = &mut self.scene {
+            scene.lamps.follow(instance, transform.as_ref());
+            match &scene.live {
+                Some(live) if live.is_live(instance) => {
+                    if let Some(slot) = live.slot(instance) {
+                        scene.guides.place_spawned(slot, transform);
+                    }
+                }
+                _ => scene.guides.place(instance, transform),
+            }
+        }
+    }
+
+    pub fn actor(&mut self, instance: usize) -> Option<Actor<'_>> {
+        self.scene.as_mut()?.actors.actor(instance)
+    }
+
+    pub fn crowd(&mut self) -> Option<Crowd<'_>> {
+        self.scene.as_mut().map(|scene| scene.guides.crowd())
+    }
+
+    pub fn tint(&mut self, instance: usize, tint: [u8; 4]) {
+        if let Some(scene) = &mut self.scene {
+            scene.placement.tint(instance, tint);
+        }
+    }
+
+    pub fn hide(&mut self, instance: usize) {
+        if let Some(scene) = &mut self.scene {
+            scene.placement.hide(instance);
+        }
+    }
+
+    pub fn replace(&mut self, instance: usize, mesh: usize, transform: &Affine3A, tint: [u8; 4]) {
+        if let Some(scene) = &mut self.scene
+            && let Some(shape) = scene.guides.shape(mesh)
+        {
+            scene.placement.replace(instance, shape, transform, tint);
+        }
+    }
+
+    pub fn recolor(&mut self, material: usize, color: [f32; 3]) {
+        if let Some(scene) = &mut self.scene {
+            scene.textures.recolor(material, color);
+        }
+    }
+
+    pub fn set_shroud(&mut self, gpu: &mut Gpu, desc: Option<&ShroudDesc>) -> Result<()> {
+        if let Some(old) = self.shroud.take() {
+            old.release(gpu)?;
+        }
+        self.shroud = desc.map(|desc| Shroud::new(gpu, desc)).transpose()?;
+        Ok(())
+    }
+
+    pub fn shade(&mut self, values: &[u8]) {
+        if let Some(shroud) = &mut self.shroud {
+            shroud.set(values);
+        }
+    }
+}

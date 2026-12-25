@@ -19,7 +19,7 @@ use thrust_core::world::{Origin, Shift};
 use thrust_core::{Error, HostLayer, Result, ScaleController, ScaleLimits, bytemuck};
 use thrust_scene::{
     Board, Burst, Canvas, Decal, Ground, Instance, Lamp, MOST_SURFACE_SHADERS, Material, ParticleKind,
-    SceneDesc, SceneMesh, SceneStats, Space, Studio, SurfaceShader,
+    SceneDesc, SceneMesh, SceneStats, Sky, Space, Studio, SurfaceShader,
 };
 
 pub struct RendererConfig {
@@ -219,6 +219,9 @@ impl<B: Backend> Renderer<B> {
         self.lamp_shadows.shift(way);
         self.probe.shift(way);
         self.boards.shift(way);
+        if let Some(soil) = &mut self.soil {
+            soil.shift(way);
+        }
     }
 
     pub fn set_space(&mut self, space: Option<&Space>) -> Result<()> {
@@ -257,6 +260,16 @@ impl<B: Backend> Renderer<B> {
             return Ok(());
         };
         soil.follow(&self.device, globe, self.origin.place(eye), eye, whole)
+    }
+
+    fn follow_sun(&mut self, eye: Vec3, sky: &Sky) {
+        let (Some(soil), Some(space)) = (&mut self.soil, self.globes.space()) else {
+            return;
+        };
+        if let Some(globe) = space.globes.get(soil.globe()) {
+            let light = (sky.light_color.max_element() > 0.0).then_some(sky.light);
+            soil.follow_sun(light, self.origin, eye, globe);
+        }
     }
 
     pub fn set_studio(&mut self, studio: Studio) {

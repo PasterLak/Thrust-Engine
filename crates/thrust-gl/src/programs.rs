@@ -17,6 +17,7 @@ const PAINT_VERTEX: &str = include_str!("../shaders/paint.vert.glsl");
 const PAINT_FRAGMENT: &str = include_str!("../shaders/paint.frag.glsl");
 const FIRST: [&str; 7] = ["solid0", "solid1", "shadow0", "shadow1", "sky", "copy", "water"];
 const GLOBES: &str = "#define GLOBES\n";
+const FAR_SHADE: &str = "#define FAR_SHADE 0.000488\n";
 const DESKTOP: &str = "#version 330 core\n";
 const EMBEDDED: &str = "#version 300 es
 precision highp float;
@@ -45,6 +46,7 @@ pub(crate) struct Programs {
     pub paint: Program,
     pub speck: Program,
     pub ground: Program,
+    pub ground_cast: Program,
     pub overlay: Program,
     pub board: Program,
     pub sky: Program,
@@ -96,6 +98,7 @@ fn own_sources(embedded: bool, quality: &Quality, shader: &SurfaceShader) -> [So
     ];
     let fragment = [
         DIALECT,
+        FAR_SHADE,
         shaders::BLOCKS,
         shaders::NOISE,
         MAPS,
@@ -137,7 +140,7 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
     ];
     let screen = [SCREEN_VERTEX];
     let painted = |parts: &[&'static str]| {
-        let start = [DIALECT, shaders::BLOCKS, shaders::NOISE, MAPS];
+        let start = [DIALECT, FAR_SHADE, shaders::BLOCKS, shaders::NOISE, MAPS];
         [&start[..], parts, &[FRAGMENT]].concat()
     };
     let solid = painted(&[
@@ -245,6 +248,8 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
         &soil,
         &ground,
     ));
+    let bare = plain("DEPTH_ONLY\n#define BARE");
+    output.push(source("groundcast".into(), embedded, &bare, &soil, &[FRAGMENT]));
     output
 }
 
@@ -312,6 +317,7 @@ impl Programs {
             paint: one()?,
             speck: one()?,
             ground: one()?,
+            ground_cast: one()?,
         })
     }
 
@@ -351,6 +357,7 @@ impl Programs {
             self.paint,
             self.speck,
             self.ground,
+            self.ground_cast,
         ];
         let many = self.solid.into_iter().chain(self.shadow).chain(self.early);
         let many = many.chain(self.own.into_iter().flatten());

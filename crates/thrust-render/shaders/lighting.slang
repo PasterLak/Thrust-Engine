@@ -1,6 +1,17 @@
 #include "foveation.slang"
+#ifndef THRUST_SHARED
+#define THRUST_SHARED
+static const bool SHARED = false;
+#endif
+#ifndef THRUST_PLAIN
+#define THRUST_PLAIN
+static const bool PLAIN = false;
+#endif
+static const float PLAIN_SHARE = 0.8;
 #include "resample.slang"
 #include "kept_light.slang"
+#include "gather_cells.slang"
+#include "occlusion.slang"
 #include "volumes.slang"
 #include "glass_light.slang"
 #include "skin_light.slang"
@@ -88,25 +99,32 @@ void resampledLight(Frame* frame, uint2 pixel, float distance, float3 position, 
     }
 }
 
-float contactOcclusion(Frame* frame, uint2 pixel, float3 position, float3 normal, float distance, inout Random random) {
-    static const int TAPS = 6;
-    float radius = clamp(distance * 0.03, 0.25, 1.2);
-    float reach = min(radius / distance * float(frame->size.y) * 0.8, 90.0);
-    float angle = random.next() * 2.0 * PI;
-    float start = random.next();
-    float sum = 0.0;
-    for (int i = 0; i < TAPS; i++) {
-        float turn = angle + float(i) * 2.39996;
-        float2 offset = float2(cos(turn), sin(turn)) * reach * (float(i) + start + 0.2) / float(TAPS);
-        int2 tap = int2(pixel) + int2(offset);
-        if (any(tap < 0) || any(tap >= int2(frame->size))) continue;
-        float depth = images[frame->depth][tap].r;
-        if (depth >= FAR) continue;
-        float3 away = worldPosition(frame, uint2(tap), depth) - position;
-        float size = length(away);
-        sum += saturate(dot(normal, away) / max(size, 1e-4) - 0.12) * saturate(1.0 - size / radius);
+bool borrowBounce(Frame* frame, uint2 pixel, float distance, float3 position, float3 normal, float3 shading, out float3 indirect) {
+    static const float ENOUGH = 0.02;
+    float2 place = (float2(pixel) - float2(gatherOffset(frame))) * 0.5;
+    int2 base = int2(floor(place));
+    float2 f = place - float2(base);
+    int2 cells = int2(frame->size + 1) / 2;
+    float scale = 1.0 / (distance * 0.006 + 0.02);
+    float weightSum = 0.0;
+    indirect = float3(0.0);
+    for (int i = 0; i < 4; i++) {
+        int2 offset = int2(i & 1, i >> 1);
+        int2 cell = base + offset;
+        if (any(cell < 0) || any(cell >= cells)) continue;
+        int2 source = gatherPixel(frame, cell);
+        float reach = images[frame->depth][source].r;
+        if (reach >= FAR) continue;
+        float3 away = worldPosition(frame, uint2(source), reach) - position;
+        float weight = (offset.x == 1 ? f.x : 1.0 - f.x) * (offset.y == 1 ? f.y : 1.0 - f.y) + 0.01;
+        weight *= exp(-abs(dot(away, normal)) * scale);
+        float facing = saturate(dot(decodeOct(images[frame->normals][source].xy), shading));
+        weight *= facing * facing * facing * facing;
+        indirect += images[frame->filterB][cell].rgb * weight;
+        weightSum += weight;
     }
-    return saturate(1.0 - sum * 2.6 / float(TAPS));
+    indirect /= max(weightSum, 1e-6);
+    return weightSum > ENOUGH;
 }
 
 float3 throughSkin(Frame* frame, float3 position, float3 normal, float3 shading, float packed, inout Random random) {
@@ -175,7 +193,7 @@ void main(uint3 thread: SV_DispatchThreadID) {
         if (visible > 0.0) visible *= volumeShadow(frame, position, key, random.next());
     }
     float3 colored = float3(0.0);
-    if ((frame->features & USE_GLASS) != 0 && !foliage && dot(normal, key) > 0.0) colored = sunThroughGlass(frame, position, origin, shading, random, visible);
+    if (has(FLAG_GLASS, FLAG_GLASS) && (frame->features & USE_GLASS) != 0 && !foliage && dot(normal, key) > 0.0) colored = sunThroughGlass(frame, position, origin, shading, random, visible);
 
     bool kept = !STUDIO && (frame->features & USE_KEPT_BOUNCE) != 0;
     uint rays = (frame->features & USE_MORE_RAYS) != 0 ? 2 : 1;
@@ -184,7 +202,7 @@ void main(uint3 thread: SV_DispatchThreadID) {
     Bounce fresh = {};
     float3 gathered = float3(0.0);
     float total = 0.0;
-    for (uint ray = 0; ray < (STUDIO || kept ? 0 : rays); ray++) {
+    for (uint ray = 0; ray < (STUDIO || SHARED || kept ? 0 : rays); ray++) {
         float weight;
         Bounce bounce = firstBounce(frame, origin, normal, shading, random, weight);
         gathered += bounce.radiance / float(rays);
@@ -193,6 +211,9 @@ void main(uint3 thread: SV_DispatchThreadID) {
     }
     if (STUDIO) {
         indirect = skyRadiance(frame, shading, 3.0);
+        lamps = sampleLamps(frame, position, shading, foliage, origin, random);
+    } else if (SHARED) {
+        if (PLAIN || !borrowBounce(frame, id.xy, distance, position, normal, shading, indirect)) indirect = skyAmbient(frame, shading) * (PLAIN ? PLAIN_SHARE : 0.4);
         lamps = sampleLamps(frame, position, shading, foliage, origin, random);
     } else if (kept) {
         Surface surface = {};
@@ -207,6 +228,7 @@ void main(uint3 thread: SV_DispatchThreadID) {
         indirect = gathered;
         lamps = sampleLamps(frame, position, shading, foliage, origin, random);
     }
+    if (frame->fill > 0.0) indirect += skyAmbient(frame, shading) * frame->fill;
     if ((frame->features & USE_OCCLUSION) != 0 && !isHair(material.z)) indirect *= contactOcclusion(frame, id.xy, position, shading, distance, random);
     indirect += lamps;
     if (isSkin(material.z)) indirect += throughSkin(frame, position, normal, shading, material.x, random);

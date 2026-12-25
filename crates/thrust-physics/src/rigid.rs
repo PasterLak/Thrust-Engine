@@ -89,6 +89,7 @@ pub struct RigidBodies {
     changed: bool,
     stale: bool,
     shifted: bool,
+    pull: Vec3,
 }
 
 impl Shape {
@@ -159,7 +160,22 @@ impl RigidBodies {
             changed: true,
             stale: false,
             shifted: false,
+            pull: Vec3::Y * -GRAVITY,
         }
+    }
+
+    pub fn set_pull(&mut self, pull: Vec3) {
+        if self.pull.distance_squared(pull) < 1e-8 {
+            return;
+        }
+        self.pull = pull;
+        self.world.gravity = vector(pull);
+        for body in &self.bodies {
+            if let Some(state) = self.world.bodies.get_mut(body.handle) {
+                state.wake_up(true);
+            }
+        }
+        self.changed = true;
     }
 
     pub fn add_terrain(&mut self, terrain: &Terrain<'_>) {
@@ -332,7 +348,7 @@ impl RigidBodies {
             let deep = ((body.reach + water - state.translation().y) / (2.0 * body.reach)).clamp(0.0, 1.0);
             if deep > 0.0 {
                 let mass = state.mass();
-                let lift = vector(Vec3::Y * (GRAVITY * mass * body.buoyancy * deep * STEP));
+                let lift = vector(self.pull * -(mass * body.buoyancy * deep * STEP));
                 let slow = 1.0 - (WATER_DRAG * deep * STEP).min(1.0);
                 state.apply_impulse(lift, false);
                 state.set_linvel(state.linvel() * slow, false);

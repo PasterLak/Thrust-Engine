@@ -169,4 +169,33 @@ mod tests {
         assert!(travelled > 100.0, "{travelled}");
         assert!(ground.count() <= MOST_TILES);
     }
+
+    #[test]
+    fn things_fall_slower_on_a_moon_and_float_on_water_all_the_same() {
+        let fallen = |pull: f32, water: Option<f32>| {
+            let mut bodies = RigidBodies::new(0.3, 1.7);
+            bodies.surround(crate::Surroundings {
+                water,
+                ..Default::default()
+            });
+            let desc = BodyDesc {
+                rotation: Quat::IDENTITY,
+                position: Vec3::ZERO,
+                mass: 5.0,
+                friction: 0.6,
+                bounce: 0.0,
+                drag: 0.0,
+                buoyancy: 2.0,
+            };
+            let ball = bodies.add(&Shape::ball(Vec3::ZERO, 0.4), desc);
+            bodies.set_pull(Vec3::Y * -pull);
+            bodies.release(ball, Vec3::ZERO, Vec3::ZERO);
+            let frames = if water.is_some() { 900 } else { 60 };
+            (0..frames).for_each(|_| bodies.advance(1.0 / 60.0, None, |_, _| {}));
+            bodies.place(ball).translation.y
+        };
+        assert!((fallen(1.62, None) + 0.81).abs() < 0.03);
+        assert!((fallen(9.81, None) + 4.905).abs() < 0.12);
+        assert!((fallen(1.62, Some(0.0)) - fallen(9.81, Some(0.0))).abs() < 0.05);
+    }
 }

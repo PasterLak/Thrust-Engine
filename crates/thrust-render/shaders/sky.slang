@@ -109,7 +109,7 @@ float cloudShadow(Frame* frame, float3 position) {
     if (STUDIO || frame->backdrop != NO_TEXTURE) return 1.0;
     float3 toward = frame->lightDirection;
     float level = CLOUD_BASE + 0.35;
-    float2 p = position.xz * 0.001 + toward.xz / max(toward.y, 0.12) * level + cloudDrift(frame, frame->time);
+    float2 p = anchored(position).xz * 0.001 + toward.xz / max(toward.y, 0.12) * level + cloudDrift(frame, frame->time);
     float body = cloudBody(frame, float3(p.x, level, p.y), cloudWeather(frame, p, frame->cloudCover), 0.175);
     return lerp(1.0, 0.3, smoothstep(0.02, 0.45, body) * (1.0 - frame->rain * 0.8));
 }

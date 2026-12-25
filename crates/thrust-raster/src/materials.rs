@@ -302,7 +302,7 @@ impl<B: Backend> Materials<B> {
             metal: material.metal,
             uv_scale: material.uv_scale,
             cutoff: 0.5,
-            flags: material.flags.0,
+            flags: material.flags.0 as u32,
             layers: if glass {
                 [material.ior.max(1.0), 0.0, 0.0]
             } else {

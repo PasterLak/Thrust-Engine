@@ -6,7 +6,7 @@ use thrust_core::Result;
 use thrust_core::math::Mat4;
 use thrust_raster::Quality;
 use thrust_raster::backend::{
-    Batch, Frame, GroundVertex, INFLUENCE, KindData, Paint, Part, Pixels, Speck, Step, VERTEX,
+    Batch, FAR_SHADE_SIDE, Frame, GroundVertex, INFLUENCE, KindData, Paint, Part, Pixels, Speck, Step, VERTEX,
 };
 
 const SMALL: u32 = 4;
@@ -18,6 +18,8 @@ pub(crate) struct Extras {
     pub probe_side: u32,
     pub probe_target: Option<Target>,
     pub nothing: Texture,
+    pub far: Shadows,
+    pub far_side: u32,
 }
 
 impl Extras {
@@ -38,16 +40,19 @@ impl Extras {
             probe_side,
             probe_target,
             nothing: device.cube(SMALL, 1)?,
+            far: Shadows::with(device, Pixels::Depth16, SMALL, 1)?,
+            far_side: SMALL,
         })
     }
 
     pub fn bytes(&self) -> usize {
         let depth = self.probe_target.as_ref().map_or(0, |target| target.bytes);
-        self.lamps.map.bytes + self.probe.bytes + depth
+        self.lamps.map.bytes + self.far.map.bytes + self.probe.bytes + depth
     }
 
     pub fn delete(self, device: &Device) {
         self.lamps.delete(device);
+        self.far.delete(device);
         if let Some(target) = self.probe_target {
             device.delete_target(target);
         }
@@ -127,8 +132,26 @@ impl OpenGl {
         device.without_attributes(0..6);
     }
 
-    pub(crate) fn start_ground(&self, indices: &Buffer, lens: Mat4) {
-        let program = &self.programs.ground;
+    pub(crate) fn start_far_shade(&mut self) -> Result<()> {
+        let device = &self.device;
+        if self.extras.far_side != FAR_SHADE_SIDE {
+            let far = Shadows::with(device, Pixels::Depth16, FAR_SHADE_SIDE, 1)?;
+            std::mem::replace(&mut self.extras.far, far).delete(device);
+            self.extras.far_side = FAR_SHADE_SIDE;
+            device.bind_texture(Unit::FarShade, &self.extras.far.map);
+        }
+        device.begin(Some(&self.extras.far.layers[0]), [FAR_SHADE_SIDE; 2], false, true);
+        Ok(())
+    }
+
+    pub(crate) fn start_ground(&mut self, indices: &Buffer, lens: Mat4, casting: bool) {
+        self.casting = casting;
+        let programs = &self.programs;
+        let program = if casting {
+            &programs.ground_cast
+        } else {
+            &programs.ground
+        };
         self.device.use_program(program);
         self.device.set_lens(program, lens);
         self.device.bind_indices(indices);
@@ -136,7 +159,13 @@ impl OpenGl {
 
     pub(crate) fn put_patch(&self, vertices: &Buffer, start: usize, rows: [[f32; 4]; 3], count: u32) {
         let device = &self.device;
-        device.set_paint(&self.programs.ground, rows, 0.0);
+        let programs = &self.programs;
+        let program = if self.casting {
+            &programs.ground_cast
+        } else {
+            &programs.ground
+        };
+        device.set_paint(program, rows, 0.0);
         let parts = [
             (4, Format::SignedUnit16, 0),
             (4, Format::SignedUnit16, 8),

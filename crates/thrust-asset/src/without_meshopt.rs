@@ -34,3 +34,13 @@ pub fn simplify(
 ) -> Vec<u32> {
     indices.to_vec()
 }
+
+pub fn simplify_sloppy(
+    indices: &[u32],
+    _: &VertexDataAdapter,
+    _: usize,
+    _: f32,
+    _: Option<&mut f32>,
+) -> Vec<u32> {
+    indices.to_vec()
+}

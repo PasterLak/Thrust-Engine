@@ -1,3 +1,4 @@
+use crate::{Input, Window};
 use std::time::Duration;
 use thrust_core::{Error, Result};
 use wasm_bindgen::{JsCast, JsValue};
@@ -46,13 +47,20 @@ pub(crate) async fn fetch(place: &str) -> Result<Vec<u8>> {
 }
 
 pub(crate) fn attributes(attributes: WindowAttributes) -> WindowAttributes {
+    watch_panics();
     let found = document().and_then(|document| document.get_element_by_id(CANVAS));
     let canvas = found.and_then(|element| element.dyn_into::<HtmlCanvasElement>().ok());
     let missing = canvas.is_none();
     attributes.with_canvas(canvas).with_append(missing)
 }
 
-pub(crate) fn size(window: &winit::window::Window) -> [u32; 2] {
+impl Window {
+    pub fn size(&self) -> [u32; 2] {
+        size(self.raw())
+    }
+}
+
+fn size(window: &winit::window::Window) -> [u32; 2] {
     let known: [u32; 2] = window.inner_size().into();
     if !known.contains(&0) {
         return known;
@@ -63,8 +71,16 @@ pub(crate) fn size(window: &winit::window::Window) -> [u32; 2] {
     sides.map(|side| (f64::from(side) * window.scale_factor()).round() as u32)
 }
 
-pub(crate) fn holds_cursor() -> bool {
-    document().is_some_and(|document| document.pointer_lock_element().is_some())
+pub(crate) fn follow_cursor(window: &Window, input: &mut Input) {
+    let locked = document().and_then(|document| document.pointer_lock_element());
+    input.captured = locked.is_some();
+    window.raw().set_cursor_visible(!input.captured);
+}
+
+pub(crate) fn show_outcome(title: &str, outcome: &Result<()>) {
+    if let Err(error) = outcome {
+        crate::show_error(title, &error.to_string());
+    }
 }
 
 pub(crate) fn tell_state(state: &str, text: &str) {
@@ -75,6 +91,6 @@ pub(crate) fn tell_state(state: &str, text: &str) {
     }
 }
 
-pub(crate) fn watch_panics() {
+fn watch_panics() {
     std::panic::set_hook(Box::new(|panic| crate::show_error("Thrust", &panic.to_string())));
 }

@@ -14,6 +14,11 @@ static const uint USE_RECONSTRUCTION = 256;
 static const uint USE_RESAMPLING = 512;
 static const uint USE_KEPT_BOUNCE = 1024;
 static const uint USE_GLASS = 2048;
+static const uint USE_LEAN = 4096;
+static const uint USE_DIRECT = 8192;
+static const uint USE_SHADOW_RAYS = 16384;
+static const uint SHADOW_VIEWS = 4;
+static const uint ROOF_VIEW = 3;
 static const float FAR = 20000.0;
 
 struct Vertex {
@@ -48,6 +53,7 @@ struct Material {
     float coat;
     float sheen;
     float brushed;
+    uint finish;
 };
 
 struct Light {
@@ -165,6 +171,8 @@ struct InstanceRecord {
     uint packed;
     uint kind;
     float4 motion;
+    uint tint;
+    uint padding[3];
 };
 
 struct AnimatedInstance {
@@ -177,8 +185,9 @@ struct AnimatedInstance {
 struct GuideRecord {
     float4 now[3];
     float4 before[3];
-    uint mask;
-    uint padding[3];
+    uint packed;
+    uint tint;
+    uint2 blas;
 };
 
 struct DeformRecord {
@@ -267,7 +276,10 @@ struct MeshRecord {
     uint firstCluster;
     uint clusterCount;
     uint triangles;
-    uint drips;
+    uint traits;
+    uint coarseCluster;
+    uint coarseCount;
+    uint2 padding;
 };
 
 struct ClusterRef {
@@ -293,6 +305,27 @@ struct RasterHead {
     ClusterRef* visible;
     float* pyramid;
     uint* closeness;
+};
+
+struct ShadowView {
+    float4 rows[3];
+    float texel;
+    float scale;
+    uint map;
+    uint due;
+};
+
+struct ShadowHead {
+    uint groups[4];
+    uint draws[24];
+    uint drawn[8];
+    ShadowView views[SHADOW_VIEWS];
+    ClusterRef* items;
+    ClusterRef* candidates;
+    uint limit;
+    uint candidateCount;
+    uint candidateLimit;
+    uint padding;
 };
 
 struct VolumeRecord {
@@ -343,6 +376,61 @@ struct SkinRecord {
     uint boneCount;
     uint firstMorph;
     uint morphCount;
+    uint padding[3];
+};
+
+struct Shroud {
+    float2 origin;
+    float2 inverse;
+    uint2 cells;
+    float dimBrightness;
+    float dimSaturation;
+    float dimGamma;
+    float darkBrightness;
+    float outsideValue;
+    float outsideFade;
+    uint* values;
+};
+
+struct Rut {
+    float2 place;
+    float2 heading;
+    float2 half;
+    float kind;
+    float strength;
+};
+
+struct Ruts {
+    float2 origin;
+    float2 inverse;
+    float2 texel;
+    uint picture;
+    float strength;
+    float faintest;
+    uint snowy;
+    uint loose;
+    uint padding;
+    float2 fade;
+    Rut* list;
+};
+
+struct Sprite {
+    float3 position;
+    float size;
+    float3 color;
+    float opacity;
+    float4 axis;
+    uint shape;
+    float seed;
+    float age;
+    float heat;
+};
+
+struct Sprites {
+    Sprite* list;
+    uint noise;
+    float glow;
+    float haze;
     uint padding[3];
 };
 
@@ -455,6 +543,14 @@ struct Frame {
     float aurora;
     float snow;
     float snowfall;
+    Shroud* shroud;
+    Ruts* ruts;
+    Sprites* sprites;
+    ShadowHead* shadows;
+    float fill;
+    uint skyTurn;
+    uint skyRow;
+    float skyTime;
     SkinRecord* skins;
     float* sharedExposure;
     float3 axis;
@@ -495,6 +591,10 @@ struct Frame {
     uint plumeCount;
     float rainbow;
     float autumn;
+    float3 home;
+    uint homeSpare;
+    float3 anchor;
+    uint anchorSpare;
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;
@@ -535,6 +635,7 @@ static const float WINDOW_KIND = 0.2;
 static const float SNOW_KIND = 0.15;
 static const float GLASS_KIND = 0.05;
 static const float SKIN_KIND = 0.235;
+static const float GILDED_KIND = 0.1;
 static const uint FLAG_FOLIAGE = 1;
 static const uint FLAG_WET = 2;
 static const uint FLAG_WINDOW = 4;
@@ -569,7 +670,24 @@ static const uint FLAG_SHELL = 1u << 28;
 static const uint FLAG_VEIL = 1u << 29;
 [vk::constant_id(0)] const bool STUDIO = false;
 [vk::constant_id(1)] const bool PARK_HIDDEN = false;
+[vk::constant_id(3)] const uint FEATURES = 0xffffffff;
+[vk::constant_id(4)] const uint FINISHES = 0xffffffff;
+static const uint FINISH_PAINTED = 1;
+static const uint FINISH_LAYERED = 2;
+static const uint FINISH_RUSTED = 4;
+static const uint FINISH_SHEER = 8;
+static const uint FINISH_GILDED = 16;
+static const uint FINISH_TEXTURED = 1u << 31;
 static const float MATTE_KIND = 0.1;
+
+bool finished(uint finish, uint wanted) {
+    return (FINISHES & wanted) != 0 && (finish & wanted) != 0;
+}
+
+bool has(uint flags, uint wanted) {
+    return (FEATURES & wanted) != 0 && (flags & wanted) != 0;
+}
+
 static const uint FLAG_LEAFY = FLAG_FOLIAGE | FLAG_GRASS | FLAG_NEEDLES;
 static const float SHELTER_EXTENT = 256.0;
 static const uint2 FOG_TILE = uint2(128, 72);
@@ -647,6 +765,15 @@ float3 coneDirection(float3 axis, float angle, float2 u) {
     float r = sqrt(u.x) * angle;
     float phi = 2.0 * PI * u.y;
     return normalize(axis + t * (r * cos(phi)) + b * (r * sin(phi)));
+}
+
+float3 anchored(float3 world) {
+    Frame* frame = push.frame;
+    return float3(world.x + frame->anchor.x, world.y - frame->home.y, world.z + frame->anchor.z);
+}
+
+float2 rooted(float2 root) {
+    return floor((root + push.frame->anchor.xz) * 16.0 + 0.5) / 16.0;
 }
 
 float hash21(float2 p) {
@@ -746,11 +873,19 @@ float4 sampleFog(uint slot, float2 uv, float slice) {
     return lerp(textures[slot].SampleLevel(samplers[1], a, 0.0), textures[slot].SampleLevel(samplers[1], b, 0.0), level - float(near));
 }
 
+bool mirrorsScene(Frame* frame) {
+#ifdef THRUST_NO_RAYS
+    return false;
+#else
+    return (frame->features & (USE_DIRECT | USE_REFLECTIONS)) != USE_DIRECT;
+#endif
+}
+
 float openToSky(Frame* frame, float3 position) {
-    float2 uv = position.xz / SHELTER_EXTENT + 0.5;
+    float2 uv = (position.xz - frame->home.xz) / SHELTER_EXTENT + 0.5;
     if (any(uv <= 0.0) || any(uv >= 1.0)) return 1.0;
     float roof = textures[frame->shelter].SampleLevel(samplers[1], uv, 0.0).r;
-    return 1.0 - smoothstep(0.35, 0.7, roof - position.y);
+    return 1.0 - smoothstep(0.35, 0.7, roof - (position.y - frame->home.y));
 }
 
 float gust(Frame* frame, float2 p, float time) {

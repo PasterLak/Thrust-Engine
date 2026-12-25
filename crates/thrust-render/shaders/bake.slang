@@ -16,12 +16,12 @@ void tracePath(Frame* frame, RoomRecord room, float3 origin, float3 direction, i
         bool cloth = false;
         if (hit.valid) {
             Surface seen = resolveMaterial(frame, hit, origin, direction, 0.02, false);
-            if ((seen.flags & FLAG_WINDOW) != 0) {
+            if (has(seen.flags, FLAG_WINDOW)) {
                 sky += kept * outside(direction);
                 return;
             }
-            if ((seen.flags & FLAG_LAMP) != 0) return;
-            cloth = (seen.flags & FLAG_CLOTH) != 0;
+            if (has(seen.flags, FLAG_LAMP)) return;
+            cloth = has(seen.flags, FLAG_CLOTH);
             kept *= min(seen.albedo, 0.85);
             normal = seen.normal;
             origin = offsetOrigin(seen.position, normal, 1.0);
@@ -68,6 +68,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     uint3 cell = uint3(id.x % ROOM_GRID.x, id.y, id.x / ROOM_GRID.x);
     if (cell.y >= ROOM_GRID.y || cell.z >= ROOM_GRID.z) return;
     RoomRecord room = frame->rooms[push.source];
+    room.origin += frame->home;
     float3 local = roomCorner(room) + (room.size - 0.08) * float3(cell) / float3(ROOM_GRID - 1);
     float3 origin = room.origin + local;
     Random random = Random(id.xy, push.target, 17 + push.source);

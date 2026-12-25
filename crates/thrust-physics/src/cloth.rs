@@ -63,6 +63,7 @@ pub struct Cloth {
     pending: f32,
     steps: u32,
     time: f64,
+    pull: Vec3,
 }
 
 impl Cloth {
@@ -128,6 +129,7 @@ impl Cloth {
             inverse_mass: 1.0 / mass,
             pending: 0.0,
             steps: 0,
+            pull: GRAVITY,
             time: 0.0,
         }
     }
@@ -138,6 +140,11 @@ impl Cloth {
 
     pub fn normals(&self) -> &[Vec3] {
         &self.normals
+    }
+
+    pub fn set_pull(&mut self, pull: Vec3) {
+        self.pull = pull;
+        self.rest.time = 0.0;
     }
 
     pub fn advance(&mut self, delta: f32, wind: Wind) {
@@ -172,7 +179,7 @@ impl Cloth {
             if self.pinned(index) {
                 continue;
             }
-            let velocity = self.velocities[index] + self.forces[index] * acceleration + GRAVITY * SUBSTEP;
+            let velocity = self.velocities[index] + self.forces[index] * acceleration + self.pull * SUBSTEP;
             self.positions[index] += velocity * SUBSTEP;
         }
         self.move_pins(share);

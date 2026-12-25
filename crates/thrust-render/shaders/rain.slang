@@ -70,8 +70,9 @@ static const float DROP_RADIUS = 0.0011;
 
 void findDrops(Frame* frame, uint job, float3 direction, float distance, Layer layer) {
     float pixel = pixelSpread(frame);
+    float3 eye = anchored(frame->eye);
     float2 slant = rainSlant(frame);
-    float2 origin = frame->eye.xz + slant * frame->eye.y;
+    float2 origin = eye.xz + slant * eye.y;
     float2 heading = direction.xz + slant * direction.y;
     heading += float2(1e-4, 1.3e-4);
     float squared = dot(heading, heading);
@@ -109,7 +110,7 @@ float fallingDrops(Frame* frame, uint job, float3 direction, float distance, Lay
         float cover = 1.0 - length(heading * along - item.xy) / radius;
         if (cover <= 0.0) continue;
         float height = frame->eye.y + direction.y * along;
-        float fall = (height + frame->time * lerp(7.4, 9.2, frac(seed * 17.0))) / PERIOD + seed * 91.0;
+        float fall = (height - frame->home.y + frame->time * lerp(7.4, 9.2, frac(seed * 17.0))) / PERIOD + seed * 91.0;
         float drop = hash21(float2(floor(fall), seed * 311.0));
         if (drop > 0.35 + 0.65 * frame->rain) continue;
         float part = frac(fall) * PERIOD;
@@ -127,7 +128,8 @@ void findFlakes(Frame* frame, uint job, float3 direction, float distance, Layer 
     static const float PERIOD = 0.55;
     float pixel = pixelSpread(frame);
     float time = frame->time;
-    float2 origin = frame->eye.xz - frame->windHeading * (time * (0.25 + frame->wind * 2.4));
+    float3 eye = anchored(frame->eye);
+    float2 origin = eye.xz - frame->windHeading * (time * (0.25 + frame->wind * 2.4));
     float2 heading = direction.xz + float2(1e-4, 1.3e-4);
     float squared = dot(heading, heading);
     float size = layer.size;
@@ -143,14 +145,14 @@ void findFlakes(Frame* frame, uint job, float3 direction, float distance, Layer 
         float along = dot(center - origin, heading) / squared;
         if (along <= layer.span.x * 0.95 || along >= reach * 1.05) continue;
         float speed = lerp(0.75, 1.35, other);
-        float height = frame->eye.y + direction.y * along + time * speed + seed * 91.0;
+        float height = eye.y + direction.y * along + time * speed + seed * 91.0;
         float slot = floor(height / PERIOD);
         float pick = hash21(float2(slot, seed * 311.0));
         if (pick > 0.92 * frame->snowfall) continue;
         float twist = slot * 2.4 + seed * 40.0;
         center += float2(sin(time * (1.1 + pick) + twist), cos(time * (0.9 + other) + twist)) * size * 0.17;
         float level = (slot + 0.25 + 0.5 * frac(pick * 37.0)) * PERIOD - time * speed - seed * 91.0;
-        float3 away = float3(center.x - origin.x, level - frame->eye.y, center.y - origin.y);
+        float3 away = float3(center.x - origin.x, level - eye.y, center.y - origin.y);
         float depth = dot(away, direction);
         if (depth <= layer.span.x * 0.95 || depth >= reach * 1.05) continue;
         float flake = lerp(0.0022, 0.0052, frac(pick * 91.0));
@@ -215,12 +217,13 @@ float splashDrops(Frame* frame, float3 direction, float distance, float3 normal,
     if (distance > 15.0 || normal.y < 0.7) return 0.0;
     static const float SIZE = 0.17;
     static const float LIFE = 0.24;
-    float3 ground = frame->eye + direction * distance;
-    float open = openToSky(frame, ground + float3(0.0, 0.12, 0.0));
+    float3 eye = anchored(frame->eye);
+    float3 ground = eye + direction * distance;
+    float open = openToSky(frame, frame->eye + direction * distance + float3(0.0, 0.12, 0.0));
     if (open < 0.05) return 0.0;
     float back = min(0.09 / max(-dot(direction, normal), 0.1), min(0.8, distance * 0.5));
     float start = distance - back;
-    float3 from = frame->eye + direction * start;
+    float3 from = eye + direction * start;
     CellWalk walk = CellWalk(from.xz / SIZE, direction.xz / SIZE + 1e-4);
     float sum = 0.0;
     float travelled = 0.0;
@@ -243,7 +246,7 @@ float splashDrops(Frame* frame, float3 direction, float distance, float3 normal,
             float height = rise * time - 4.9 * time * time;
             if (height < 0.0) continue;
             float2 spread = float2(cos(turn), sin(turn)) * (0.006 + time * lerp(0.16, 0.42, frac(pick * 7.0)));
-            float3 away = float3(center.x + spread.x, level + height, center.y + spread.y) - frame->eye;
+            float3 away = float3(center.x + spread.x, level + height, center.y + spread.y) - eye;
             float along = dot(away, direction);
             float radius = max(0.0017, pixel * along * 0.8);
             float cover = saturate(1.0 - length(away - direction * along) / radius);

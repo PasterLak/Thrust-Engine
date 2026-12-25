@@ -25,6 +25,7 @@ pub mod shaders;
 mod shelter;
 mod sky;
 mod soil;
+mod volume;
 mod world;
 
 pub use actors::Actor;

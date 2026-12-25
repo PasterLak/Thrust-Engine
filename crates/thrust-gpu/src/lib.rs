@@ -13,6 +13,7 @@ mod memory;
 #[cfg(all(feature = "dlss", windows))]
 mod neural;
 mod pipeline_cache;
+mod pipelines;
 mod pool;
 mod progress;
 mod ranges;
@@ -38,11 +39,12 @@ pub use neural::NeuralInputs;
 pub use pool::{PoolSize, PooledMesh, PooledPart};
 pub use progress::PipelineProgress;
 pub use ranges::Ranges;
-pub use raster::{MeshDraw, MeshPipeline, Overlay, Raster};
+pub use raster::{Blend, DrawPipeline, Drawing, MeshDraw, MeshPipeline, Overlay, Raster};
 pub use resources::{BufferId, BufferKind, Format, ImageDesc, ImageId};
 pub use scope::Scope;
 pub use stand_in::StandIn;
 pub use streaming::ImageUpload;
+pub use swapchain::Pacing;
 pub use sync::{Usage, UsageSet};
 pub use upload::Uploader;
 

@@ -1,3 +1,4 @@
+use crate::repaint::{Paint, keep_colors};
 #[cfg(target_family = "wasm")]
 use crate::without_meshopt as meshopt;
 use crate::{Mesh, Vertex};
@@ -5,6 +6,9 @@ use thrust_core::math::Vec3;
 
 const MOST_VERTICES: usize = 64;
 const MOST_TRIANGLES: usize = 124;
+const COARSE_SHARE: usize = 8;
+const COARSE_LEAST: usize = 64;
+const WORTH_REDUCING: usize = 160;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cluster {
@@ -21,6 +25,7 @@ pub struct Clusters {
     pub clusters: Vec<Cluster>,
     pub indices: Vec<u32>,
     pub words: Vec<u32>,
+    pub coarse: usize,
 }
 
 fn sphere(points: impl Iterator<Item = Vec3> + Clone) -> (Vec3, f32) {
@@ -55,12 +60,36 @@ fn pack_words(corners: &[u16], triangles: &[u8], words: &mut Vec<u32>) {
 pub fn build_clusters(mesh: &Mesh) -> Option<Clusters> {
     let bytes = bytemuck::cast_slice(&mesh.vertices);
     let positions = meshopt::VertexDataAdapter::new(bytes, size_of::<Vertex>(), 0).ok()?;
-    let built = meshopt::build_meshlets(&mesh.indices, &positions, MOST_VERTICES, MOST_TRIANGLES, 0.0);
     let mut result = Clusters {
-        clusters: Vec::with_capacity(built.len()),
         indices: Vec::with_capacity(mesh.indices.len()),
-        words: Vec::new(),
+        ..Clusters::default()
     };
+    append(mesh, &mesh.indices, &positions, &mut result);
+    result.coarse = result.clusters.len();
+    (result.indices.len() == mesh.indices.len()).then_some(result)
+}
+
+pub fn add_coarse(mesh: &Mesh, clusters: &mut Clusters, paint: Option<Paint>) {
+    let target = (mesh.triangle_count() / COARSE_SHARE).max(COARSE_LEAST) * 3;
+    let bytes = bytemuck::cast_slice(&mesh.vertices);
+    if mesh.triangle_count() < WORTH_REDUCING || clusters.coarse != clusters.clusters.len() {
+        return;
+    }
+    let Ok(positions) = meshopt::VertexDataAdapter::new(bytes, size_of::<Vertex>(), 0) else {
+        return;
+    };
+    let indices = meshopt::simplify_sloppy(&mesh.indices, &positions, target, 1.0, None);
+    let indices = match paint {
+        Some(paint) => keep_colors(mesh, indices, paint),
+        None => indices,
+    };
+    if !indices.is_empty() && indices.len() * 2 < mesh.indices.len() {
+        append(mesh, &indices, &positions, clusters);
+    }
+}
+
+fn append(mesh: &Mesh, indices: &[u32], positions: &meshopt::VertexDataAdapter<'_>, result: &mut Clusters) {
+    let built = meshopt::build_meshlets(indices, positions, MOST_VERTICES, MOST_TRIANGLES, 0.0);
     for meshlet in built.iter() {
         let first = result.indices.len();
         let mut corners = [0u16; MOST_VERTICES];
@@ -88,7 +117,6 @@ pub fn build_clusters(mesh: &Mesh) -> Option<Clusters> {
             &mut result.words,
         );
     }
-    (result.indices.len() == mesh.indices.len()).then_some(result)
 }
 
 #[cfg(test)]
@@ -137,6 +165,30 @@ mod tests {
             next += cluster.triangles;
         }
         assert_eq!(next as usize, mesh.triangle_count());
+    }
+
+    #[test]
+    fn a_coarse_shape_follows_the_whole_one() {
+        let mesh = grid(40);
+        let whole = build_clusters(&mesh).unwrap();
+        let mut built = whole.clone();
+        add_coarse(&mesh, &mut built, None);
+        assert_eq!(built.coarse, whole.clusters.len());
+        assert_eq!(built.indices[..whole.indices.len()], whole.indices);
+        let coarse = &built.clusters[built.coarse..];
+        let triangles: u32 = coarse.iter().map(|cluster| cluster.triangles).sum();
+        assert!(
+            triangles > 0 && triangles as usize <= (mesh.triangle_count() / COARSE_SHARE).max(COARSE_LEAST)
+        );
+        assert_eq!(coarse[0].first_triangle as usize, mesh.triangle_count());
+    }
+
+    #[test]
+    fn small_meshes_stay_whole() {
+        let mesh = grid(3);
+        let mut built = build_clusters(&mesh).unwrap();
+        add_coarse(&mesh, &mut built, None);
+        assert_eq!(built.coarse, built.clusters.len());
     }
 
     #[test]

@@ -54,6 +54,14 @@ float lampShadowTexel(int layer, vec3 spot) {
     return texture(lampShadowMap, vec4(spot.xy, float(layer), spot.z));
 }
 
+#ifdef FAR_SHADE
+uniform sampler2DArrayShadow farShadeMap;
+
+float farShadeTexel(vec3 spot) {
+    return texture(farShadeMap, vec4(spot.xy, 0.0, spot.z));
+}
+#endif
+
 vec4 shelterTexel(ivec2 spot) {
     return texelFetch(shelterMap, spot, 0);
 }

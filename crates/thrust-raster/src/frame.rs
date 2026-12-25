@@ -63,6 +63,8 @@ pub struct FrameData {
     studio: StudioData,
     anchor: [f32; 4],
     space: [f32; 4],
+    far_shade: [f32; 16],
+    far_shade_info: [f32; 4],
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -100,6 +102,7 @@ pub struct Frame<'a, B: Backend> {
     pub(crate) boards: &'a Boards<B>,
     pub(crate) globes: &'a Globes<B>,
     pub(crate) soil: Option<&'a Soil<B>>,
+    pub(crate) cascades: &'a [Option<Cascade>; CASCADES],
     pub(crate) eye: &'a Eye,
     pub(crate) matrix: Mat4,
     pub(crate) size: [u32; 2],
@@ -126,6 +129,7 @@ pub(crate) struct FrameInput<'a, B: Backend> {
     pub studio: &'a Studio,
     pub anchor: Vec3,
     pub space: [f32; 4],
+    pub far_shade: Option<Cascade>,
 }
 
 impl StudioData {
@@ -201,6 +205,13 @@ impl FrameData {
             studio: StudioData::new(input.studio),
             anchor: input.anchor.extend(0.0).to_array(),
             space: input.space,
+            far_shade: input
+                .far_shade
+                .map_or(Mat4::IDENTITY, |shade| shade.matrix)
+                .to_cols_array(),
+            far_shade_info: input
+                .far_shade
+                .map_or([0.0; 4], |shade| [shade.texel, 1.0, 0.0, 0.0]),
             ..data
         }
     }

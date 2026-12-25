@@ -22,7 +22,7 @@ float soleHeight(float2 local, float2 ragged) {
 }
 
 void applyTracks(Frame* frame, inout Surface surface, float cone) {
-    if (frame->tracks == nullptr || cone > 0.03 || surface.smooth.y < 0.7 || (surface.flags & FLAG_LEAFY) != 0) return;
+    if (frame->tracks == nullptr || cone > 0.03 || surface.smooth.y < 0.7 || has(surface.flags, FLAG_LEAFY)) return;
     Tracks* tracks = frame->tracks;
     float2 p = surface.position.xz;
     if (length(p - tracks->center) > tracks->radius) return;
@@ -31,7 +31,8 @@ void applyTracks(Frame* frame, inout Surface surface, float cone) {
         float2 away = p - print.place;
         if (dot(away, away) > 0.04 || abs(surface.position.y - print.height) > 0.25) continue;
         float2 local = besidePrint(print, p);
-        float2 ragged = (float2(valueNoise(p * 90.0), valueNoise(p * 90.0 + 31.0)) - 0.5) * 0.012;
+        float2 q = surface.place.xz;
+        float2 ragged = (float2(valueNoise(q * 90.0), valueNoise(q * 90.0 + 31.0)) - 0.5) * 0.012;
         float age = frame->time - print.time;
         float fine = saturate(1.6 - cone * 90.0);
         float height = soleHeight(local, ragged);
@@ -47,7 +48,7 @@ void applyTracks(Frame* frame, inout Surface surface, float cone) {
             surface.occlusion *= lerp(1.0, lerp(0.7, 0.5, surface.snow), pressed * soft);
         }
         float wet = sqrt(print.wet) * smoothstep(45.0, 8.0, age) * (1.0 - surface.soil * 0.6) * (1.0 - surface.snow);
-        float soaked = smoothstep(0.35, 0.8, pressed + (valueNoise(p * 60.0) - 0.5) * 0.5) * wet;
+        float soaked = smoothstep(0.35, 0.8, pressed + (valueNoise(q * 60.0) - 0.5) * 0.5) * wet;
         surface.albedo *= lerp(1.0, 0.5, soaked);
         surface.roughness = lerp(surface.roughness, 0.28, soaked);
     }
@@ -75,6 +76,7 @@ float2 splashRings(Frame* frame, float2 p) {
 
 float splashFoam(Frame* frame, float2 p) {
     float foam = 0.0;
+    float2 q = p + frame->anchor.xz;
     if (frame->tracks == nullptr) return foam;
     for (uint i = 0; i < SPLASHES; i++) {
         Splash splash = frame->tracks->splashes[i];
@@ -83,7 +85,7 @@ float splashFoam(Frame* frame, float2 p) {
         float2 away = p - splash.place;
         float reach = splash.strength * (0.12 + age * 0.35);
         float inside = 1.0 - dot(away, away) / (reach * reach);
-        if (inside > 0.0) foam = max(foam, smoothstep(0.35 + age * 0.4, 0.9, bubbles(p * 31.0 + valueNoise(p * 14.0) * 2.0 + splash.seed * 9.0) * 0.45 + valueNoise(p * 17.0 + age * 3.0) * 0.45 + inside * 0.4) * (1.0 - age));
+        if (inside > 0.0) foam = max(foam, smoothstep(0.35 + age * 0.4, 0.9, bubbles(q * 31.0 + valueNoise(q * 14.0) * 2.0 + splash.seed * 9.0) * 0.45 + valueNoise(q * 17.0 + age * 3.0) * 0.45 + inside * 0.4) * (1.0 - age));
     }
     return foam;
 }

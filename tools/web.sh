@@ -31,8 +31,8 @@ package="$(grep -l . crates/*/examples/"$example".rs 2>/dev/null | head -n 1 | c
 [[ -n "$package" ]] || die "no example named $example"
 bindgen="$(command -v wasm-bindgen || echo "$web/bindgen/wasm-bindgen.exe")"
 shrink="$(command -v wasm-opt || echo "$web/binaryen/bin/wasm-opt.exe")"
-[[ -x "$bindgen" ]] || die "wasm-bindgen is missing, specs/034-web.md says where it belongs"
-[[ -x "$shrink" ]] || die "wasm-opt is missing, specs/034-web.md says where it belongs"
+[[ -x "$bindgen" ]] || die "wasm-bindgen is missing, specs/038-web.md says where it belongs"
+[[ -x "$shrink" ]] || die "wasm-opt is missing, specs/038-web.md says where it belongs"
 
 if [[ "$mode" != try || ! -f "$page/program.wasm.br" ]]; then
   if [[ ! -d "$web/assets" ]]; then
