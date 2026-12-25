@@ -85,14 +85,14 @@ Surfaces too rough for a reflection ray take the sky in the mirror direction. Wh
 - `Settings::paper_white` selects scRGB output at that many nits. `apply` returns an error and stays in SDR when the surface has no such format.
 
 ## Upscaling
-`thrust-upscale` defines one small interface: capabilities, optimal render size for a quality mode, and a graph pass from the contract inputs to an output image.
+`Settings::upscaler` chooses vendor and quality at run time, `Upscaler::new(vendor, quality)` builds the value. `Renderer::upscalers` lists for each vendor its version or the reason why it does not run here. `thrust-gpu` holds one small interface for FSR and XeSS: version, render size for a quality mode, and one pass from the contract inputs to an output image. DLSS keeps its own calls, because Ray Reconstruction needs more inputs.
 
 | Provider | Role |
 |---|---|
 | Native TAA upscaler | Always available, reference for tests |
 | DLSS Super Resolution | First vendor provider, on RTX hardware |
 | DLSS Ray Reconstruction | Replaces the denoiser when ray tracing is on |
-| FSR, XeSS | Later, same interface |
+| FSR, XeSS | For cards of any vendor, feature `upscalers`, Windows, `038-vendor-upscalers.md` |
 | DLSS 5 neural rendering | Later, separate pass after lighting, see below |
 | Frame generation | Later, needs ownership of presentation and pacing |
 

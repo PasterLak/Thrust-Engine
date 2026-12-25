@@ -22,6 +22,7 @@ thrust-platform = { path = "../thrust-platform" }
 
 [features]
 dlss = ["thrust-gpu/dlss"]
+upscalers = ["thrust-gpu/upscalers"]
 
 [lints]
 workspace = true

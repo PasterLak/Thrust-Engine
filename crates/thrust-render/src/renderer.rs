@@ -19,6 +19,7 @@ mod record;
 mod reservoirs;
 mod shaders;
 mod surface;
+mod upscaling;
 mod vendor;
 
 use crate::Studio;
@@ -55,7 +56,7 @@ use thrust_core::bytemuck::{Zeroable, bytes_of};
 use thrust_core::math::Vec3;
 use thrust_core::world::Origin;
 use thrust_core::{Error, Result};
-use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, PassTiming, Scope};
+use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, PassTiming, Scope, UpscalerVendor};
 use thrust_graph::Graph;
 
 const LIGHT_LIMIT: usize = 64;
@@ -67,6 +68,7 @@ pub use panes::{Lens, MAX_PANES, Pane, Panes};
 #[cfg(test)]
 pub(crate) use projection::projection;
 pub use thrust_scene::Eyes;
+pub use upscaling::UpscalerSupport;
 
 pub struct RendererConfig {
     pub output: [u32; 2],
@@ -325,7 +327,9 @@ impl Renderer {
     }
 
     fn reconstructing(&self) -> bool {
-        self.settings.ray_reconstruction && self.dlss_size.is_some()
+        self.settings.ray_reconstruction
+            && self.dlss_size.is_some()
+            && self.settings.upscaler.vendor() == Some(UpscalerVendor::Dlss)
     }
 
     pub fn render<'a>(

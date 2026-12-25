@@ -53,6 +53,7 @@ pub struct Gpu {
     pub(crate) accels: Vec<Option<(Accel, Option<Refit>)>>,
     pub(crate) scopes: Scopes,
     pub(crate) tlas: Option<(Accel, Refit)>,
+    pub(crate) upscaler: Option<Box<dyn crate::upscaler::Provider>>,
     #[cfg(all(feature = "dlss", windows))]
     pub(crate) dlss: Option<crate::dlss::Dlss>,
     #[cfg(all(feature = "dlss", windows))]
@@ -119,6 +120,7 @@ impl Gpu {
             accels: Vec::new(),
             scopes: Scopes::default(),
             tlas: None,
+            upscaler: None,
             #[cfg(all(feature = "dlss", windows))]
             dlss: None,
             #[cfg(all(feature = "dlss", windows))]
@@ -309,6 +311,7 @@ impl Drop for Gpu {
     fn drop(&mut self) {
         let _ = self.wait_idle();
         let _ = self.close_pool();
+        self.upscaler = None;
         #[cfg(all(feature = "dlss", windows))]
         if let Some(neural) = self.neural.take() {
             neural.destroy(self);
