@@ -3,6 +3,7 @@ mod canvas;
 mod decals;
 mod globe_table;
 mod ground;
+mod interior;
 mod lamps;
 mod particles;
 mod scene;
@@ -13,13 +14,14 @@ mod sun;
 mod view;
 
 pub use boards::Board;
-pub use canvas::Canvas;
+pub use canvas::{Canvas, Picture};
 pub use decals::Decal;
 pub use globe_table::{GlobeData, GlobeTable};
 pub use ground::{
     Forest, Ground, GroundLook, GroundVertex, PATCH_INDICES, PATCH_VERTICES, Relief, Rough, SPLIT_REACH,
     ShownPatch, patch_indices,
 };
+pub use interior::Interior;
 pub use lamps::{Lamp, Panel, Spot};
 pub use particles::{Burst, Impact, ParticleKind, ParticleRoom, ParticleShape};
 pub use scene::{

@@ -11,14 +11,15 @@ const FEWEST_PIXELS: u32 = 1_000_000;
 
 impl Renderer {
     pub(super) fn shares_bounce(&self) -> bool {
-        let single = !self.headset && !self.composed && self.studio.is_none();
+        let single = !self.headset && !self.composed && !self.confined();
         self.settings.shared_bounce && self.reservoirs.is_none() && single
     }
 
     pub(super) fn clusters(&self) -> Option<&ClusterBuffers> {
         let [width, height] = self.internal_size();
         let worthwhile = self.settings.raster && width * height >= FEWEST_PIXELS;
-        if self.headset || self.composed || !worthwhile && !self.lights_directly() {
+        let useful = self.lights_directly() || worthwhile && self.rooms.is_none();
+        if self.headset || self.composed || !useful {
             return None;
         }
         self.pipelines.clusters?;

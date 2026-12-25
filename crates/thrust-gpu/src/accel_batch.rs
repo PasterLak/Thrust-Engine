@@ -37,6 +37,9 @@ fn group_end(jobs: &[Job], start: usize, limit: u64) -> usize {
 
 impl Gpu {
     pub fn create_blas_batch(&mut self, meshes: &[Vec<BlasGeometry>]) -> Result<Vec<BlasId>> {
+        if !self.context.rays {
+            return Ok(self.stand_ins(meshes.len()));
+        }
         let first = self.accels.len() as u32;
         let alignment = self.context.scratch_alignment.max(STORAGE_ALIGNMENT);
         let jobs = meshes

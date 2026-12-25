@@ -22,6 +22,15 @@ pub(crate) struct StudioData {
     padding: [u32; 3],
 }
 
+pub(crate) fn plain(sky: Vec3, ambient: Vec3, exposure: f32) -> StudioData {
+    StudioData {
+        sky,
+        ambient,
+        exposure,
+        ..StudioData::zeroed()
+    }
+}
+
 pub(crate) fn apply(studio: &Studio, data: &mut FrameData) {
     data.studio = StudioData {
         sky: studio.sky,

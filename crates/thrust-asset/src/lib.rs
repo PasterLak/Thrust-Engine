@@ -36,6 +36,6 @@ pub use shatter::{Bond, Shard, seeds, shatter};
 pub use simplify::simplify_surface;
 pub use store::AssetStore;
 pub use texture::{
-    Texture, TextureCoding, TextureJob, TextureKind, decode_heights, load_texture, load_texture_as,
-    load_textures, texture_size,
+    Texture, TextureCoding, TextureJob, TextureKind, decode_heights, decode_picture, load_texture,
+    load_texture_as, load_textures, texture_size,
 };

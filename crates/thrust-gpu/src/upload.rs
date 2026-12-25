@@ -71,7 +71,6 @@ impl Gpu {
         let slot = self.stream.vacant_slot();
         self.add_image(image, slot)
     }
-
     pub fn uploader(&mut self) -> Result<Uploader> {
         let mut stage = || -> Result<Stage> {
             let size = STAGE_BYTES as u64;

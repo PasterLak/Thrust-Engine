@@ -67,6 +67,7 @@ impl Renderer {
         self.declare_ruts(&mut graph, frame);
         self.declare_scene(&mut graph, data, frame);
         self.declare_shadows(&mut graph, data, frame);
+        self.declare_room_shadows(&mut graph, data, frame);
         self.declare_raster(&mut graph, frame);
         let targets = &self.targets;
         let waves = targets.sea.map_or([targets.shelter; 3], |sea| sea.waves);
@@ -104,7 +105,10 @@ impl Renderer {
         self.declare_surroundings(&mut declaring, data, frame);
         for (index, (data, frame)) in frames.iter().zip(addresses).enumerate() {
             self.for_eye(index, |renderer| {
-                let light = if renderer.lights_directly() {
+                let light = if renderer.lights_directly() && renderer.rooms.is_some() {
+                    renderer.declare_room_light(&mut declaring, data, *frame);
+                    renderer.targets.frame.light
+                } else if renderer.lights_directly() {
                     renderer.declare_direct(&mut declaring, data, *frame);
                     renderer.targets.frame.light
                 } else {
@@ -202,6 +206,9 @@ impl Renderer {
     }
 
     fn declare_surroundings(&self, declaring: &mut Declaring<'_>, data: &FrameData, frame: u64) {
+        if self.rooms.is_some() {
+            return;
+        }
         let (t, push, complete) = (&self.targets, plain(frame), data.reset != 0);
         if let Some(sea) = t.sea.as_ref().filter(|_| self.sea_pace.due) {
             let push = PushData {
@@ -256,7 +263,7 @@ impl Renderer {
         let size = data.size.map(|side| side.div_ceil(8));
         let old = images([t.depth[before], t.light_history[before]]);
         let mut gbuffer = declaring
-            .tracing("gbuffer", Shader::Gbuffer, push, size)
+            .tracing("gbuffer", self.placed(Shader::Gbuffer), push, size)
             .reads(Usage::Compute, &old);
         if let Some(clusters) = self.clusters() {
             gbuffer = gbuffer.reads(
@@ -318,7 +325,7 @@ impl Renderer {
         let lighting = match (shares, bounces) {
             (true, true) => Shader::LightingShared,
             (true, false) => Shader::LightingPlain,
-            (false, _) => Shader::Lighting,
+            (false, _) => self.placed(Shader::Lighting),
         };
         let held = self.second.as_ref().filter(|_| data.first_eye != 0);
         if let Some(first) = held.map(|second| second.held(now)) {
@@ -424,7 +431,7 @@ impl Renderer {
         };
         let kept = self.kept_light();
         let compose = declaring
-            .tracing("compose", Shader::Compose, lit, size)
+            .tracing("compose", self.placed(Shader::Compose), lit, size)
             .reads(
                 Usage::Compute,
                 &images([

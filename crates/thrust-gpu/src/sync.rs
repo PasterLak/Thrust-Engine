@@ -120,11 +120,17 @@ impl Commands<'_> {
         mut fresh: impl Iterator<Item = ImageId>,
     ) {
         let device = &self.gpu.context.device;
+        let unknown = if self.gpu.context.rays {
+            vk::AccessFlags2::NONE
+        } else {
+            vk::AccessFlags2::ACCELERATION_STRUCTURE_READ_KHR
+        };
+        let accesses = after.accesses() & !unknown;
         let memory = [vk::MemoryBarrier2::default()
             .src_stage_mask(before.stages())
             .src_access_mask(before.writes())
             .dst_stage_mask(after.stages())
-            .dst_access_mask(after.accesses())];
+            .dst_access_mask(accesses)];
         let mut first = true;
         loop {
             let mut images = [vk::ImageMemoryBarrier2::default(); FRESH_BATCH];
@@ -135,7 +141,7 @@ impl Commands<'_> {
                     .src_stage_mask(before.stages())
                     .src_access_mask(before.writes())
                     .dst_stage_mask(after.stages())
-                    .dst_access_mask(after.accesses())
+                    .dst_access_mask(accesses)
                     .old_layout(vk::ImageLayout::UNDEFINED)
                     .new_layout(vk::ImageLayout::GENERAL)
                     .image(image.raw)

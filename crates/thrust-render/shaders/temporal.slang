@@ -52,7 +52,7 @@ void main(uint3 id: SV_DispatchThreadID) {
         moments /= weightSum;
         count = moments.z;
     }
-    count = min(count + 1.0, 32.0);
+    count = min(count + 1.0, INTERIOR ? frame->interior.memory : 32.0);
     float blend = 1.0 / count;
     float shadowBlend = max(blend, 0.14);
     float3 color = lerp(history.rgb, current.rgb, blend);

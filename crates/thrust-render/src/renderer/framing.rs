@@ -4,6 +4,7 @@ use super::projection::halton;
 use crate::backdrops::NO_BACKDROP;
 use crate::frame::FrameData;
 use crate::globes::Globes;
+use crate::interior::InteriorData;
 use crate::ripples::NO_RIPPLES;
 use crate::studio::{self, StudioData};
 use crate::sun::Environment;
@@ -155,7 +156,8 @@ impl Renderer {
                 | u32::from(reservoirs[0] != 0) << 9
                 | u32::from(self.settings.kept_bounce && reservoirs[0] == 0) << 10
                 | u32::from(scene.textures.glassy()) << 11
-                | u32::from(self.settings.lean) << 12,
+                | u32::from(self.settings.lean) << 12
+                | u32::from(scene.guides.holds()) << 15,
             brightness: self.settings.brightness * (1.0 + self.flash),
             fill: self.settings.fill,
             sky_turn: self.sky_pace.turn,
@@ -258,6 +260,7 @@ impl Renderer {
             },
             shadows: 0,
             studio: StudioData::zeroed(),
+            interior: InteriorData::zeroed(),
         };
         if self.pipelines.particles.is_some() {
             scene.particles.fill(gpu, &mut data)?;
@@ -267,6 +270,9 @@ impl Renderer {
         }
         if let Some(studio) = &self.studio {
             studio::apply(studio, &mut data);
+        }
+        if let Some(rooms) = &self.rooms {
+            rooms.apply(scene.lamps.first_lamp, &mut data);
         }
         if let Some(previous) = &self.previous
             && !moment.reset

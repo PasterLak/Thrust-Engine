@@ -63,7 +63,7 @@ pub(crate) struct Lamps {
     pub(crate) bounds: Vec<Option<Bounds>>,
     tree: Tree,
     slots: Slots,
-    first_lamp: usize,
+    pub first_lamp: usize,
     first_emitter: usize,
     emitters: Vec<Emitter>,
     pub lights: BufferId,

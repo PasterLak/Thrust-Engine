@@ -19,6 +19,7 @@ static const uint USE_DIRECT = 8192;
 static const uint USE_SHADOW_RAYS = 16384;
 static const uint SHADOW_VIEWS = 4;
 static const uint ROOF_VIEW = 3;
+static const uint USE_HELD = 32768;
 static const float FAR = 1.0e8;
 
 struct Vertex {
@@ -469,6 +470,60 @@ struct Sprites {
     uint padding[3];
 };
 
+static const uint LAMP_TILES = 68;
+static const uint LAMP_LIMIT_MAPS = 256;
+
+struct LampView {
+    float4 rows[4];
+    float3 center;
+    float reach;
+    float clearance;
+    uint padding[3];
+};
+
+struct LampMap {
+    uint tiles[6];
+    float near;
+    uint narrow;
+};
+
+struct LampHead {
+    uint groups[4];
+    uint candidateCount;
+    uint candidateLimit;
+    uint limit;
+    uint viewCount;
+    ClusterRef* items;
+    ClusterRef* candidates;
+    uint drawn[LAMP_TILES * 2];
+    uint draws[LAMP_TILES * 6];
+    LampView views[LAMP_TILES];
+    LampMap maps[LAMP_LIMIT_MAPS];
+};
+
+struct Interior {
+    float haze;
+    uint beam;
+    float memory;
+    float vignette;
+    float grain;
+    float bloomFloor;
+    float bloomStrength;
+    float saturation;
+    float3 dust;
+    float heatSize;
+    float2 dustCenter;
+    float2 groundFog;
+    float3 heat;
+    float chroma;
+    float specks;
+    uint firstLamp;
+    uint lampAtlas;
+    uint padding;
+    LampHead* shadows;
+    uint spare[2];
+};
+
 struct DressRecord {
     float4 values[2];
     uint shader;
@@ -652,6 +707,7 @@ struct Frame {
     float beamHeight;
     float shadowGlow;
     uint padding[3];
+    Interior interior;
 };
 
 struct Push {
@@ -665,6 +721,7 @@ struct Push {
 [[vk::binding(0)]] Texture2D<float4> textures[];
 [[vk::binding(1)]] RWTexture2D<float4> images[];
 [[vk::binding(2)]] SamplerState samplers[6];
+[[vk::binding(2)]] SamplerComparisonState comparers[7];
 [[vk::binding(3)]] RaytracingAccelerationStructure scene;
 [[vk::push_constant]] ConstantBuffer<Push> push;
 
@@ -713,6 +770,7 @@ static const uint FLAG_SHELL = 1u << 28;
 static const uint FLAG_VEIL = 1u << 29;
 [vk::constant_id(0)] const bool STUDIO = false;
 [vk::constant_id(1)] const bool PARK_HIDDEN = false;
+[vk::constant_id(5)] const bool INTERIOR = false;
 [vk::constant_id(3)] const uint FEATURES = 0xffffffff;
 [vk::constant_id(4)] const uint FINISHES = 0xffffffff;
 static const uint FINISH_PAINTED = 1;
@@ -720,6 +778,15 @@ static const uint FINISH_LAYERED = 2;
 static const uint FINISH_RUSTED = 4;
 static const uint FINISH_SHEER = 8;
 static const uint FINISH_GILDED = 16;
+static const uint FINISH_LACQUER = 1u << 8;
+static const uint FINISH_TILES = 1u << 9;
+static const uint FINISH_PUDDLES = 1u << 10;
+static const uint FINISH_VARNISH = 1u << 11;
+static const uint FINISH_FABRIC = 1u << 12;
+static const uint FINISH_THIN = 1u << 13;
+static const uint FINISH_FILM = 1u << 14;
+static const uint FINISH_FLAME = 1u << 15;
+static const uint FINISH_PANE = 1u << 16;
 static const uint FINISH_SOIL = 1u << 30;
 static const uint FINISH_TEXTURED = 1u << 31;
 static const float MATTE_KIND = 0.1;

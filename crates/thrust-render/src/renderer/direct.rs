@@ -35,7 +35,7 @@ impl Renderer {
     pub(super) fn maps(&self) -> Option<&Shadows> {
         self.shadows
             .as_ref()
-            .filter(|_| self.settings.maps_shadows() && self.lights_directly())
+            .filter(|_| self.rooms.is_none() && self.settings.maps_shadows() && self.lights_directly())
     }
 
     pub(super) fn apply_direct(&mut self, gpu: &mut Gpu, data: &mut FrameData) -> Result<()> {
@@ -43,6 +43,17 @@ impl Renderer {
             return Ok(());
         }
         data.features |= DIRECT;
+        if self.rooms.is_some() {
+            let wanted = self.settings.maps_shadows();
+            if let Some(rooms) = &mut self.rooms {
+                if wanted {
+                    rooms.shadows.aim(gpu, data)?;
+                } else {
+                    rooms.shadows.forget();
+                }
+            }
+            return Ok(());
+        }
         if self.settings.traces_shadows() {
             data.features |= SHADOW_RAYS;
         }

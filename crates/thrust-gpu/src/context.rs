@@ -2,6 +2,7 @@ use crate::extras::Extras;
 use crate::failed;
 use crate::features::{PresentSupport, has_extension, has_mesh_shaders, has_ray_query};
 use crate::host::{DeviceHost, handle, loader, pointer};
+use crate::selection::{named_device, select_device};
 use ash::{ext, khr, nv, vk};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
 use std::any::Any;
@@ -34,6 +35,7 @@ pub(crate) struct Context {
     pub name: String,
     pub scratch_alignment: u64,
     pub max_anisotropy: f32,
+    pub rays: bool,
     pub timestamp_period: f32,
     #[cfg(all(feature = "dlss", windows))]
     pub dlss_ready: bool,
@@ -67,9 +69,9 @@ struct Shown {
 }
 
 impl Context {
-    pub fn new<W: SharedWindow>(window: Option<&W>, validation: bool) -> Result<Self> {
+    pub fn new<W: SharedWindow>(window: Option<&W>, validation: bool, rays: bool) -> Result<Self> {
         let Some(window) = window else {
-            return Self::create(None, validation, None);
+            return Self::create(None, validation, rays, None);
         };
         let display = window
             .display_handle()
@@ -82,14 +84,19 @@ impl Context {
             window: handle.as_raw(),
             owner: Box::new(window.clone()),
         };
-        Self::create(Some(shown), validation, None)
+        Self::create(Some(shown), validation, rays, None)
     }
 
     pub fn hosted(validation: bool, host: &mut dyn DeviceHost) -> Result<Self> {
-        Self::create(None, validation, Some(host))
+        Self::create(None, validation, true, Some(host))
     }
 
-    fn create(shown: Option<Shown>, validation: bool, mut host: Option<&mut dyn DeviceHost>) -> Result<Self> {
+    fn create(
+        shown: Option<Shown>,
+        validation: bool,
+        rays: bool,
+        mut host: Option<&mut dyn DeviceHost>,
+    ) -> Result<Self> {
         let entry = unsafe { ash::Entry::load() }.map_err(Error::wrap("gpu.loader", "Vulkan loader"))?;
         let validation = validation && has_validation_layer(&entry)?;
         let mut extras = Extras::find();
@@ -117,6 +124,7 @@ impl Context {
             Some(host) => named_device(&instance, &surface_loader, *host)?,
             None => select_device(&instance, &surface_loader, surface)?,
         };
+        let rays = rays && has_ray_query(&instance, physical)?;
         let meshes = has_mesh_shaders(&instance, physical)?;
         extras.examine(&instance, physical, vendor_extensions(&instance, physical)?)?;
         let shows = surface != vk::SurfaceKHR::null();
@@ -129,6 +137,7 @@ impl Context {
             present: shows,
             support,
             prioritized: false,
+            rays,
             meshes,
             extras: &extras,
         };
@@ -158,6 +167,7 @@ impl Context {
             show_queue: (support.queues > 1).then(|| unsafe { device.get_device_queue(family, 1) }),
             name: device_name(&base),
             timestamp_period: base.limits.timestamp_period,
+            rays,
             max_anisotropy: base.limits.max_sampler_anisotropy,
             scratch_alignment: u64::from(
                 accel_properties.min_acceleration_structure_scratch_offset_alignment,
@@ -293,66 +303,6 @@ fn create_messenger(
     Ok((loader, messenger))
 }
 
-fn select_device(
-    instance: &ash::Instance,
-    surface_loader: &khr::surface::Instance,
-    surface: vk::SurfaceKHR,
-) -> Result<(vk::PhysicalDevice, u32)> {
-    let devices = unsafe { instance.enumerate_physical_devices() }.map_err(failed("list devices"))?;
-    let mut best = None;
-    for physical in devices {
-        let properties = unsafe { instance.get_physical_device_properties(physical) };
-        let score = u32::from(properties.device_type == vk::PhysicalDeviceType::DISCRETE_GPU);
-        if let Some(family) = suitable_family(instance, surface_loader, surface, physical)?
-            && best.is_none_or(|(_, _, other)| score > other)
-        {
-            best = Some((physical, family, score));
-        }
-    }
-    best.map(|(physical, family, _)| (physical, family))
-        .ok_or_else(unsupported)
-}
-
-fn unsupported() -> Error {
-    Error::new(
-        "gpu.unsupported",
-        "no GPU with Vulkan 1.3, VK_KHR_acceleration_structure and VK_KHR_ray_query",
-    )
-}
-
-fn named_device(
-    instance: &ash::Instance,
-    surface_loader: &khr::surface::Instance,
-    host: &mut dyn DeviceHost,
-) -> Result<(vk::PhysicalDevice, u32)> {
-    let physical = handle(unsafe { host.physical_device(pointer(instance.handle())) }?);
-    let family = suitable_family(instance, surface_loader, vk::SurfaceKHR::null(), physical)?;
-    Ok((physical, family.ok_or_else(unsupported)?))
-}
-
-fn suitable_family(
-    instance: &ash::Instance,
-    surface_loader: &khr::surface::Instance,
-    surface: vk::SurfaceKHR,
-    physical: vk::PhysicalDevice,
-) -> Result<Option<u32>> {
-    let properties = unsafe { instance.get_physical_device_properties(physical) };
-    if properties.api_version < vk::API_VERSION_1_3 || !has_ray_query(instance, physical)? {
-        return Ok(None);
-    }
-    let families = unsafe { instance.get_physical_device_queue_family_properties(physical) };
-    let family = (0u32..).zip(&families).find(|(index, family)| {
-        let presents = surface == vk::SurfaceKHR::null()
-            || unsafe { surface_loader.get_physical_device_surface_support(physical, *index, surface) }
-                .unwrap_or(false);
-        presents
-            && family
-                .queue_flags
-                .contains(vk::QueueFlags::GRAPHICS | vk::QueueFlags::COMPUTE)
-    });
-    Ok(family.map(|(index, _)| index))
-}
-
 #[cfg(all(feature = "dlss", windows))]
 fn has_dlss(instance: &ash::Instance, physical: vk::PhysicalDevice) -> Result<bool> {
     for name in crate::dlss::EXTENSIONS {
@@ -382,6 +332,7 @@ struct Wanted<'a> {
     present: bool,
     support: PresentSupport,
     prioritized: bool,
+    rays: bool,
     meshes: bool,
     extras: &'a Extras,
 }
@@ -415,6 +366,7 @@ fn with_device_info<T>(
         present,
         support,
         prioritized,
+        rays,
         meshes,
         extras,
     }: Wanted<'_>,
@@ -430,11 +382,14 @@ fn with_device_info<T>(
         queue = queue.push_next(&mut global);
     }
     let queues = [queue];
-    let mut extensions = vec![
-        khr::acceleration_structure::NAME.as_ptr(),
-        khr::ray_query::NAME.as_ptr(),
-        khr::deferred_host_operations::NAME.as_ptr(),
-    ];
+    let mut extensions = Vec::with_capacity(16);
+    if rays {
+        extensions.extend([
+            khr::acceleration_structure::NAME.as_ptr(),
+            khr::ray_query::NAME.as_ptr(),
+            khr::deferred_host_operations::NAME.as_ptr(),
+        ]);
+    }
     if present {
         extensions.push(khr::swapchain::NAME.as_ptr());
         support.add_extensions(&mut extensions);
@@ -483,9 +438,10 @@ fn with_device_info<T>(
         .enabled_extension_names(&extensions)
         .push_next(&mut basic)
         .push_next(&mut vulkan12)
-        .push_next(&mut vulkan13)
-        .push_next(&mut accel)
-        .push_next(&mut ray_query);
+        .push_next(&mut vulkan13);
+    if rays {
+        info = info.push_next(&mut accel).push_next(&mut ray_query);
+    }
     if meshes {
         info = info.push_next(&mut mesh);
     }

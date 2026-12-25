@@ -20,8 +20,9 @@ pub(crate) const MAX_IMAGES: u32 = 2048;
 pub(crate) const PUSH_BYTES: u32 = 72;
 pub(crate) const MAX_PASSES: u32 = 64;
 pub(crate) const FRAMES: usize = 2;
+const BINDINGS: usize = 4;
 const ANISOTROPIES: [f32; 4] = [2.0, 4.0, 8.0, 16.0];
-const SAMPLERS: usize = 2 + ANISOTROPIES.len();
+const SAMPLERS: usize = 3 + ANISOTROPIES.len();
 
 pub struct GpuConfig {
     pub validation: bool,
@@ -31,6 +32,7 @@ pub struct GpuConfig {
 pub struct GpuCaps {
     pub name: String,
     pub mesh_shaders: bool,
+    pub rays: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -85,7 +87,11 @@ unsafe impl Send for Gpu {}
 
 impl Gpu {
     pub fn new<W: SharedWindow>(config: GpuConfig, window: Option<&W>) -> Result<Self> {
-        Self::on(Context::new(window, config.validation)?)
+        Self::on(Context::new(window, config.validation, true)?)
+    }
+
+    pub fn without_rays<W: SharedWindow>(config: GpuConfig, window: Option<&W>) -> Result<Self> {
+        Self::on(Context::new(window, config.validation, false)?)
     }
 
     pub(crate) fn on(context: Context) -> Result<Self> {
@@ -97,8 +103,9 @@ impl Gpu {
         for (sampler, anisotropy) in samplers[2..].iter_mut().zip(ANISOTROPIES) {
             *sampler = create_sampler(&context, repeat, anisotropy)?;
         }
+        samplers[SAMPLERS - 1] = create_shadow_sampler(&context)?;
         let set_layout = create_set_layout(&context, &samplers)?;
-        let (descriptor_pool, set) = create_set(device, set_layout)?;
+        let (descriptor_pool, set) = create_set(device, set_layout, context.rays)?;
         let push = [vk::PushConstantRange::default()
             .stage_flags(context.shader_stages())
             .size(PUSH_BYTES)];
@@ -153,6 +160,7 @@ impl Gpu {
         GpuCaps {
             name: self.context.name.clone(),
             mesh_shaders: self.context.mesh.is_some(),
+            rays: self.context.rays,
         }
     }
 
@@ -378,8 +386,22 @@ fn create_sampler(context: &Context, mode: vk::SamplerAddressMode, anisotropy: f
     unsafe { context.device.create_sampler(&info, None) }.map_err(failed("create sampler"))
 }
 
+fn create_shadow_sampler(context: &Context) -> Result<vk::Sampler> {
+    let edge = vk::SamplerAddressMode::CLAMP_TO_EDGE;
+    let info = vk::SamplerCreateInfo::default()
+        .mag_filter(vk::Filter::LINEAR)
+        .min_filter(vk::Filter::LINEAR)
+        .address_mode_u(edge)
+        .address_mode_v(edge)
+        .address_mode_w(edge)
+        .compare_enable(true)
+        .compare_op(vk::CompareOp::GREATER_OR_EQUAL);
+    unsafe { context.device.create_sampler(&info, None) }.map_err(failed("create shadow sampler"))
+}
+
 fn create_set_layout(context: &Context, samplers: &[vk::Sampler]) -> Result<vk::DescriptorSetLayout> {
     let device = &context.device;
+    let used = BINDINGS - usize::from(!context.rays);
     let binding = |index, kind, count| {
         vk::DescriptorSetLayoutBinding::default()
             .binding(index)
@@ -400,9 +422,9 @@ fn create_set_layout(context: &Context, samplers: &[vk::Sampler]) -> Result<vk::
         vk::DescriptorBindingFlags::empty(),
         vk::DescriptorBindingFlags::PARTIALLY_BOUND,
     ];
-    let mut flags = vk::DescriptorSetLayoutBindingFlagsCreateInfo::default().binding_flags(&flags);
+    let mut flags = vk::DescriptorSetLayoutBindingFlagsCreateInfo::default().binding_flags(&flags[..used]);
     let info = vk::DescriptorSetLayoutCreateInfo::default()
-        .bindings(&bindings)
+        .bindings(&bindings[..used])
         .flags(vk::DescriptorSetLayoutCreateFlags::UPDATE_AFTER_BIND_POOL)
         .push_next(&mut flags);
     unsafe { device.create_descriptor_set_layout(&info, None) }.map_err(failed("create set layout"))
@@ -411,6 +433,7 @@ fn create_set_layout(context: &Context, samplers: &[vk::Sampler]) -> Result<vk::
 fn create_set(
     device: &ash::Device,
     layout: vk::DescriptorSetLayout,
+    rays: bool,
 ) -> Result<(vk::DescriptorPool, vk::DescriptorSet)> {
     let size = |ty, descriptor_count| vk::DescriptorPoolSize { ty, descriptor_count };
     let sizes = [
@@ -421,7 +444,7 @@ fn create_set(
     ];
     let info = vk::DescriptorPoolCreateInfo::default()
         .max_sets(1)
-        .pool_sizes(&sizes)
+        .pool_sizes(&sizes[..BINDINGS - usize::from(!rays)])
         .flags(vk::DescriptorPoolCreateFlags::UPDATE_AFTER_BIND);
     let pool = unsafe { device.create_descriptor_pool(&info, None) }.map_err(failed("create pool"))?;
     let layouts = [layout];

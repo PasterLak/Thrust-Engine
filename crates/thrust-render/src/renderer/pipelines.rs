@@ -1,4 +1,5 @@
 use super::shaders::{COMPUTE, Shader, load, own_surfaces};
+use crate::place::Place;
 use crate::scene::MaterialFlags;
 use thrust_asset::AssetStore;
 use thrust_core::{Error, Result};
@@ -12,9 +13,25 @@ const SPRITES: usize = 4;
 const RUTS: usize = 6;
 const CASTERS: usize = 8;
 const PARTICLES: usize = 10;
-const FLAT_CODES: usize = 12;
+const LAMPS: usize = 12;
+const FLAT_CODES: usize = 14;
 const LAYERS: [Blend; 2] = [Blend::Over, Blend::Cover];
 const PRESSES: [Blend; 2] = [Blend::Screen, Blend::Scale];
+const OUTDOORS: [Shader; 6] = [
+    Shader::Gbuffer,
+    Shader::Lighting,
+    Shader::LightingShared,
+    Shader::LightingPlain,
+    Shader::Compose,
+    Shader::Glass,
+];
+const INDOORS: [Shader; 5] = [
+    Shader::InteriorGbuffer,
+    Shader::InteriorLighting,
+    Shader::InteriorCompose,
+    Shader::InteriorShade,
+    Shader::LampCasters,
+];
 const ON_DEMAND: [Shader; 6] = [
     Shader::Windows,
     Shader::Path,
@@ -41,15 +58,31 @@ pub(super) struct Pipelines {
     asleep: Vec<(usize, Vec<u32>)>,
     pub clusters: Option<[PipelineId; 2]>,
     pub shadows: Option<[PipelineId; 2]>,
+    pub lamps: Option<[PipelineId; 2]>,
     pub particles: Option<PipelineId>,
     flat: [FlatPipeline; 2],
     quads: [PipelineId; 2],
     pub sprites: [PipelineId; 2],
     pub ruts: [PipelineId; 2],
-    constants: [u32; 5],
+    constants: [u32; 6],
     features: MaterialFlags,
     pub own: Option<String>,
     pub looks: usize,
+}
+
+fn tested(mut constants: [u32; 6], cutout: u32) -> [u32; 6] {
+    constants[2] = cutout;
+    constants
+}
+
+fn traces(code: &[u32]) -> bool {
+    const HEADER: usize = 5;
+    const CAPABILITY: u32 = 2 << 16 | 17;
+    const RAY_QUERY: u32 = 4472;
+    let listed = code.get(HEADER..).unwrap_or_default().as_chunks::<2>().0.iter();
+    listed
+        .take_while(|words| words[0] == CAPABILITY)
+        .any(|words| words[1] == RAY_QUERY)
 }
 
 type Recipe = for<'a> fn(&'a [Vec<u32>], &'a [u32]) -> MeshPipeline<'a>;
@@ -70,6 +103,16 @@ fn casting<'a>(codes: &'a [Vec<u32>], constants: &'a [u32]) -> MeshPipeline<'a> 
         mesh: &codes[CASTERS],
         fragment: &codes[CASTERS + 1],
         color: None,
+        ..drawing(codes, constants)
+    }
+}
+
+fn shining<'a>(codes: &'a [Vec<u32>], constants: &'a [u32]) -> MeshPipeline<'a> {
+    MeshPipeline {
+        mesh: &codes[LAMPS],
+        fragment: &codes[LAMPS + 1],
+        color: None,
+        depth: Some(Format::Depth16),
         ..drawing(codes, constants)
     }
 }
@@ -131,8 +174,13 @@ impl Pipelines {
         Ok(())
     }
 
-    pub fn new(gpu: &mut Gpu, store: &AssetStore, studio: bool) -> Result<Self> {
-        let made = Self::prepare(gpu, store, studio, MaterialFlags::ALL, &[])?;
+    pub fn new(gpu: &mut Gpu, store: &AssetStore, place: Place) -> Result<Self> {
+        let features = if place == Place::Rooms {
+            MaterialFlags::INDOOR
+        } else {
+            MaterialFlags::ALL
+        };
+        let made = Self::prepare(gpu, store, place, features, &[])?;
         gpu.finish_pipelines()?;
         Ok(made)
     }
@@ -140,7 +188,7 @@ impl Pipelines {
     pub fn prepare(
         gpu: &mut Gpu,
         store: &AssetStore,
-        studio: bool,
+        place: Place,
         features: MaterialFlags,
         looks: &[SurfaceShader],
     ) -> Result<Self> {
@@ -157,15 +205,30 @@ impl Pipelines {
         let sheet = codes.split_off(FLAT_CODES + 2);
         let flat = [codes.split_off(FLAT_CODES), sheet].map(|codes| FlatPipeline { codes, made: None });
         let constants = [
-            u32::from(studio),
+            u32::from(place != Place::World),
             u32::from(cfg!(not(windows))),
             0,
             features.0 as u32,
             (features.0 >> 32) as u32,
+            u32::from(place == Place::Rooms),
         ];
-        let asleep: Vec<_> = ON_DEMAND
-            .iter()
-            .map(|shader| *shader as usize)
+        let unused = if place == Place::Rooms {
+            &OUTDOORS[..]
+        } else {
+            &INDOORS
+        };
+        let rays = gpu.caps().rays;
+        let asleep: Vec<_> = (0..shaders.len())
+            .filter(|index| {
+                let listed = ON_DEMAND
+                    .iter()
+                    .chain(unused)
+                    .any(|shader| *shader as usize == *index);
+                listed || !rays && traces(&shaders[*index])
+            })
+            .collect();
+        let asleep: Vec<_> = asleep
+            .into_iter()
             .map(|index| (index, std::mem::take(&mut shaders[index])))
             .collect();
         let wanted: Vec<_> = shaders.iter().map(|code| !code.is_empty()).collect();
@@ -176,17 +239,18 @@ impl Pipelines {
             .map(|wanted| wanted.then(|| ids.next()).flatten())
             .collect();
         let supported = gpu.caps().mesh_shaders;
-        let [studio, parked, ..] = constants;
         let mut create =
-            |recipe: Recipe, cutout| gpu.create_mesh_pipeline(&recipe(&codes, &[studio, parked, cutout]));
-        let mut pair = |recipe: Recipe| -> Result<_> {
-            Ok(if supported {
+            |recipe: Recipe, cutout| gpu.create_mesh_pipeline(&recipe(&codes, &tested(constants, cutout)));
+        let mut pair = |recipe: Recipe, wanted: bool| -> Result<_> {
+            Ok(if supported && wanted {
                 Some([create(recipe, 0)?, create(recipe, 1)?])
             } else {
                 None
             })
         };
-        let (clusters, shadows) = (pair(drawing)?, pair(casting)?);
+        let clusters = pair(drawing, true)?;
+        let shadows = pair(casting, place != Place::Rooms)?;
+        let lamps = pair(shining, place == Place::Rooms)?;
         let particles = if supported {
             Some(gpu.create_mesh_pipeline(&floating(&codes, &constants[..2]))?)
         } else {
@@ -205,6 +269,7 @@ impl Pipelines {
             asleep,
             clusters,
             shadows,
+            lamps,
             particles,
             flat,
             quads,
@@ -229,6 +294,12 @@ impl Pipelines {
         let Some(place) = sleeping else {
             return Ok(());
         };
+        if !gpu.caps().rays && traces(&self.asleep[place].1) {
+            return Err(Error::new(
+                "render.rays",
+                format!("{shader:?} needs a graphics card with ray tracing"),
+            ));
+        }
         let (index, code) = self.asleep.swap_remove(place);
         self.compute[index] = gpu.create_pipelines(&[code], &self.constants)?.pop();
         keep_pipelines(gpu);
@@ -276,10 +347,14 @@ impl Pipelines {
         if let Some(id) = self.particles {
             gpu.replace_mesh_pipeline(id, &floating(codes, &self.constants[..2]))?;
         }
-        let [studio, parked, ..] = self.constants;
-        for (pair, recipe) in [(self.clusters, drawing as Recipe), (self.shadows, casting)] {
+        let pairs = [
+            (self.clusters, drawing as Recipe),
+            (self.shadows, casting),
+            (self.lamps, shining),
+        ];
+        for (pair, recipe) in pairs {
             for (cutout, id) in pair.iter().flatten().enumerate() {
-                gpu.replace_mesh_pipeline(*id, &recipe(codes, &[studio, parked, cutout as u32]))?;
+                gpu.replace_mesh_pipeline(*id, &recipe(codes, &tested(self.constants, cutout as u32)))?;
             }
         }
         for (color, id) in SCREENS.into_iter().zip(self.quads) {
@@ -302,5 +377,22 @@ impl Pipelines {
 
     pub fn quads(&self, wide: bool) -> PipelineId {
         self.quads[usize::from(wide)]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shaders_with_ray_queries_are_told_by_their_capabilities() {
+        let header = [0x0723_0203, 0, 0, 0, 0];
+        let shader = |capabilities: &[u32]| -> Vec<u32> {
+            let listed = capabilities.iter().flat_map(|id| [2 << 16 | 17, *id]);
+            header.into_iter().chain(listed).chain([4472, 4472]).collect()
+        };
+        assert!(traces(&shader(&[1, 4472])));
+        assert!(!traces(&shader(&[1, 11])));
+        assert!(!traces(&[]));
     }
 }

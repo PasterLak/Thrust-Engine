@@ -4,8 +4,64 @@ use thrust_core::{Error, Result};
 
 const LETTER_BYTES: usize = 1 << 18;
 
+pub struct Picture {
+    size: [u32; 2],
+    pixels: Vec<[u8; 4]>,
+}
+
+impl Picture {
+    pub fn new(size: [u32; 2], rgba: &[u8]) -> Self {
+        Self {
+            size,
+            pixels: rgba.as_chunks::<4>().0.to_vec(),
+        }
+    }
+
+    pub fn scaled(&self, size: [u32; 2]) -> Self {
+        let place = |index: u32| {
+            let u = ((index % size[0]) as f32 + 0.5) / size[0] as f32;
+            let v = ((index / size[0]) as f32 + 0.5) / size[1] as f32;
+            self.sample(u, v).map(|part| part as u8)
+        };
+        Self {
+            size,
+            pixels: (0..size[0] * size[1]).map(place).collect(),
+        }
+    }
+
+    fn pixel(&self, x: i32, y: i32) -> [f32; 4] {
+        let x = x.clamp(0, self.size[0] as i32 - 1) as usize;
+        let y = y.clamp(0, self.size[1] as i32 - 1) as usize;
+        self.pixels
+            .get(y * self.size[0] as usize + x)
+            .map_or([0.0; 4], |pixel| pixel.map(f32::from))
+    }
+
+    fn sample(&self, u: f32, v: f32) -> [f32; 4] {
+        let (x, y) = (u * self.size[0] as f32 - 0.5, v * self.size[1] as f32 - 0.5);
+        let (left, top) = (x.floor(), y.floor());
+        let mix = |a: [f32; 4], b: [f32; 4], share: f32| -> [f32; 4] {
+            std::array::from_fn(|index| a[index] + (b[index] - a[index]) * share)
+        };
+        let row = |y: i32| {
+            mix(
+                self.pixel(left as i32, y),
+                self.pixel(left as i32 + 1, y),
+                x - left,
+            )
+        };
+        mix(row(top as i32), row(top as i32 + 1), y - top)
+    }
+}
+
+fn load_font(bytes: &[u8]) -> Result<Font> {
+    Font::from_bytes(bytes, FontSettings::default())
+        .map_err(|error| Error::new("render.font", error.to_string()))
+}
+
 pub struct Canvas {
-    font: Font,
+    fonts: Vec<Font>,
+    pub face: usize,
     pub size: [u32; 2],
     pixels: Vec<u32>,
     rows: [usize; 2],
@@ -14,16 +70,15 @@ pub struct Canvas {
 
 #[derive(Default)]
 struct Letters {
-    known: HashMap<(char, u32), (Metrics, usize)>,
+    known: HashMap<(usize, char, u32), (Metrics, usize)>,
     coverage: Vec<u8>,
 }
 
 impl Canvas {
     pub fn new(font: &[u8], size: [u32; 2]) -> Result<Self> {
-        let font = Font::from_bytes(font, FontSettings::default())
-            .map_err(|error| Error::new("render.font", error.to_string()))?;
         Ok(Self {
-            font,
+            fonts: vec![load_font(font)?],
+            face: 0,
             size,
             pixels: vec![0; size[0] as usize * size[1] as usize],
             rows: [0, size[1] as usize],
@@ -90,19 +145,52 @@ impl Canvas {
         }
     }
 
+    pub fn picture(&mut self, picture: &Picture, [x, y, width, height]: [i32; 4], opacity: f32) {
+        let exact = picture.size == [width.max(0) as u32, height.max(0) as u32];
+        for row in y.max(0)..(y + height).min(self.size[1] as i32) {
+            for column in x.max(0)..(x + width).min(self.size[0] as i32) {
+                let color = if exact {
+                    picture.pixel(column - x, row - y)
+                } else {
+                    let u = ((column - x) as f32 + 0.5) / width as f32;
+                    let v = ((row - y) as f32 + 0.5) / height as f32;
+                    picture.sample(u, v)
+                };
+                let alpha = color[3] / 255.0 * opacity;
+                if alpha > 0.002 {
+                    self.blend(column, row, color.map(|part| part as u8), alpha);
+                }
+            }
+        }
+    }
+
+    pub fn add_font(&mut self, font: &[u8]) -> Result<()> {
+        self.fonts.push(load_font(font)?);
+        Ok(())
+    }
+
+    fn font(&self, letter: char) -> usize {
+        let has = |index: &usize| self.fonts[*index].lookup_glyph_index(letter) != 0;
+        (self.face..self.fonts.len())
+            .chain(0..self.fonts.len())
+            .find(has)
+            .unwrap_or(0)
+    }
+
     pub fn pixels(&self) -> &[u32] {
         &self.pixels
     }
 
     pub fn width(&self, text: &str, size: f32) -> f32 {
         text.chars()
-            .map(|letter| self.font.metrics(letter, size).advance_width)
+            .map(|letter| self.fonts[self.font(letter)].metrics(letter, size).advance_width)
             .sum()
     }
 
     pub fn text(&mut self, text: &str, [mut x, baseline]: [f32; 2], size: f32, color: [u8; 4]) {
         for letter in text.chars() {
-            let (metrics, first) = self.letters.get(&self.font, letter, size);
+            let font = self.font(letter);
+            let (metrics, first) = self.letters.get(&self.fonts, font, letter, size);
             let left = x.round() as i32 + metrics.xmin;
             let top = baseline.round() as i32 - metrics.ymin - metrics.height as i32;
             let rows = self.rows.map(|row| row as i32);
@@ -141,12 +229,12 @@ impl Canvas {
 }
 
 impl Letters {
-    fn get(&mut self, font: &Font, letter: char, size: f32) -> (Metrics, usize) {
-        let key = (letter, size.to_bits());
+    fn get(&mut self, fonts: &[Font], font: usize, letter: char, size: f32) -> (Metrics, usize) {
+        let key = (font, letter, size.to_bits());
         if let Some(known) = self.known.get(&key) {
             return *known;
         }
-        let (metrics, coverage) = font.rasterize(letter, size);
+        let (metrics, coverage) = fonts[font].rasterize(letter, size);
         if self.coverage.len() + coverage.len() > LETTER_BYTES {
             self.known.clear();
             self.coverage.clear();

@@ -60,12 +60,17 @@ pub(super) enum Shader {
     Bloom,
     Dilate,
     Shift,
+    InteriorGbuffer,
+    InteriorLighting,
+    InteriorCompose,
+    InteriorShade,
+    LampCasters,
     Keep,
     Flow,
     Between,
 }
 
-pub(super) const COMPUTE: [&str; 53] = [
+pub(super) const COMPUTE: [&str; 58] = [
     "sky_map",
     "gbuffer",
     "lighting",
@@ -116,11 +121,16 @@ pub(super) const COMPUTE: [&str; 53] = [
     "bloom",
     "dilate",
     "shift",
+    "interior_gbuffer",
+    "interior_lighting",
+    "interior_compose",
+    "interior_shade",
+    "lamp_casters",
     "keep",
     "flow",
     "between",
 ];
-pub(super) const DRAWING: [(&str, Stage); 16] = [
+pub(super) const DRAWING: [(&str, Stage); 18] = [
     ("cluster_mesh", Stage::Mesh),
     ("cluster_fragment", Stage::Fragment),
     ("quad_vertex", Stage::Vertex),
@@ -133,6 +143,8 @@ pub(super) const DRAWING: [(&str, Stage); 16] = [
     ("shadow_fragment", Stage::Fragment),
     ("particle_mesh", Stage::Mesh),
     ("particle_fragment", Stage::Fragment),
+    ("lamp_mesh", Stage::Mesh),
+    ("lamp_fragment", Stage::Fragment),
     ("line_mesh", Stage::Mesh),
     ("line_fragment", Stage::Fragment),
     ("sheet_mesh", Stage::Mesh),

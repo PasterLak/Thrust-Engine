@@ -66,6 +66,13 @@ pub fn decode_heights(png: &[u8]) -> Result<([u32; 2], Vec<u16>)> {
     Ok((picture.dimensions().into(), picture.into_raw()))
 }
 
+pub fn decode_picture(bytes: &[u8]) -> Result<([u32; 2], Vec<u8>)> {
+    let picture = image::load_from_memory(bytes)
+        .map_err(Error::wrap("asset.picture", "embedded"))?
+        .into_rgba8();
+    Ok((picture.dimensions().into(), picture.into_raw()))
+}
+
 fn parse(header: &[u8]) -> Option<([u32; 2], u32)> {
     let header: Vec<u32> = bytemuck::pod_collect_to_vec(header);
     let [width, height, mips] = *header.first_chunk()?;

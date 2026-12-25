@@ -1,7 +1,9 @@
 #include "lights.slang"
+#include "air.slang"
 
 float fogDensity(Frame* frame, float3 position) {
     float3 p = anchored(position);
+    if (INTERIOR) return roomDensity(frame, p);
     float2 drift = frame->windHeading * frame->time * (0.3 + frame->wind);
     float patches = valueNoise3(float3((p.x - drift.x) * 0.045, p.y * 0.12, (p.z - drift.y) * 0.045));
     patches = 0.35 + 1.3 * patches * patches;
@@ -18,6 +20,7 @@ float3 lampGlow(Frame* frame, float3 position, float3 direction, inout Random ra
     float clearance = 0.0;
     uint node = 0;
     for (uint i = nextLamp(frame, position, node); i != NO_LAMP; i = nextLamp(frame, position, node)) {
+        if (isBeam(frame, i)) continue;
         Light light = frame->lights[i];
         float3 away = light.position - position;
         float squared = dot(away, away);
@@ -28,13 +31,14 @@ float3 lampGlow(Frame* frame, float3 position, float3 direction, inout Random ra
         float phase = 0.07 + 0.09 * pow(saturate(0.5 + 0.5 * mu), 4.0);
         float3 shown = (light.flags & (LAMP_PANEL | LAMP_SHINING)) == 0 ? lampShine(frame, light, -away / sqrt(max(squared, 1e-4))) : float3(0.0);
         float3 value = shown * (window * window * phase / (squared + 0.5));
+        if (INTERIOR) value *= moonShaft(frame, light, away);
         float strength = luminance(value);
         total += strength;
         if (random.next() * total < strength) {
             chosen = value;
             toward = away;
             weight = strength;
-            clearance = light.clearance;
+            clearance = INTERIOR ? max(light.clearance, 0.4) : light.clearance;
         }
     }
     if (weight <= 1e-6) return float3(0.0);
@@ -47,7 +51,7 @@ float3 lampGlow(Frame* frame, float3 position, float3 direction, inout Random ra
 [numthreads(8, 8, 1)]
 void main(uint3 id: SV_DispatchThreadID) {
     Frame* frame = push.frame;
-    if (STUDIO) {
+    if (STUDIO && (!INTERIOR || frame->interior.haze <= 0.0)) {
         images[frame->fog][id.xy] = float4(0.0);
         return;
     }
@@ -66,7 +70,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float forward = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5);
     float phase = (forward * 0.75 + 0.35) / (4.0 * PI);
     float3 light = float3(0.0);
-    if (density > 0.0002) {
+    if (density > 0.0002 && !INTERIOR) {
 #ifdef THRUST_NO_RAYS
         float visible = sunMap(frame, position, key);
 #else

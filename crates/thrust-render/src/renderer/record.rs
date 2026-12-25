@@ -64,6 +64,8 @@ pub(super) enum Work {
     Dlss,
     Enlarge,
     Neural,
+    ClearRoomShadows,
+    RoomShadows(u64),
     Quads(QuadPush, u32, bool, ImageId),
     Sprites(Layer),
     Ruts(Press),
@@ -95,6 +97,14 @@ impl Renderer {
                 Some(shadows) => commands.write_buffer(shadows.work, shadows.head()),
                 None => Ok(()),
             },
+            Work::ClearRoomShadows => match self.room_shadows() {
+                Some(shadows) => match shadows.buffers {
+                    Some((work, _)) => commands.write_buffer(work, shadows.head()),
+                    None => Ok(()),
+                },
+                None => Ok(()),
+            },
+            Work::RoomShadows(frame) => self.draw_room_shadows(commands, name, *frame),
             Work::Shadow(view, frame) => self.draw_shadow(commands, name, *view, *frame),
             Work::Draw { push } => self.draw(commands, name, push, data),
             Work::Deform { push } => self.deform(commands, name, push),

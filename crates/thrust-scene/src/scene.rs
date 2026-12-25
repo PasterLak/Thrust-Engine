@@ -48,9 +48,36 @@ impl MaterialFlags {
     pub const SHEER: Self = Self(1 << 35);
     pub const GILDED: Self = Self(1 << 36);
 
+    pub const LACQUER: Self = Self(1 << 40);
+    pub const TILES: Self = Self(1 << 41);
+    pub const PUDDLES: Self = Self(1 << 42);
+    pub const VARNISH: Self = Self(1 << 43);
+    pub const FABRIC: Self = Self(1 << 44);
+    pub const THIN: Self = Self(1 << 45);
+    pub const FILM: Self = Self(1 << 46);
+    pub const FLAME: Self = Self(1 << 47);
+    pub const PANE: Self = Self(1 << 48);
     pub const SOIL: Self = Self(1 << 62);
     pub const TEXTURED: Self = Self(1 << 63);
     pub const ALL: Self = Self(u64::MAX);
+
+    pub const INDOOR: Self = Self(
+        Self::RELIEF.0
+            | Self::LIGHT.0
+            | Self::COATED.0
+            | Self::SCREEN.0
+            | Self::GLOW.0
+            | Self::TEXTURED.0
+            | Self::LACQUER.0
+            | Self::TILES.0
+            | Self::PUDDLES.0
+            | Self::VARNISH.0
+            | Self::FABRIC.0
+            | Self::THIN.0
+            | Self::FILM.0
+            | Self::FLAME.0
+            | Self::PANE.0,
+    );
 
     const SPECIAL: u64 = Self::WINDOW.0 | Self::TERRAIN.0 | Self::SEA.0 | Self::PAINTED.0 | Self::LAYERED.0;
 
@@ -70,7 +97,7 @@ impl MaterialFlags {
     }
 
     pub fn sieved(self) -> bool {
-        self.0 & (Self::PORTAL.0 | Self::SHELL.0 | Self::VEIL.0) != 0
+        self.0 & (Self::PORTAL.0 | Self::SHELL.0 | Self::VEIL.0 | Self::FLAME.0 | Self::PANE.0) != 0
     }
 
     #[must_use]
@@ -372,6 +399,7 @@ pub struct SceneDesc {
     pub reaches: Vec<f32>,
     pub tints: Vec<[u8; 4]>,
     pub crowd: usize,
+    pub fine_textures: bool,
     pub skins: Vec<Skin>,
     pub guises: Vec<GuiseRoom>,
     pub ground_patches: usize,

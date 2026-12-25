@@ -29,7 +29,7 @@ thrust-asset = { path = "crates/thrust-asset" }
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
 ash = { version = "0.38", default-features = false, features = ["loaded", "std", "debug"] }
 ash-window = "0.13"
-bytemuck = { version = "1.25", features = ["derive"] }
+bytemuck = { version = "1.25", features = ["derive", "min_const_generics"] }
 cpal = { version = "0.18", default-features = false }
 crossbeam-deque = "0.8"
 fontdue = "0.9"

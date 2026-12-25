@@ -1,3 +1,4 @@
+use crate::place::Place;
 use crate::scene::{Material, MaterialFlags, SceneDesc, SceneMesh, Visibility};
 use thrust_asset::{Clusters, Paint, Vertex, add_coarse, bounding_sphere, build_clusters};
 use thrust_core::bytemuck::{self, Pod, Zeroable};
@@ -71,11 +72,20 @@ pub(crate) struct ClusterBuffers {
     head: RasterHead,
 }
 
-fn drawable(mesh: &SceneMesh, materials: &[Material], studio: bool) -> bool {
+fn drawable(mesh: &SceneMesh, materials: &[Material], place: Place) -> bool {
     mesh.parts.iter().all(|(material, _)| {
         let material = &materials[*material];
-        !material.flags.sieved() && !(studio && material.cutout)
+        match place {
+            Place::World => !material.flags.sieved(),
+            Place::Studio => !material.flags.sieved() && !material.cutout,
+            Place::Rooms => true,
+        }
     })
+}
+
+fn tested(material: &Material) -> bool {
+    let thin = [MaterialFlags::PANE, MaterialFlags::FLAME];
+    material.cutout || thin.iter().any(|flag| material.flags.contains(*flag))
 }
 
 fn painted_color(vertex: &Vertex) -> Vec4 {
@@ -89,7 +99,7 @@ fn painted_color(vertex: &Vertex) -> Vec4 {
     )
 }
 
-pub(crate) fn cluster_meshes(desc: &SceneDesc, studio: bool) -> Result<Vec<MeshClusters>> {
+pub(crate) fn cluster_meshes(desc: &SceneDesc, place: Place) -> Result<Vec<MeshClusters>> {
     let mut seen = vec![desc.crowd > 0; desc.meshes.len()];
     for instance in &desc.instances {
         seen[instance.mesh] |= !matches!(instance.visibility, Visibility::Interior | Visibility::Veil);
@@ -101,7 +111,7 @@ pub(crate) fn cluster_meshes(desc: &SceneDesc, studio: bool) -> Result<Vec<MeshC
     }
     let jobs: Vec<_> = desc.meshes.iter().zip(seen).collect();
     parallel::map(&jobs, |(mesh, seen)| {
-        if !seen || !drawable(mesh, &desc.materials, studio) {
+        if !seen || !drawable(mesh, &desc.materials, place) {
             return Ok(Vec::new());
         }
         let parts: Option<Vec<_>> = mesh
@@ -155,7 +165,7 @@ impl ClusterList {
                 if drips(*material) {
                     continue;
                 }
-                let cutout = if materials[*material].cutout { CUTOUT } else { 0 };
+                let cutout = if tested(&materials[*material]) { CUTOUT } else { 0 };
                 let (whole, reduced) = clusters.clusters.split_at(clusters.coarse);
                 let chosen = if coarse && !reduced.is_empty() {
                     reduced

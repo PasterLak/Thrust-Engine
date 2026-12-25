@@ -4,6 +4,7 @@ use super::shaders::Shader;
 use crate::crowd::Crowd;
 use crate::dresses::Dresses;
 use crate::loading::{STALE_FRAMES, Scene};
+use crate::place::Place;
 use crate::ripples::Ripples;
 use crate::scene::{MaterialFlags, SceneDesc, SceneStats};
 use crate::shroud::{Shroud, ShroudDesc};
@@ -41,15 +42,24 @@ impl Renderer {
             ));
         }
         self.unload_scene(gpu)?;
-        let studio = self.studio.is_some();
+        let place = if self.rooms.is_some() {
+            Place::Rooms
+        } else if self.studio.is_some() {
+            Place::Studio
+        } else {
+            Place::World
+        };
         let dressed = self.pipelines.looks > 0;
         let (scene, scope) = gpu.scoped(|gpu| {
-            let mut scene = Scene::new(gpu, desc, store, studio)?;
+            let mut scene = Scene::new(gpu, desc, store, place)?;
             if dressed {
                 scene.dresses = Some(Dresses::new(gpu, desc.materials.len() + desc.room.materials)?);
             }
             Ok(scene)
         })?;
+        if let Some(rooms) = &mut self.rooms {
+            rooms.enter(desc);
+        }
         self.scene_scope = Some(scope);
         if scene.windowed {
             self.pipelines.ensure(gpu, Shader::Windows)?;
@@ -85,6 +95,9 @@ impl Renderer {
     }
 
     pub fn guide(&mut self, instance: usize, transform: Option<Affine3A>) {
+        if let Some(rooms) = &mut self.rooms {
+            rooms.shadows.place(instance, transform);
+        }
         if let Some(scene) = &mut self.scene {
             scene.lamps.follow(instance, transform.as_ref());
             match &scene.live {

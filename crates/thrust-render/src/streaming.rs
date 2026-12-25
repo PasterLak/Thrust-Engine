@@ -14,7 +14,6 @@ use thrust_gpu::{BufferId, BufferKind, Commands, Format, Gpu, ImageDesc, ImageId
 const MAX_SLOTS: usize = 2048;
 const TAIL_SIDE: u32 = 128;
 const REFERENCE_MIP: i32 = 10;
-const STAGING_BYTES: u64 = 6 << 20;
 const WORKERS: usize = 4;
 const MAX_PENDING: usize = 16;
 const RELEASE_FRAMES: u32 = 3;
@@ -43,6 +42,7 @@ pub(crate) struct TextureStreamer {
     pub feedback: BufferId,
     readbacks: [BufferId; 2],
     staging: [BufferId; 2],
+    staging_bytes: u64,
     recorded: [bool; 2],
     uploads: Vec<ImageUpload>,
     requests: Option<Sender<Request>>,
@@ -143,6 +143,7 @@ impl TextureStreamer {
         materials: &[Material],
         store: &Arc<AssetStore>,
         room: usize,
+        staging_bytes: u64,
     ) -> Result<Self> {
         let (jobs, slots) = collect_jobs(materials);
         let known = jobs.clone();
@@ -170,7 +171,7 @@ impl TextureStreamer {
                     level.bytes() as u64
                 }),
                 texture.source[0],
-                STAGING_BYTES,
+                staging_bytes,
             ));
         }
         let records: Vec<_> = materials.iter().map(MaterialRecord::new).collect();
@@ -188,8 +189,8 @@ impl TextureStreamer {
             buffer(words, BufferKind::Readback)?,
         ];
         let staging = [
-            buffer(STAGING_BYTES, BufferKind::Upload)?,
-            buffer(STAGING_BYTES, BufferKind::Upload)?,
+            buffer(staging_bytes, BufferKind::Upload)?,
+            buffer(staging_bytes, BufferKind::Upload)?,
         ];
         let feedback = uploader.buffer(gpu, &[&[u8::MAX; MAX_SLOTS * 4]])?;
         let Workers {
@@ -211,6 +212,7 @@ impl TextureStreamer {
             feedback,
             readbacks,
             staging,
+            staging_bytes,
             recorded: [false; 2],
             uploads: Vec::with_capacity(MAX_PENDING),
             requests: Some(requests),
@@ -369,7 +371,7 @@ impl TextureStreamer {
         while let Some((index, texture)) = self.waiting.front() {
             let index = *index;
             let bytes = texture.data.len() as u64;
-            if used + bytes > STAGING_BYTES {
+            if used + bytes > self.staging_bytes {
                 if used == 0 {
                     return Err(Error::new(
                         "render.stream",

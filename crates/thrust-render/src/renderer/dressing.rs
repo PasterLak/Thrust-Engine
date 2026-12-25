@@ -1,6 +1,7 @@
 use super::pipelines::Pipelines;
 use super::shaders::PIPELINE_FILE;
 use super::{Renderer, RendererConfig};
+use crate::place::Place;
 use crate::scene::MaterialFlags;
 use std::sync::Arc;
 use thrust_asset::AssetStore;
@@ -19,8 +20,8 @@ impl Renderer {
         if !gpu.has_pipeline_cache() {
             gpu.load_pipeline_cache(&store.side_file(PIPELINE_FILE))?;
         }
-        let pipelines = Pipelines::prepare(gpu, store, false, features, shaders)?;
-        Self::assemble(gpu, config, pipelines, None)
+        let pipelines = Pipelines::prepare(gpu, store, Place::World, features, shaders)?;
+        Self::assemble(gpu, config, pipelines)
     }
 
     pub fn dress(&mut self, material: usize, shader: Option<usize>, values: [f32; 8]) -> Result<()> {

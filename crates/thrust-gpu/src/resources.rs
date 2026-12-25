@@ -39,6 +39,7 @@ pub enum Format {
     Bc4Unorm,
     Bc5Unorm,
     Depth32Float,
+    Depth16,
     R32Uint,
     Rgb9e5,
 }
@@ -59,6 +60,7 @@ impl Format {
             Self::Depth32Float => vk::Format::D32_SFLOAT,
             Self::R32Uint => vk::Format::R32_UINT,
             Self::Rgb9e5 => vk::Format::E5B9G9R9_UFLOAT_PACK32,
+            Self::Depth16 => vk::Format::D16_UNORM,
         }
     }
 
@@ -69,15 +71,24 @@ impl Format {
         )
     }
 
-    fn aspect(self) -> vk::ImageAspectFlags {
-        match self {
-            Self::Depth32Float => vk::ImageAspectFlags::DEPTH,
-            _ => vk::ImageAspectFlags::COLOR,
+    pub(crate) fn drawn(self) -> bool {
+        self.deep()
+    }
+
+    fn deep(self) -> bool {
+        matches!(self, Self::Depth16 | Self::Depth32Float)
+    }
+
+    pub(crate) fn range(self, mips: u32) -> vk::ImageSubresourceRange {
+        let mut range = color_range(0, mips);
+        if self.deep() {
+            range.aspect_mask = vk::ImageAspectFlags::DEPTH;
         }
+        range
     }
 
     fn storage(self) -> bool {
-        !self.compressed() && !matches!(self, Self::Depth32Float | Self::Rgb9e5)
+        !self.compressed() && !self.drawn() && !matches!(self, Self::Rgb9e5)
     }
 
     pub fn mip_bytes(self, width: u32, height: u32) -> usize {
@@ -93,6 +104,7 @@ impl Format {
             | Self::Depth32Float
             | Self::R32Uint
             | Self::Rgb9e5 => texels * 4,
+            Self::Depth16 => texels * 2,
         }
     }
 }
@@ -150,13 +162,17 @@ impl Buffer {
     ) -> Result<Self> {
         let base = vk::BufferUsageFlags::TRANSFER_SRC
             | vk::BufferUsageFlags::TRANSFER_DST
+            | vk::BufferUsageFlags::INDIRECT_BUFFER
             | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS;
         let usage = match kind {
             BufferKind::AccelStorage => base | vk::BufferUsageFlags::ACCELERATION_STRUCTURE_STORAGE_KHR,
             _ => {
-                base | vk::BufferUsageFlags::STORAGE_BUFFER
-                    | vk::BufferUsageFlags::INDIRECT_BUFFER
-                    | vk::BufferUsageFlags::ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_KHR
+                let input = if context.rays {
+                    vk::BufferUsageFlags::ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_KHR
+                } else {
+                    vk::BufferUsageFlags::empty()
+                };
+                base | vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::INDIRECT_BUFFER | input
             }
         };
         let coherent = vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
@@ -254,7 +270,7 @@ impl Image {
 
     pub fn whole(&self) -> vk::ImageSubresourceRange {
         vk::ImageSubresourceRange {
-            aspect_mask: self.desc.format.aspect(),
+            aspect_mask: self.desc.format.range(1).aspect_mask,
             ..color_range(0, self.desc.mips)
         }
     }
@@ -299,7 +315,7 @@ pub(crate) fn create_raw(context: &Context, desc: ImageDesc) -> Result<vk::Image
         usage |= vk::ImageUsageFlags::STORAGE | vk::ImageUsageFlags::TRANSFER_SRC;
     }
     match desc.format {
-        Format::Depth32Float => usage |= vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
+        Format::Depth32Float | Format::Depth16 => usage |= vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
         Format::R32Uint | Format::Rgba8Unorm | Format::Rgba16Float | Format::Rg16Float => {
             usage |= vk::ImageUsageFlags::COLOR_ATTACHMENT
         }
@@ -325,10 +341,7 @@ fn create_view(context: &Context, image: vk::Image, format: Format, mips: u32) -
         .image(image)
         .view_type(vk::ImageViewType::TYPE_2D)
         .format(format.raw())
-        .subresource_range(vk::ImageSubresourceRange {
-            aspect_mask: format.aspect(),
-            ..color_range(0, mips)
-        });
+        .subresource_range(format.range(mips));
     unsafe { context.device.create_image_view(&info, None) }.map_err(failed("create view"))
 }
 
