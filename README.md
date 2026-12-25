@@ -105,10 +105,10 @@ NVIDIA libraries are not part of this repository. Without them the engine uses i
 | **Physics** | Rigid bodies on top of Rapier, buoyancy, a walking capsule and a deterministic cloth solver |
 | **Spatial queries** | BVH, dynamic tree and k-d tree for ray, range and frustum queries |
 | **Assets** | glTF models, texture compression, mesh simplification and a disk cache |
-| **Input** | Keyboard, mouse and up to four gamepads with hot plugging and vibration (evdev on Linux, XInput on Windows, GameController without vibration on macOS and iOS), and touch with up to ten fingers |
+| **Input** | Keyboard, mouse and up to four gamepads with hot plugging and vibration (evdev on Linux, XInput and `gilrs` on Windows, so PlayStation and Switch pads work too, GameController without vibration on macOS and iOS), and touch with up to ten fingers. One table per game state maps buttons to keys. |
 | **Audio** | Low-latency output, WAV clips and procedural sound |
 | **Hot reload** | Edited project code and shaders go live in a running program and the world keeps its state. A shipped build links everything statically |
-| **VR** | Two eyes in one frame that share all world updates, at 1.6 to 1.7 times the cost of one, with optional foveation. Sharp windows and signs in the world, held and thrown bodies. The OpenXR session with poses, controllers and haptics starts on a Quest 3 over Link, a longer test while worn is still open. |
+| **VR** | Two eyes in one frame that share all world updates and the light both can see, at 1.6 times the cost of one, with optional foveation. Sharp windows and signs in the world, held and thrown bodies. The OpenXR session with poses, controllers and haptics starts on a Quest 3 over Link, a longer test while worn is still open. |
 | **Debug drawing** | Lines, arrows, axes, boxes and spheres over the finished picture, without cost when unused |
 | **Agent tooling** | An AI agent or a test reads, changes, steps, saves, replays and compares a running project through seven MCP tools |
 
@@ -140,7 +140,7 @@ The Metal renderer on a **MacBook Pro 16** (i7-9750H, Radeon Pro 5300M), example
 - A GPU and driver with Vulkan ray query support
 - Rust stable and Python 3.11+
 - On Windows: the MSVC toolchain and Git Bash
-- On Ubuntu: `build-essential pkg-config libasound2-dev libxkbcommon-x11-0 curl xz-utils git python3`
+- On Ubuntu: `build-essential pkg-config libasound2-dev libudev-dev libxkbcommon-x11-0 curl xz-utils git python3`
 
 ```bash
 git clone https://github.com/PasterLak/Thrust-Engine.git

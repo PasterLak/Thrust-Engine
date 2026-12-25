@@ -3,7 +3,7 @@ use super::eyes::{Camera, Moment};
 use super::projection::halton;
 use crate::backdrops::NO_BACKDROP;
 use crate::frame::FrameData;
-use crate::studio::StudioData;
+use crate::studio::{self, StudioData};
 use crate::sun::Environment;
 use thrust_core::bytemuck::Zeroable;
 use thrust_core::math::Vec2;
@@ -45,10 +45,10 @@ impl Renderer {
             backdrop_level: 0.0,
             backdrop_turn: Vec2::X,
             backdrop_strength: 0.0,
-            backdrop_spare: [0; 3],
+            backdrop_spare: [0; 2],
             watchers: self.watchers,
             pane: camera.pane,
-            pane_spare: [0; 3],
+            bloom: self.targets.frame.bloom.slot(),
             view_projection,
             previous_view_projection: view_projection,
             eye: camera.eye,
@@ -166,9 +166,16 @@ impl Renderer {
                 Some(angle) if camera.order != 0 && !self.settings.resampling => angle.tan(),
                 _ => 0.0,
             },
+            snow_material: scene.snow,
             parallel: u32::from(camera.parallel),
             hidden: 0,
             ahead: Vec2::new(0.5 - x / tan_x * 0.5, 0.5 + y / tan_y * 0.5),
+            first_eye: match &self.second {
+                Some(second) if camera.order == 2 && self.shares_light() => {
+                    gpu.address(second.constants(gpu.frame_slot()))?
+                }
+                _ => 0,
+            },
             shared_exposure: match &self.second {
                 Some(second) if camera.order == 2 => gpu.address(second.exposure)?,
                 _ => 0,
@@ -208,7 +215,7 @@ impl Renderer {
             scene.particles.fill(gpu, &mut data)?;
         }
         if let Some(studio) = &self.studio {
-            studio.apply(&mut data);
+            studio::apply(studio, &mut data);
         }
         if let Some(previous) = &self.previous
             && !moment.reset

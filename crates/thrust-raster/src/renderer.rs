@@ -3,6 +3,7 @@ use crate::backend::{Backend, Limits};
 use crate::cascades::{Eye, Shadows};
 use crate::frame::{CASCADES, Frame, FrameCopy, FrameData, FrameInput};
 use crate::lamps::CELLS;
+use crate::materials::Layer;
 use crate::passes;
 use crate::quality::Quality;
 use crate::scene::{COPIES, Scene};
@@ -11,7 +12,9 @@ use crate::world::Moment;
 use thrust_asset::{AssetStore, TextureCoding, Vertex};
 use thrust_core::math::{Affine3A, Vec3};
 use thrust_core::{Error, Result, ScaleController, ScaleLimits, bytemuck};
-use thrust_scene::{Environment, Instance, Material, SceneDesc, SceneMesh, SceneStats, View};
+use thrust_scene::{
+    Canvas, Environment, Instance, Material, SceneDesc, SceneMesh, SceneStats, Sky, Studio, View,
+};
 
 pub struct RendererConfig {
     pub output: [u32; 2],
@@ -47,6 +50,7 @@ pub struct Renderer<B: Backend> {
     scene: Option<Scene<B>>,
     index: usize,
     stats: FrameStats,
+    studio: Studio,
 }
 
 const SMALLEST_SCALE: f32 = 0.5;
@@ -79,12 +83,16 @@ impl<B: Backend> Renderer<B> {
         let device = B::new(context, config)?;
         let limits = device.limits();
         let quality = config.quality.checked(limits.samples, limits.largest_texture);
+        if quality.studio && !limits.studio {
+            return Err(Error::new("raster.studio", "this renderer has no studio"));
+        }
         Ok(Self {
             sky: SkyLight::new(&device)?,
             copies: copies(&device, &quality)?,
             scene: None,
             index: 0,
             stats: FrameStats::default(),
+            studio: Studio::default(),
             scale: controller(&limits, &quality),
             shadows: Shadows::new(),
             quality,
@@ -153,6 +161,16 @@ impl<B: Backend> Renderer<B> {
         }
         self.stats.gpu_milliseconds = time.or(self.stats.gpu_milliseconds);
         Ok(())
+    }
+
+    pub fn set_studio(&mut self, studio: Studio) {
+        self.studio = studio;
+    }
+
+    pub fn show_overlay(&mut self, canvas: Option<&Canvas>) -> Result<()> {
+        self.device.make_current()?;
+        self.device
+            .show_overlay(canvas.map(|canvas| (canvas.size, bytemuck::cast_slice(canvas.pixels()))))
     }
 
     pub fn guide(&mut self, instance: usize, transform: Option<Affine3A>) {
@@ -261,10 +279,22 @@ impl<B: Backend> Renderer<B> {
         self.follow_budget()?;
         let scene = self.scene.as_mut().ok_or_else(no_scene)?;
         let device = &self.device;
-        let sky = environment.sky();
-        let exposure = self
-            .sky
-            .update(device, environment, &sky, view.reset, view.delta)?;
+        let studio = &self.studio;
+        let (sky, exposure) = if self.quality.studio {
+            let sky = Sky {
+                light: studio.light_direction,
+                light_color: studio.light_color,
+                light_angle: studio.light_angle,
+                night: studio.lamps,
+                ..environment.sky()
+            };
+            (sky, studio.exposure)
+        } else {
+            let sky = environment.sky();
+            let light = &mut self.sky;
+            let exposure = light.update(device, environment, &sky, view.reset, view.delta)?;
+            (sky, exposure)
+        };
         let [width, height] = device.output().map(|side| side as f32);
         let tan = (view.vertical_fov * 0.5).tan();
         let forward = view.forward.normalize();
@@ -320,6 +350,7 @@ impl<B: Backend> Renderer<B> {
             exposure,
             size: device.inner(),
             shadow_side: self.quality.shadow_side,
+            studio,
         });
         device.write_buffer(&copy.frame, 0, bytemuck::bytes_of(&data))?;
         self.stats = FrameStats {
@@ -354,10 +385,10 @@ impl<B: Backend> Renderer<B> {
 impl FrameStats {
     fn count<B: Backend>(&mut self, frame: &Frame<B>) {
         for view in 0..frame.views {
-            for batch in [false, true]
+            for batch in [Layer::Solid, Layer::Water, Layer::Veil]
                 .into_iter()
-                .filter(|water| view == 0 || !water)
-                .flat_map(|water| frame.batches(view, water))
+                .filter(|layer| view == 0 || *layer == Layer::Solid)
+                .flat_map(|layer| frame.batches(view, layer))
             {
                 self.draws += 1;
                 self.triangles += u64::from(batch.part.indices / 3) * u64::from(batch.count);

@@ -3,6 +3,7 @@ use crate::decals::Decals;
 use crate::guides::{GuideList, Guides, matrix_rows};
 use crate::lamps::Lamps;
 use crate::live::{Live, LiveBuffers};
+use crate::materials::NO_TEXTURE;
 use crate::particles::Particles;
 use crate::scene::{Instance, Material, Motion, SceneDesc, SceneMesh, SceneStats};
 use crate::skins::{Actors, Cast, skins_by_mesh};
@@ -21,6 +22,7 @@ pub(crate) struct Scene {
     pub lamps: Lamps,
     pub particles: Particles,
     pub decals: Decals,
+    pub snow: u32,
     pub rooms: BufferId,
     pub room_light: BufferId,
     pub kept_light: Option<BufferId>,
@@ -301,6 +303,7 @@ impl Scene {
             lamps,
             particles: Particles::new(gpu, &desc.particles)?,
             decals: Decals::new(gpu, desc)?,
+            snow: desc.snow.map_or(NO_TEXTURE, |material| material as u32),
             instances,
             animated,
             previous: gpu.create_buffer(count * TRANSFORM_BYTES, BufferKind::Device)?,

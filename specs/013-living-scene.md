@@ -40,12 +40,16 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 
 ## Snow
 - `Environment::snow` (0 to 1) covers every surface open to the sky by its slope, `Environment::snowfall` draws flakes fixed to world cells like rain. No scene data changes with the season.
-- `snow.slang` gives soft relief, grains that flash as single ice facets in direct sun and worn wheel ruts on `BLENDED` strips. Footprints press deeper. `CLOTH` stays free of snow.
+- `snow.slang` gives soft relief, grains that flash as single ice facets in direct sun and two worn wheel ruts on `BLENDED` strips, pressed in and crumbling to the paving. Footprints press deeper. `CLOTH` stays free of snow and shelters nothing.
+- `SceneDesc::snow` names a material whose albedo and normal map add the fine grain, laid twice at different scale and angle. Without it the relief is noise only.
+- `MaterialFlags::PACKED` is for a mesh of driven snow: `uv.x` is the distance to the nearest wheel path and `uv.y` the way along it, both in meters. The shader presses the tread and wears the path down to dark paving, the depth is geometry.
+- Snow drifts in under an edge: ground counts as covered only where the shelter map is closed all around, up to a meter away.
 - `Motion::Blanket` shows a mesh of piled snow and raises it with the cover, `Motion::Wilt` shrinks plants under it, `Motion::Shed` drops leaves tree by tree.
 
 ## Volumes
-- `Renderer::set_volumes` takes the `VolumeEmitter`s of the moment: smoke, steam, dust, fire. A kind is only numbers, never engine code: where it starts, direction, reach, radius, spread, speed, how far the wind carries it (`drift`) and a `VolumeMedium` with colour, density and glow. The default is chimney smoke.
-- `volumes.slang` marches each plume near the ray, lit by sun and sky. Glow fades towards the end of the reach and lights only the plume itself: a fire also needs a `LightSource`.
+- `Renderer::set_volumes` takes the `VolumeEmitter`s of the moment: smoke, steam, dust, fire. A kind is only numbers, never engine code: where it starts, direction, reach, radius, spread, speed, how far the wind carries it (`drift`) and a `VolumeMedium` with colour, density, glow and `flame`. `puffs` from 0 to 1 breaks a steady plume into single clouds. `seed` also varies how a plume leans and swings, so neighbours never move alike. The default is chimney smoke.
+- `volumes.slang` marches each plume near the ray, lit by sun and sky. Glow fades towards the end of the reach and lights only the plume itself: a fire also needs a `LightSource`. `flame` above 0 replaces smoke with tongues that thin out upwards and shift from yellow to red, over a bed of coals. It scales their light, so a fire can die down.
+- Rain and snowfall haze has a height of 320 m and covers the sky too, so far mountains fade into it without an outline.
 - The CPU drops emitters outside the view or further than 200 radii and sorts the rest, nearest first. The GPU gets at most 64 (14 KB for both frame copies) and stops once nothing behind shows through. A frame allocates nothing, an empty list costs nothing. ThrustVillage at 1920x1080 on an RTX 3060 Ti: the compose pass fell from 1.90 to 1.52 ms against the earlier loop over every chimney of the scene, with the same picture.
 - Plumes are seen by primary rays only, not in reflections, and cast no shadows on the scene.
 - Liquids and particles are other kinds of matter and are not built. They get their own renderer when a project needs one.
@@ -54,7 +58,7 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - `Detail::Conifer` turns each scanned needle card into one or two opaque tapered triangles, coloured from an opaque texel, and keeps the twigs. Needles need no alpha test.
 
 ## Rain
-- Drops, splashes and puddle rings are fixed to world cells and hidden under roofs. Birds and wires are shadowless so they leave no dry spots in the shelter map. Nothing moves with the camera. Drops and splashes are drawn after upscaling at output resolution. Each 4x4 block of pixels searches the drops and flakes near it once, at most eight are kept.
+- Drops, splashes and puddle rings are fixed to world cells and hidden under roofs. Birds and wires are shadowless so they leave no dry spots in the shelter map. The map skips what is thinner than half a meter, so poles and rails keep neither rain nor snow off the ground. Nothing moves with the camera. Drops and splashes are drawn after upscaling at output resolution. Each 4x4 block of pixels searches the drops and flakes near it once, at most eight are kept.
 - Compose stores a history weight in the alpha of `hdr`, so rings in puddles stay sharp.
 
 ## Glare

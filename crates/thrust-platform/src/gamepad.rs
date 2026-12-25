@@ -10,6 +10,8 @@ mod backend;
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "ios", windows)))]
 #[path = "gamepad/none.rs"]
 mod backend;
+#[cfg(windows)]
+mod foreign;
 
 pub(crate) use backend::Pads;
 
@@ -21,6 +23,8 @@ const STICK_REST: f32 = 0.2;
 const STICK_FULL: f32 = 0.95;
 const TRIGGER_REST: f32 = 0.06;
 const TRIGGER_PRESS: f32 = 0.35;
+const TILT: f32 = 0.6;
+const TILT_BACK: f32 = 0.4;
 const RUMBLE_STEPS: f32 = 15.0;
 const RUMBLE_REFRESH: Duration = Duration::from_millis(500);
 
@@ -44,6 +48,10 @@ pub enum Button {
     PadDown,
     PadLeft,
     PadRight,
+    TiltUp,
+    TiltDown,
+    TiltLeft,
+    TiltRight,
 }
 
 impl Button {
@@ -167,15 +175,31 @@ impl Gamepad {
 
     pub(crate) fn update(&mut self, state: GamepadState) {
         let mut state = state.settled();
+        self.tilt(&mut state);
         self.ignored &= state.buttons;
         state.buttons &= !self.ignored;
         self.pressed |= state.buttons & !self.state.buttons;
         self.state = state;
     }
 
+    fn tilt(&self, state: &mut GamepadState) {
+        let [x, y] = state.left;
+        for (button, along, across) in [
+            (Button::TiltUp, y, x),
+            (Button::TiltDown, -y, x),
+            (Button::TiltLeft, -x, y),
+            (Button::TiltRight, x, y),
+        ] {
+            let need = if self.held(button) { TILT_BACK } else { TILT };
+            state.set(button, along > need && along > across.abs());
+        }
+    }
+
     pub(crate) fn mute(&mut self, state: GamepadState) {
+        let mut state = state.settled();
+        self.tilt(&mut state);
         *self = Self {
-            ignored: state.settled().buttons,
+            ignored: state.buttons,
             ..Self::default()
         };
     }
@@ -245,6 +269,18 @@ mod tests {
         });
         assert!(pad.held(Button::LeftTrigger) && !pad.held(Button::RightTrigger));
         assert_eq!(pad.triggers(), [0.5, 0.0]);
+    }
+
+    #[test]
+    fn a_tilted_stick_is_a_button_until_it_is_well_back() {
+        let mut pad = Gamepad::default();
+        for (reach, down) in [(0.55, false), (0.9, true), (0.55, true), (0.3, false)] {
+            pad.update(GamepadState {
+                left: [0.0, reach],
+                ..GamepadState::default()
+            });
+            assert_eq!(pad.held(Button::TiltUp), down, "{reach}");
+        }
     }
 
     #[test]

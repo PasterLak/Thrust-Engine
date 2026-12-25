@@ -6,6 +6,7 @@ mod glyphs;
 mod lamps;
 mod materials;
 mod meshes;
+mod motion;
 mod painter;
 mod passes;
 mod quality;
@@ -22,6 +23,6 @@ pub use painter::{Canvas, Painter, Quad};
 pub use quality::Quality;
 pub use renderer::{FrameStats, MemoryUse, Renderer, RendererConfig};
 pub use thrust_scene::{
-    Environment, Instance, LightSource, Material, MaterialFlags, Motion, Room, SceneDesc, SceneMesh,
-    SceneRoom, SceneStats, Skin, SkinPart, View, Visibility,
+    Beam, Canvas as Overlay, Environment, Haze, Instance, LightSource, Material, MaterialFlags, Motion, Room,
+    SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Studio, View, Visibility,
 };

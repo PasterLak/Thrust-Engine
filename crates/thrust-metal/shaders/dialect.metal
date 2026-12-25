@@ -17,6 +17,7 @@ using mat4 = float4x4;
 #define dFdx dfdx
 #define dFdy dfdy
 #define inversesqrt rsqrt
+#define frontFacing true
 #define floatBitsToUint as_type<uint>
 
 constant bool SKINNED [[function_constant(0)]];
@@ -26,6 +27,8 @@ constant int CASCADES [[function_constant(3)]];
 constant int SHADOW_TAPS [[function_constant(4)]];
 constant int LAMP_LAYERS [[function_constant(5)]];
 constant bool LAYERED [[function_constant(6)]];
+constant bool STUDIO = false;
+constant bool VEIL = false;
 
 constant float NEAR = 0.1;
 constant float FAR = 6000.0;

@@ -5,8 +5,8 @@ use crate::texture::Texture;
 use thrust_core::{Error, Result};
 use thrust_platform::GlContext;
 use thrust_raster::backend::{
-    Backend, Batch, BufferKind, BufferUse, Frame, FrameData, INDEX, INFLUENCE, LampData, Limits, Look, Step,
-    Target, TextureLayout, VERTEX,
+    Backend, Batch, BufferKind, BufferUse, Filter, Frame, FrameData, INDEX, INFLUENCE, LampData, Limits,
+    Look, Pixels, Step, Target, TextureLayout, VERTEX,
 };
 use thrust_raster::{Quality, RendererConfig};
 
@@ -19,6 +19,7 @@ pub struct OpenGl {
     targets: Targets,
     shadows: Shadows,
     shadow_side: u32,
+    overlay: Option<Texture>,
 }
 
 impl Backend for OpenGl {
@@ -37,6 +38,7 @@ impl Backend for OpenGl {
             targets: Targets::new(&device, config.output, &quality)?,
             shadows: Shadows::new(&device, &quality)?,
             shadow_side: quality.shadow_side,
+            overlay: None,
             device,
         })
     }
@@ -50,6 +52,7 @@ impl Backend for OpenGl {
             samples: can.samples,
             hides_covered: can.embedded,
             exact_timer: !cfg!(target_os = "macos"),
+            studio: true,
         }
     }
 
@@ -166,7 +169,11 @@ impl Backend for OpenGl {
         let shadow = matches!(step, Step::Shadow(_));
         let writes = shadow || matches!(step, Step::Early | Step::Solid);
         device.depth_state(true, writes, shadow.then_some(SHADOW_OFFSET));
-        device.blend(step == Step::Water);
+        if step == Step::Veil {
+            device.blend_over();
+        } else {
+            device.blend(step == Step::Water);
+        }
         device.write_color(!step.depth_only());
         device.without_attributes(0..6);
     }
@@ -217,7 +224,29 @@ impl Backend for OpenGl {
 
     fn end_drawing(&mut self) -> Result<()> {
         finish(&self.device, &self.targets, &self.programs);
+        if let Some(overlay) = &self.overlay {
+            cover(&self.device, &self.targets, &self.programs, overlay);
+        }
         self.device.stop_timer();
+        Ok(())
+    }
+
+    fn show_overlay(&mut self, picture: Option<([u32; 2], &[u8])>) -> Result<()> {
+        let Some((size, pixels)) = picture else {
+            if let Some(old) = self.overlay.take() {
+                self.device.delete_texture(old);
+            }
+            return Ok(());
+        };
+        if let Some(texture) = self.overlay.as_ref().filter(|texture| texture.size == size) {
+            let place = [0, 0, size[0] as usize, size[1] as usize];
+            return self.device.write_texture(texture, 0, place, pixels);
+        }
+        let layout = TextureLayout::plain(Pixels::Rgba8, size, Filter::Smooth, Some(pixels));
+        let texture = self.device.texture(layout)?;
+        if let Some(old) = self.overlay.replace(texture) {
+            self.device.delete_texture(old);
+        }
         Ok(())
     }
 
@@ -287,6 +316,21 @@ fn finish(device: &Device, targets: &Targets, programs: &Programs) {
     );
     device.bind_texture(Unit::Source, &targets.picture);
     device.draw_screen();
+}
+
+fn cover(device: &Device, targets: &Targets, programs: &Programs, overlay: &Texture) {
+    let target = match &targets.screen {
+        Some((target, _)) => Some(target),
+        None if device.has_window() => None,
+        None => Some(targets.finished()),
+    };
+    device.depth_state(false, false, None);
+    device.begin(target, targets.output, false, false);
+    device.use_program(&programs.overlay);
+    device.bind_texture(Unit::Source, overlay);
+    device.blend(true);
+    device.draw_screen();
+    device.blend(false);
 }
 
 impl OpenGl {

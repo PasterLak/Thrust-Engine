@@ -2,8 +2,9 @@ use crate::actors::{matrix_rows, stretch};
 use crate::backend::{Backend, Filter, Pixels, TextureLayout};
 use crate::cascades::Volume;
 use crate::meshes::Shape;
+use crate::motion::{hash, moves, posed};
 use thrust_core::bytemuck::{self, Pod, Zeroable};
-use thrust_core::math::{Affine3A, Mat3A, Quat, Vec3, Vec3A};
+use thrust_core::math::{Affine3A, Vec3, Vec3A};
 use thrust_core::{Error, Result};
 use thrust_scene::{Environment, Instance, Motion, Visibility};
 
@@ -16,6 +17,7 @@ const SWAYS: u8 = 8;
 const CHOOSES: u8 = 16;
 const SKINNED: u8 = 32;
 const OWN: u8 = 6;
+const DRIFTS: f32 = 2.0;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -57,24 +59,15 @@ pub(crate) struct World<B: Backend> {
     starts: Vec<u32>,
     counts: Vec<u32>,
     mesh_count: usize,
+    veils: bool,
+    floats: Vec<u32>,
     pub visible: Vec<u32>,
 }
 
-fn hash(x: f32, y: f32) -> f32 {
-    let q = Vec3::new(x, y, x) * 0.1031;
-    let q = q - q.floor();
-    let q = q + q.dot(Vec3::new(q.y, q.z, q.x) + 33.33);
-    let value = (q.x + q.y) * q.z;
-    value - value.floor()
-}
-
-fn smooth(from: f32, to: f32, value: f32) -> f32 {
-    let t = ((value - from) / (to - from)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
-fn first_state(visibility: Visibility, motion: Motion) -> u8 {
+fn first_state(visibility: Visibility, motion: Motion, veils: bool) -> u8 {
     let own = match (visibility, motion) {
+        (Visibility::Veil, Motion::Drift { .. }) => 0,
+        (Visibility::Veil, _) if veils => SEEN,
         (_, Motion::Blanket { .. }) | (Visibility::Interior | Visibility::Veil, _) => 0,
         (Visibility::Solid, _) => SEEN | CASTS,
         (Visibility::Shadowless, _) => SEEN,
@@ -89,76 +82,6 @@ fn shown(state: u8, on: bool) -> u8 {
         hidden | state >> OWN & (SEEN | CASTS)
     } else {
         hidden
-    }
-}
-
-fn moves(motion: Motion) -> bool {
-    matches!(
-        motion,
-        Motion::Float { .. } | Motion::Circle { .. } | Motion::Drift { .. }
-    )
-}
-
-fn posed(base: &Affine3A, motion: Motion, time: f32, wind: f32) -> Affine3A {
-    let origin = base.translation;
-    match motion {
-        Motion::Float { roll } => {
-            let seed = hash(origin.x * 1.7, origin.z * 1.7);
-            let strength = roll * (0.4 + wind);
-            let lean = strength * (time * 1.1 + seed * 20.0).sin();
-            let pitch = strength * 0.5 * (time * 0.83 + seed * 31.0).sin();
-            let turn = Quat::from_rotation_z(lean) * Quat::from_rotation_x(-pitch);
-            let rise = 0.05 * (time * 0.9 + seed * 11.0).sin() * (0.4 + wind);
-            Affine3A {
-                matrix3: Mat3A::from_quat(turn) * base.matrix3,
-                translation: origin + Vec3A::Y * rise,
-            }
-        }
-        Motion::Circle {
-            radius,
-            speed,
-            phase,
-            wing,
-        } => {
-            let angle = time * speed + phase;
-            let outward = Vec3A::new(angle.cos(), 0.0, angle.sin());
-            let wobble = 1.0 + 0.25 * (angle * 0.37 + phase * 3.0).sin();
-            let height = (angle * 0.7 + phase * 5.0).sin() * 3.0;
-            let forward = Vec3A::new(-angle.sin(), 0.0, angle.cos()) * speed.signum();
-            let up = (Vec3A::Y - outward * 0.35).normalize();
-            let right = up.cross(forward);
-            let active = smooth(-0.2, 0.5, (time * 0.31 + phase * 7.0).sin());
-            let flap = wing * (0.12 + active * 0.55 * (time * 7.5 + phase * 13.0).sin());
-            let size = base.matrix3.x_axis.length();
-            Affine3A {
-                matrix3: Mat3A::from_cols(
-                    (right * flap.cos() + up * flap.sin()) * size,
-                    (up * flap.cos() - right * flap.sin()) * size,
-                    forward * size,
-                ),
-                translation: origin + outward * radius * wobble + Vec3A::Y * height,
-            }
-        }
-        Motion::Drift {
-            phase,
-            life,
-            turn,
-            wander,
-        } => {
-            let age = (time / life + phase).rem_euclid(1.0);
-            let size = smooth(0.0, 0.7, age) * (1.0 - smooth(0.85, 1.0, age));
-            let turn = time * turn * (0.4 + (phase * 37.0).rem_euclid(1.0));
-            let (sin, cos) = turn.sin_cos();
-            Affine3A {
-                matrix3: base.matrix3 * size.max(0.01),
-                translation: Vec3A::new(
-                    origin.x * cos - origin.z * sin + (time * 0.21 + phase * 71.0).sin() * wander,
-                    origin.y + (time * 0.19 + phase * 91.0).sin() * wander,
-                    origin.x * sin + origin.z * cos + (time * 0.17 + phase * 53.0).sin() * wander,
-                ),
-            }
-        }
-        _ => *base,
     }
 }
 
@@ -179,7 +102,7 @@ fn chosen(record: &Record, eye: Vec3) -> bool {
 }
 
 impl<B: Backend> World<B> {
-    pub fn new(device: &B, limit: usize, meshes: usize, views: usize) -> Result<Self> {
+    pub fn new(device: &B, limit: usize, meshes: usize, views: usize, veils: bool) -> Result<Self> {
         let rows = limit.div_ceil(COLUMNS).max(1);
         if rows as u32 > device.limits().largest_texture {
             return Err(Error::new("raster.limit", "too many instances"));
@@ -201,6 +124,8 @@ impl<B: Backend> World<B> {
             starts: vec![0; meshes * views + 1],
             counts: vec![0; meshes * views],
             mesh_count: meshes,
+            veils,
+            floats: Vec::new(),
             visible: Vec::with_capacity(limit * views),
         })
     }
@@ -210,7 +135,10 @@ impl<B: Backend> World<B> {
     }
 
     pub fn set(&mut self, index: usize, instance: &Instance, shape: &Shape, skin: Option<[f32; 4]>) {
-        let mut state = first_state(instance.visibility, instance.motion);
+        let mut state = first_state(instance.visibility, instance.motion, self.veils);
+        let floats = self.veils
+            && instance.visibility == Visibility::Veil
+            && matches!(instance.motion, Motion::Drift { .. });
         let (kind, motion) = instance.motion.record();
         let motion = match (skin, instance.motion) {
             (Some(skin), _) => {
@@ -221,6 +149,15 @@ impl<B: Backend> World<B> {
                 state |= CHOOSES;
                 [motion[0], motion[1], motion[2] + motion[3] * 2.0, 0.0]
             }
+            (
+                _,
+                Motion::Drift {
+                    phase,
+                    life,
+                    turn,
+                    wander,
+                },
+            ) if floats => [phase, life, turn, DRIFTS + wander],
             _ if kind == 1 => {
                 state |= SWAYS;
                 let shed = if motion[3] > 0.0 { -1.0 } else { motion[1] };
@@ -228,8 +165,11 @@ impl<B: Backend> World<B> {
             }
             _ => [0.0; 4],
         };
-        self.movers.retain(|mover| mover.instance != index as u32);
-        if moves(instance.motion) {
+        self.forget_motion(index);
+        if floats {
+            self.floats.push(index as u32);
+        }
+        if moves(instance.motion) && !floats {
             self.movers.push(Mover {
                 instance: index as u32,
                 base: instance.transform,
@@ -287,7 +227,7 @@ impl<B: Backend> World<B> {
 
     pub fn guide(&mut self, index: usize, transform: Option<Affine3A>, shape: &Shape) {
         self.states[index] = shown(self.states[index], transform.is_some());
-        if let Some(matrix) = transform {
+        if let Some(matrix) = transform.filter(|matrix| matrix_rows(matrix) != self.records[index].rows) {
             self.transform(index, &matrix, shape.center, shape.radius);
         }
     }
@@ -306,8 +246,16 @@ impl<B: Backend> World<B> {
 
     pub fn remove(&mut self, index: usize) -> usize {
         self.states[index] = 0;
-        self.movers.retain(|mover| mover.instance != index as u32);
+        self.forget_motion(index);
         self.meshes[index] as usize
+    }
+
+    fn forget_motion(&mut self, index: usize) {
+        if index >= self.count {
+            return;
+        }
+        self.movers.retain(|mover| mover.instance != index as u32);
+        self.floats.retain(|other| *other != index as u32);
     }
 
     pub fn mesh_of(&self, index: usize) -> usize {
@@ -365,9 +313,13 @@ impl<B: Backend> World<B> {
         self.counts.fill(0);
         for index in 0..self.count {
             let state = self.states[index];
+            if state & SEEN == 0 {
+                self.masks[index] = 0;
+                continue;
+            }
             let mut mask = 0;
             let special = state & (CHOOSES | RAINY | SWAYS) != 0;
-            if state & SEEN != 0 && !(special && self.hidden(index, state, moment)) {
+            if !(special && self.hidden(index, state, moment)) {
                 let [x, y, z, radius] = self.spheres[index];
                 let center = Vec3::new(x, y, z);
                 let mesh = self.meshes[index] as usize;
@@ -387,6 +339,9 @@ impl<B: Backend> World<B> {
             }
             self.masks[index] = mask;
         }
+        for index in &self.floats {
+            self.counts[self.meshes[*index as usize] as usize] += 1;
+        }
         let mut sum = 0;
         for (start, count) in self.starts.iter_mut().zip(&mut self.counts) {
             *start = sum;
@@ -404,6 +359,11 @@ impl<B: Backend> World<B> {
                 self.visible[(self.starts[slot] + self.counts[slot]) as usize] = index as u32;
                 self.counts[slot] += 1;
             }
+        }
+        for index in &self.floats {
+            let slot = self.meshes[*index as usize] as usize;
+            self.visible[(self.starts[slot] + self.counts[slot]) as usize] = *index;
+            self.counts[slot] += 1;
         }
     }
 
@@ -455,34 +415,17 @@ mod tests {
             (Visibility::Shadowless, SEEN),
             (Visibility::RainOnly, SEEN),
             (Visibility::Interior, 0),
+            (Visibility::Veil, SEEN),
         ] {
-            let state = first_state(visibility, Motion::Guided);
+            let state = first_state(visibility, Motion::Guided, true);
             assert_eq!(state & (SEEN | CASTS), bits, "{visibility:?}");
             let hidden = shown(state, false);
             assert_eq!(hidden & (SEEN | CASTS), 0, "{visibility:?}");
             assert_eq!(shown(hidden, true), state, "{visibility:?}");
         }
-        assert_eq!(first_state(Visibility::Solid, Motion::Blanket { depth: 0.1 }), 0);
-    }
-
-    #[test]
-    fn moving_things_keep_their_size_and_stay_near() {
-        let base = Affine3A::from_translation(Vec3::new(5.0, 2.0, -3.0));
-        let float = Motion::Float { roll: 0.05 };
-        let circle = Motion::Circle {
-            radius: 10.0,
-            speed: -0.4,
-            phase: 0.3,
-            wing: 0.0,
-        };
-        for step in 0..100 {
-            let time = step as f32 * 0.37;
-            let boat = posed(&base, float, time, 0.5);
-            assert!((boat.matrix3.determinant() - 1.0).abs() < 1e-3);
-            assert!(boat.translation.distance(base.translation) < 0.1);
-            let bird = posed(&base, circle, time, 0.5);
-            assert!((bird.matrix3.determinant() - 1.0).abs() < 1e-3);
-            assert!(bird.translation.distance(base.translation) < 13.0);
-        }
+        assert_eq!(
+            first_state(Visibility::Solid, Motion::Blanket { depth: 0.1 }, false),
+            0
+        );
     }
 }

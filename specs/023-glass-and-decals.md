@@ -10,7 +10,7 @@
 - `SceneDesc::decals` holds `Decal`: a box that paints along its local z axis, x and y from -0.5 to 0.5, with a material and an opacity. Albedo with alpha, roughness, metal, normal map and emission of the material are used. Alpha comes from `name.alpha.png` beside the texture and needs `cutout`.
 - `set_decal` fades one, zero switches it off. `add_decal` and `remove_decal` work while the scene runs, with places from `SceneRoom::decals`.
 - They are applied where a surface is resolved, so camera rays, reflections, bounces, glass and the path tracer all show them. Surfaces that turn away from the axis fade out.
-- A box tree (019) finds the decals of a point. It is rebuilt only when one changes. Where several overlap, the one with the higher index is on top, and the 8 highest count.
+- A box tree (019) finds the decals of a point. It is rebuilt only when one changes. Snow covers them. Where several overlap, the one with the higher index is on top, and the 8 highest count.
 
 ## Limits
 - Glass casts no colored shadows and no caustics, and particles behind it are hidden.

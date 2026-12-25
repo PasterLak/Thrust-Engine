@@ -20,6 +20,8 @@ struct Placed {
     vec3 world;
     vec3 normal;
     vec2 origin;
+    vec3 local;
+    vec3 eye;
 };
 
 vec3 through(Rows rows, vec4 value) {
@@ -85,6 +87,21 @@ Shape deform(Shape shape, Joints joints, int first, int morphStart) {
     return shape;
 }
 
+Rows drift(Rows rows, vec4 motion) {
+    float age = fract(frame.time / motion.y + motion.x);
+    float size = max(ramp(0.0, 0.7, age) * (1.0 - ramp(0.85, 1.0, age)), 0.01);
+    float turn = frame.time * motion.z * (0.4 + fract(motion.x * 37.0));
+    float wander = motion.w - 2.0;
+    vec3 origin = vec3(rows.x.w, rows.y.w, rows.z.w);
+    float aside = sin(frame.time * 0.21 + motion.x * 71.0) * wander;
+    float rise = sin(frame.time * 0.19 + motion.x * 91.0) * wander;
+    float ahead = sin(frame.time * 0.17 + motion.x * 53.0) * wander;
+    rows.x = vec4(rows.x.xyz * size, origin.x * cos(turn) - origin.z * sin(turn) + aside);
+    rows.y = vec4(rows.y.xyz * size, origin.y + rise);
+    rows.z = vec4(rows.z.xyz * size, origin.x * sin(turn) + origin.z * cos(turn) + ahead);
+    return rows;
+}
+
 Placed placeVertex(uint instance, Shape shape, Joints joints) {
     ivec2 spot = ivec2(int(instance & 511u) * 4, int(instance >> 9u));
     Rows rows;
@@ -96,6 +113,8 @@ Placed placeVertex(uint instance, Shape shape, Joints joints) {
         shape = deform(shape, joints, int(motion.x), int(motion.y));
     } else if (motion.w == 1.0) {
         rows = sway(rows, motion);
+    } else if (VEIL && motion.w >= 2.0) {
+        rows = drift(rows, motion);
     }
     vec3 stretch = rows.x.xyz * rows.x.xyz + rows.y.xyz * rows.y.xyz + rows.z.xyz * rows.z.xyz;
     vec3 facing = shape.facing / max(stretch, vec3(1e-12));
@@ -103,5 +122,8 @@ Placed placeVertex(uint instance, Shape shape, Joints joints) {
     placed.world = through(rows, vec4(shape.place, 1.0));
     placed.normal = through(rows, vec4(facing, 0.0));
     placed.origin = vec2(rows.x.w, rows.z.w);
+    vec3 toEye = frame.eye - vec3(rows.x.w, rows.y.w, rows.z.w);
+    placed.local = shape.place;
+    placed.eye = (rows.x.xyz * toEye.x + rows.y.xyz * toEye.y + rows.z.xyz * toEye.z) / max(stretch, vec3(1e-12));
     return placed;
 }

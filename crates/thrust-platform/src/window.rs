@@ -1,9 +1,9 @@
 use crate::gamepad::Pads;
 use crate::typing::strokes;
-use crate::{GAMEPADS, Input, Key, Rumble};
+use crate::{GAMEPADS, Input, Key, Layout, Rumble};
 use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use thrust_core::{Error, Result};
 use winit::application::ApplicationHandler;
 #[cfg(not(target_os = "ios"))]
@@ -21,6 +21,7 @@ use winit::window::{CursorGrabMode, Fullscreen, WindowId};
 #[cfg(windows)]
 use winit::window::{Icon, WindowAttributes};
 
+const LONGEST_FRAME: f32 = 0.05;
 const DRAWN_BY_SYSTEM: bool = cfg!(target_os = "ios");
 const HIDDEN_PAUSE: Duration = Duration::from_millis(33);
 
@@ -51,6 +52,9 @@ pub trait Host {
     fn frame(&mut self, window: &Window, input: &Input) -> Result<Flow>;
     fn menu_open(&self) -> Option<bool> {
         None
+    }
+    fn buttons(&self) -> &Layout {
+        &[]
     }
     fn pause(&mut self, _paused: bool) {}
     fn rumble(&self, _slot: usize) -> Rumble {
@@ -136,6 +140,7 @@ struct Runner<'a, H: Host> {
     input: Input,
     pads: Pads,
     focused: bool,
+    last: Instant,
     menu_was_open: bool,
     waiting: bool,
     hidden: bool,
@@ -154,6 +159,7 @@ pub fn run<H: Host>(config: WindowConfig, host: &mut H) -> Result<()> {
         input: Input::default(),
         pads: Pads::default(),
         focused: true,
+        last: Instant::now(),
         menu_was_open: false,
         waiting: false,
         hidden: false,
@@ -238,6 +244,9 @@ impl<H: Host> Runner<'_, H> {
             return;
         }
         self.read_gamepads();
+        let delta = self.last.elapsed().as_secs_f32().min(LONGEST_FRAME);
+        self.last = Instant::now();
+        self.input.play(self.host.buttons(), delta);
         let Some(window) = &self.window else { return };
         if self.input.pressed(Key::Fullscreen) {
             window.toggle_fullscreen();
@@ -442,6 +451,7 @@ fn map_key(code: KeyCode) -> Option<Key> {
         KeyCode::KeyF => Key::Fly,
         KeyCode::KeyE => Key::Interact,
         KeyCode::KeyP => Key::Photo,
+        KeyCode::KeyL => Key::Light,
         KeyCode::ControlLeft => Key::Crouch,
         KeyCode::Digit1 => Key::Preset1,
         KeyCode::Digit2 => Key::Preset2,

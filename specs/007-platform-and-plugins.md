@@ -54,8 +54,12 @@ A window that is covered completely, minimized or not visible gets `Flow::Contin
 - State is read once per frame before `Host::frame`. A window without focus sees gamepads at rest, and a button held when the focus returns counts only after it was released.
 - Linux reads `/dev/input/event*` without `libudev`. Only devices whose capabilities in `/sys/class/input` contain the gamepad button block are opened, because closing an input device is slow. The folder time is checked once a second for new devices, and a device that cannot be opened yet is tried ten times. Pads that report themselves as plain joysticks are not supported.
 - macOS reads the GameController framework: Xbox, PlayStation, Switch and MFi pads that the system supports. The list of pads is read every 250 ms. Vibration is missing there. Tested with a simulated controller, not with a real one.
-- Windows reads XInput. One empty slot is probed every 250 ms, because asking for missing gamepads is slow. Pads without XInput, such as PlayStation ones, need a translation layer such as Steam Input.
+- Windows reads XInput. One empty slot is probed every 250 ms, because asking for missing gamepads is slow. Pads without XInput, such as PlayStation and Switch ones, are read through `gilrs` and take the next free slot. They do not vibrate. While Steam Input translates such a pad it can fill two slots.
 - `Host::rumble(slot)` is asked after every frame how strong the slow and the fast motor should run. Without an answer they stand still, as they do in a window without focus. Changes are sent in 16 steps, a running level is repeated every 500 ms. On Linux an effect ends by itself after a second, so a program that hangs does not leave a gamepad shaking.
+- `Host::buttons` returns a `Layout`, pairs of `Button` and `Key` for the current situation, so that a game written for the keyboard also works with any gamepad. It may change from frame to frame: a button held meanwhile is not a new press. `DEFAULT_BUTTONS` and `MENU_BUTTONS` are ready lists. The default is empty, then the game reads the gamepads itself.
+- With a layout the right stick also adds to `Input::look`, by time and with a curve for fine aim, and menu directions repeat while held. `Input::travel` joins the left stick with the movement keys, length at most 1.
+- The left stick is also four `Tilt` buttons with hysteresis.
+- Tests and replays feed `Input::set_gamepad` and `Input::play`.
 - Motion sensors and battery state are not covered.
 
 ## Application icon

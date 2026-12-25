@@ -61,12 +61,12 @@ struct Plan<'a> {
 }
 
 fn library_source() -> String {
-    use shaders::{BLOCKS, COPY, CUTOUT, LAYERS, LIGHT, NOISE, PLACE, SHADE, SKY, SURFACE, WATER};
+    use shaders::{BLOCKS, COPY, CUTOUT, LAYERS, LIGHT, NOISE, PLACE, SHADE, SKY, STUDIO, SURFACE, WATER};
     let mut text = [DIALECT, BLOCKS].concat();
     let groups: [(&str, &[&str]); 6] = [
         ("Place", &[PLACE_MAPS, NOISE, PLACE]),
         ("Holes", &[HOLE_MAPS, CUTOUT]),
-        ("Sky", &[SKY_MAPS, NOISE, SHADE, SKY]),
+        ("Sky", &[SKY_MAPS, NOISE, SHADE, STUDIO, SKY]),
         ("Water", &[SKY_MAPS, LIGHT_MAPS, NOISE, SHADE, LIGHT, WATER]),
         (
             "Shading",
@@ -77,6 +77,7 @@ fn library_source() -> String {
                 SURFACE_MAPS,
                 NOISE,
                 SHADE,
+                STUDIO,
                 LIGHT,
                 LAYERS,
                 SURFACE,

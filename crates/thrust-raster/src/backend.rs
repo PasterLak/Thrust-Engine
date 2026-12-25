@@ -1,11 +1,11 @@
 use crate::quality::Quality;
 use crate::renderer::RendererConfig;
 use thrust_asset::{TextureCoding, TextureKind};
-use thrust_core::Result;
+use thrust_core::{Error, Result};
 
 pub use crate::frame::{CASCADES, FAR, Frame, FrameData, NEAR};
 pub use crate::lamps::{CELLS, LampData};
-pub use crate::materials::{Look, SurfaceData};
+pub use crate::materials::{Layer, Look, SurfaceData};
 pub use crate::meshes::{Batch, INDEX, INFLUENCE, Part, VERTEX};
 pub use crate::passes::{Step, Target};
 
@@ -61,6 +61,7 @@ pub struct Limits {
     pub samples: u32,
     pub hides_covered: bool,
     pub exact_timer: bool,
+    pub studio: bool,
 }
 
 pub trait Backend: Sized {
@@ -103,6 +104,9 @@ pub trait Backend: Sized {
     fn draw_sky(&mut self);
     fn end_target(&mut self);
     fn end_drawing(&mut self) -> Result<()>;
+    fn show_overlay(&mut self, _: Option<([u32; 2], &[u8])>) -> Result<()> {
+        Err(Error::new("raster.overlay", "this renderer has no overlay"))
+    }
     fn gpu_milliseconds(&self) -> Option<f32>;
     fn present(&mut self) -> Result<()>;
     fn read_picture(&self) -> Result<Vec<u8>>;

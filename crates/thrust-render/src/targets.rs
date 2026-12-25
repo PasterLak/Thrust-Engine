@@ -35,6 +35,7 @@ pub(crate) struct FrameImages {
     pub guides: [ImageId; 4],
     pub lens: ImageId,
     pub lens_tiles: ImageId,
+    pub bloom: ImageId,
 }
 
 #[derive(Clone, Copy)]
@@ -80,6 +81,10 @@ impl EyeImages {
             fog: [fixed(gpu, FOG_SIZE, hdr)?, fixed(gpu, FOG_SIZE, hdr)?],
             screen: target(gpu, size, Format::Rgba8Unorm)?,
         })
+    }
+
+    pub fn pairs(&self, index: usize) -> [ImageId; 2] {
+        self.pairs[index]
     }
 
     pub fn resize(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<()> {
@@ -157,6 +162,7 @@ impl Targets {
             ],
             lens: brief(size, hdr)?,
             lens_tiles: brief(lens_tiles(size), hdr)?,
+            bloom: brief(quarter(size), hdr)?,
         };
         Ok(Self {
             depth,
@@ -245,7 +251,8 @@ impl Targets {
         for id in brief.into_iter().chain(frame.neural).chain(frame.guides) {
             graph.resize(gpu, id, size)?;
         }
-        graph.resize(gpu, frame.lens_tiles, lens_tiles(size))
+        graph.resize(gpu, frame.lens_tiles, lens_tiles(size))?;
+        graph.resize(gpu, frame.bloom, quarter(size))
     }
 
     pub fn noise_groups(&self) -> [u32; 2] {
@@ -259,6 +266,10 @@ impl Targets {
     pub fn shelter_groups(&self, complete: bool) -> [u32; 2] {
         [SHELTER_SIZE / if complete { 8 } else { 64 }; 2]
     }
+}
+
+fn quarter(size: [u32; 2]) -> [u32; 2] {
+    size.map(|side| (side / 4).max(1))
 }
 
 fn lens_tiles(size: [u32; 2]) -> [u32; 2] {

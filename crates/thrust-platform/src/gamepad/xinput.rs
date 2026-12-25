@@ -1,3 +1,4 @@
+use super::foreign::ForeignPads;
 use super::{Button, GAMEPADS, GamepadState, Motors, Rumble};
 use std::time::{Duration, Instant};
 
@@ -69,6 +70,7 @@ pub(crate) struct Pads {
     probed: usize,
     next_probe: Option<Instant>,
     motors: [Motors; GAMEPADS],
+    foreign: ForeignPads,
 }
 
 impl Pads {
@@ -86,6 +88,7 @@ impl Pads {
                 self.connected[slot] = state.is_some();
             }
         }
+        self.foreign.fill(&mut states);
         states
     }
 

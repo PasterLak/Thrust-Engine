@@ -1,0 +1,201 @@
+use fontdue::{Font, FontSettings, Metrics};
+use std::collections::HashMap;
+use thrust_core::{Error, Result};
+
+const LETTER_BYTES: usize = 1 << 18;
+
+pub struct Canvas {
+    font: Font,
+    pub size: [u32; 2],
+    pixels: Vec<u32>,
+    rows: [usize; 2],
+    letters: Letters,
+}
+
+#[derive(Default)]
+struct Letters {
+    known: HashMap<(char, u32), (Metrics, usize)>,
+    coverage: Vec<u8>,
+}
+
+impl Canvas {
+    pub fn new(font: &[u8], size: [u32; 2]) -> Result<Self> {
+        let font = Font::from_bytes(font, FontSettings::default())
+            .map_err(|error| Error::new("render.font", error.to_string()))?;
+        Ok(Self {
+            font,
+            size,
+            pixels: vec![0; size[0] as usize * size[1] as usize],
+            rows: [0, size[1] as usize],
+            letters: Letters::default(),
+        })
+    }
+
+    pub fn limit_rows(&mut self, rows: Option<[u32; 2]>) {
+        let [first, last] = rows.unwrap_or([0, self.size[1]]);
+        let last = last.min(self.size[1]) as usize;
+        self.rows = [(first as usize).min(last), last];
+    }
+
+    pub fn clear(&mut self, color: [u8; 4]) {
+        let row = self.size[0] as usize;
+        let [first, last] = self.rows;
+        self.pixels[first * row..last * row].fill(u32::from_le_bytes(color));
+    }
+
+    pub fn fill(&mut self, [x, y, width, height]: [i32; 4], color: [u8; 4]) {
+        for row in y..y + height {
+            for column in x..x + width {
+                self.blend(column, row, color, f32::from(color[3]) / 255.0);
+            }
+        }
+    }
+
+    pub fn round(&mut self, [left, top, width, height]: [f32; 4], radius: f32, color: [u8; 4]) {
+        let half = [width * 0.5, height * 0.5];
+        let middle = [left + half[0], top + half[1]];
+        let radius = radius.clamp(0.0, half[0].min(half[1]).max(0.0));
+        let solid = u32::from_le_bytes(color);
+        let strength = f32::from(color[3]) / 255.0;
+        let span = |low: f32, size: f32, limit: u32| {
+            let first = low.floor().max(0.0) as i32;
+            first..((low + size).ceil() as i32).min(limit as i32)
+        };
+        let columns = span(left, width, self.size[0]);
+        let lines = span(top, height, self.size[1]);
+        let [first, last] = self.rows.map(|row| row as i32);
+        for y in lines.start.max(first)..lines.end.min(last) {
+            let down = (y as f32 + 0.5 - middle[1]).abs() - half[1] + radius;
+            let inset = if down > 0.0 { radius + 0.5 } else { 0.5 };
+            let inner = (left + inset).ceil().max(0.0) as i32
+                ..((left + width - inset).floor() as i32).min(self.size[0] as i32);
+            let whole = color[3] == 255 && inner.len() > 8 && down <= radius - 0.5;
+            if whole {
+                let start = y as usize * self.size[0] as usize;
+                self.pixels[start + inner.start as usize..start + inner.end as usize].fill(solid);
+            }
+            for x in columns.clone() {
+                if whole && inner.contains(&x) {
+                    continue;
+                }
+                let across = (x as f32 + 0.5 - middle[0]).abs() - half[0] + radius;
+                let outside = across.max(0.0).hypot(down.max(0.0)) + across.max(down).min(0.0) - radius;
+                let share = (0.5 - outside).clamp(0.0, 1.0);
+                if share >= 1.0 && color[3] == 255 {
+                    self.pixels[y as usize * self.size[0] as usize + x as usize] = solid;
+                } else if share > 0.0 {
+                    self.blend(x, y, color, share * strength);
+                }
+            }
+        }
+    }
+
+    pub fn pixels(&self) -> &[u32] {
+        &self.pixels
+    }
+
+    pub fn width(&self, text: &str, size: f32) -> f32 {
+        text.chars()
+            .map(|letter| self.font.metrics(letter, size).advance_width)
+            .sum()
+    }
+
+    pub fn text(&mut self, text: &str, [mut x, baseline]: [f32; 2], size: f32, color: [u8; 4]) {
+        for letter in text.chars() {
+            let (metrics, first) = self.letters.get(&self.font, letter, size);
+            let left = x.round() as i32 + metrics.xmin;
+            let top = baseline.round() as i32 - metrics.ymin - metrics.height as i32;
+            let rows = self.rows.map(|row| row as i32);
+            let seen = top < rows[1] && top + metrics.height as i32 > rows[0];
+            let count = if seen { metrics.width * metrics.height } else { 0 };
+            for index in 0..count {
+                let amount = self.letters.coverage[first + index];
+                if amount == 0 {
+                    continue;
+                }
+                let (column, row) = (index % metrics.width, index / metrics.width);
+                let alpha = f32::from(amount) / 255.0 * f32::from(color[3]) / 255.0;
+                self.blend(left + column as i32, top + row as i32, color, alpha);
+            }
+            x += metrics.advance_width;
+        }
+    }
+
+    fn blend(&mut self, x: i32, y: i32, color: [u8; 4], alpha: f32) {
+        let [first, last] = self.rows.map(|row| row as i32);
+        if x < 0 || y < first || x >= self.size[0] as i32 || y >= last {
+            return;
+        }
+        let pixel = &mut self.pixels[y as usize * self.size[0] as usize + x as usize];
+        let under = pixel.to_le_bytes();
+        let kept = f32::from(under[3]) / 255.0 * (1.0 - alpha);
+        let total = alpha + kept;
+        let mut result = [0; 4];
+        for channel in 0..3 {
+            let sum = f32::from(color[channel]) * alpha + f32::from(under[channel]) * kept;
+            result[channel] = (sum / total.max(1e-6)) as u8;
+        }
+        result[3] = (total * 255.0) as u8;
+        *pixel = u32::from_le_bytes(result);
+    }
+}
+
+impl Letters {
+    fn get(&mut self, font: &Font, letter: char, size: f32) -> (Metrics, usize) {
+        let key = (letter, size.to_bits());
+        if let Some(known) = self.known.get(&key) {
+            return *known;
+        }
+        let (metrics, coverage) = font.rasterize(letter, size);
+        if self.coverage.len() + coverage.len() > LETTER_BYTES {
+            self.known.clear();
+            self.coverage.clear();
+        }
+        let first = self.coverage.len();
+        self.coverage.extend_from_slice(&coverage);
+        self.known.insert(key, (metrics, first));
+        (metrics, first)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn canvas() -> Option<Canvas> {
+        let font = thrust_platform::system_font()?;
+        Canvas::new(&font, [200, 120]).ok()
+    }
+
+    fn draw(canvas: &mut Canvas) {
+        canvas.clear([0; 4]);
+        canvas.round([4.0, 6.0, 180.0, 100.0], 14.0, [20, 30, 40, 255]);
+        canvas.round([10.3, 20.6, 60.5, 30.2], 5.0, [200, 30, 40, 128]);
+        canvas.text("Rows 12", [20.0, 70.0], 24.0, [255; 4]);
+    }
+
+    #[test]
+    fn a_few_rows_look_like_in_the_whole_picture() {
+        let (Some(mut whole), Some(mut part)) = (canvas(), canvas()) else {
+            return;
+        };
+        draw(&mut whole);
+        draw(&mut part);
+        part.pixels[40 * 200..80 * 200].fill(7);
+        part.limit_rows(Some([40, 80]));
+        draw(&mut part);
+        assert!(whole.pixels == part.pixels);
+    }
+
+    #[test]
+    fn a_filled_box_has_round_corners_and_soft_edges() {
+        let Some(mut canvas) = canvas() else { return };
+        canvas.round([10.0, 10.0, 100.0, 60.0], 20.0, [255; 4]);
+        let at = |x: usize, y: usize| canvas.pixels[y * 200 + x] >> 24;
+        assert_eq!([at(11, 11), at(9, 40), at(110, 40)], [0; 3]);
+        assert_eq!(
+            [at(10, 40), at(109, 40), at(30, 10), at(60, 69), at(17, 17)],
+            [255; 5]
+        );
+    }
+}

@@ -4,6 +4,7 @@
 #include "lights.slang"
 #include "glass_common.slang"
 #include "volumes.slang"
+#include "fogging.slang"
 #include "skin_light.slang"
 #include "skin_detail.slang"
 
@@ -196,20 +197,13 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
             kept /= alive;
         }
     }
-    sum = applyHaze(frame, sum, first, distance);
+    sum = applyFog(frame, sum, first, distance);
     sum = addVolumes(frame, sum, eye, first, distance, random.next());
     if ((frame->features & USE_VOLUME) != 0) {
         float4 fog = sampleFog(frame->fogSum, uv, fogSlice(min(distance, FOG_FAR)) - 1.0);
         sum = sum * fog.a + fog.rgb;
     }
     return sum;
-}
-
-float3 applyHaze(Frame* frame, float3 color, float3 direction, float distance) {
-    if (distance >= FAR) return color;
-    float density = 0.00012 + frame->mist * 0.00035 + frame->rain * 0.0022 + frame->snowfall * 0.0026;
-    float3 bent = normalize(float3(direction.x, max(direction.y, 0.03) + 0.05, direction.z));
-    return lerp(color, skyRadiance(frame, bent, 4.0), 1.0 - exp(-distance * density));
 }
 
 [shader("compute")]

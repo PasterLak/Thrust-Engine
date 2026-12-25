@@ -33,6 +33,7 @@ impl MaterialFlags {
 
     pub const SKIN: Self = Self(1 << 19);
     pub const LIGHT: Self = Self(1 << 20);
+    pub const PACKED: Self = Self(1 << 23);
     pub const GLASS: Self = Self(1 << 30);
     pub const GLOW: Self = Self(1 << 24);
     pub const INK: Self = Self(1 << 25);
@@ -284,6 +285,7 @@ pub struct SceneDesc {
     pub lamps: Vec<Lamp>,
     pub profiles: Vec<LightProfile>,
     pub decals: Vec<Decal>,
+    pub snow: Option<usize>,
     pub rooms: Vec<Room>,
     pub room_light: Vec<u32>,
     pub skins: Vec<Skin>,

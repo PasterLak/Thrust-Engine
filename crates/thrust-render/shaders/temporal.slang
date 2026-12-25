@@ -12,6 +12,10 @@ void main(uint3 id: SV_DispatchThreadID) {
         images[frame->moments][id.xy] = float4(0.0);
         return;
     }
+    if (isShared(frame, id.xy)) {
+        images[frame->filterA][id.xy] = current;
+        return;
+    }
     float2 uv = (float2(id.xy) + 0.5 + frame->jitter) / float2(frame->size);
     float2 previousUv = uv + images[frame->motion][id.xy].rg;
     float3 position = worldPosition(frame, id.xy, distance);

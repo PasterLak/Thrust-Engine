@@ -15,6 +15,7 @@ pub struct Quality {
     pub texture_side: u32,
     pub texture_megabytes: u32,
     pub smallest_pixels: f32,
+    pub studio: bool,
 }
 
 impl Quality {
@@ -35,6 +36,7 @@ impl Quality {
             texture_side: 2048,
             texture_megabytes: 512,
             smallest_pixels: 0.7,
+            studio: false,
         }
     }
 
@@ -55,6 +57,7 @@ impl Quality {
             texture_side: 512,
             texture_megabytes: 96,
             smallest_pixels: 1.5,
+            studio: false,
         }
     }
 

@@ -11,6 +11,9 @@ winit.workspace = true
 raw-window-handle.workspace = true
 glutin = { workspace = true, optional = true }
 
+[target.'cfg(windows)'.dependencies]
+gilrs.workspace = true
+
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 objc2.workspace = true
 objc2-foundation.workspace = true

@@ -210,10 +210,10 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     float3 alongU = float3(0.0);
     float3 alongV = float3(0.0);
     float lod = 0.0;
+    bool mapped = true;
     float hidden = terrain ? 1.0 : 0.0;
     if (!terrain) {
         float determinant;
-        bool mapped = true;
         if ((flags & FLAG_BLENDED) != 0) {
             uv = surface.position.zx * material.uvScale;
             alongU = float3(0.0, 0.0, 1.0 / material.uvScale);
@@ -306,8 +306,21 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     bool wintry = frame->snow > 0.0;
     float puddled = (flags & FLAG_WET) != 0 ? (material.height != NO_TEXTURE ? sampleMap(material.height, uv, lod).r : 0.5) : 0.0;
     if (wintry && (flags & FLAG_WET) != 0) applyWater(frame, surface, puddled, rawUv);
-    if ((flags & FLAG_BLENDED) != 0 && material.verge > 0.0) surface.ruts = smoothstep(0.45, 0.15, abs(rawUv.x + 1.15));
+    if ((flags & FLAG_BLENDED) != 0 && material.verge > 0.0) surface.ruts = wheelRuts(surface.position.xz, rawUv.x);
+    if (wintry && (flags & FLAG_PACKED) != 0) {
+        surface.ruts = pressedSnow(surface.position.xz, rawUv);
+        surface.albedo = lerp(surface.albedo, float3(0.07, 0.072, 0.078), surface.ruts);
+        surface.roughness = lerp(surface.roughness, 0.6, surface.ruts);
+    }
     applySnow(frame, surface, cone / facing, detailed);
+    if (wintry && detailed && (flags & FLAG_PACKED) != 0) {
+        if (surface.ruts > 0.0 && mapped) pressTread(surface, rawUv, normalize(alongU + 1e-9), normalize(alongV + 1e-9), cone / facing);
+    } else if (wintry && detailed && surface.ruts > 0.0 && surface.snow > 0.0) {
+        float wall = (wheelRuts(surface.position.xz, rawUv.x + 0.02) - surface.ruts) * (0.045 / 0.02);
+        float3 outward = alongU / max(dot(alongU, alongU), 1e-12);
+        outward -= smooth * dot(smooth, outward);
+        surface.shading = normalize(surface.shading + normalize(outward + 1e-6) * (wall * surface.snow));
+    }
     if (detailed) applyTracks(frame, surface, cone);
     if (frame->wetness > 0.0 && (flags & (FLAG_LAMP | FLAG_DRIP)) == 0) applyRain(frame, surface);
     if (terrain) return surface;

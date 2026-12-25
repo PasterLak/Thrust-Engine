@@ -1,3 +1,4 @@
+use crate::layout::{Layout, Repeats, turning};
 use crate::typing::MOST_TYPED;
 use crate::{GAMEPADS, Gamepad, GamepadState};
 use crate::{Modifiers, Stroke, Touch};
@@ -35,9 +36,10 @@ pub enum Key {
     Crouch,
     Photo,
     Capture,
+    Light,
 }
 
-const KEY_COUNT: usize = Key::Capture as usize + 1;
+const KEY_COUNT: usize = Key::Light as usize + 1;
 
 #[derive(Default)]
 pub struct Input {
@@ -45,6 +47,8 @@ pub struct Input {
     pressed: [bool; KEY_COUNT],
     gamepads: [Option<Gamepad>; GAMEPADS],
     gamepad_last: bool,
+    button_held: [bool; KEY_COUNT],
+    repeats: Repeats,
     pub look: [f32; 2],
     pub cursor: [f32; 2],
     pub scroll: f32,
@@ -57,7 +61,7 @@ pub struct Input {
 
 impl Input {
     pub fn held(&self, key: Key) -> bool {
-        self.held[key as usize]
+        self.held[key as usize] || self.button_held[key as usize]
     }
 
     pub fn pressed(&self, key: Key) -> bool {
@@ -105,6 +109,24 @@ impl Input {
         self.gamepad_last |= connected || gamepad.active();
     }
 
+    pub fn play(&mut self, layout: &Layout, delta: f32) {
+        self.button_held = [false; KEY_COUNT];
+        if layout.is_empty() {
+            return;
+        }
+        let pad = self.any_gamepad();
+        for (button, key) in layout {
+            self.button_held[*key as usize] |= pad.held(*button);
+            self.pressed[*key as usize] |= pad.pressed(*button);
+        }
+        for key in self.repeats.due(&pad, layout, delta).into_iter().flatten() {
+            self.pressed[key as usize] = true;
+        }
+        let [x, y] = turning(&pad, delta);
+        self.look[0] += x;
+        self.look[1] += y;
+    }
+
     pub fn end_frame(&mut self) {
         self.pressed = [false; KEY_COUNT];
         self.gamepads.iter_mut().flatten().for_each(Gamepad::end_frame);
@@ -132,6 +154,7 @@ impl Input {
 
     pub(crate) fn release_all(&mut self) {
         self.held = [false; KEY_COUNT];
+        self.button_held = [false; KEY_COUNT];
         self.modifiers = Modifiers::default();
         self.touches.clear();
         self.pointer = None;

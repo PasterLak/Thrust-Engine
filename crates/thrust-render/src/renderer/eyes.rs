@@ -138,6 +138,14 @@ impl SecondEye {
         self.images.resize(gpu, size)
     }
 
+    pub fn constants(&self, slot: usize) -> BufferId {
+        self.constants[slot]
+    }
+
+    pub fn held(&self, now: usize) -> [ImageId; 2] {
+        [self.images.pairs(0)[now], self.images.pairs(1)[now]]
+    }
+
     pub fn screen(&self) -> ImageId {
         self.images.screen
     }
@@ -189,6 +197,10 @@ impl Renderer {
             Some(second) if index == 1 => second.images.screen,
             _ => self.targets.screen,
         }
+    }
+
+    pub(super) fn shares_light(&self) -> bool {
+        self.settings.shared_light && !self.settings.resampling && !self.composed
     }
 
     fn check_eyes(&self) -> Result<()> {

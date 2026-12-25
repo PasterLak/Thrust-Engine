@@ -4,6 +4,7 @@ mod gamepad;
 mod gl;
 mod headset;
 mod input;
+mod layout;
 mod message;
 #[cfg(all(feature = "metal", any(target_os = "macos", target_os = "ios")))]
 mod metal;
@@ -17,6 +18,7 @@ pub use gamepad::{Button, GAMEPADS, Gamepad, GamepadState, Rumble};
 pub use gl::{GlConfig, GlContext, GlFlavor};
 pub use headset::headset_runtime;
 pub use input::{Input, Key};
+pub use layout::{DEFAULT_BUTTONS, Layout, MENU_BUTTONS};
 pub use message::show_error;
 #[cfg(all(feature = "metal", any(target_os = "macos", target_os = "ios")))]
 pub use metal::MetalSurface;

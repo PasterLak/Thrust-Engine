@@ -309,7 +309,8 @@ struct VolumeRecord {
     float seed;
     float detail;
     float lightStep;
-    uint padding;
+    float flame;
+    float puffs;
 };
 
 struct Influence {
@@ -451,7 +452,7 @@ struct Frame {
     uint view;
     float2 ahead;
     float fovea;
-    uint parallel;
+    uint snowMaterial;
     uint* hidden;
     LampNode* lampNodes;
     float* lampProfiles;
@@ -471,10 +472,12 @@ struct Frame {
     float backdropLevel;
     float2 backdropTurn;
     float backdropStrength;
-    uint backdropSpare[3];
+    uint bloom;
+    uint backdropSpare[2];
     float4 watchers[3];
     uint pane;
-    uint paneSpare[3];
+    uint parallel;
+    Frame* firstEye;
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;
@@ -539,6 +542,7 @@ float4 screenUp(float4 position) {
 }
 
 static const uint NO_TEXTURE = 0xffffffff;
+static const float SHARED_COUNT = 64.0;
 static const float COAT_KIND = 2.0 / 255.0;
 static const float SHEEN_KIND = 5.0 / 255.0;
 static const float BRUSHED_METAL_KIND = 8.0 / 255.0;
@@ -568,6 +572,7 @@ static const uint FLAG_WAX = 131072;
 static const uint FLAG_BIRCH = 262144;
 static const uint FLAG_SKIN = 1u << 19;
 static const uint FLAG_LIGHT = 1u << 20;
+static const uint FLAG_PACKED = 1u << 23;
 static const uint FLAG_LAYERED = 1u << 21;
 static const uint FLAG_SCREEN = 1u << 22;
 static const uint FLAG_GLASS = 1u << 30;
@@ -818,6 +823,10 @@ bool isHidden(Frame* frame, float2 uv) {
     if (frame->hidden == nullptr) return false;
     uint2 cell = min(uint2(uv * 64.0), uint2(63));
     return (frame->hidden[cell.y * 2 + (cell.x >> 5)] >> (cell.x & 31) & 1) != 0;
+}
+
+bool isShared(Frame* frame, uint2 pixel) {
+    return frame->firstEye != nullptr && images[frame->moments][pixel].z >= SHARED_COUNT;
 }
 
 bool isAside(Frame* frame, float2 uv) {

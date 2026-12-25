@@ -31,6 +31,7 @@ float sunVisibility(vec3 position, vec3 normal, float depth) {
 }
 
 vec3 skyLight(vec3 normal) {
+    if (STUDIO) return frame.studioAmbient;
     return max(frame.ambient[0].rgb + frame.ambient[1].rgb * normal.x + frame.ambient[2].rgb * normal.y + frame.ambient[3].rgb * normal.z, 0.0);
 }
 

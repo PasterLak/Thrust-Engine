@@ -37,11 +37,19 @@ A draw is one mesh part with all its visible instances. Parts are sorted by prog
 - No bounced light, reflections of objects, contact shadows from the sky or lamp shadows. Rooms and covered places are too bright by day.
 - Clouds are flat and cast no shadow. No volumetric fog, particles, puddles, tracks, rain or falling snow. Wet and snowy surfaces are only tinted.
 - Water reflects the sky and hides the ground by depth, without refraction. Waves that get smaller than a pixel in the distance fade out, or they would form rings.
-- `TERRAIN` and `BLENDED` materials show their own textures without blending, `WINDOW` is dark glass, studio materials are drawn as plain ones.
+- `TERRAIN` and `BLENDED` materials show their own textures without blending, `WINDOW` is dark glass. Studio materials are drawn as plain ones unless `Quality::studio` is set.
 - `SceneDesc::lamps`, `profiles`, `decals` and `particles` are ignored, only `lights` shine. `GLASS` materials are drawn solid.
 - `Blanket` motion and the tables `rooms` and `room_light` are ignored.
 
-## Quality
+## Studio
+`Quality::studio` draws the look of `014-studio.md` without rays: flat sky and ambient light, one key light, pit, haze, beam, portal, outline shells and drifting dots, with a plain gamma curve. It is a constant of the programs and costs other scenes nothing. `Renderer::set_studio` changes the values every frame.
+- Veils and the portal are a last, blended step that writes no depth. Their colours are premultiplied: a glow adds, a dot covers.
+- `guide` with an unchanged transform sends nothing to the GPU, so still objects may be guided every frame.
+- Dots with `Motion::Drift` move in the vertex shader and are never culled, so thousands of them cost the CPU almost nothing. `guide` has no effect on them.
+- Leaves keep the side they face, so those turned away from the light stay dark, and they mirror nothing. Metal mirrors the flat sky, never objects.
+- A key light from straight above needs `shadow_distance` close to what is really seen: half of it sharpens shadows as much as twice the shadow size.
+- `Renderer::show_overlay` lays a `Canvas` over the picture at output size, with or without a studio.
+
 `Quality` is a plain struct. `Quality::desktop()` and `Quality::phone()` fill it: render scale, samples, shadow size, cascades and distance, lamps per cell, normal maps, depth pass, resting shadows, frame budget, texture side and texture megabytes. `Renderer::change_quality` releases the scene, so the caller loads it again.
 
 ## Limits
