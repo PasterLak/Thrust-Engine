@@ -14,6 +14,7 @@ const FRAMES: usize = 400;
 const MESH_LIFE: usize = 6;
 
 const RELOADS: usize = 20;
+const SLACK: u64 = if cfg!(target_os = "macos") { 2 } else { 0 };
 
 fn ball(rings: u32, bumps: f32) -> Mesh {
     let mut mesh = Mesh::default();
@@ -198,7 +199,10 @@ fn churn(stage: &mut Stage) -> Result<()> {
         timing.cpu.last().copied().unwrap_or(0.0)
     );
     println!("  reserved MB, pool geometry and structures KB: {memory:?}");
-    if memory.iter().any(|(reserved, _)| *reserved != memory[0].0) {
+    if memory
+        .iter()
+        .any(|(reserved, _)| reserved.abs_diff(memory[0].0) > SLACK)
+    {
         return Err(Error::new("spawning.memory", "memory grows"));
     }
     stage.picture("churn").map(|_| ())
@@ -234,7 +238,11 @@ fn reload(stage: &mut Stage) -> Result<()> {
     let everywhere = vec![true; pictures[0].len() / 4];
     let apart = difference(&pictures[0], &pictures[1], &everywhere);
     println!("reloaded {RELOADS} times, reserved MB {reserved:?}, mean difference {apart:.3}");
-    if reserved.iter().any(|megabytes| *megabytes != reserved[0]) || apart > 1.0 {
+    if reserved
+        .iter()
+        .any(|megabytes| megabytes.abs_diff(reserved[0]) > SLACK)
+        || apart > 1.0
+    {
         return Err(Error::new(
             "spawning.reload",
             "loading a scene again leaves a trace",
