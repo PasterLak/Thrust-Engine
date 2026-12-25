@@ -2420,6 +2420,7 @@ dependencies = [
  "thrust-asset",
  "thrust-core",
  "thrust-gl",
+ "thrust-navigation",
  "thrust-physics",
  "thrust-platform",
  "thrust-reflect",
@@ -2523,6 +2524,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "thrust-navigation"
+version = "0.1.0"
+dependencies = [
+ "thrust-core",
+ "thrust-spatial",
+]
+
+[[package]]
 name = "thrust-ngx-relay"
 version = "0.1.0"
 
@@ -2606,6 +2615,7 @@ dependencies = [
  "thrust-platform",
  "thrust-scene",
  "thrust-shader",
+ "winit",
 ]
 
 [[package]]

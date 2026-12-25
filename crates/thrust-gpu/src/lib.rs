@@ -8,19 +8,24 @@ mod device;
 #[cfg(all(feature = "dlss", windows))]
 mod dlss;
 mod extras;
+mod features;
 #[cfg(all(feature = "upscalers", windows))]
 mod fsr;
 mod heap;
 mod host;
+mod latency;
 mod memory;
 #[cfg(all(feature = "dlss", windows))]
 mod neural;
 mod pipeline_cache;
 mod pipelines;
 mod pool;
+mod present;
+mod presenter;
 mod progress;
 mod ranges;
 mod raster;
+mod reflex;
 mod resources;
 mod scope;
 mod stand_in;
@@ -29,6 +34,7 @@ mod swapchain;
 mod sync;
 mod upload;
 mod upscaler;
+mod watch;
 #[cfg(all(feature = "upscalers", windows))]
 mod xess;
 
@@ -40,6 +46,7 @@ pub use device::{Gpu, GpuCaps, GpuConfig, PipelineId};
 pub use dlss::{DlssGuides, DlssInputs, DlssMode};
 pub use heap::{HeapId, ImageNeeds, ImagePlace};
 pub use host::{DeviceHost, HostImage, NativeDevice};
+pub use latency::{Latency, LowLatency, PresentRecord};
 #[cfg(all(feature = "dlss", windows))]
 pub use neural::NeuralInputs;
 pub use pool::{PoolSize, PooledMesh, PooledPart};

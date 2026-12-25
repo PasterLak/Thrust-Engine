@@ -84,6 +84,7 @@ pub struct Settings {
     pub paper_white: Option<f32>,
     pub foveation: Option<f32>,
     pub shared_light: bool,
+    pub generate_frames: bool,
 }
 
 const SIMPLE_SKY_RATE: f32 = 15.0;
@@ -127,6 +128,7 @@ impl Default for Settings {
             paper_white: None,
             foveation: None,
             shared_light: true,
+            generate_frames: false,
         }
     }
 }

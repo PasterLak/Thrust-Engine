@@ -4,11 +4,12 @@ use crate::failed;
 use crate::memory::{Memory, Slice};
 use crate::pipelines::PipelineWork;
 use crate::pool::Pool;
+use crate::present::Pacer;
 use crate::progress::PipelineProgress;
 use crate::resources::{Buffer, BufferId, BufferKind, Image, ImageDesc, ImageId};
 use crate::scope::Scopes;
 use crate::streaming::StreamPool;
-use crate::swapchain::{Pacing, Swapchain};
+use crate::swapchain::Swapchain;
 use ash::vk;
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -60,9 +61,9 @@ pub struct Gpu {
     pub(crate) neural: Option<crate::neural::Neural>,
     pub(crate) frames: Vec<FrameSlot>,
     pub(crate) frame: usize,
-    pub(crate) swapchain: Option<Swapchain>,
+    pub(crate) swapchain: Option<Arc<Swapchain>>,
+    pub(crate) pacer: Pacer,
     pub(crate) wide_range: bool,
-    pub(crate) pacing: Pacing,
     pub(crate) layout: vk::PipelineLayout,
     pub(crate) set: vk::DescriptorSet,
     set_layout: vk::DescriptorSetLayout,
@@ -128,8 +129,8 @@ impl Gpu {
             frames,
             frame: 0,
             swapchain: None,
+            pacer: Pacer::default(),
             wide_range: false,
-            pacing: Pacing::Latest,
             layout,
             set,
             set_layout,
@@ -303,6 +304,7 @@ impl Gpu {
     }
 
     pub fn wait_idle(&self) -> Result<()> {
+        self.pacer.drain();
         unsafe { self.context.device.device_wait_idle() }.map_err(failed("wait idle"))
     }
 }
@@ -320,6 +322,7 @@ impl Drop for Gpu {
         if let Some(dlss) = self.dlss.take() {
             dlss.destroy(&self.context);
         }
+        self.pacer.close(&self.context);
         if let Some(swapchain) = self.swapchain.take() {
             swapchain.destroy(&self.context);
         }
