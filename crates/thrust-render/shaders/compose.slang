@@ -34,7 +34,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float3 normal = decodeOct(normals.zw);
     float4 packed = images[frame->albedo][id.xy];
     float4 material = images[frame->material][id.xy];
-    if (abs(material.z - GLASS_KIND) < 0.005) {
+    if (has(FLAG_GLASS, FLAG_GLASS) && abs(material.z - GLASS_KIND) < 0.005) {
         writeGuides(frame, id.xy, float3(0.5), float3(0.0), shading, packed.a, UNREACHED);
         images[frame->hdr][id.xy] = float4(0.0, 0.0, 0.0, 1.0);
         return;
@@ -46,7 +46,9 @@ void main(uint3 id: SV_DispatchThreadID) {
     Layers layers = {};
     Grooves grooves = {};
     float metal = skin ? 0.0 : material.x;
-    if (abs(material.z - COAT_KIND) < 0.005) {
+    if (!has(FLAG_LAYERED, FLAG_LAYERED)) {
+        layers = {};
+    } else if (abs(material.z - COAT_KIND) < 0.005) {
         float2 parts = unpackCoat(material.x);
         metal = parts.x;
         layers.coat = parts.y;

@@ -193,7 +193,7 @@ void main(uint3 thread: SV_DispatchThreadID) {
         if (visible > 0.0) visible *= volumeShadow(frame, position, key, random.next());
     }
     float3 colored = float3(0.0);
-    if ((frame->features & USE_GLASS) != 0 && !foliage && dot(normal, key) > 0.0) colored = sunThroughGlass(frame, position, origin, shading, random, visible);
+    if (has(FLAG_GLASS, FLAG_GLASS) && (frame->features & USE_GLASS) != 0 && !foliage && dot(normal, key) > 0.0) colored = sunThroughGlass(frame, position, origin, shading, random, visible);
 
     bool kept = !STUDIO && (frame->features & USE_KEPT_BOUNCE) != 0;
     uint rays = (frame->features & USE_MORE_RAYS) != 0 ? 2 : 1;
@@ -202,7 +202,7 @@ void main(uint3 thread: SV_DispatchThreadID) {
     Bounce fresh = {};
     float3 gathered = float3(0.0);
     float total = 0.0;
-    for (uint ray = 0; ray < (STUDIO || kept ? 0 : rays); ray++) {
+    for (uint ray = 0; ray < (STUDIO || SHARED || kept ? 0 : rays); ray++) {
         float weight;
         Bounce bounce = firstBounce(frame, origin, normal, shading, random, weight);
         gathered += bounce.radiance / float(rays);

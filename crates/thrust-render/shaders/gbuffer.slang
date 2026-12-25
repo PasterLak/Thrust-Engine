@@ -37,14 +37,14 @@ void main(uint3 id: SV_DispatchThreadID) {
     unloadGlow(surface, glow);
     bool foliage = (surface.flags & FLAG_LEAFY) != 0;
     float kind = surface.water ? 1.0 : foliage ? 0.5 : (surface.flags & FLAG_WINDOW) != 0 ? WINDOW_KIND : surface.snow > 0.5 ? SNOW_KIND : finished(surface.finish, FINISH_GILDED) ? GILDED_KIND : 0.0;
-    if ((surface.flags & FLAG_GLASS) != 0) kind = GLASS_KIND;
-    if ((surface.flags & FLAG_SKIN) != 0 && surface.snow < 0.5) {
+    if (has(surface.flags, FLAG_GLASS)) kind = GLASS_KIND;
+    if (has(surface.flags, FLAG_SKIN) && surface.snow < 0.5) {
         GeometryRecord drawn = frame->geometries[hit.geometry];
         kind = SKIN_KIND;
         applySkin(frame, surface, hit, distance * spread / max(abs(dot(surface.normal, direction)), 0.15), true);
         surface.metal = packScatter(frame->materials[drawn.material].scatter * length(hit.toWorld[0].xyz));
     }
-    if ((surface.flags & FLAG_LAYERED) != 0 && kind == 0.0) {
+    if (has(surface.flags, FLAG_LAYERED) && kind == 0.0) {
         Layers layers = layersOf(frame->materials[frame->geometries[hit.geometry].material]);
         if (layers.coat + layers.sheen > 0.0) {
             kind = layers.sheen > 0.0 ? SHEEN_KIND : COAT_KIND;
