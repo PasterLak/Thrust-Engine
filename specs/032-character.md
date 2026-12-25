@@ -28,6 +28,6 @@ Made by code at start: two smooth meshes, 17 joints, no files and no foreign lic
 - Getting up is one movement for all lying poses.
 
 ## Acceptance
-- `cargo run --release -p thrust-character --example small_planet` walks and jumps once around a planet of 9 m radius. A test compares such a walk with one on level ground.
+- `cargo run --release -p thrust-character --example small_planet` opens a window to play in. With `--check` it walks and jumps once around a planet of 9 m radius. A test compares such a walk with one on level ground.
 - Tests of the crate: feet hold while walking and running, view directions, jump and landing, equal poses after `restore`, getting up. `Doll` falls and rests in a foreign rapier world.
 - `cargo run --release -p thrust-character --example third_person` walks, climbs steps, runs, jumps, is knocked down and gets up, with no renderer problems.

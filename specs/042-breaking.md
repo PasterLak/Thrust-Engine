@@ -26,4 +26,4 @@ Walls, panes and crates break where they are hit, with exact pieces and no work 
 ## Acceptance
 - Volumes of all shards add up to the whole, and every bond has two equal sides.
 - A wall stands until struck, a light ball stops at it, a heavy one goes through, a crate breaks when it falls.
-- `cargo run --release -p thrust-render --example breaking` breaks a wall, a pane and a crate without validation messages, and prints the time physics takes.
+- `cargo run --release -p thrust-render --example breaking` opens a yard to walk through and throw balls. With `--check` it breaks a wall, a pane and a crate without validation messages, and prints the time physics takes.

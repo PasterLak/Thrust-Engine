@@ -1,13 +1,14 @@
 use std::path::PathBuf;
+use std::time::Instant;
 use thrust_asset::{AssetStore, Mesh, Vertex, encode_normal, save_png};
-use thrust_character::{Around, Character, Contact, Ground, Input, Mannequin, Settings, WALK};
+use thrust_character::{Around, Character, Contact, Ground, Input, Mannequin, Outcome, Settings, WALK};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec2, vec3};
 use thrust_core::{Error, Result};
 use thrust_gl::{
     Environment, Globe, Instance, Material, Motion, Quality, Renderer, RendererConfig, SceneDesc, SceneMesh,
     Space, View, Visibility,
 };
-use thrust_platform::{GlConfig, GlContext, GlFlavor};
+use thrust_platform::{Flow, GlConfig, GlContext, GlFlavor, Host, Key, Window, WindowConfig};
 
 const SIZE: [u32; 2] = [960, 720];
 const DELTA: f32 = 1.0 / 60.0;
@@ -110,49 +111,54 @@ fn scene(mannequin: &Mannequin) -> SceneDesc {
     }
 }
 
-fn main() -> Result<()> {
-    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.cache/small-planet");
-    std::fs::create_dir_all(&folder).map_err(Error::wrap("example.cache", folder.display()))?;
-    let context = GlContext::offscreen(GlConfig {
-        flavor: GlFlavor::Desktop,
-        debug: true,
-        vertical_sync: false,
-    })?;
-    let config = RendererConfig {
-        output: SIZE,
-        quality: Quality::default(),
-        coding: None,
-    };
-    let mut renderer = Renderer::new(context, &config)?;
-    let mannequin = Mannequin::new();
-    renderer.load_scene(&scene(&mannequin), &AssetStore::folder(&folder, &folder))?;
-    let sun = Globe {
-        place: thrust_core::world::Place::default() + thrust_core::math::DVec3::new(9.0e10, 7.0e10, 9.0e10),
-        radius: 6.96e8,
-        glow: Vec3::splat(40.0),
-        ..Globe::default()
-    };
-    renderer.set_space(Some(&Space {
-        globes: vec![sun],
-        star: 0,
-        air: 0.0,
-    }))?;
-    let mut character = Character::new(&mannequin, Settings::default())?;
-    let mut contact = Contact {
-        feet: Vec3::Y * height(Vec3::Y),
-        grounded: true,
-        ..Contact::default()
-    };
-    let frames = (RADIUS * std::f32::consts::TAU / WALK.speed / DELTA) as usize;
-    let (mut steps, mut lowest, mut jumps) = (0, RADIUS, 0);
-    for frame in 0..frames {
+struct Walk {
+    renderer: Renderer,
+    character: Character,
+    contact: Contact,
+    steps: u32,
+    jumps: u32,
+}
+
+impl Walk {
+    fn new(context: GlContext, size: [u32; 2]) -> Result<Self> {
+        let config = RendererConfig {
+            output: size,
+            quality: Quality::default(),
+            coding: None,
+        };
+        let mut renderer = Renderer::new(context, &config)?;
+        let mannequin = Mannequin::new();
+        let folder = folder()?;
+        renderer.load_scene(&scene(&mannequin), &AssetStore::folder(&folder, &folder))?;
+        let place = thrust_core::world::Place::default();
+        let sun = Globe {
+            place: place + thrust_core::math::DVec3::new(9.0e10, 7.0e10, 9.0e10),
+            radius: 6.96e8,
+            glow: Vec3::splat(40.0),
+            ..Globe::default()
+        };
+        renderer.set_space(Some(&Space {
+            globes: vec![sun],
+            star: 0,
+            air: 0.0,
+        }))?;
+        Ok(Self {
+            renderer,
+            character: Character::new(&mannequin, Settings::default())?,
+            contact: Contact {
+                feet: Vec3::Y * height(Vec3::Y),
+                grounded: true,
+                ..Contact::default()
+            },
+            steps: 0,
+            jumps: 0,
+        })
+    }
+
+    fn step(&mut self, input: &Input, delta: f32) -> Outcome {
+        let (character, contact) = (&mut self.character, &mut self.contact);
         character.stand_along(contact.feet);
         let up = character.up();
-        let input = Input {
-            walk: vec2(0.0, 1.0),
-            jump: frame % 240 == 200,
-            ..Input::default()
-        };
         let mut around = Around {
             ground: &mut |place: Vec3| {
                 let below = place.normalize();
@@ -169,10 +175,11 @@ fn main() -> Result<()> {
                 }
             },
         };
-        let outcome = character.step(&input, &contact, DELTA, &mut around, |_| steps += 1);
-        jumps += u32::from(outcome.jumped);
+        let steps = &mut self.steps;
+        let outcome = character.step(input, contact, delta, &mut around, |_| *steps += 1);
+        self.jumps += u32::from(outcome.jumped);
         contact.velocity = outcome.velocity;
-        let next = contact.feet + outcome.velocity * DELTA;
+        let next = contact.feet + outcome.velocity * delta;
         let above = next.normalize();
         let floor = height(above);
         let near = if contact.grounded && !outcome.jumped {
@@ -187,33 +194,118 @@ fn main() -> Result<()> {
             } else {
                 next.length().max(floor)
             };
-        lowest = lowest.min(contact.feet.y);
-        renderer.guide(0, Some(character.place()));
-        if let Some(actor) = renderer.actor(0) {
+        self.renderer.guide(0, Some(character.place()));
+        if let Some(actor) = self.renderer.actor(0) {
             actor.bones.copy_from_slice(character.matrices());
         }
-        if frame % (frames / PICTURES) != 60 {
-            continue;
-        }
-        renderer.roll(outcome.roll);
+        outcome
+    }
+
+    fn draw(&mut self, outcome: &Outcome, time: f32, delta: f32) -> Result<()> {
+        self.renderer.roll(outcome.roll);
         let view = View {
             eye: outcome.eye,
             forward: outcome.forward,
             vertical_fov: 1.0,
-            time: frame as f32 * DELTA,
-            delta: DELTA,
+            time,
+            delta,
             reset: false,
             debug: 0,
         };
-        (0..3).try_for_each(|_| renderer.render(&view, &Environment::default()))?;
-        let pixels = renderer.read_picture()?;
-        save_png(
-            &folder.join(format!("{:02}.png", frame / (frames / PICTURES))),
-            SIZE,
-            &pixels,
-        )?;
+        self.renderer.render(&view, &Environment::default())
     }
-    let problems = renderer.problems()?;
+}
+
+struct Game {
+    walk: Option<Walk>,
+    last: Instant,
+    time: f32,
+    drawn: u32,
+}
+
+impl Host for Game {
+    fn start(&mut self, window: &Window) -> Result<()> {
+        let config = GlConfig {
+            flavor: GlFlavor::Desktop,
+            debug: false,
+            vertical_sync: true,
+        };
+        self.walk = Some(Walk::new(GlContext::for_window(window, config)?, window.size())?);
+        self.last = Instant::now();
+        Ok(())
+    }
+
+    fn frame(&mut self, window: &Window, keys: &thrust_platform::Input) -> Result<Flow> {
+        let Some(walk) = &mut self.walk else {
+            return Ok(Flow::Exit);
+        };
+        let delta = self.last.elapsed().as_secs_f32().clamp(0.001, 0.05);
+        self.last = Instant::now();
+        self.time += delta;
+        let input = Input {
+            walk: vec2(
+                keys.axis(Key::Left, Key::Right),
+                keys.axis(Key::Back, Key::Forward),
+            ),
+            look: vec2(-keys.look[0], -keys.look[1]) * 0.0025,
+            run: keys.held(Key::Sprint),
+            jump: keys.pressed(Key::Up),
+        };
+        let outcome = walk.step(&input, delta);
+        if window.size().contains(&0) {
+            return Ok(Flow::Continue);
+        }
+        walk.renderer.resize(window.size())?;
+        walk.draw(&outcome, self.time, delta)?;
+        walk.renderer.present()?;
+        self.drawn += 1;
+        let frames = std::env::args().find_map(|text| text.strip_prefix("--frames=")?.parse().ok());
+        Ok(if frames == Some(self.drawn) {
+            println!(
+                "{} frames drawn, errors {}",
+                self.drawn,
+                walk.renderer.problems()?
+            );
+            Flow::Exit
+        } else {
+            Flow::Continue
+        })
+    }
+}
+
+fn folder() -> Result<PathBuf> {
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.cache/small-planet");
+    std::fs::create_dir_all(&folder).map_err(Error::wrap("example.cache", folder.display()))?;
+    Ok(folder)
+}
+
+fn check() -> Result<()> {
+    let context = GlContext::offscreen(GlConfig {
+        flavor: GlFlavor::Desktop,
+        debug: true,
+        vertical_sync: false,
+    })?;
+    let mut walk = Walk::new(context, SIZE)?;
+    let frames = (RADIUS * std::f32::consts::TAU / WALK.speed / DELTA) as usize;
+    let mut lowest = RADIUS;
+    for frame in 0..frames {
+        let input = Input {
+            walk: vec2(0.0, 1.0),
+            jump: frame % 240 == 200,
+            ..Input::default()
+        };
+        let outcome = walk.step(&input, DELTA);
+        lowest = lowest.min(walk.contact.feet.y);
+        if frame % (frames / PICTURES) != 60 {
+            continue;
+        }
+        (0..3).try_for_each(|_| walk.draw(&outcome, frame as f32 * DELTA, DELTA))?;
+        let pixels = walk.renderer.read_picture()?;
+        let name = format!("{:02}.png", frame / (frames / PICTURES));
+        save_png(&folder()?.join(name), SIZE, &pixels)?;
+    }
+    let (steps, jumps) = (walk.steps, walk.jumps);
+    let problems = walk.renderer.problems()?;
     println!("{steps} footsteps, {jumps} jumps, lowest point {lowest:.2}, errors {problems}");
     if problems > 0 || lowest > -RADIUS * 0.9 || jumps < 3 {
         return Err(Error::new(
@@ -222,4 +314,23 @@ fn main() -> Result<()> {
         ));
     }
     Ok(())
+}
+
+fn main() -> Result<()> {
+    if std::env::args().any(|argument| argument == "--check") {
+        return check();
+    }
+    let config = WindowConfig {
+        title: "Thrust small planet: WASD walk, Shift run, Space jump, click for the mouse, F11 full screen"
+            .into(),
+        width: 1600,
+        height: 900,
+    };
+    let mut game = Game {
+        walk: None,
+        last: Instant::now(),
+        time: 0.0,
+        drawn: 0,
+    };
+    thrust_platform::run(config, &mut game)
 }
