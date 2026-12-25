@@ -10,9 +10,9 @@ use thrust_core::{Error, Result};
 const VALIDATION: &CStr = c"VK_LAYER_KHRONOS_validation";
 static VALIDATION_MESSAGES: AtomicU32 = AtomicU32::new(0);
 
-pub trait SharedWindow: HasWindowHandle + HasDisplayHandle + Clone + 'static {}
+pub trait SharedWindow: HasWindowHandle + HasDisplayHandle + Clone + Send + 'static {}
 
-impl<W: HasWindowHandle + HasDisplayHandle + Clone + 'static> SharedWindow for W {}
+impl<W: HasWindowHandle + HasDisplayHandle + Clone + Send + 'static> SharedWindow for W {}
 
 pub(crate) struct Context {
     #[cfg_attr(not(all(feature = "dlss", windows)), expect(dead_code))]

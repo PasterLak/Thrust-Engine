@@ -14,6 +14,7 @@ mod memory;
 mod neural;
 mod pipeline_cache;
 mod pool;
+mod progress;
 mod ranges;
 mod raster;
 mod resources;
@@ -35,6 +36,7 @@ pub use host::{DeviceHost, HostImage, NativeDevice};
 #[cfg(all(feature = "dlss", windows))]
 pub use neural::NeuralInputs;
 pub use pool::{PoolSize, PooledMesh, PooledPart};
+pub use progress::PipelineProgress;
 pub use ranges::Ranges;
 pub use raster::{MeshDraw, MeshPipeline, Overlay, Raster};
 pub use resources::{BufferId, BufferKind, Format, ImageDesc, ImageId};

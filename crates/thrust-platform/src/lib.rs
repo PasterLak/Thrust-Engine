@@ -8,6 +8,7 @@ mod layout;
 mod message;
 #[cfg(all(feature = "metal", any(target_os = "macos", target_os = "ios")))]
 mod metal;
+mod picture;
 mod touch;
 mod typing;
 mod window;
