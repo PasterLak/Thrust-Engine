@@ -1,7 +1,10 @@
 #include "foveation.slang"
 #include "resample.slang"
-#include "gather.slang"
+#include "kept_light.slang"
+#include "volumes.slang"
+#include "glass_light.slang"
 #include "skin_light.slang"
+#include "hair.slang"
 
 Bounce firstBounce(Frame* frame, float3 origin, float3 normal, float3 shading, inout Random random, out float weight) {
     float3 direction = cosineDirection(shading, random.next2());
@@ -160,7 +163,7 @@ void main(uint3 thread: SV_DispatchThreadID) {
     float3 shading = decodeOct(normals.xy);
     float3 normal = decodeOct(normals.zw);
     float4 material = images[frame->material][id.xy];
-    bool foliage = material.z > 0.25 && material.z < 0.75;
+    bool foliage = (material.z > 0.25 && material.z < 0.75) || isHair(material.z);
     float3 position = worldPosition(frame, id.xy, distance);
     float3 origin = offsetOrigin(position, normal, distance);
 
@@ -169,15 +172,19 @@ void main(uint3 thread: SV_DispatchThreadID) {
     if (dot(normal, key) > 0.0 || foliage) {
         float3 start = foliage ? leafOrigin(position, normal, shading, key, distance) : origin;
         visible = sunVisibility(frame, start, coneDirection(key, frame->lightAngle, random.next2()), 900.0, random) * cloudShadow(frame, position);
+        if (visible > 0.0) visible *= volumeShadow(frame, position, key, random.next());
     }
+    float3 colored = float3(0.0);
+    if ((frame->features & USE_GLASS) != 0 && !foliage && dot(normal, key) > 0.0) colored = sunThroughGlass(frame, position, origin, shading, random, visible);
 
+    bool kept = !STUDIO && (frame->features & USE_KEPT_BOUNCE) != 0;
     uint rays = (frame->features & USE_MORE_RAYS) != 0 ? 2 : 1;
     float3 indirect = float3(0.0);
     float3 lamps = float3(0.0);
     Bounce fresh = {};
     float3 gathered = float3(0.0);
     float total = 0.0;
-    for (uint ray = 0; ray < (STUDIO ? 0 : rays); ray++) {
+    for (uint ray = 0; ray < (STUDIO || kept ? 0 : rays); ray++) {
         float weight;
         Bounce bounce = firstBounce(frame, origin, normal, shading, random, weight);
         gathered += bounce.radiance / float(rays);
@@ -187,17 +194,24 @@ void main(uint3 thread: SV_DispatchThreadID) {
     if (STUDIO) {
         indirect = skyRadiance(frame, shading, 3.0);
         lamps = sampleLamps(frame, position, shading, foliage, origin, random);
+    } else if (kept) {
+        Surface surface = {};
+        surface.position = position;
+        surface.normal = foliage ? shading : normal;
+        surface.shading = shading;
+        indirect = keptLight(frame, surface, random.next() < KEPT_RENEWED, random);
+        lamps = sampleLamps(frame, position, shading, foliage, origin, random);
     } else if ((frame->features & USE_RESAMPLING) != 0) {
         resampledLight(frame, id.xy, distance, position, origin, normal, shading, foliage, fresh, total, rays, random, indirect, lamps);
     } else {
         indirect = gathered;
         lamps = sampleLamps(frame, position, shading, foliage, origin, random);
     }
-    if ((frame->features & USE_OCCLUSION) != 0) indirect *= contactOcclusion(frame, id.xy, position, shading, distance, random);
+    if ((frame->features & USE_OCCLUSION) != 0 && !isHair(material.z)) indirect *= contactOcclusion(frame, id.xy, position, shading, distance, random);
     indirect += lamps;
     if (isSkin(material.z)) indirect += throughSkin(frame, position, normal, shading, material.x, random);
     if (any(isnan(indirect)) || any(isinf(indirect))) indirect = skyAmbient(frame, shading) * 0.4;
     float limit = 5.0 / max(frame->exposure[0], 1e-3);
     indirect *= min(1.0, limit / max(luminance(indirect), 1e-6));
-    keepLight(frame, id.xy, float4(indirect, visible));
+    keepLight(frame, id.xy, float4(indirect + min(colored, limit * 6.0), visible));
 }

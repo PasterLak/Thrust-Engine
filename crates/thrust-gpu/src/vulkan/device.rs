@@ -1,4 +1,5 @@
 use crate::pool::Pool;
+use crate::progress::PipelineProgress;
 use crate::scope::Scopes;
 use crate::types::{
     ANISOTROPIES, BufferId, BufferKind, FRAMES, GpuCaps, GpuConfig, ImageDesc, ImageId, MAX_IMAGES,
@@ -14,6 +15,7 @@ use crate::vulkan::swapchain::Swapchain;
 use ash::vk;
 use std::cell::RefCell;
 use std::path::PathBuf;
+use std::sync::Arc;
 use thrust_core::{Error, Result, parallel};
 
 pub(crate) struct FrameSlot {
@@ -53,8 +55,11 @@ pub struct Gpu {
     pub(crate) pipeline_cache: vk::PipelineCache,
     pub(crate) saved_cache: usize,
     pub(crate) cache_file: Option<PathBuf>,
+    pub(crate) progress: Arc<PipelineProgress>,
     pub(crate) context: Context,
 }
+
+unsafe impl Send for Gpu {}
 
 impl Gpu {
     pub fn new<W: SharedWindow>(config: GpuConfig, window: Option<&W>) -> Result<Self> {
@@ -113,6 +118,7 @@ impl Gpu {
             pipeline_cache: vk::PipelineCache::null(),
             saved_cache: 0,
             cache_file: None,
+            progress: Arc::default(),
             context,
         })
     }
@@ -123,6 +129,10 @@ impl Gpu {
             mesh_shaders: self.context.mesh.is_some(),
             mesh_clusters: self.context.mesh.is_some(),
         }
+    }
+
+    pub fn pipeline_progress(&self) -> Arc<PipelineProgress> {
+        self.progress.clone()
     }
 
     pub fn reserved_memory(&self) -> u64 {
@@ -276,6 +286,8 @@ impl Gpu {
             .map_entries(&entries)
             .data(bytemuck::cast_slice(constants));
         let (device, layout, cache) = (&self.context.device, self.layout, self.pipeline_cache);
+        let progress = &*self.progress;
+        progress.expect(shaders.len());
         parallel::map(shaders, |code| {
             let info = vk::ShaderModuleCreateInfo::default().code(code);
             let module =
@@ -290,6 +302,7 @@ impl Gpu {
                 .layout(layout)];
             let result = unsafe { device.create_compute_pipelines(cache, &info, None) };
             unsafe { device.destroy_shader_module(module, None) };
+            progress.finish_one();
             Ok(result.map_err(|(_, error)| failed("create pipeline")(error))?[0])
         })
     }

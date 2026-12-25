@@ -1,4 +1,5 @@
 use crate::gamepad::Pads;
+use crate::picture;
 use crate::typing::strokes;
 use crate::{GAMEPADS, Input, Key, Layout, Rumble};
 use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
@@ -91,6 +92,10 @@ impl Window {
 
     pub fn set_title(&self, title: &str) {
         self.0.window.set_title(title);
+    }
+
+    pub fn show_picture(&self, pixels: &[u32], size: [u32; 2]) {
+        picture::show(&self.0.window, self.size(), pixels, size);
     }
 
     fn put_away(&self) -> bool {
@@ -194,7 +199,7 @@ impl<H: Host> Runner<'_, H> {
         #[cfg(not(target_os = "ios"))]
         let attributes = attributes.with_inner_size(PhysicalSize::new(self.config.width, self.config.height));
         #[cfg(windows)]
-        let attributes = with_icons(attributes);
+        let attributes = with_icons(attributes).with_visible(false);
         #[cfg(target_os = "ios")]
         let attributes = attributes
             .with_prefers_status_bar_hidden(true)
@@ -206,6 +211,11 @@ impl<H: Host> Runner<'_, H> {
             window,
             _display: target.owned_display_handle(),
         }));
+        #[cfg(windows)]
+        {
+            picture::blacken(&window);
+            window.0.window.set_visible(true);
+        }
         self.host.start(&window)?;
         window.0.window.request_redraw();
         self.window = Some(window);

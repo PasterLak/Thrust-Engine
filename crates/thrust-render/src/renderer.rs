@@ -23,6 +23,7 @@ use crate::hidden::Hidden;
 use crate::lines::Lines;
 use crate::loading::Scene;
 use crate::resolution::ResolutionScaler;
+use crate::ripples::Ripples;
 use crate::scene::{MaterialFlags, SceneDesc, SceneStats, View};
 use crate::settings::{Settings, Upscaler};
 use crate::sheet::Sheet;
@@ -49,10 +50,10 @@ const LIGHT_LIMIT: usize = 64;
 const FRAME_COPIES: usize = 2;
 
 pub(crate) use eyes::Camera;
-pub use eyes::Eyes;
 pub use panes::{Lens, MAX_PANES, Pane, Panes};
 #[cfg(test)]
 pub(crate) use projection::projection;
+pub use thrust_scene::Eyes;
 
 pub struct RendererConfig {
     pub output: [u32; 2],
@@ -109,6 +110,7 @@ pub struct Renderer {
     sheet_records: Option<u64>,
     line_records: Option<u64>,
     hidden: Hidden,
+    ripples: Option<Ripples>,
 }
 
 impl Renderer {
@@ -185,6 +187,7 @@ impl Renderer {
             sheet_records: None,
             line_records: None,
             hidden: Hidden::default(),
+            ripples: None,
         })
     }
 
@@ -223,6 +226,9 @@ impl Renderer {
             .any(|material| material.flags.contains(MaterialFlags::SEA))
         {
             self.targets.ensure_sea(gpu)?;
+            if self.ripples.is_none() {
+                self.ripples = Some(Ripples::new(gpu)?);
+            }
         }
         self.scene = Some(scene);
         self.previous = None;
@@ -403,6 +409,9 @@ impl Renderer {
                 tracks.upload(gpu)?;
                 tracks.finish();
             }
+        }
+        if let Some(ripples) = &mut self.ripples {
+            ripples.prepare(gpu, cameras[0].eye, cameras[0].forward, moment.time)?;
         }
         self.prepare_effects(gpu)?;
         self.prepare_lines(gpu)?;

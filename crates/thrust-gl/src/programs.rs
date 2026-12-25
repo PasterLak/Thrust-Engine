@@ -9,6 +9,8 @@ const PLACE_MAPS: &str = include_str!("../shaders/place.maps.glsl");
 const MAPS: &str = include_str!("../shaders/maps.glsl");
 const MESH_VERTEX: &str = include_str!("../shaders/mesh.vert.glsl");
 const SCREEN_VERTEX: &str = include_str!("../shaders/screen.vert.glsl");
+const BOARD_VERTEX: &str = include_str!("../shaders/board.vert.glsl");
+const SPECK_VERTEX: &str = include_str!("../shaders/speck.vert.glsl");
 const FRAGMENT: &str = include_str!("../shaders/main.frag.glsl");
 const PAINT_VERTEX: &str = include_str!("../shaders/paint.vert.glsl");
 const PAINT_FRAGMENT: &str = include_str!("../shaders/paint.frag.glsl");
@@ -19,6 +21,7 @@ precision highp int;
 precision highp sampler2D;
 precision highp usampler2D;
 precision highp sampler2DArrayShadow;
+precision highp samplerCube;
 ";
 
 pub(crate) struct Source {
@@ -33,7 +36,12 @@ pub(crate) struct Programs {
     early: Vec<Program>,
     water: Program,
     veil: Program,
+    tint: Program,
+    clear: Program,
+    pub paint: Program,
+    pub speck: Program,
     pub overlay: Program,
+    pub board: Program,
     pub sky: Program,
     pub copy: Program,
 }
@@ -49,13 +57,13 @@ fn source(name: String, embedded: bool, defines: &str, vertex: &[&str], fragment
 }
 
 pub(crate) fn paint_source(embedded: bool) -> Source {
-    source("paint".into(), embedded, "", &[PAINT_VERTEX], &[PAINT_FRAGMENT])
+    source("canvas".into(), embedded, "", &[PAINT_VERTEX], &[PAINT_FRAGMENT])
 }
 
 pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
     let defines = |kind: &str, shadow: bool, look: Look| {
         format!(
-            "#define {kind}\nconst bool SHADOW = {shadow};\nconst bool SKINNED = {};\nconst bool CUTOUT = {};\nconst bool NORMAL_MAP = {};\nconst bool LAYERED = {};\nconst int CASCADES = {};\nconst int SHADOW_TAPS = {};\nconst int LAMP_LAYERS = {};\nconst bool STUDIO = {};\nconst bool VEIL = {};\n",
+            "#define {kind}\nconst bool SHADOW = {shadow};\nconst bool SKINNED = {};\nconst bool CUTOUT = {};\nconst bool NORMAL_MAP = {};\nconst bool LAYERED = {};\nconst int CASCADES = {};\nconst int SHADOW_TAPS = {};\nconst int LAMP_LAYERS = {};\nconst bool STUDIO = {};\nconst bool VEIL = {};\nconst bool SHELTER = {};\nconst bool REFLECTIONS = {};\nconst bool MIRRORS = {};\nconst bool LAMP_SHADOWS = {};\n",
             look.skinned,
             look.cutout,
             look.bumpy,
@@ -64,7 +72,11 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
             quality.shadow_taps,
             quality.lamp_layers(),
             quality.studio,
-            look.veil
+            look.veil,
+            quality.roofs && !quality.studio,
+            quality.reflections > 0,
+            quality.mirror_scale > 0.0,
+            quality.lamp_shadows > 0
         )
     };
     let mesh = [
@@ -85,8 +97,20 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
         shaders::STUDIO,
         shaders::LIGHT,
         shaders::LAYERS,
+        shaders::REFLECT,
         shaders::SURFACE,
     ]);
+    let glass = painted(&[
+        shaders::SHADE,
+        shaders::STUDIO,
+        shaders::LIGHT,
+        shaders::LAYERS,
+        shaders::REFLECT,
+        shaders::GLASS,
+    ]);
+    let speck = painted(&[shaders::SHADE, shaders::SPECK]);
+    let board = painted(&[shaders::BOARD]);
+    let paint = [&solid[..solid.len() - 1], &[shaders::PAINT, FRAGMENT]].concat();
     let veil = painted(&[shaders::VEIL]);
     let overlay = painted(&[]);
     let depth = painted(&[shaders::CUTOUT]);
@@ -128,6 +152,29 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
         &screen,
         &overlay,
     ));
+    output.push(source(
+        "board".into(),
+        embedded,
+        &plain("BOARD"),
+        &[BOARD_VERTEX],
+        &board,
+    ));
+    output.push(source("tint".into(), embedded, &plain("TINT"), &mesh, &glass));
+    output.push(source("glass".into(), embedded, &plain("CLEAR"), &mesh, &glass));
+    output.push(source("paint".into(), embedded, &plain("PAINT"), &mesh, &paint));
+    output.push(source(
+        "speck".into(),
+        embedded,
+        &plain("SPECK"),
+        &[
+            DIALECT,
+            shaders::BLOCKS,
+            shaders::SWARM,
+            shaders::FLIGHT,
+            SPECK_VERTEX,
+        ],
+        &speck,
+    ));
     output
 }
 
@@ -157,11 +204,27 @@ impl Programs {
             copy: one()?,
             veil: one()?,
             overlay: one()?,
+            board: one()?,
+            tint: one()?,
+            clear: one()?,
+            paint: one()?,
+            speck: one()?,
         })
     }
 
     pub fn delete(self, device: &Device) {
-        let single = [self.water, self.sky, self.copy, self.veil, self.overlay];
+        let single = [
+            self.water,
+            self.sky,
+            self.copy,
+            self.veil,
+            self.overlay,
+            self.board,
+            self.tint,
+            self.clear,
+            self.paint,
+            self.speck,
+        ];
         let many = self.solid.into_iter().chain(self.shadow).chain(self.early);
         for program in many.chain(single) {
             device.delete_program(program);
@@ -170,8 +233,10 @@ impl Programs {
 
     pub fn of(&self, step: Step, look: Look) -> &Program {
         match step {
-            Step::Shadow(_) => &self.shadow[look.index() % Look::DEPTH_COUNT],
+            Step::Shadow(_) | Step::LampShadow(_) => &self.shadow[look.index() % Look::DEPTH_COUNT],
             Step::Early => &self.early[usize::from(look.skinned)],
+            Step::Tint => &self.tint,
+            Step::Glass => &self.clear,
             _ if look.water => &self.water,
             _ if look.veil => &self.veil,
             _ => &self.solid[look.index()],
@@ -205,7 +270,15 @@ mod tests {
             studio: true,
             ..Quality::desktop()
         };
+        let roofs = Quality {
+            roofs: true,
+            lamp_shadows: 24,
+            reflections: 256,
+            mirror_scale: 0.7,
+            ..Quality::desktop()
+        };
         let levels = [
+            ("roofs", roofs),
             ("desktop", Quality::desktop()),
             ("phone", Quality::phone()),
             ("studio", studio),

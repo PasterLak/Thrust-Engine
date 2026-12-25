@@ -292,7 +292,7 @@ impl Scene {
             live,
             tracks,
             room_light: gpu.create_buffer_with(bytemuck::cast_slice(room_light))?,
-            kept_light: if desc.lamps.is_empty() {
+            kept_light: if studio {
                 None
             } else {
                 Some(gpu.create_buffer_with(&vec![0; KEPT_LIGHT_BYTES])?)

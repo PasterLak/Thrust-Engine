@@ -62,6 +62,36 @@ impl Device {
         }
     }
 
+    pub fn blend_with(&self, source: u32, below: u32) {
+        unsafe {
+            self.gl.enable(glow::BLEND);
+            self.gl.blend_func(source, below);
+        }
+    }
+
+    pub fn scissor(&self, window: Option<[i32; 4]>) {
+        unsafe {
+            match window {
+                Some([x, y, width, height]) => {
+                    self.gl.enable(glow::SCISSOR_TEST);
+                    self.gl.scissor(x, y, width, height);
+                }
+                None => self.gl.disable(glow::SCISSOR_TEST),
+            }
+        }
+    }
+
+    pub fn set_instance(&self, slot: u32, instance: u32) {
+        unsafe { self.gl.vertex_attrib_4_u32(slot, instance, 0, 0, 0) };
+    }
+
+    pub fn draw_quads(&self, count: u32) {
+        unsafe {
+            self.gl
+                .draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, count as i32);
+        }
+    }
+
     pub fn write_color(&self, on: bool) {
         unsafe { self.gl.color_mask(on, on, on, on) };
     }
@@ -144,6 +174,10 @@ impl Device {
                 instances as i32,
             );
         }
+    }
+
+    pub fn draw_quad(&self) {
+        unsafe { self.gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4) };
     }
 
     pub fn draw_screen(&self) {

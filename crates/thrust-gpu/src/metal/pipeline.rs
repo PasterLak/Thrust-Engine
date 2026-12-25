@@ -120,9 +120,13 @@ pub(crate) fn compile(
 impl Gpu {
     fn compile_pipelines(&mut self, shaders: &[Vec<u32>], constants: &[u32]) -> Result<Vec<Pipeline>> {
         let (device, shelf) = (&self.device, self.shelf());
+        let progress = &*self.progress;
+        progress.expect(shaders.len());
         let compiled = parallel::map(shaders, |code| {
             let (group, text) = read(code)?;
-            compile(device, text, group, constants, &shelf)
+            let made = compile(device, text, group, constants, &shelf);
+            progress.finish_one();
+            made
         })?;
         let mut pipelines = Vec::with_capacity(compiled.len());
         for made in compiled {

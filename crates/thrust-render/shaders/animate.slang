@@ -86,8 +86,10 @@ void pose(Frame* frame, InstanceRecord record, float time, bool earlier, out flo
 
 bool outOfSeason(Frame* frame, InstanceRecord record) {
     if (record.kind == 7) return frame->snow < 0.06;
+    if (record.kind == 8) return frame->autumn <= record.motion.x || frame->snow > 0.35;
     if (record.kind != 1) return false;
     float bare = 0.2 + 0.5 * hash21(float2(record.rows[0].w, record.rows[2].w));
+    if (record.motion.w < 0.0 && frame->autumn * 1.15 > bare + 0.3) return true;
     return frame->snow * record.motion.z > 0.9 || record.motion.w > 0.0 && frame->snow > bare;
 }
 

@@ -26,9 +26,9 @@ const PLAIN: MTLPixelFormat = MTLPixelFormat::BGRA8Unorm;
 const WIDE: MTLPixelFormat = MTLPixelFormat::RGBA16Float;
 const SHADER: &str = include_str!("screen.metal");
 
-pub trait SharedWindow: HasWindowHandle + HasDisplayHandle + Clone + 'static {}
+pub trait SharedWindow: HasWindowHandle + HasDisplayHandle + Clone + Send + 'static {}
 
-impl<W: HasWindowHandle + HasDisplayHandle + Clone + 'static> SharedWindow for W {}
+impl<W: HasWindowHandle + HasDisplayHandle + Clone + Send + 'static> SharedWindow for W {}
 
 type State = Retained<ProtocolObject<dyn MTLRenderPipelineState>>;
 

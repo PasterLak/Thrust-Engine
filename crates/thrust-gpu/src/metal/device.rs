@@ -11,6 +11,7 @@ use crate::metal::timing::Timer;
 use crate::metal::upload::Ring;
 use crate::metal::{PRIVATE, RawBuffer, RawCommands, RawDevice, RawHeap, SHARED, missing};
 use crate::pool::Pool;
+use crate::progress::PipelineProgress;
 use crate::scope::Scopes;
 use crate::types::{
     ANISOTROPIES, BufferId, BufferKind, FRAMES, GpuCaps, GpuConfig, ImageDesc, ImageId, MAX_IMAGES, SAMPLERS,
@@ -27,6 +28,7 @@ use objc2_metal::{
 };
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::Arc;
 use thrust_core::{Error, Result};
 
 const IMAGE_ENTRIES: usize = MAX_IMAGES as usize;
@@ -62,6 +64,7 @@ pub struct Gpu {
     pub(crate) last: RefCell<Option<RawCommands>>,
     pub(crate) problems: Cell<u32>,
     pub(crate) archive: Option<Archive>,
+    pub(crate) progress: Arc<PipelineProgress>,
     pub(crate) table: RawBuffer,
     pub(crate) instances: Computing,
     pub(crate) screen: Option<Screen>,
@@ -91,6 +94,8 @@ fn sampler(
         .newSamplerStateWithDescriptor(&info)
         .ok_or_else(missing("a sampler"))
 }
+
+unsafe impl Send for Gpu {}
 
 impl Gpu {
     pub fn new<W: SharedWindow>(_: GpuConfig, window: Option<&W>) -> Result<Self> {
@@ -145,6 +150,7 @@ impl Gpu {
             last: RefCell::new(None),
             problems: Cell::new(0),
             archive: None,
+            progress: Arc::default(),
             table,
             instances: compile(&device, INSTANCES, INSTANCE_GROUP, &[], &Shelf::EMPTY)?.pipeline,
             screen,
@@ -178,6 +184,10 @@ impl Gpu {
             mesh_shaders: draws_meshes(&self.device),
             mesh_clusters: self.device.supportsFamily(MTLGPUFamily::Apple7),
         }
+    }
+
+    pub fn pipeline_progress(&self) -> Arc<PipelineProgress> {
+        self.progress.clone()
     }
 
     pub fn reserved_memory(&self) -> u64 {

@@ -1,6 +1,7 @@
 #![allow(unsafe_code)]
 
 mod pool;
+mod progress;
 mod ranges;
 mod scope;
 mod types;
@@ -17,6 +18,7 @@ use vulkan as native;
 
 pub use native::{Commands, DeviceHost, Gpu, HostImage, NativeDevice, SharedWindow, StandIn, Uploader};
 pub use pool::{PoolSize, PooledMesh, PooledPart};
+pub use progress::PipelineProgress;
 pub use ranges::Ranges;
 pub use scope::Scope;
 pub use types::{

@@ -1,6 +1,6 @@
 use super::projection::{parallel_projection, projection};
 use super::reservoirs::Reservoirs;
-use super::{FRAME_COPIES, LIGHT_LIMIT, Renderer, View};
+use super::{Eyes, FRAME_COPIES, LIGHT_LIMIT, Renderer, View};
 use crate::frame::FrameData;
 use crate::sun::Environment;
 use crate::targets::EyeImages;
@@ -9,14 +9,6 @@ use thrust_core::bytemuck::cast_slice;
 use thrust_core::math::{Mat4, Vec3};
 use thrust_core::{Error, Eye, Result};
 use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, ImageId};
-
-#[derive(Clone, Copy, Debug)]
-pub struct Eyes<'a> {
-    pub eyes: &'a [Eye],
-    pub time: f32,
-    pub delta: f32,
-    pub reset: bool,
-}
 
 #[derive(Clone, Copy)]
 pub(crate) struct Camera {

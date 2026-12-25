@@ -3,6 +3,7 @@ use super::passes::{Declaring, image, images};
 use super::record::Work;
 use super::shaders::{Flat, Shader};
 use crate::frame::{FrameData, PushData};
+use crate::ripples::SIDE;
 use crate::{Lines, Sheet};
 use thrust_core::{Error, Result};
 use thrust_gpu::{Format, Gpu, ImageDesc, ImageId, Resource, Usage};
@@ -39,6 +40,11 @@ impl Renderer {
 
     pub fn drop_picture(&mut self, gpu: &mut Gpu, picture: ImageId) {
         gpu.retire_image(picture);
+    }
+
+    pub(super) fn kept_light(&self) -> Option<Resource> {
+        let scene = self.scene.as_ref()?;
+        scene.kept_light.map(Resource::Buffer)
     }
 
     pub(super) fn declare_sheet(&self, declaring: &mut Declaring<'_>, frame: u64) {
@@ -95,6 +101,29 @@ impl Renderer {
             .reads(Usage::Shade, &images([t.depth[now], t.fog_sum]))
             .reads(Usage::Shade, &[Resource::Buffer(self.exposure)])
             .writes(Usage::Target, &[image(t.frame.hdr)]);
+        if t.sea.is_none() || !scene.particles.glowing() {
+            return;
+        }
+        let push = PushData { source: 1, ..push };
+        let seen = images([t.depth[now], t.normals[now], t.frame.material, t.fog_sum]);
+        declaring
+            .graph
+            .pass("particle_mirror", Work::DrawParticles { push })
+            .reads(Usage::Shade, &pool)
+            .reads(Usage::Shade, &seen)
+            .reads(Usage::Shade, &[Resource::Buffer(self.exposure)])
+            .writes(Usage::Target, &[image(t.frame.hdr)]);
+    }
+
+    pub(super) fn declare_ripples(&self, declaring: &mut Declaring<'_>, push: PushData) {
+        let Some(ripples) = self.ripples.as_ref().filter(|ripples| ripples.awake()) else {
+            return;
+        };
+        let [now, before] = ripples.images();
+        declaring
+            .compute("ripples", Shader::Ripples, push, [SIDE / 8; 2])
+            .reads(Usage::Compute, &[image(before)])
+            .writes(Usage::Compute, &[image(now)]);
     }
 
     pub(super) fn declare_lines(&self, declaring: &mut Declaring<'_>, push: PushData) {

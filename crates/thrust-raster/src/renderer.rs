@@ -1,19 +1,22 @@
+mod drawing;
+
 use crate::actors::Actor;
 use crate::backend::{Backend, Limits};
-use crate::cascades::{Eye, Shadows};
-use crate::frame::{CASCADES, Frame, FrameCopy, FrameData, FrameInput};
-use crate::lamps::CELLS;
+use crate::boards::Boards;
+use crate::cascades::Shadows;
+use crate::frame::FrameCopy;
+use crate::lamp_shadows::LampShadows;
 use crate::materials::Layer;
-use crate::passes;
+use crate::probe::Probe;
 use crate::quality::Quality;
 use crate::scene::{COPIES, Scene};
 use crate::sky::SkyLight;
-use crate::world::Moment;
 use thrust_asset::{AssetStore, TextureCoding, Vertex};
-use thrust_core::math::{Affine3A, Vec3};
-use thrust_core::{Error, Result, ScaleController, ScaleLimits, bytemuck};
+use thrust_core::math::Affine3A;
+use thrust_core::{Error, HostLayer, Result, ScaleController, ScaleLimits, bytemuck};
 use thrust_scene::{
-    Canvas, Environment, Instance, Material, SceneDesc, SceneMesh, SceneStats, Sky, Studio, View,
+    Board, Burst, Canvas, Decal, Instance, Lamp, Material, ParticleKind, SceneDesc, SceneMesh, SceneStats,
+    Studio,
 };
 
 pub struct RendererConfig {
@@ -45,12 +48,15 @@ pub struct Renderer<B: Backend> {
     quality: Quality,
     scale: Option<ScaleController>,
     shadows: Shadows,
+    lamp_shadows: LampShadows,
+    probe: Probe,
     sky: SkyLight<B>,
     copies: Vec<FrameCopy<B>>,
     scene: Option<Scene<B>>,
     index: usize,
     stats: FrameStats,
     studio: Studio,
+    boards: Boards<B>,
 }
 
 const SMALLEST_SCALE: f32 = 0.5;
@@ -93,8 +99,11 @@ impl<B: Backend> Renderer<B> {
             index: 0,
             stats: FrameStats::default(),
             studio: Studio::default(),
+            boards: Boards::new(),
             scale: controller(&limits, &quality),
             shadows: Shadows::new(),
+            lamp_shadows: LampShadows::new(0),
+            probe: Probe::default(),
             quality,
             device,
         })
@@ -107,7 +116,14 @@ impl<B: Backend> Renderer<B> {
         }
         let scene = Scene::new(&self.device, desc, store, &self.quality)?;
         self.device.check("load scene")?;
+        let limits = self.device.limits();
         self.shadows.forget();
+        self.lamp_shadows = LampShadows::new(if limits.effects {
+            self.quality.lamp_shadows
+        } else {
+            0
+        });
+        self.probe.forget();
         Ok(self.scene.insert(scene).stats)
     }
 
@@ -193,6 +209,47 @@ impl<B: Backend> Renderer<B> {
         scene.add_material(&self.device, material)
     }
 
+    pub fn set_material(&mut self, id: usize, material: &Material) -> Result<()> {
+        self.device.make_current()?;
+        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
+        scene.set_material(&self.device, id, material)
+    }
+
+    pub fn set_lamp(&mut self, lamp: usize, look: &Lamp) -> Result<()> {
+        self.scene.as_mut().ok_or_else(no_scene)?.lamps.set(lamp, look)
+    }
+
+    pub fn paint_board(&mut self, index: usize, canvas: &Canvas) -> Result<()> {
+        self.device.make_current()?;
+        self.boards.paint(&self.device, index, canvas)
+    }
+
+    pub fn place_board(&mut self, index: usize, board: Option<Board>) -> Result<()> {
+        self.boards.place(index, board)
+    }
+
+    pub fn burst(&mut self, burst: &Burst) -> Result<()> {
+        self.scene.as_mut().ok_or_else(no_scene)?.particles.burst(burst)
+    }
+
+    pub fn set_particle_kind(&mut self, kind: usize, look: &ParticleKind) -> Result<()> {
+        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
+        scene.particles.set_kind(kind, look)
+    }
+
+    pub fn add_decal(&mut self, decal: &Decal) -> Result<usize> {
+        self.scene.as_mut().ok_or_else(no_scene)?.add_decal(decal)
+    }
+
+    pub fn set_decal(&mut self, decal: usize, opacity: f32) -> Result<()> {
+        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
+        scene.decals.fade(decal, opacity)
+    }
+
+    pub fn remove_decal(&mut self, decal: usize) -> Result<()> {
+        self.scene.as_mut().ok_or_else(no_scene)?.decals.remove(decal)
+    }
+
     pub fn remove_material(&mut self, material: usize) -> Result<()> {
         self.scene
             .as_mut()
@@ -233,7 +290,9 @@ impl<B: Backend> Renderer<B> {
         let scene = self.scene.as_ref();
         let copies = self.copies.iter().map(FrameCopy::bytes).sum::<usize>();
         MemoryUse {
-            textures: scene.map_or(0, |scene| scene.materials.texture_bytes) + self.sky.bytes(),
+            textures: scene.map_or(0, |scene| scene.materials.texture_bytes)
+                + self.sky.bytes()
+                + self.boards.bytes(),
             geometry: scene.map_or(0, Scene::buffer_bytes) + copies,
             targets: self.device.target_bytes(),
         }
@@ -265,135 +324,35 @@ impl<B: Backend> Renderer<B> {
         self.device.present()
     }
 
+    pub fn stand_in_layers(&mut self) -> Result<[HostLayer; 2]> {
+        self.device.make_current()?;
+        self.device.stand_in_layers()
+    }
+
+    pub fn read_layer(&mut self, layer: HostLayer) -> Result<Vec<u8>> {
+        self.device.make_current()?;
+        self.device.read_layer(layer)
+    }
+
     pub fn read_picture(&self) -> Result<Vec<u8>> {
         self.device.make_current()?;
         self.device.read_picture()
     }
-
-    pub fn render(&mut self, view: &View, environment: &Environment) -> Result<()> {
-        self.device.make_current()?;
-        if self.scene.is_none() {
-            return Err(no_scene());
-        }
-        self.device.begin_frame()?;
-        self.follow_budget()?;
-        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
-        let device = &self.device;
-        let studio = &self.studio;
-        let (sky, exposure) = if self.quality.studio {
-            let sky = Sky {
-                light: studio.light_direction,
-                light_color: studio.light_color,
-                light_angle: studio.light_angle,
-                night: studio.lamps,
-                ..environment.sky()
-            };
-            (sky, studio.exposure)
-        } else {
-            let sky = environment.sky();
-            let light = &mut self.sky;
-            let exposure = light.update(device, environment, &sky, view.reset, view.delta)?;
-            (sky, exposure)
-        };
-        let [width, height] = device.output().map(|side| side as f32);
-        let tan = (view.vertical_fov * 0.5).tan();
-        let forward = view.forward.normalize();
-        let right = forward.cross(Vec3::Y).normalize_or(Vec3::X);
-        let eye = Eye {
-            place: view.eye,
-            right,
-            up: right.cross(forward),
-            forward,
-            tan: [tan * width / height, tan],
-        };
-        if view.reset || sky.light_color.max_element() <= 0.0 {
-            self.shadows.forget();
-        }
-        let mut fresh = [false; CASCADES];
-        if sky.light_color.max_element() > 0.0 {
-            fresh = self.shadows.update(&eye, sky.light, &self.quality);
-        }
-        let mut volumes = [eye.volume(); CASCADES + 1];
-        let mut shadows = [None; CASCADES];
-        let mut views = 1;
-        for (layer, cascade) in self.shadows.cascades().iter().enumerate() {
-            if let Some(cascade) = cascade.filter(|_| fresh[layer]) {
-                volumes[views] = cascade.volume;
-                shadows[layer] = Some(views);
-                views += 1;
-            }
-        }
-        let moment = Moment {
-            eye: view.eye,
-            time: view.time,
-            pixels: device.inner()[1] as f32 / (tan * self.quality.smallest_pixels),
-            environment,
-        };
-        let world = &mut scene.world;
-        world.animate(&scene.meshes.shapes, &moment);
-        scene.actors.flush(device, |instance, center, radius| {
-            world.reshape(instance, center, radius);
-        })?;
-        world.flush(device)?;
-        scene.meshes.flush(device)?;
-        world.cull(&volumes[..views], &moment);
-
-        self.index = (self.index + 1) % COPIES;
-        let copy = &self.copies[self.index];
-        let data = FrameData::new(&FrameInput {
-            view,
-            environment,
-            sky: &sky,
-            light: &self.sky,
-            eye: &eye,
-            cascades: self.shadows.cascades(),
-            exposure,
-            size: device.inner(),
-            shadow_side: self.quality.shadow_side,
-            studio,
-        });
-        device.write_buffer(&copy.frame, 0, bytemuck::bytes_of(&data))?;
-        self.stats = FrameStats {
-            gpu_milliseconds: self.stats.gpu_milliseconds,
-            render_scale: device.inner()[1] as f32 / device.output()[1] as f32,
-            ..FrameStats::default()
-        };
-        if sky.night > 0.0 {
-            scene.lamps.assign(&eye, &volumes[0]);
-            self.stats.lamps = scene.lamps.shown as u32;
-            device.write_buffer(&copy.lamps, 0, bytemuck::bytes_of(&scene.lamps.data))?;
-            let width = CELLS[0] * CELLS[2];
-            let height = CELLS[1] * self.quality.lamp_layers() as usize;
-            device.write_texture(&copy.cells, 0, [0, 0, width, height], &scene.lamps.cells)?;
-        }
-        let list = bytemuck::cast_slice(&scene.world.visible);
-        device.write_buffer(&scene.visible[self.index], 0, list)?;
-
-        let frame = Frame {
-            scene,
-            copy,
-            sky: self.sky.texture(),
-            index: self.index,
-            shadows,
-            views,
-        };
-        self.stats.count(&frame);
-        passes::draw(&mut self.device, &frame, self.quality.early_depth)
-    }
 }
 
 impl FrameStats {
-    fn count<B: Backend>(&mut self, frame: &Frame<B>) {
-        for view in 0..frame.views {
-            for batch in [Layer::Solid, Layer::Water, Layer::Veil]
-                .into_iter()
-                .filter(|layer| view == 0 || *layer == Layer::Solid)
-                .flat_map(|layer| frame.batches(view, layer))
-            {
-                self.draws += 1;
-                self.triangles += u64::from(batch.part.indices / 3) * u64::from(batch.count);
+    fn count<B: Backend>(&mut self, scene: &Scene<B>, views: usize) {
+        for view in 0..views {
+            for layer in [Layer::Solid, Layer::Water, Layer::Veil, Layer::Glass] {
+                if view > 0 && layer != Layer::Solid {
+                    continue;
+                }
+                for batch in scene.batches(view, layer) {
+                    self.draws += 1;
+                    self.triangles += u64::from(batch.part.indices / 3) * u64::from(batch.count);
+                }
             }
-            let seen = frame.scene.world.seen(view);
+            let seen = scene.world.seen(view);
             if view == 0 {
                 self.instances = seen;
             } else {

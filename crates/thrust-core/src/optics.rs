@@ -20,6 +20,13 @@ pub struct Eye {
     pub fov: Fov,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct HostLayer {
+    pub image: u32,
+    pub layer: u32,
+    pub size: [u32; 2],
+}
+
 impl Pose {
     pub const IDENTITY: Self = Self {
         position: Vec3::ZERO,

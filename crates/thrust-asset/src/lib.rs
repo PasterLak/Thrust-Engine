@@ -1,6 +1,7 @@
 mod backdrop;
 mod cluster;
 mod etc2;
+mod fur;
 mod light_profile;
 mod mesh;
 mod model;
@@ -13,8 +14,9 @@ mod texture;
 
 pub use backdrop::{Backdrop, BackdropSun};
 pub use cluster::{Cluster, Clusters, bounding_sphere, build_clusters};
+pub use fur::Fur;
 pub use light_profile::{LightProfile, PROFILE_COLUMNS, PROFILE_ROWS};
-pub use mesh::{Mesh, Vertex, encode_normal};
+pub use mesh::{Mesh, Vertex, decode_normal, encode_normal};
 pub use model::{Detail, MaterialSource, Model, ModelPart, load_model};
 pub use picture::{Note, read_png_notes, save_png, save_png_with_notes};
 pub use rig::{

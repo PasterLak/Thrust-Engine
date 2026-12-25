@@ -4,6 +4,7 @@
 #include "glass_common.slang"
 #include "skin_light.slang"
 #include "layers.slang"
+#include "hair.slang"
 
 static const int GROOVE_TAPS = 6;
 
@@ -80,7 +81,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float dither = grain.next();
     if (distance >= FAR) {
         writeGuides(frame, id.xy, float3(0.5), float3(0.0), float3(0.0), 0.0, UNREACHED);
-        float3 sky = applyVolume(frame, addVolumes(frame, applyFog(frame, celestial(frame, direction, true), direction, distance), eye, direction, distance, dither), uv, FOG_FAR);
+        float3 sky = applyVolume(frame, addVolumes(frame, applyFog(frame, celestial(frame, direction, true), direction, distance), eye, direction, distance, dither, frame->volumeCount), uv, FOG_FAR);
         if (STUDIO) sky = finishStudio(frame, sky, direction, 1e9);
         images[frame->hdr][id.xy] = float4(sky, 1.0);
         return;
@@ -112,6 +113,12 @@ void main(uint3 id: SV_DispatchThreadID) {
     } else if (abs(material.z - BRUSHED_METAL_KIND) < 0.005 || abs(material.z - BRUSHED_KIND) < 0.005) {
         metal = material.z < 0.05 ? 1.0 : 0.0;
         grooves = unpackGrooves(shading, material.x);
+    }
+    bool hair = isHair(material.z);
+    float3 strand = float3(0.0);
+    if (hair) {
+        metal = 0.0;
+        strand = unpackStrand(shading, material.x);
     }
     float glow = material.y * material.y * 16.0;
     bool water = material.z > 0.75;
@@ -156,6 +163,7 @@ void main(uint3 id: SV_DispatchThreadID) {
         direct = frame->lightColor * light.a * front;
         light.rgb += frame->lightColor * light.a * tint / max(albedo, 0.01) * (back * (0.35 + 1.5 * toward));
     }
+    if (hair) direct = float3(0.0);
     float3 arrived = direct + light.rgb;
     if (skin) arrived = scatteredLight(frame, push.source, id.xy, position, normal, distance, material.x, arrived, grain);
     float3 color = skin ? albedo * arrived * material.w : albedo * (1.0 - metal) * (direct + light.rgb * material.w);
@@ -170,7 +178,9 @@ void main(uint3 id: SV_DispatchThreadID) {
         color *= 1.0 - max(tint.r, max(tint.g, tint.b)) * share;
         color += tint * (frame->lightColor * light.a * facing * sheenShape(shading, view, key) + light.rgb * material.w * share);
     }
-    if (grooves.strength > 0.0) {
+    if (hair) {
+        color += hairLight(strand, shading, view, key, albedo, roughness) * frame->lightColor * light.a;
+    } else if (grooves.strength > 0.0) {
         float3 fresnel = f0 + (1.0 - f0) * pow(1.0 - saturate(dot(view, normalize(view + key))), 5.0);
         color += groovedShine(grooves, shading, view, key, roughness) * fresnel * frame->lightColor * light.a;
     } else if (!foliage) {
@@ -180,7 +190,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     if (!STUDIO && abs(material.z - SNOW_KIND) < 0.02 && light.a > 0.0) {
         color += snowGlitter(frame, position, shading, view, distance * pixelCone(frame, distance, frame->size.y)) * frame->lightColor * light.a;
     }
-    float3 scale = environmentScale(f0, roughness, nv) * (1.0 - over);
+    float3 scale = hair ? float3(0.0) : environmentScale(f0, roughness, nv) * (1.0 - over);
     bool gathered = reconstructs(frame);
     float3 facet = shading;
     if (gathered && !water && roughness > 0.08 && layers.coat <= 0.0) {
@@ -232,10 +242,11 @@ void main(uint3 id: SV_DispatchThreadID) {
             if (indoors && !known) around = frame->keptLight != nullptr ? keptLight(frame, surface, renewsLight(frame, id.xy), lampNoise) : bounceLight(frame, surface, lampNoise, known);
             traced = shadeSecondary(frame, surface, around);
             if (!indoors || !known) traced += indoors ? seenLamps(frame, surface, surface.shading, 3, lampNoise) : secondLamps(frame, surface, surface.shading, 1.0, lampNoise);
-            traced = clear * applyFog(frame, traced, mirror, reach);
+            traced = applyFog(frame, traced, mirror, reach);
         } else {
-            traced = clear * celestial(frame, mirror, false);
+            traced = rainbowOver(frame, celestial(frame, mirror, false), mirror, FAR);
         }
+        traced = clear * addVolumes(frame, traced, position, mirror, hit.valid ? reach : FAR, dither, frame->plumeCount);
         reflected = lerp(reflected, traced, sharp);
         coated = traced;
     }
@@ -243,5 +254,5 @@ void main(uint3 id: SV_DispatchThreadID) {
     writeGuides(frame, id.xy, seen, scale + over, shading, roughness, reach);
     if (STUDIO) color = finishStudio(frame, addHaze(frame, color, position.y), direction, distance);
     float steady = water && frame->rain > 0.0 ? lerp(1.0, 0.3, frame->rain * saturate(1.5 - distance * 0.07)) : 1.0;
-    images[frame->hdr][id.xy] = float4(applyVolume(frame, addVolumes(frame, applyFog(frame, color, direction, distance), eye, direction, distance, dither), uv, distance), steady);
+    images[frame->hdr][id.xy] = float4(applyVolume(frame, addVolumes(frame, applyFog(frame, color, direction, distance), eye, direction, distance, dither, frame->volumeCount), uv, distance), steady);
 }

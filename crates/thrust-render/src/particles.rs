@@ -153,6 +153,10 @@ impl Particles {
         Ok(())
     }
 
+    pub fn glowing(&self) -> bool {
+        self.kinds.iter().any(|kind| kind.glow > 0.0)
+    }
+
     pub fn burst(&mut self, burst: &Burst) -> Result<()> {
         if burst.kind >= self.kinds.len() {
             return Err(unknown("kind of particles"));

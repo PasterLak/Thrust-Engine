@@ -1,4 +1,4 @@
-# 030 Ray traced renderer on Metal
+# 031 Ray traced renderer on Metal
 
 ## Goal
 `thrust-render` runs on Apple devices with the same picture, the same shaders and no change for its callers.
@@ -25,12 +25,13 @@ Needs a GPU with ray tracing in compute shaders and argument buffers of tier 2. 
 - Metal has no unbounded arrays of textures, so `common.slang` declares the table as a `ParameterBlock` when `__METAL__` is set.
 - Slang 2026.24 drops `RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH` for Metal. `complete_flags` puts it back.
 - Mathematics are relaxed, not fast: shaders test for NaN, and fast mathematics removes such tests. Relaxed took 8 % off the frame of `layers`.
+- AMD's compiler gets `takePixel` wrong when it returns early and then calls `isShared`: every pixel counted as shared and surfaces stayed black. With one exit the answer is right. When a pass seems to do nothing on AMD, cut the shader down to its first test and paint the answer.
 - The first start compiles for minutes on AMD, whose driver builds ray tracing in software: 52 s for `lighting` and 90 s for `compose` on a Radeon Pro 5300M. Later starts take 1 to 4 s.
 
 ## Mesh shaders
 Particles, lines, panes and the sheet are drawn with mesh shaders as on Vulkan. `screenUp` turns the picture, whose vertical axis is the other way round. A list address in the push constants is a typed pointer (`PUSH_LIST`): the compiler of the AMD driver crashes on one put together from two words.
 
-AMD's Navi 1x GPUs can hang when a mesh group puts out no triangle at all. Mesa answers with one empty triangle, and so do these shaders on Metal (`FEWEST_TRIANGLES`). Before that, `crowd`, `stereo` and `particles` each made macOS restart a Radeon Pro 5300M. The three have not run again since the change: whether it cures the hang is open.
+AMD's Navi 1x GPUs can hang when a mesh group puts out no triangle at all. Mesa answers with one empty triangle, and so do these shaders on Metal (`FEWEST_TRIANGLES`). Before that, `crowd`, `stereo`, `particles` and once `traced_window` made macOS restart a Radeon Pro 5300M. `traced_window` runs since then, the other three have not run again: whether the change cures them is open.
 
 The first hit is drawn with mesh shaders only on Apple GPUs (`GpuCaps::mesh_clusters`), elsewhere rays find it at every size. It runs on an A19 Pro.
 

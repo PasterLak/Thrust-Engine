@@ -106,6 +106,6 @@ void main(uint3 id: SV_DispatchThreadID) {
     }
     if (any(isnan(color)) || any(isinf(color))) color = float3(0.0);
     Random grain = Random(id.xy, frame->index, 31);
-    color = addVolumes(frame, applyFog(frame, color, first, distance), eye, first, distance, grain.next());
+    color = addVolumes(frame, applyFog(frame, color, first, distance), eye, first, distance, grain.next(), frame->volumeCount);
     images[frame->hdr][id.xy] = float4(applyVolume(frame, color, uv, distance), 1.0);
 }

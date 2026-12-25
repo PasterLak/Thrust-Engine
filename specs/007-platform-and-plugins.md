@@ -40,6 +40,13 @@ A window that is covered completely, minimized or not visible gets `Flow::Contin
 
 `system_font` returns the bytes of a common sans-serif font of the system, or nothing.
 
+## Loading
+On Windows a window is black from the moment it appears until the first frame, also when its size changes. It is created hidden, gets a black background brush and is shown then.
+
+`Window::show_picture` puts a small picture of RGBA pixels, top row first, in the middle of the window and paints the rest black. It needs no GPU, so a program can show progress while the device is still being made. Use it only before the first frame is presented. Outside Windows it does nothing.
+
+`Host::start` blocks the window. A program that loads for longer shows its first picture there, makes the `Gpu`, because only the thread of the window may ask for its handle, and moves it to a thread that loads the rest. `Host::frame` shows the progress with `Flow::WaitAtMost` and takes the `Gpu` back.
+
 ## Touch
 `Input::touches` lists up to ten fingers with place, start and movement since the last frame, as parts of the window like `Input::cursor`. A finger stays in the list for the frame in which it is lifted, so a short tap is never missed. The first finger also moves the cursor and holds `Key::Click`, so menus made for a mouse work. Nothing in it is special to iOS.
 

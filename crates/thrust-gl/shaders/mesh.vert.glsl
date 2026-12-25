@@ -7,6 +7,7 @@ layout(location = 5) in vec4 weights;
 
 uniform ivec4 morphs;
 uniform int cascade;
+uniform mat4 lens;
 
 out vec2 surfaceUv;
 out vec3 worldPosition;
@@ -30,7 +31,8 @@ void main() {
     worldNormal = VEIL ? placed.local : placed.normal;
     origin = placed.origin;
     if (SHADOW) {
-        gl_Position = frame.cascades[cascade] * vec4(placed.world, 1.0);
+        vec4 world = vec4(placed.world, 1.0);
+        gl_Position = cascade < 0 ? lens * world : frame.cascades[cascade] * world;
     } else {
         gl_Position = frame.viewProjection * vec4(placed.world, 1.0);
     }

@@ -17,6 +17,8 @@ pub struct Environment {
     pub aurora: f32,
     pub snow: f32,
     pub snowfall: f32,
+    pub rainbow: f32,
+    pub autumn: f32,
 }
 
 pub struct Sky {

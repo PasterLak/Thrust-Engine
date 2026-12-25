@@ -1,4 +1,5 @@
 #include "brushed.slang"
+#include "hair.slang"
 #include "clusters.slang"
 #include "skin_light.slang"
 #include "skin_detail.slang"
@@ -98,6 +99,11 @@ void main(uint3 id: SV_DispatchThreadID) {
         if (layers.coat + layers.sheen > 0.0) {
             kind = layers.sheen > 0.0 ? SHEEN_KIND : COAT_KIND;
             surface.metal = packLayers(surface.metal, layers);
+        } else if (isHair(layers)) {
+            Random dither = Random(id.xy, frame->index, 61);
+            kind = HAIR_KIND;
+            surface.albedo *= strandTone(frame, hit);
+            surface.metal = packStrand(surface.shading, groovesAt(frame, hit, surface.shading), dither.next());
         } else {
             Random dither = Random(id.xy, frame->index, 61);
             float3 along = groovesAt(frame, hit, surface.shading);

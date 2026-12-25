@@ -53,11 +53,11 @@ pub(crate) struct Hands {
 }
 
 impl Hands {
-    pub fn new(headset: &Headset, session: &xr::Session<xr::Vulkan>) -> Result<Self> {
+    pub fn new(headset: &Headset, session: &xr::Session<xr::AnyGraphics>) -> Result<Self> {
         Self::create(headset, session).map_err(failed("controllers"))
     }
 
-    fn create(headset: &Headset, session: &xr::Session<xr::Vulkan>) -> xr::Result<Self> {
+    fn create(headset: &Headset, session: &xr::Session<xr::AnyGraphics>) -> xr::Result<Self> {
         let instance = &headset.instance;
         let sees = instance.supports_hand_tracking(headset.system).unwrap_or(false);
         let trackers = [xr::Hand::LEFT, xr::Hand::RIGHT].map(|hand| {
@@ -155,7 +155,7 @@ impl Hands {
 
     pub fn read(
         &mut self,
-        session: &xr::Session<xr::Vulkan>,
+        session: &xr::Session<xr::AnyGraphics>,
         base: &xr::Space,
         time: xr::Time,
         head: Pose,
@@ -198,7 +198,7 @@ impl Hands {
 
     fn hand(
         &self,
-        session: &xr::Session<xr::Vulkan>,
+        session: &xr::Session<xr::AnyGraphics>,
         base: &xr::Space,
         time: xr::Time,
         side: usize,
@@ -224,7 +224,7 @@ impl Hands {
 
     pub fn pulse(
         &self,
-        session: &xr::Session<xr::Vulkan>,
+        session: &xr::Session<xr::AnyGraphics>,
         side: Side,
         strength: f32,
         seconds: f32,
@@ -240,7 +240,11 @@ impl Hands {
 }
 
 impl Tracker {
-    fn new(instance: &xr::Instance, session: &xr::Session<xr::Vulkan>, hand: xr::Hand) -> xr::Result<Self> {
+    fn new(
+        instance: &xr::Instance,
+        session: &xr::Session<xr::AnyGraphics>,
+        hand: xr::Hand,
+    ) -> xr::Result<Self> {
         let sources = [Source::UNOBSTRUCTED, Source::CONTROLLER];
         if instance.exts().ext_hand_tracking_data_source.is_some()
             && let Ok(raw) = session.create_hand_tracker_with_data_sources(hand, &sources)

@@ -8,12 +8,13 @@ use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use thrust_asset::TextureCoding;
+use thrust_core::math::Mat4;
 use thrust_core::{Error, Result};
 use thrust_platform::{GlContext, GlFlavor};
 use thrust_raster::backend::{BufferKind, BufferUse};
 
-const BLOCKS: [&str; 3] = ["Frame", "Surface", "Lamps"];
-const SAMPLERS: [&str; 10] = [
+const BLOCKS: [&str; 4] = ["Frame", "Surface", "Lamps", "Kinds"];
+const SAMPLERS: [&str; 14] = [
     "albedoMap",
     "armMap",
     "normalMap",
@@ -24,6 +25,10 @@ const SAMPLERS: [&str; 10] = [
     "boneMap",
     "morphMap",
     "sourceMap",
+    "shelterMap",
+    "probeMap",
+    "mirrorMap",
+    "lampShadowMap",
 ];
 const TIMERS: usize = 4;
 const SHOWN_MESSAGES: u32 = 20;
@@ -33,6 +38,7 @@ pub(crate) enum Block {
     Frame,
     Surface,
     Lamps,
+    Kinds,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -47,6 +53,10 @@ pub(crate) enum Unit {
     Bones,
     Morphs,
     Source,
+    Shelter,
+    Probe,
+    Mirror,
+    LampShadow,
 }
 
 pub struct Buffer {
@@ -60,6 +70,9 @@ pub(crate) struct Program {
     cascade: Option<glow::NativeUniformLocation>,
     morphs: Option<glow::NativeUniformLocation>,
     texel: Option<glow::NativeUniformLocation>,
+    board: Option<glow::NativeUniformLocation>,
+    lens: Option<glow::NativeUniformLocation>,
+    paint: Option<glow::NativeUniformLocation>,
 }
 
 pub(crate) struct Target {
@@ -191,6 +204,9 @@ impl Device {
             gl.bind_vertex_array(Some(layout));
             gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
             gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
+            if !can.embedded {
+                gl.enable(glow::TEXTURE_CUBE_MAP_SEAMLESS);
+            }
             if can.timers {
                 for _ in 0..TIMERS {
                     queries.push(gl.create_query().map_err(Error::wrap("gl.memory", "timer"))?);
@@ -303,6 +319,9 @@ impl Device {
                 cascade: gl.get_uniform_location(raw, "cascade"),
                 morphs: gl.get_uniform_location(raw, "morphs"),
                 texel: gl.get_uniform_location(raw, "texel"),
+                board: gl.get_uniform_location(raw, "board"),
+                lens: gl.get_uniform_location(raw, "lens"),
+                paint: gl.get_uniform_location(raw, "paint"),
             })
         }
     }
@@ -315,12 +334,36 @@ impl Device {
         unsafe { self.gl.use_program(Some(program.raw)) };
     }
 
-    pub fn set_cascade(&self, program: &Program, cascade: usize) {
-        unsafe { self.gl.uniform_1_i32(program.cascade.as_ref(), cascade as i32) };
+    pub fn set_cascade(&self, program: &Program, cascade: i32) {
+        unsafe { self.gl.uniform_1_i32(program.cascade.as_ref(), cascade) };
     }
 
     pub fn set_morphs(&self, program: &Program, [x, y, z, w]: [i32; 4]) {
         unsafe { self.gl.uniform_4_i32(program.morphs.as_ref(), x, y, z, w) };
+    }
+
+    pub fn set_board(&self, program: &Program, place: Mat4) {
+        let values = place.to_cols_array();
+        unsafe {
+            self.gl
+                .uniform_matrix_4_f32_slice(program.board.as_ref(), false, &values);
+        }
+    }
+
+    pub fn set_lens(&self, program: &Program, lens: Mat4) {
+        let values = lens.to_cols_array();
+        unsafe {
+            self.gl
+                .uniform_matrix_4_f32_slice(program.lens.as_ref(), false, &values);
+        }
+    }
+
+    pub fn set_paint(&self, program: &Program, [x, y, z]: [[f32; 4]; 3], opacity: f32) {
+        let rows = [x, y, z, [opacity, 0.0, 0.0, 0.0]];
+        unsafe {
+            self.gl
+                .uniform_4_f32_slice(program.paint.as_ref(), rows.as_flattened());
+        }
     }
 
     pub fn set_texel(&self, program: &Program, [x, y, z]: [f32; 3]) {

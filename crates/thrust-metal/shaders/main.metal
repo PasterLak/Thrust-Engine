@@ -34,6 +34,32 @@ struct ScreenOut {
     float2 corner;
 };
 
+struct SpeckOut {
+    float4 position [[position]];
+    float2 corner;
+    float3 glowing;
+    float3 lighted;
+    float opacity;
+    int form [[flat]];
+};
+
+struct Speck {
+    float4 birth;
+    float4 thrown;
+    float4 lit;
+    float4 sort;
+};
+
+struct Lens {
+    float4x4 matrix;
+    int cascade;
+};
+
+struct Paint {
+    float4 rows[3];
+    float opacity;
+};
+
 struct Inputs {
     constant Frame& frame [[buffer(0)]];
     const device Vertex* vertices [[buffer(1)]];
@@ -55,6 +81,10 @@ struct Maps {
     texture2d<float> sky [[texture(3)]];
     depth2d_array<float> shadow [[texture(4)]];
     texture2d<uint, access::read> cells [[texture(5)]];
+    texture2d<float, access::read> shelter [[texture(10)]];
+    texturecube<float> probe [[texture(11)]];
+    texture2d<float> mirror [[texture(12)]];
+    depth2d_array<float> lampShadow [[texture(13)]];
     sampler repeated [[sampler(0)]];
 };
 
@@ -76,37 +106,43 @@ static MeshOut placed(Inputs in, uint vertexId, uint instanceId) {
         joints.weights = float4(influence.weights) / 65535.0;
         joints.morphs = in.actor->morphs;
     }
-    Place::Placed spot = place.placeVertex(in.visible[instanceId], shape, joints);
+    Place::Placed spot = place.placeVertex(PAINTED ? instanceId : in.visible[instanceId], shape, joints);
     MeshOut out;
-    out.position = float4(0.0);
+    out.position = float4(spot.world, 1.0);
     out.uv = source.uv;
-    out.world = spot.world;
-    out.normal = spot.normal;
+    out.world = VEIL ? spot.eye : spot.world;
+    out.normal = VEIL ? spot.local : spot.normal;
     out.origin = spot.origin;
     return out;
 }
 
-static float4 seen(constant Frame& frame, float3 world) {
-    float4 position = frame.viewProjection * float4(world, 1.0);
-    position.z = NEAR * (FAR - position.w) / (FAR - NEAR);
+static float4 reversed(constant Frame& frame, float4 position) {
+    float exact = NEAR * (FAR - position.w) / (FAR - NEAR);
+    position.z = frame.passing.x > 0.0 ? (position.w - position.z) * 0.5 : exact;
     return position;
+}
+
+static float4 seen(constant Frame& frame, float4 world) {
+    return reversed(frame, frame.viewProjection * world);
 }
 
 vertex MeshOut mesh_vertex(Inputs in, uint vertexId [[vertex_id]], uint instanceId [[instance_id]]) {
     MeshOut out = placed(in, vertexId, instanceId);
-    out.position = seen(in.frame, out.world);
+    out.position = seen(in.frame, out.position);
     return out;
 }
 
 vertex DepthOut early_vertex(Inputs in, uint vertexId [[vertex_id]], uint instanceId [[instance_id]]) {
     MeshOut spot = placed(in, vertexId, instanceId);
-    return {seen(in.frame, spot.world), spot.uv};
+    return {seen(in.frame, spot.position), spot.uv};
 }
 
-vertex DepthOut shadow_vertex(Inputs in, constant uint& cascade [[buffer(5)]], uint vertexId [[vertex_id]],
+vertex DepthOut shadow_vertex(Inputs in, constant Lens& lens [[buffer(5)]], uint vertexId [[vertex_id]],
                               uint instanceId [[instance_id]]) {
     MeshOut spot = placed(in, vertexId, instanceId);
-    float4 position = in.frame.cascades[cascade] * float4(spot.world, 1.0);
+    float4x4 matrix = lens.matrix;
+    if (lens.cascade >= 0) matrix = in.frame.cascades[lens.cascade];
+    float4 position = matrix * spot.position;
     position.z = (position.z + position.w) * 0.5;
     return {position, spot.uv};
 }
@@ -118,20 +154,47 @@ vertex ScreenOut screen_vertex(uint vertexId [[vertex_id]]) {
 
 fragment void hole_fragment(DepthOut in [[stage_in]], constant Surface& surface [[buffer(6)]],
                             texture2d<float> albedo [[texture(0)]], sampler repeated [[sampler(0)]]) {
-    Holes holes = {surface, albedo, repeated};
+    Holes holes = {surface, albedo, repeated, true};
     holes.cutHoles(in.uv);
 }
 
-fragment float4 surface_fragment(MeshOut in [[stage_in]], Maps maps) {
-    Shading shading = {maps.frame, upward(maps.frame, in.position), maps.sky, maps.lamps, maps.shadow, maps.cells,
-                       maps.surface, maps.albedo, maps.repeated, maps.arm, maps.normal};
+template <typename Kind>
+static Kind lit(MeshOut in, Maps maps, bool front) {
+    return {maps.frame, upward(maps.frame, in.position), maps.sky, maps.lamps, maps.shadow, maps.cells, maps.shelter,
+            maps.lampShadow, maps.surface, maps.albedo, maps.repeated, front, maps.arm, maps.normal, maps.probe, maps.mirror};
+}
+
+fragment float4 surface_fragment(MeshOut in [[stage_in]], Maps maps, bool front [[front_facing]]) {
+    Shading shading = lit<Shading>(in, maps, front);
     return shading.shadeSurface(in.uv, in.world, in.normal, in.origin);
+}
+
+fragment float4 paint_fragment(MeshOut in [[stage_in]], Maps maps, constant Paint& paint [[buffer(9)]], bool front [[front_facing]]) {
+    Shading shading = lit<Shading>(in, maps, front);
+    return shading.shadePaint(paint.rows[0], paint.rows[1], paint.rows[2], paint.opacity, in.world, in.normal, in.origin);
+}
+
+fragment float4 tint_fragment(MeshOut in [[stage_in]], Maps maps, bool front [[front_facing]]) {
+    Glass glass = lit<Glass>(in, maps, front);
+    return glass.shadeTint(in.world, in.normal);
+}
+
+fragment float4 glass_fragment(MeshOut in [[stage_in]], Maps maps, bool front [[front_facing]]) {
+    Glass glass = lit<Glass>(in, maps, front);
+    return glass.shadeGlass(in.world, in.normal);
+}
+
+fragment float4 veil_fragment(MeshOut in [[stage_in]], Maps maps, bool front [[front_facing]]) {
+    Veil veil = {maps.frame, upward(maps.frame, in.position), maps.sky, maps.surface, maps.albedo, maps.repeated, front};
+    return veil.shadeVeil(in.uv, in.world, in.normal);
 }
 
 fragment float4 water_fragment(MeshOut in [[stage_in]], constant Frame& frame [[buffer(0)]], constant Lamps& lamps [[buffer(7)]],
                                texture2d<float> sky [[texture(3)]], depth2d_array<float> shadow [[texture(4)]],
-                               texture2d<uint, access::read> cells [[texture(5)]]) {
-    Water water = {frame, upward(frame, in.position), sky, lamps, shadow, cells};
+                               texture2d<uint, access::read> cells [[texture(5)]],
+                               texture2d<float, access::read> shelter [[texture(10)]],
+                               depth2d_array<float> lampShadow [[texture(13)]]) {
+    Water water = {frame, upward(frame, in.position), sky, lamps, shadow, cells, shelter, lampShadow};
     return water.shadeWater(in.uv, in.world);
 }
 
@@ -143,4 +206,35 @@ fragment float4 sky_fragment(ScreenOut in [[stage_in]], constant Frame& frame [[
 fragment float4 copy_fragment(ScreenOut in [[stage_in]], constant float4& texel [[buffer(8)]], texture2d<float> source [[texture(9)]]) {
     Copy copy = {source};
     return copy.copyPicture(float2(in.corner.x * 0.5 + 0.5, 0.5 - in.corner.y * 0.5), texel.xy, texel.z);
+}
+
+fragment float4 overlay_fragment(ScreenOut in [[stage_in]], texture2d<float> source [[texture(9)]]) {
+    Copy copy = {source};
+    return copy.overlayTexel(in.corner * 0.5 + 0.5);
+}
+
+vertex ScreenOut board_vertex(uint vertexId [[vertex_id]], constant Frame& frame [[buffer(0)]], constant float4x4& board [[buffer(11)]]) {
+    float2 corner = float2(vertexId & 1, vertexId >> 1);
+    return {reversed(frame, board * float4(corner - 0.5, 0.0, 1.0)), corner};
+}
+
+fragment float4 board_fragment(ScreenOut in [[stage_in]], constant Frame& frame [[buffer(0)]], constant float4& texel [[buffer(8)]],
+                               texture2d<float> source [[texture(9)]]) {
+    Board board = {frame, source};
+    return board.shadeBoard(in.corner, texel.x);
+}
+
+vertex SpeckOut speck_vertex(uint vertexId [[vertex_id]], uint instanceId [[instance_id]], constant Frame& frame [[buffer(0)]],
+                             constant Kinds& kinds [[buffer(10)]], const device Speck* specks [[buffer(12)]]) {
+    Speck speck = specks[instanceId];
+    float2 corner = float2(vertexId & 1, vertexId >> 1) * 2.0 - 1.0;
+    Flight flight = {frame, kinds};
+    Flight::Flown flown = flight.fly(speck.birth, speck.thrown, speck.lit, speck.sort, corner);
+    float4 position = flown.shown ? seen(frame, float4(flown.world, 1.0)) : float4(0.0, 0.0, 2.0, 1.0);
+    return {position, corner, flown.glowing, flown.lighted, flown.opacity, flown.form};
+}
+
+fragment float4 speck_fragment(SpeckOut in [[stage_in]], constant Frame& frame [[buffer(0)]], texture2d<float> sky [[texture(3)]]) {
+    Specks specks = {frame, upward(frame, in.position), sky};
+    return specks.shadeSpeck(in.corner, in.glowing, in.lighted, in.opacity, in.form);
 }

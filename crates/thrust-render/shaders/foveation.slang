@@ -23,9 +23,9 @@ uint2 litPixel(Frame* frame, uint2 pixel) {
 bool takePixel(Frame* frame, inout uint2 pixel) {
     bool coarse = push.stepSize == 2;
     if (coarse) pixel *= 2;
-    if (any(pixel >= frame->size) || isCoarse(frame, pixel) != coarse) return false;
-    if (coarse) pixel = litPixel(frame, pixel);
-    return !isShared(frame, pixel);
+    bool taken = all(pixel < frame->size) && isCoarse(frame, pixel) == coarse;
+    if (taken && coarse) pixel = litPixel(frame, pixel);
+    return taken && !isShared(frame, pixel);
 }
 
 void keepLight(Frame* frame, uint2 pixel, float4 light) {

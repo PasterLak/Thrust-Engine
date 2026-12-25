@@ -1,4 +1,5 @@
 #include "brushed.slang"
+#include "hair.slang"
 #include "lens_common.slang"
 #include "panes.slang"
 #include "lights.slang"
@@ -37,6 +38,7 @@ float3 sunLight(Frame* frame, Surface surface, float3 direction, bool foliage, f
     visible *= cloudShadow(frame, surface.position);
     float facing = dot(surface.shading, key);
     float3 base = surface.albedo * (1.0 - surface.metal);
+    if (grooves.strength > HAIR_LAYER) return frame->lightColor * visible * hairLight(grooves.along, surface.shading, -direction, key, surface.albedo, surface.roughness);
     if (foliage) {
         float toward = pow(saturate(dot(direction, key)), 5.0);
         float3 tint = saturate(surface.albedo * float3(1.55, 1.7, 0.7) + surface.albedo.g * float3(0.12, 0.1, 0.0));
@@ -62,6 +64,7 @@ float3 layerSun(Frame* frame, Surface surface, float3 direction, float coat, flo
     if (dot(surface.normal, key) <= 0.0) return float3(0.0);
     float3 origin = offsetOrigin(surface.position, surface.normal, 1.0);
     float visible = sunVisibility(frame, origin, coneDirection(key, frame->lightAngle, random.next2()), 900.0, random) * cloudShadow(frame, surface.position);
+    if (visible > 0.0) visible *= volumeShadow(frame, surface.position, key, random.next());
     float3 soft = fuzz * (saturate(dot(surface.shading, key)) * sheenShape(surface.shading, -direction, key));
     return frame->lightColor * visible * (coat * coatShine(surface.shading, -direction, key) + soft);
 }
@@ -145,6 +148,11 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
                 float3 along = groovesAt(frame, hit, surface.shading);
                 if (layers.brushed < 0.0) along = cross(surface.shading, along);
                 grooves = { along, cross(surface.shading, along), round(abs(layers.brushed) * 7.0) / 7.0 * 0.95 };
+                if (isHair(layers)) {
+                    grooves.strength = layers.brushed;
+                    surface.albedo *= strandTone(frame, hit);
+                    foliage = true;
+                }
             }
             float facing = saturate(-dot(surface.shading, direction));
             over = coatShare(layers.coat, facing);
@@ -198,7 +206,7 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
         }
     }
     sum = applyFog(frame, sum, first, distance);
-    sum = addVolumes(frame, sum, eye, first, distance, random.next());
+    sum = addVolumes(frame, sum, eye, first, distance, random.next(), frame->volumeCount);
     if ((frame->features & USE_VOLUME) != 0) {
         float4 fog = sampleFog(frame->fogSum, uv, fogSlice(min(distance, FOG_FAR)) - 1.0);
         sum = sum * fog.a + fog.rgb;

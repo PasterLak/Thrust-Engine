@@ -1,12 +1,15 @@
 use crate::quality::Quality;
 use crate::renderer::RendererConfig;
 use thrust_asset::{TextureCoding, TextureKind};
-use thrust_core::{Error, Result};
+use thrust_core::math::Mat4;
+use thrust_core::{Error, HostLayer, Result};
 
+pub use crate::decals::Paint;
 pub use crate::frame::{CASCADES, FAR, Frame, FrameData, NEAR};
 pub use crate::lamps::{CELLS, LampData};
 pub use crate::materials::{Layer, Look, SurfaceData};
 pub use crate::meshes::{Batch, INDEX, INFLUENCE, Part, VERTEX};
+pub use crate::particles::{KindData, Speck};
 pub use crate::passes::{Step, Target};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -62,6 +65,25 @@ pub struct Limits {
     pub hides_covered: bool,
     pub exact_timer: bool,
     pub studio: bool,
+    pub shelter: bool,
+    pub effects: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Aim {
+    pub eye: usize,
+    pub eyes: usize,
+    pub layer: Option<HostLayer>,
+}
+
+impl Aim {
+    pub fn is_first(&self) -> bool {
+        self.eye == 0
+    }
+
+    pub fn is_last(&self) -> bool {
+        self.eye + 1 >= self.eyes
+    }
 }
 
 pub trait Backend: Sized {
@@ -102,8 +124,28 @@ pub trait Backend: Sized {
     fn set_material(&mut self, frame: &Frame<Self>, step: Step, material: u32);
     fn draw_batch(&mut self, frame: &Frame<Self>, step: Step, batch: &Batch);
     fn draw_sky(&mut self);
+    fn mirror_size(&self) -> [u32; 2] {
+        self.inner()
+    }
+    fn set_lens(&mut self, _lens: Mat4) {}
+    fn set_paint(&mut self, _frame: &Frame<Self>, _paint: &Paint) {}
+    fn draw_painted(&mut self, _frame: &Frame<Self>, _part: &Part, _instance: u32) {}
+    fn draw_particles(&mut self, _specks: &Self::Buffer, _kinds: &Self::Buffer, _count: u32) {}
+    fn draw_board(&mut self, _picture: &Self::Texture, _place: Mat4, _opacity: f32) {}
     fn end_target(&mut self);
     fn end_drawing(&mut self) -> Result<()>;
+    fn aim(&mut self, aim: Aim) -> Result<()> {
+        if aim.eyes < 2 && aim.layer.is_none() {
+            return Ok(());
+        }
+        Err(Error::new("raster.eyes", "this renderer draws one eye"))
+    }
+    fn stand_in_layers(&mut self) -> Result<[HostLayer; 2]> {
+        Err(Error::new("raster.eyes", "this renderer draws one eye"))
+    }
+    fn read_layer(&mut self, _: HostLayer) -> Result<Vec<u8>> {
+        Err(Error::new("raster.eyes", "this renderer draws one eye"))
+    }
     fn show_overlay(&mut self, _: Option<([u32; 2], &[u8])>) -> Result<()> {
         Err(Error::new("raster.overlay", "this renderer has no overlay"))
     }

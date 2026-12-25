@@ -34,6 +34,7 @@ fn painted<C: thrust_raster::Canvas>(context: C::Context, font: Vec<u8>) -> thru
 
 #[cfg(target_os = "macos")]
 fn main() -> thrust_core::Result<()> {
+    use support::gallery;
     use support::layers::{balls, shot};
     use support::scene::{Shot, shots, village, write_textures};
     use support::{Stage, cache, difference};
@@ -68,6 +69,7 @@ fn main() -> thrust_core::Result<()> {
             }
             output.push(stage.picture(&format!("{}-{name}", shot.name))?);
         }
+        output.extend(gallery::pictures(&mut stage, name)?);
         stage.finish()?;
         Ok(output)
     }
@@ -85,16 +87,15 @@ fn main() -> thrust_core::Result<()> {
     let context = MetalContext::offscreen(MetalConfig::default())?;
     let new = pictures(Stage::<Metal>::new(folder, context, quality)?, "metal")?;
     let mut worst = 0.0f32;
-    let names = shots().into_iter().chain(extra().map(|(shot, _)| shot));
-    for ((shot, old), new) in names.zip(&old).zip(&new) {
+    let shots = shots().into_iter().chain(extra().map(|(shot, _)| shot));
+    let names: Vec<&str> = shots.map(|shot| shot.name).chain(gallery::NAMES).collect();
+    for ((name, old), new) in names.iter().zip(&old).zip(&new) {
         let away = difference(old, new);
-        println!(
-            "{}: mean difference of 16 pixel tiles {away:.2} of 255",
-            shot.name
-        );
+        println!("{name}: mean difference of 16 pixel tiles {away:.2} of 255");
         worst = worst.max(away);
     }
-    let shown = difference(&new[new.len() - 2], &new[new.len() - 1]);
+    let layered = names.len() - gallery::NAMES.len();
+    let shown = difference(&new[layered - 2], &new[layered - 1]);
     println!("layers change the picture by {shown:.2}");
     if shown < 0.5 {
         return Err(Error::new("compare.layers", "material layers are not drawn"));

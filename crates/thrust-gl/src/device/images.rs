@@ -1,8 +1,9 @@
 use super::{Device, SAMPLERS, Target, Unit};
 use crate::texture::{Texture, form};
 use glow::HasContext;
-use thrust_core::{Error, Result};
-use thrust_raster::backend::{Filter, TextureLayout};
+use std::num::NonZeroU32;
+use thrust_core::{Error, HostLayer, Result};
+use thrust_raster::backend::{Filter, Pixels, TextureLayout};
 
 impl Device {
     pub fn texture(&self, layout: TextureLayout) -> Result<Texture> {
@@ -193,6 +194,95 @@ impl Device {
         })
     }
 
+    pub fn cube(&self, side: u32, levels: u32) -> Result<Texture> {
+        let target = glow::TEXTURE_CUBE_MAP;
+        let gl = &self.gl;
+        let levels = levels.max(1);
+        let form = form(Pixels::Rgba8);
+        let raw = unsafe {
+            let raw = gl.create_texture().map_err(Error::wrap("gl.memory", "cube"))?;
+            gl.bind_texture(target, Some(raw));
+            let set = |name, value: u32| gl.tex_parameter_i32(target, name, value as i32);
+            set(glow::TEXTURE_MIN_FILTER, glow::LINEAR_MIPMAP_LINEAR);
+            set(glow::TEXTURE_MAG_FILTER, glow::LINEAR);
+            set(glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE);
+            set(glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE);
+            set(glow::TEXTURE_WRAP_R, glow::CLAMP_TO_EDGE);
+            set(glow::TEXTURE_MAX_LEVEL, levels - 1);
+            for face in 0..6 {
+                for level in 0..levels {
+                    let side = (side >> level) as i32;
+                    gl.tex_image_2d(
+                        glow::TEXTURE_CUBE_MAP_POSITIVE_X + face,
+                        level as i32,
+                        form.internal as i32,
+                        side,
+                        side,
+                        0,
+                        form.format,
+                        form.kind,
+                        glow::PixelUnpackData::Slice(None),
+                    );
+                }
+            }
+            raw
+        };
+        self.check("cube")?;
+        Ok(Texture {
+            raw,
+            target,
+            pixels: Pixels::Rgba8,
+            size: [side; 2],
+            bytes: Pixels::Rgba8.bytes_before([side; 2], levels) * 6,
+        })
+    }
+
+    pub fn probe_target(&self, cube: &Texture, side: u32) -> Result<Target> {
+        let gl = &self.gl;
+        let failed = || Error::wrap("gl.memory", "probe target");
+        let (framebuffer, depth) = unsafe {
+            let framebuffer = gl.create_framebuffer().map_err(failed())?;
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
+            let depth = gl.create_renderbuffer().map_err(failed())?;
+            gl.bind_renderbuffer(glow::RENDERBUFFER, Some(depth));
+            let size = side as i32;
+            gl.renderbuffer_storage(glow::RENDERBUFFER, glow::DEPTH_COMPONENT24, size, size);
+            let place = glow::DEPTH_ATTACHMENT;
+            gl.framebuffer_renderbuffer(glow::FRAMEBUFFER, place, glow::RENDERBUFFER, Some(depth));
+            (framebuffer, depth)
+        };
+        let target = Target {
+            framebuffer,
+            renderbuffers: vec![depth],
+            bytes: side as usize * side as usize * 4,
+        };
+        self.aim_at_face(&target, cube, 0);
+        self.complete()?;
+        Ok(target)
+    }
+
+    pub fn aim_at_face(&self, target: &Target, cube: &Texture, face: usize) {
+        unsafe {
+            self.gl
+                .bind_framebuffer(glow::FRAMEBUFFER, Some(target.framebuffer));
+            self.gl.framebuffer_texture_2d(
+                glow::FRAMEBUFFER,
+                glow::COLOR_ATTACHMENT0,
+                glow::TEXTURE_CUBE_MAP_POSITIVE_X + face as u32,
+                Some(cube.raw),
+                0,
+            );
+        }
+    }
+
+    pub fn shrink(&self, texture: &Texture) {
+        unsafe {
+            self.gl.active_texture(glow::TEXTURE0 + SAMPLERS.len() as u32);
+            self.gl.bind_texture(texture.target, Some(texture.raw));
+            self.gl.generate_mipmap(texture.target);
+        }
+    }
+
     pub fn shadow_target(&self, map: &Texture, layer: u32) -> Result<Target> {
         let framebuffer = unsafe {
             let framebuffer = self
@@ -205,6 +295,32 @@ impl Device {
                 .framebuffer_texture_layer(glow::FRAMEBUFFER, place, Some(map.raw), 0, layer as i32);
             self.gl.draw_buffers(&[glow::NONE]);
             self.gl.read_buffer(glow::NONE);
+            framebuffer
+        };
+        self.complete()?;
+        Ok(Target {
+            framebuffer,
+            renderbuffers: Vec::new(),
+            bytes: 0,
+        })
+    }
+
+    pub fn layer_target(&self, picture: HostLayer) -> Result<Target> {
+        let number = NonZeroU32::new(picture.image);
+        let raw = number.ok_or_else(|| Error::new("gl.limit", "a layer without an image"))?;
+        let framebuffer = unsafe {
+            let framebuffer = self
+                .gl
+                .create_framebuffer()
+                .map_err(Error::wrap("gl.memory", "eye target"))?;
+            self.gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
+            self.gl.framebuffer_texture_layer(
+                glow::FRAMEBUFFER,
+                glow::COLOR_ATTACHMENT0,
+                Some(glow::NativeTexture(raw)),
+                0,
+                picture.layer as i32,
+            );
             framebuffer
         };
         self.complete()?;

@@ -12,6 +12,8 @@ static const uint USE_EDGES = 64;
 static const uint USE_MORE_RAYS = 128;
 static const uint USE_RECONSTRUCTION = 256;
 static const uint USE_RESAMPLING = 512;
+static const uint USE_KEPT_BOUNCE = 1024;
+static const uint USE_GLASS = 2048;
 static const float FAR = 20000.0;
 
 struct Vertex {
@@ -313,6 +315,13 @@ struct VolumeRecord {
     float puffs;
 };
 
+struct Stirrer {
+    float3 place;
+    float radius;
+    float3 earlier;
+    float padding;
+};
+
 struct Influence {
     uint2 binds;
     uint2 weights;
@@ -478,6 +487,14 @@ struct Frame {
     uint pane;
     uint parallel;
     Frame* firstEye;
+    uint ripples[2];
+    float2 rippleCenter;
+    float2 rippleBefore;
+    Stirrer* stirrers;
+    uint stirrerCount;
+    uint plumeCount;
+    float rainbow;
+    float autumn;
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;
@@ -576,6 +593,7 @@ static const uint FLAG_PACKED = 1u << 23;
 static const uint FLAG_LAYERED = 1u << 21;
 static const uint FLAG_SCREEN = 1u << 22;
 static const uint FLAG_GLASS = 1u << 30;
+static const uint FLAG_TURNS = 1u << 31;
 static const uint FLAG_GLOW = 1u << 24;
 static const uint FLAG_INK = 1u << 25;
 static const uint FLAG_PIT = 1u << 26;

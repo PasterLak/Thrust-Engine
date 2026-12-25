@@ -11,7 +11,10 @@ use glutin::surface::{GlSurface, Surface, SurfaceAttributesBuilder, SwapInterval
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
 use std::ffi::{CStr, c_void};
 use std::num::NonZeroU32;
+use std::rc::Rc;
 use thrust_core::{Error, Result};
+
+const OLDEST: [u32; 2] = [3, 3];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum GlFlavor {
@@ -26,13 +29,14 @@ pub struct GlConfig {
     pub vertical_sync: bool,
 }
 
+#[derive(Clone)]
 pub struct GlContext {
-    surface: Option<Surface<WindowSurface>>,
-    context: PossiblyCurrentContext,
+    surface: Option<Rc<Surface<WindowSurface>>>,
+    context: Rc<PossiblyCurrentContext>,
     display: Display,
     flavor: GlFlavor,
     size: [u32; 2],
-    _owner: Owner,
+    _owner: Rc<Owner>,
 }
 
 enum Owner {
@@ -51,6 +55,7 @@ fn sides(size: [u32; 2]) -> [NonZeroU32; 2] {
 fn create(
     display: &Display,
     config: GlConfig,
+    [major, minor]: [u32; 2],
     window: Option<RawWindowHandle>,
 ) -> Result<(Config, NotCurrentContext)> {
     let mut template = ConfigTemplateBuilder::new()
@@ -61,7 +66,7 @@ fn create(
         None => template.with_surface_type(glutin::config::ConfigSurfaceTypes::empty()),
     };
     let api = match config.flavor {
-        GlFlavor::Desktop => ContextApi::OpenGl(Some(Version::new(3, 3))),
+        GlFlavor::Desktop => ContextApi::OpenGl(Some(Version::new(major as u8, minor as u8))),
         GlFlavor::Embedded => ContextApi::Gles(Some(Version::new(3, 0))),
     };
     let attributes = ContextAttributesBuilder::new()
@@ -87,18 +92,28 @@ impl GlContext {
         let owner = Owner::Shown {
             _window: window.clone(),
         };
-        Self::on_window(raw, display, window.size(), config, owner)
+        Self::on_window(raw, display, window.size(), (config, OLDEST), owner)
     }
 
     pub fn offscreen(config: GlConfig) -> Result<Self> {
-        hidden::context(config)
+        hidden::context(config, OLDEST)
+    }
+
+    pub fn offscreen_with(config: GlConfig, version: [u32; 2]) -> Result<Self> {
+        hidden::context(config, version)
+    }
+
+    #[cfg(windows)]
+    pub fn native(&self) -> Result<[*const c_void; 2]> {
+        self.make_current()?;
+        Ok(hidden::current())
     }
 
     fn on_window(
         window: RawWindowHandle,
         display: RawDisplayHandle,
         size: [u32; 2],
-        config: GlConfig,
+        (config, version): (GlConfig, [u32; 2]),
         owner: Owner,
     ) -> Result<Self> {
         #[cfg(windows)]
@@ -108,7 +123,7 @@ impl GlContext {
         #[cfg(not(any(windows, target_os = "macos")))]
         let preference = DisplayApiPreference::Egl;
         let display = unsafe { Display::new(display, preference) }.map_err(failed("display"))?;
-        let (chosen, context) = create(&display, config, Some(window))?;
+        let (chosen, context) = create(&display, config, version, Some(window))?;
         let [width, height] = sides(size);
         let attributes = SurfaceAttributesBuilder::<WindowSurface>::new().build(window, width, height);
         let surface =
@@ -121,12 +136,12 @@ impl GlContext {
         };
         let _ = surface.set_swap_interval(&context, interval);
         Ok(Self {
-            surface: Some(surface),
-            context,
+            surface: Some(Rc::new(surface)),
+            context: Rc::new(context),
             display,
             flavor: config.flavor,
             size,
-            _owner: owner,
+            _owner: Rc::new(owner),
         })
     }
 
@@ -135,7 +150,7 @@ impl GlContext {
     }
 
     pub fn has_window(&self) -> bool {
-        matches!(self._owner, Owner::Shown { .. })
+        matches!(*self._owner, Owner::Shown { .. })
     }
 
     pub fn function(&self, name: &CStr) -> *const c_void {
@@ -195,6 +210,16 @@ mod hidden {
         fn DestroyWindow(window: *mut c_void) -> i32;
     }
 
+    #[link(name = "opengl32")]
+    unsafe extern "system" {
+        fn wglGetCurrentDC() -> *const c_void;
+        fn wglGetCurrentContext() -> *const c_void;
+    }
+
+    pub fn current() -> [*const c_void; 2] {
+        unsafe { [wglGetCurrentDC(), wglGetCurrentContext()] }
+    }
+
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn GetModuleHandleW(name: *const u16) -> *mut c_void;
@@ -208,7 +233,7 @@ mod hidden {
         }
     }
 
-    pub fn context(config: GlConfig) -> Result<GlContext> {
+    pub fn context(config: GlConfig, version: [u32; 2]) -> Result<GlContext> {
         let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
         let none = ptr::null_mut();
         let instance = unsafe { GetModuleHandleW(ptr::null()) };
@@ -237,7 +262,7 @@ mod hidden {
         window.hinstance = NonZeroIsize::new(instance as isize);
         let window = RawWindowHandle::Win32(window);
         let display = RawDisplayHandle::Windows(WindowsDisplayHandle::new());
-        GlContext::on_window(window, display, [16, 16], config, owner)
+        GlContext::on_window(window, display, [16, 16], (config, version), owner)
     }
 
     pub fn make_current(_: &PossiblyCurrentContext) -> Result<()> {
@@ -252,11 +277,12 @@ mod hidden {
     use glutin::display::{Display, DisplayApiPreference};
     use objc2::MainThreadMarker;
     use raw_window_handle::{AppKitDisplayHandle, RawDisplayHandle};
+    use std::rc::Rc;
     use thrust_core::{Error, Result};
 
     pub struct Anchor;
 
-    pub fn context(config: GlConfig) -> Result<GlContext> {
+    pub fn context(config: GlConfig, version: [u32; 2]) -> Result<GlContext> {
         if MainThreadMarker::new().is_none() {
             return Err(Error::new(
                 "gl.context",
@@ -266,18 +292,18 @@ mod hidden {
         let system = RawDisplayHandle::AppKit(AppKitDisplayHandle::new());
         let display =
             unsafe { Display::new(system, DisplayApiPreference::Cgl) }.map_err(failed("display"))?;
-        let (_, context) = create(&display, config, None)?;
+        let (_, context) = create(&display, config, version, None)?;
         let context = match context {
             NotCurrentContext::Cgl(context) => context.make_current_surfaceless(),
         }
         .map_err(failed("make current"))?;
         Ok(GlContext {
             surface: None,
-            context: PossiblyCurrentContext::Cgl(context),
+            context: Rc::new(PossiblyCurrentContext::Cgl(context)),
             display,
             flavor: config.flavor,
             size: [0; 2],
-            _owner: Owner::Hidden { _anchor: Anchor },
+            _owner: Rc::new(Owner::Hidden { _anchor: Anchor }),
         })
     }
 
@@ -296,29 +322,30 @@ mod hidden {
     use glutin::api::egl::{device::Device, display::Display as EglDisplay};
     use glutin::context::{NotCurrentContext, PossiblyCurrentContext};
     use glutin::display::Display;
+    use std::rc::Rc;
     use thrust_core::{Error, Result};
 
     pub struct Anchor;
 
-    pub fn context(config: GlConfig) -> Result<GlContext> {
+    pub fn context(config: GlConfig, version: [u32; 2]) -> Result<GlContext> {
         let device = Device::query_devices()
             .map_err(failed("devices"))?
             .next()
             .ok_or_else(|| Error::new("gl.context", "no device"))?;
         let display = unsafe { EglDisplay::with_device(&device, None) }.map_err(failed("display"))?;
         let display = Display::Egl(display);
-        let (_, context) = create(&display, config, None)?;
+        let (_, context) = create(&display, config, version, None)?;
         let context = match context {
             NotCurrentContext::Egl(context) => context.make_current_surfaceless(),
         }
         .map_err(failed("make current"))?;
         Ok(GlContext {
             surface: None,
-            context: PossiblyCurrentContext::Egl(context),
+            context: Rc::new(PossiblyCurrentContext::Egl(context)),
             display,
             flavor: config.flavor,
             size: [0; 2],
-            _owner: Owner::Hidden { _anchor: Anchor },
+            _owner: Rc::new(Owner::Hidden { _anchor: Anchor }),
         })
     }
 

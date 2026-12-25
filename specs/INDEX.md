@@ -30,7 +30,8 @@
 | 027 | 027-shared-raster.md | What OpenGL and Metal share: passes, shader formulas, render scale. How to add a feature once |
 | 028 | 028-panes.md | split screen, maps with an orthographic lens, camera pictures on materials |
 | 029 | 029-sheet.md | sprites, shapes and text over the picture, drawn on the GPU |
-| 030 | 030-traced-metal.md | the ray traced renderer on Macs and iPhones |
+| 030 | 030-hair.md | hair, fur and wool made of strands |
+| 031 | 031-traced-metal.md | the ray traced renderer on Macs and iPhones |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

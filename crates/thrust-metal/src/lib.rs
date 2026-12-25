@@ -3,19 +3,22 @@
 mod backend;
 mod canvas;
 mod context;
+mod extras;
 mod formats;
 mod pass;
 mod pipelines;
 mod recorder;
 mod targets;
+mod transfer;
 
 pub use backend::Metal;
 pub use canvas::MetalCanvas;
 pub use context::{MetalConfig, MetalContext};
 pub use thrust_raster::{
-    Actor, Environment, FrameStats, Instance, LightSource, Material, MaterialFlags, MemoryUse, Motion,
-    Quality, RendererConfig, Room, SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, View,
-    Visibility,
+    Actor, Beam, Board, Burst, Decal, Environment, Eyes, FrameStats, Haze, Impact, Instance, Lamp,
+    LightSource, Material, MaterialFlags, MemoryUse, Motion, Overlay, ParticleKind, ParticleRoom,
+    ParticleShape, Quality, RendererConfig, Room, SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin,
+    SkinPart, Studio, View, Visibility,
 };
 
 pub type Painter = thrust_raster::Painter<MetalCanvas>;

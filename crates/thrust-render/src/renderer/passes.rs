@@ -28,7 +28,7 @@ pub(super) fn images<const N: usize>(ids: [ImageId; N]) -> [Resource; N] {
 
 pub(super) struct Declaring<'a> {
     pub graph: &'a mut Graph<Work>,
-    pub world: [Resource; 10 + MAX_PANES],
+    pub world: [Resource; 11 + MAX_PANES],
 }
 
 impl Declaring<'_> {
@@ -65,6 +65,10 @@ impl Renderer {
         self.declare_raster(&mut graph, frame);
         let targets = &self.targets;
         let waves = targets.sea.map_or([targets.shelter; 3], |sea| sea.waves);
+        let ripples = self
+            .ripples
+            .as_ref()
+            .map_or(targets.shelter, |ripples| ripples.images()[0]);
         let [animated, previous] = self.scene.as_ref().map_or([Resource::Scene; 2], |scene| {
             [scene.animated, scene.previous].map(Resource::Buffer)
         });
@@ -84,6 +88,7 @@ impl Renderer {
                 image(waves[0]),
                 image(waves[1]),
                 image(waves[2]),
+                image(ripples),
                 screens[0],
                 screens[1],
                 screens[2],
@@ -170,6 +175,7 @@ impl Renderer {
         let (t, push, complete) = (&self.targets, plain(frame), data.reset != 0);
         if let Some(sea) = &t.sea {
             declare_sea(declaring, sea, push);
+            self.declare_ripples(declaring, push);
         }
         declaring
             .compute("shelter", Shader::Shelter, push, t.shelter_groups(complete))
@@ -268,6 +274,7 @@ impl Renderer {
             .reads(Usage::Compute, &images([depth, normals, f.material, f.motion]))
             .reads(Usage::Compute, &old)
             .reads(Usage::Compute, &[exposure])
+            .writes(Usage::Compute, self.kept_light().as_slice())
             .writes(Usage::Compute, &[image(f.light)]);
         if let Some(reservoirs) = &self.reservoirs {
             lighting
@@ -283,6 +290,7 @@ impl Renderer {
                 .reads(Usage::Compute, &images([depth, normals, f.material, f.motion]))
                 .reads(Usage::Compute, &old)
                 .reads(Usage::Compute, &[exposure])
+                .writes(Usage::Compute, self.kept_light().as_slice())
                 .writes(Usage::Compute, &[image(f.light)]);
         }
         declaring
@@ -338,11 +346,7 @@ impl Renderer {
             source: light.slot(),
             ..push
         };
-        let kept = self
-            .scene
-            .as_ref()
-            .and_then(|scene| scene.kept_light)
-            .map(Resource::Buffer);
+        let kept = self.kept_light();
         let compose = declaring
             .tracing("compose", Shader::Compose, lit, size)
             .reads(

@@ -17,8 +17,11 @@ using mat4 = float4x4;
 #define dFdx dfdx
 #define dFdy dfdy
 #define inversesqrt rsqrt
-#define frontFacing true
 #define floatBitsToUint as_type<uint>
+
+static float atan(float y, float x) {
+    return atan2(y, x);
+}
 
 constant bool SKINNED [[function_constant(0)]];
 constant bool CUTOUT [[function_constant(1)]];
@@ -27,8 +30,13 @@ constant int CASCADES [[function_constant(3)]];
 constant int SHADOW_TAPS [[function_constant(4)]];
 constant int LAMP_LAYERS [[function_constant(5)]];
 constant bool LAYERED [[function_constant(6)]];
-constant bool STUDIO = false;
-constant bool VEIL = false;
+constant bool STUDIO [[function_constant(7)]];
+constant bool VEIL [[function_constant(8)]];
+constant bool SHELTER [[function_constant(9)]];
+constant bool REFLECTIONS [[function_constant(10)]];
+constant bool MIRRORS [[function_constant(11)]];
+constant bool LAMP_SHADOWS [[function_constant(12)]];
+constant bool PAINTED [[function_constant(13)]];
 
 constant float NEAR = 0.1;
 constant float FAR = 6000.0;

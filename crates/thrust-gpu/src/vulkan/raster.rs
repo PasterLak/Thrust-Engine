@@ -14,6 +14,7 @@ impl Gpu {
         if self.context.mesh.is_none() {
             return Err(missing());
         }
+        self.progress.expect(1);
         let device = &self.context.device;
         let module = |code: &[u32]| {
             let info = vk::ShaderModuleCreateInfo::default().code(code);
@@ -89,6 +90,7 @@ impl Gpu {
         for module in modules {
             unsafe { device.destroy_shader_module(module, None) };
         }
+        self.progress.finish_one();
         Ok(created.map_err(|(_, error)| failed("create mesh pipeline")(error))?[0])
     }
 

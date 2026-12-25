@@ -59,8 +59,8 @@ float3 flameLight(Frame* frame, VolumeRecord volume, float3 p, out float heat) {
     return volume.glow * (color * (heat * (0.7 + 0.5 * hot)) + float3(1.0, 0.1, 0.008) * (bed * 0.8)) / volume.radius;
 }
 
-float3 addVolumes(Frame* frame, float3 color, float3 origin, float3 direction, float distance, float dither) {
-    if (STUDIO || frame->volumeCount == 0) return color;
+float3 addVolumes(Frame* frame, float3 color, float3 origin, float3 direction, float distance, float dither, uint count) {
+    if (STUDIO || count == 0) return color;
     static const float FEWEST = 14.0;
     static const float MOST = 40.0;
     float3 inverse = 1.0 / (abs(direction) < 1e-5 ? float3(1e-5) : direction);
@@ -69,7 +69,7 @@ float3 addVolumes(Frame* frame, float3 color, float3 origin, float3 direction, f
     bool prepared = false;
     float3 glow = float3(0.0);
     float kept = 1.0;
-    for (uint i = 0; i < frame->volumeCount && kept > 0.01; i++) {
+    for (uint i = 0; i < count && kept > 0.01; i++) {
         float3 a = (frame->volumes[i].low - origin) * inverse;
         float3 b = (frame->volumes[i].high - origin) * inverse;
         float3 first = min(a, b);
@@ -134,6 +134,29 @@ float3 addVolumes(Frame* frame, float3 color, float3 origin, float3 direction, f
         }
     }
     return color * kept + glow;
+}
+
+float volumeShadow(Frame* frame, float3 position, float3 direction, float dither) {
+    if (STUDIO || frame->plumeCount == 0) return 1.0;
+    static const int STEPS = 6;
+    float3 inverse = 1.0 / (abs(direction) < 1e-5 ? float3(1e-5) : direction);
+    float depth = 0.0;
+    for (uint i = 0; i < frame->plumeCount; i++) {
+        float3 a = (frame->volumes[i].low - position) * inverse;
+        float3 b = (frame->volumes[i].high - position) * inverse;
+        float3 first = min(a, b);
+        float3 last = max(a, b);
+        float near = max(max(first.x, first.y), max(first.z, 0.0));
+        float far = min(min(last.x, last.y), last.z);
+        if (near >= far || frame->volumes[i].flame > 0.0) continue;
+        VolumeRecord volume = frame->volumes[i];
+        float stride = (far - near) / float(STEPS);
+        for (int step = 0; step < STEPS; step++) {
+            float height;
+            depth += volumeDensity(frame, volume, position + direction * (near + (float(step) + dither) * stride), height) * stride;
+        }
+    }
+    return exp(-depth * 1.9);
 }
 
 #endif

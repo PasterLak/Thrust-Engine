@@ -1,19 +1,27 @@
 mod actors;
 pub mod backend;
+mod boards;
 mod cascades;
+mod decals;
+mod floors;
 mod frame;
 mod glyphs;
+mod lamp_shadows;
 mod lamps;
 mod materials;
 mod meshes;
+mod mirrors;
 mod motion;
 mod painter;
+mod particles;
 mod passes;
+mod probe;
 mod quality;
 mod ranges;
 mod renderer;
 mod scene;
 pub mod shaders;
+mod shelter;
 mod sky;
 mod world;
 
@@ -23,6 +31,7 @@ pub use painter::{Canvas, Painter, Quad};
 pub use quality::Quality;
 pub use renderer::{FrameStats, MemoryUse, Renderer, RendererConfig};
 pub use thrust_scene::{
-    Beam, Canvas as Overlay, Environment, Haze, Instance, LightSource, Material, MaterialFlags, Motion, Room,
-    SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Studio, View, Visibility,
+    Beam, Board, Burst, Canvas as Overlay, Decal, Environment, Eyes, Haze, Impact, Instance, Lamp,
+    LightSource, Material, MaterialFlags, Motion, ParticleKind, ParticleRoom, ParticleShape, Room, SceneDesc,
+    SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Studio, View, Visibility,
 };

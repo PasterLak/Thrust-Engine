@@ -23,21 +23,47 @@ pub(crate) struct Targets {
     pub screen: Option<RawTexture>,
     pub scene: PassPlan,
     pub copy: PassPlan,
+    pub cover: PassPlan,
+    mirror: Option<Mirror>,
     pub bytes: usize,
 }
 
 pub(crate) struct Shadows {
+    pub side: u32,
     pub map: RawTexture,
     pub layers: Vec<PassPlan>,
     pub bytes: usize,
 }
 
-struct Image {
-    format: MTLPixelFormat,
+#[derive(Clone, Copy)]
+pub(crate) struct Image {
+    pub format: MTLPixelFormat,
+    pub size: [u32; 2],
+    pub samples: u32,
+    pub layers: u32,
+    pub levels: u32,
+    pub cube: bool,
+    pub passing: bool,
+}
+
+struct Mirror {
     size: [u32; 2],
-    samples: u32,
-    layers: u32,
-    passing: bool,
+    picture: RawTexture,
+    scene: PassPlan,
+}
+
+pub(crate) struct Probe {
+    pub side: u32,
+    pub map: RawTexture,
+    pub face: RawTexture,
+    pub scene: PassPlan,
+    pub bytes: usize,
+}
+
+struct Room {
+    many: Option<RawTexture>,
+    depth: RawTexture,
+    bytes: usize,
 }
 
 pub(crate) fn shadow_format(quality: &Quality) -> MTLPixelFormat {
@@ -48,9 +74,32 @@ pub(crate) fn shadow_format(quality: &Quality) -> MTLPixelFormat {
     }
 }
 
-fn image(gpu: &Gpu, image: &Image) -> Result<RawTexture> {
+impl Image {
+    pub fn flat(size: [u32; 2]) -> Self {
+        Self {
+            format: PICTURE,
+            size,
+            samples: 1,
+            layers: 0,
+            levels: 1,
+            cube: false,
+            passing: false,
+        }
+    }
+}
+
+fn area(size: [u32; 2]) -> usize {
+    size[0] as usize * size[1] as usize * 4
+}
+
+fn share(size: [u32; 2], scale: f32) -> [u32; 2] {
+    size.map(|side| ((side as f32 * scale).round() as u32).max(1))
+}
+
+pub(crate) fn image(gpu: &Gpu, image: &Image) -> Result<RawTexture> {
     let descriptor = MTLTextureDescriptor::new();
     let kind = match (image.samples > 1, image.layers > 0) {
+        _ if image.cube => MTLTextureType::TypeCube,
         (true, _) => MTLTextureType::Type2DMultisample,
         (false, true) => MTLTextureType::Type2DArray,
         (false, false) => MTLTextureType::Type2D,
@@ -60,6 +109,7 @@ fn image(gpu: &Gpu, image: &Image) -> Result<RawTexture> {
     unsafe {
         descriptor.setWidth(image.size[0] as usize);
         descriptor.setHeight(image.size[1] as usize);
+        descriptor.setMipmapLevelCount(image.levels as usize);
         descriptor.setSampleCount(image.samples as usize);
         descriptor.setArrayLength(image.layers.max(1) as usize);
     }
@@ -78,54 +128,87 @@ fn image(gpu: &Gpu, image: &Image) -> Result<RawTexture> {
         .ok_or_else(|| memory("a render target"))
 }
 
-impl Targets {
-    pub fn new(gpu: &Gpu, output: [u32; 2], quality: &Quality, windowed: bool) -> Result<Self> {
-        let output = output.map(|side| side.max(1));
-        let inner = output.map(|side| ((side as f32 * quality.render_scale).round() as u32).max(1));
-        let flat = |size| Image {
-            format: PICTURE,
-            size,
-            samples: 1,
-            layers: 0,
-            passing: false,
+impl Room {
+    fn new(gpu: &Gpu, size: [u32; 2], quality: &Quality) -> Result<Self> {
+        let passing = Image {
+            samples: quality.samples,
+            passing: true,
+            ..Image::flat(size)
         };
-        let picture = image(gpu, &flat(inner))?;
-        let depth = image(
-            gpu,
-            &Image {
-                format: DEPTH,
-                samples: quality.samples,
-                passing: true,
-                ..flat(inner)
-            },
-        )?;
+        let depth = Image {
+            format: DEPTH,
+            ..passing
+        };
+        let many = (quality.samples > 1).then(|| image(gpu, &passing));
+        let samples = quality.samples as usize;
+        Ok(Self {
+            bytes: area(size) * if samples > 1 { samples * 2 } else { 1 },
+            many: many.transpose()?,
+            depth: image(gpu, &depth)?,
+        })
+    }
+
+    fn plan(&self, picture: &RawTexture) -> PassPlan {
         let scene = MTLRenderPassDescriptor::new();
         let color = unsafe { scene.colorAttachments().objectAtIndexedSubscript(0) };
         color.setLoadAction(MTLLoadAction::DontCare);
-        if quality.samples > 1 {
-            let many = image(
-                gpu,
-                &Image {
-                    samples: quality.samples,
-                    passing: true,
-                    ..flat(inner)
-                },
-            )?;
-            color.setTexture(Some(&many));
-            color.setResolveTexture(Some(&picture));
+        if let Some(many) = &self.many {
+            color.setTexture(Some(many));
+            color.setResolveTexture(Some(picture));
             color.setStoreAction(MTLStoreAction::MultisampleResolve);
         } else {
-            color.setTexture(Some(&picture));
+            color.setTexture(Some(picture));
             color.setStoreAction(MTLStoreAction::Store);
         }
         let below = scene.depthAttachment();
-        below.setTexture(Some(&depth));
+        below.setTexture(Some(&self.depth));
         below.setLoadAction(MTLLoadAction::Clear);
         below.setClearDepth(0.0);
         below.setStoreAction(MTLStoreAction::DontCare);
+        scene
+    }
+}
+
+impl Probe {
+    pub fn new(gpu: &Gpu, side: u32, quality: &Quality) -> Result<Self> {
+        let flat = Image::flat([side; 2]);
+        let map = Image {
+            levels: side.ilog2().saturating_sub(1).max(1),
+            cube: true,
+            ..flat
+        };
+        let (map, face) = (image(gpu, &map)?, image(gpu, &flat)?);
+        let room = Room::new(gpu, [side; 2], quality)?;
+        Ok(Self {
+            side,
+            scene: room.plan(&face),
+            bytes: room.bytes + area([side; 2]) * 9,
+            face,
+            map,
+        })
+    }
+}
+
+impl Targets {
+    pub fn new(gpu: &Gpu, output: [u32; 2], quality: &Quality, windowed: bool) -> Result<Self> {
+        let output = output.map(|side| side.max(1));
+        let inner = share(output, quality.render_scale);
+        let picture = image(gpu, &Image::flat(inner))?;
+        let room = Room::new(gpu, inner, quality)?;
+        let scene = room.plan(&picture);
+        let mut bytes = room.bytes + area(inner);
+        let mut mirror = None;
+        if quality.mirror_scale > 0.0 {
+            let size = share(inner, quality.mirror_scale);
+            let picture = image(gpu, &Image::flat(size))?;
+            let room = Room::new(gpu, size, quality)?;
+            bytes += room.bytes + area(size);
+            let scene = room.plan(&picture);
+            mirror = Some(Mirror { size, picture, scene });
+        }
 
         let screen = if !windowed && inner != output {
-            Some(image(gpu, &flat(output))?)
+            Some(image(gpu, &Image::flat(output))?)
         } else {
             None
         };
@@ -140,13 +223,17 @@ impl Targets {
         });
         color.setStoreAction(MTLStoreAction::Store);
         color.setTexture(screen.as_deref());
-        let area = |size: [u32; 2]| size[0] as usize * size[1] as usize * 4;
-        let samples = quality.samples as usize;
-        let many = if samples > 1 { samples * 2 } else { 1 };
+        let cover = MTLRenderPassDescriptor::new();
+        let color = unsafe { cover.colorAttachments().objectAtIndexedSubscript(0) };
+        color.setLoadAction(MTLLoadAction::Load);
+        color.setStoreAction(MTLStoreAction::Store);
+        color.setTexture(Some(&picture));
         Ok(Self {
             inner,
             output,
-            bytes: area(inner) * (1 + many) + screen.as_ref().map_or(0, |_| area(output)),
+            bytes: bytes + screen.as_ref().map_or(0, |_| area(output)),
+            mirror,
+            cover,
             picture,
             screen,
             scene,
@@ -157,23 +244,34 @@ impl Targets {
     pub fn finished(&self) -> &RawTexture {
         self.screen.as_ref().unwrap_or(&self.picture)
     }
+
+    pub fn mirror_size(&self) -> [u32; 2] {
+        self.mirror.as_ref().map_or(self.inner, |mirror| mirror.size)
+    }
+
+    pub fn mirror_scene(&self) -> &PassPlan {
+        self.mirror.as_ref().map_or(&self.scene, |mirror| &mirror.scene)
+    }
+
+    pub fn mirror_picture(&self) -> Option<&RawTexture> {
+        self.mirror.as_ref().map(|mirror| &mirror.picture)
+    }
 }
 
 impl Shadows {
     pub fn new(gpu: &Gpu, quality: &Quality) -> Result<Self> {
-        let format = shadow_format(quality);
-        let side = quality.shadow_side;
-        let map = image(
-            gpu,
-            &Image {
-                format,
-                size: [side; 2],
-                samples: 1,
-                layers: quality.shadow_cascades,
-                passing: false,
-            },
-        )?;
-        let layers = (0..quality.shadow_cascades).map(|layer| {
+        let (side, count) = (quality.shadow_side, quality.shadow_cascades);
+        Self::with(gpu, shadow_format(quality), side, count)
+    }
+
+    pub fn with(gpu: &Gpu, format: MTLPixelFormat, side: u32, count: u32) -> Result<Self> {
+        let map = Image {
+            format,
+            layers: count,
+            ..Image::flat([side; 2])
+        };
+        let map = image(gpu, &map)?;
+        let layers = (0..count).map(|layer| {
             let plan = MTLRenderPassDescriptor::new();
             let depth = plan.depthAttachment();
             depth.setTexture(Some(&map));
@@ -189,8 +287,9 @@ impl Shadows {
             4
         };
         Ok(Self {
+            side,
             layers: layers.collect(),
-            bytes: side as usize * side as usize * quality.shadow_cascades as usize * texel,
+            bytes: side as usize * side as usize * count as usize * texel,
             map,
         })
     }

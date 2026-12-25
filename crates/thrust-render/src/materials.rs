@@ -3,6 +3,7 @@ use thrust_core::bytemuck::{Pod, Zeroable};
 
 pub(crate) const NO_TEXTURE: u32 = u32::MAX;
 const LAYERED: u32 = 1 << 21;
+const HAIR: f32 = 2.0;
 pub(crate) const SCREEN: u32 = 1 << 22;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -34,7 +35,7 @@ impl MaterialRecord {
             metal: material.metal,
             uv_scale: material.uv_scale,
             flags: material.flags.0
-                | if material.coat > 0.0 || material.sheen > 0.0 || material.brushed != 0.0 {
+                | if material.coat > 0.0 || material.sheen > 0.0 || material.brushed != 0.0 || material.hair {
                     LAYERED
                 } else {
                     0
@@ -49,7 +50,11 @@ impl MaterialRecord {
             scatter: material.scatter,
             coat: material.coat.clamp(0.0, 1.0),
             sheen: material.sheen.clamp(0.0, 1.0),
-            brushed: material.brushed.clamp(-1.0, 1.0),
+            brushed: if material.hair {
+                HAIR
+            } else {
+                material.brushed.clamp(-1.0, 1.0)
+            },
         }
     }
 }

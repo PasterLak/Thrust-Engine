@@ -18,6 +18,7 @@ const CHOOSES: u8 = 16;
 const SKINNED: u8 = 32;
 const OWN: u8 = 6;
 const DRIFTS: f32 = 2.0;
+const MOST_STIRRED: usize = 256;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -55,12 +56,13 @@ pub(crate) struct World<B: Backend> {
     figures: Vec<Figure>,
     map: B::Texture,
     changed: Vec<u32>,
-    masks: Vec<u8>,
+    masks: Vec<u16>,
     starts: Vec<u32>,
     counts: Vec<u32>,
     mesh_count: usize,
     veils: bool,
     floats: Vec<u32>,
+    stirred: Vec<[f32; 4]>,
     pub visible: Vec<u32>,
 }
 
@@ -68,9 +70,10 @@ fn first_state(visibility: Visibility, motion: Motion, veils: bool) -> u8 {
     let own = match (visibility, motion) {
         (Visibility::Veil, Motion::Drift { .. }) => 0,
         (Visibility::Veil, _) if veils => SEEN,
-        (_, Motion::Blanket { .. }) | (Visibility::Interior | Visibility::Veil, _) => 0,
+        (_, Motion::Blanket { .. } | Motion::Litter { .. })
+        | (Visibility::Interior | Visibility::Veil, _) => 0,
         (Visibility::Solid, _) => SEEN | CASTS,
-        (Visibility::Shadowless, _) => SEEN,
+        (Visibility::Shadowless | Visibility::Glass, _) => SEEN,
         (Visibility::RainOnly, _) => return SEEN | SEEN << OWN | RAINY,
     };
     own | own << OWN
@@ -126,6 +129,7 @@ impl<B: Backend> World<B> {
             mesh_count: meshes,
             veils,
             floats: Vec::new(),
+            stirred: Vec::with_capacity(MOST_STIRRED),
             visible: Vec::with_capacity(limit * views),
         })
     }
@@ -222,11 +226,54 @@ impl<B: Backend> World<B> {
     fn bound(&mut self, index: usize, matrix: &Affine3A, center: Vec3, radius: f32) {
         let [x, y, z] = matrix.transform_point3(center).to_array();
         let sway = if self.states[index] & SWAYS != 0 { 1.6 } else { 1.0 };
+        self.stir(index);
         self.spheres[index] = [x, y, z, radius * stretch(matrix) * sway];
+        self.stir(index);
+    }
+
+    fn stir(&mut self, index: usize) {
+        if self.states[index] & CASTS != 0 && self.stirred.len() < MOST_STIRRED {
+            self.stirred.push(self.spheres[index]);
+        }
+    }
+
+    pub fn stir_mesh(&mut self, mesh: usize) {
+        for index in 0..self.count {
+            if self.meshes[index] == mesh as u32 {
+                self.stir(index);
+            }
+        }
+    }
+
+    pub fn stirred(&self) -> Option<&[[f32; 4]]> {
+        (self.stirred.len() < MOST_STIRRED).then_some(&self.stirred)
+    }
+
+    pub fn settle(&mut self) {
+        self.stirred.clear();
+    }
+
+    pub fn is_shown(&self, index: usize) -> bool {
+        self.states[index] & SEEN != 0
+    }
+
+    pub fn matrix(&self, index: usize) -> Affine3A {
+        let [x, y, z] = self.records[index].rows;
+        Affine3A::from_cols(
+            Vec3A::new(x[0], y[0], z[0]),
+            Vec3A::new(x[1], y[1], z[1]),
+            Vec3A::new(x[2], y[2], z[2]),
+            Vec3A::new(x[3], y[3], z[3]),
+        )
     }
 
     pub fn guide(&mut self, index: usize, transform: Option<Affine3A>, shape: &Shape) {
-        self.states[index] = shown(self.states[index], transform.is_some());
+        let now = shown(self.states[index], transform.is_some());
+        if now != self.states[index] {
+            self.stir(index);
+            self.states[index] = now;
+            self.stir(index);
+        }
         if let Some(matrix) = transform.filter(|matrix| matrix_rows(matrix) != self.records[index].rows) {
             self.transform(index, &matrix, shape.center, shape.radius);
         }
@@ -234,17 +281,12 @@ impl<B: Backend> World<B> {
 
     pub fn reshape(&mut self, index: usize, center: Vec3, radius: f32) {
         self.remember(index, center, radius);
-        let [x, y, z] = self.records[index].rows;
-        let matrix = Affine3A::from_cols(
-            Vec3A::new(x[0], y[0], z[0]),
-            Vec3A::new(x[1], y[1], z[1]),
-            Vec3A::new(x[2], y[2], z[2]),
-            Vec3A::new(x[3], y[3], z[3]),
-        );
+        let matrix = self.matrix(index);
         self.bound(index, &matrix, center, radius);
     }
 
     pub fn remove(&mut self, index: usize) -> usize {
+        self.stir(index);
         self.states[index] = 0;
         self.forget_motion(index);
         self.meshes[index] as usize
@@ -333,7 +375,7 @@ impl<B: Backend> World<B> {
                         near
                     };
                     let shown = large & volume.touches(center, radius);
-                    mask |= u8::from(shown) << view;
+                    mask |= u16::from(shown) << view;
                     self.counts[view * self.mesh_count + mesh] += u32::from(shown);
                 }
             }

@@ -94,12 +94,14 @@ float curtain(Frame* frame, float2 p, float time, out float along) {
     float2 fold = float2(volumeNoise(frame, float3(p * 0.19 + 0.2, 0.3 + time * 0.004)).a, 0.0) - 0.5;
     float curl = volumeNoise(frame, float3(p * 0.47 + 0.6, 0.55 - time * 0.006)).a - 0.5;
     float across = q.x * 0.34 + q.y * 0.94 + fold.x * 2.6 + curl * 0.9;
+    across += sin(q.x * 0.21 - q.y * 0.08 + 0.9) * min(length(q) * 0.16, 2.4);
     along = q.x * 0.94 - q.y * 0.34;
     float band = across / 3.4 + 0.5;
     float row = floor(band);
     float strength = 0.35 + 0.65 * hash21(float2(row, 4.7));
     float gap = (band - row - 0.5) * 3.4;
-    float sheet = gap < 0.0 ? exp(gap * 16.0) : exp(-gap * 4.2);
+    float softness = clamp(length(p) * 0.035, 0.0625, 0.5);
+    float sheet = gap < 0.0 ? exp(gap / softness) * smoothstep(-1.7, -1.0, gap) : exp(-gap * 4.2);
     return sheet * strength * smoothstep(0.25, 0.5, volumeNoise(frame, float3(q * 0.027 + 0.7, 0.8 + time * 0.0011)).a);
 }
 

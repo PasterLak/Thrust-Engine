@@ -99,7 +99,9 @@ impl Gpu {
     }
 
     pub fn create_mesh_pipeline(&mut self, desc: &MeshPipeline<'_>) -> Result<PipelineId> {
+        self.progress.expect(1);
         let pipeline = self.compile_drawing(desc)?;
+        self.progress.finish_one();
         self.pipelines.push(pipeline);
         Ok(PipelineId(self.pipelines.len() as u32 - 1))
     }

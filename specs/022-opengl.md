@@ -30,27 +30,39 @@ A draw is one mesh part with all its visible instances. Parts are sorted by prog
 ## Light
 - Sun or moon from `Environment::sky`, cascaded shadows with hardware filtering.
 - Sky: single scattering computed on the CPU into a 64 x 64 texture, two rows per frame when the hour changes. Its spherical harmonics light the ambient side.
+- `Renderer::set_lamp` and `set_material` change what is loaded. `paint_board` and `place_board` are those of `024-boards.md`: boards are quads in the scene pass, so edges and what stands before them are smoothed with the samples, and only changed rows are sent.
 - Lamps: the 64 nearest in view go into 16 x 9 x 16 view cells. A cell keeps 4 or 8 lamps, nearest first.
+- `Quality::roofs`, off by default, is for scenes with rooms. When the scene is loaded, the CPU notes the height of the roof for every 0.75 m of ground, from its still, solid instances below 60 m of radius, without leaves, glass, water and terrain. The shader reads 3 x 3 cells of this map, smoothly weighted. Below a roof light and reflections of the sky give way to what lamps would bounce, and exposure follows the lamps when the eye is there. The map takes 4 bytes per cell, at most 1024 x 1024; a wider scene has none. Instances added later, things that move, poles and what is below 1.8 m are no roofs. `thrust-metal` ignores it.
 - Fog and tone curve use the formulas of the ray traced renderer. Exposure follows an estimate from sun and sky, because reading the picture back stalls phones.
 
 ## What looks different from the ray traced renderer
-- No bounced light, reflections of objects, contact shadows from the sky or lamp shadows. Rooms and covered places are too bright by day.
-- Clouds are flat and cast no shadow. No volumetric fog, particles, puddles, tracks, rain or falling snow. Wet and snowy surfaces are only tinted.
+- No bounced light and no contact shadows from the sky. Lamps cast shadows and objects are reflected only with the settings of "Effects". Rooms and covered places are too bright by day without `Quality::roofs`, and with it bounced light has no direction and passes walls.
+- Clouds are flat and cast no shadow. No volumetric fog, puddles, tracks, rain or falling snow. Wet and snowy surfaces are only tinted.
 - Water reflects the sky and hides the ground by depth, without refraction. Waves that get smaller than a pixel in the distance fade out, or they would form rings.
 - `TERRAIN` and `BLENDED` materials show their own textures without blending, `WINDOW` is dark glass. Studio materials are drawn as plain ones unless `Quality::studio` is set.
-- `SceneDesc::lamps`, `profiles`, `decals` and `particles` are ignored, only `lights` shine. `GLASS` materials are drawn solid.
+- `SceneDesc::profiles` are ignored. `lights` and `lamps` shine: a panel shines as a half sphere from its middle, a spot has no picture. Materials with `LIGHT` glow but light nothing.
 - `Blanket` motion and the tables `rooms` and `room_light` are ignored.
+
+## Effects
+`Limits::effects` says that a backend has them. `thrust-gl` and `thrust-metal` do.
+- Glass: `GLASS` materials are two blended steps after the water, one that tints what is behind and one that adds reflections and lamp light. Nothing is sorted, because both steps give the same result in any order. Flat clear glass does not bend light. Curved or frosted glass shows the surroundings from the probe instead, when there is one.
+- Particles: `burst` and `set_particle_kind` as in `thrust-render`. A particle is written once, when it is thrown, and the vertex shader computes its flight. It lands on the still, solid instance below it, taken as a box. Particles glow or take the light of their place, cast no shadows and light nothing.
+- Decals: `add_decal`, `set_decal` and `remove_decal`. A decal is painted over at most 16 still, solid instances that its box touches, by drawing their triangles again inside its window. Things that move take none.
+- `Quality::lamp_shadows`, off by default, is the number of shadow faces with `lamp_shadow_side` texels for the strongest lamps near the eye. A face is drawn again only after something moved in it, at most 4 faces per frame.
+- `Quality::reflections`, off by default, is the side of one cube around the head, of which one face is drawn per frame. Reflections are bent towards the distance stored in it, so they fit in rooms but are not exact, and things that move are up to six frames late in them.
+- `Quality::mirror_scale`, off by default, draws one flat mirror per frame a second time, at this share of the picture size and only inside its window. Mirrors are flat faces of smooth metal without normal maps. The one that fills most of the view is chosen, others use the probe. Mirrors show no mirrors.
 
 ## Studio
 `Quality::studio` draws the look of `014-studio.md` without rays: flat sky and ambient light, one key light, pit, haze, beam, portal, outline shells and drifting dots, with a plain gamma curve. It is a constant of the programs and costs other scenes nothing. `Renderer::set_studio` changes the values every frame.
 - Veils and the portal are a last, blended step that writes no depth. Their colours are premultiplied: a glow adds, a dot covers.
 - `guide` with an unchanged transform sends nothing to the GPU, so still objects may be guided every frame.
 - Dots with `Motion::Drift` move in the vertex shader and are never culled, so thousands of them cost the CPU almost nothing. `guide` has no effect on them.
-- Leaves keep the side they face, so those turned away from the light stay dark, and they mirror nothing. Metal mirrors the flat sky, never objects.
+- A `PIT` keeps its normals too. Seen almost along the ground, the normals of its near rim point away from the eye, and turning them around would leave a dark, jagged band.
+- Leaves keep the side they face, so those turned away from the light stay dark, and they mirror nothing. Metal mirrors the flat sky, and objects only with the settings of "Effects".
 - A key light from straight above needs `shadow_distance` close to what is really seen: half of it sharpens shadows as much as twice the shadow size.
 - `Renderer::show_overlay` lays a `Canvas` over the picture at output size, with or without a studio.
 
-`Quality` is a plain struct. `Quality::desktop()` and `Quality::phone()` fill it: render scale, samples, shadow size, cascades and distance, lamps per cell, normal maps, depth pass, resting shadows, frame budget, texture side and texture megabytes. `Renderer::change_quality` releases the scene, so the caller loads it again.
+`Quality` is a plain struct. `Quality::desktop()` and `Quality::phone()` fill it: render scale, samples, shadow size, cascades and distance, lamps per cell, normal maps, depth pass, resting shadows, roofs, effects, frame budget, texture side and texture megabytes. `Renderer::change_quality` releases the scene, so the caller loads it again.
 
 ## Limits
 - Fixed when the scene is loaded: instances, meshes, parts, materials, bones, vertices and indices, from the scene and `SceneRoom`, as in spec 018. Nothing is allocated per frame.
@@ -68,6 +80,7 @@ RTX 3060 Ti and i7-12700K, desktop context, 1280x720, medians. This says nothing
 | `village` street, phone quality | 0.56 ms | 0.64 ms | 20 MB |
 | 100 actors with 6144 triangles each | 0.13 ms | 0.82 ms | - |
 | 8000 instances, 1000 added and removed per frame | 0.39 ms | 1.44 ms | constant |
+| `effects`: every effect at once in a small scene | 0.23 ms | 0.40 ms | constant |
 
 ## Painter
 The letters and the list of quads live in `thrust-raster`, `GlCanvas` draws them. `thrust-metal` has the same painter.
@@ -93,7 +106,8 @@ Nothing has run on a phone yet. On macOS the renderer runs on OpenGL 4.1, but `t
 ## Acceptance
 - `cargo tree -p thrust-gl -e normal` contains neither `ash` nor `thrust-gpu` nor `thrust-shader`.
 - `village` renders without a window with both contexts (`--es`, `--phone`, `--etc2`, `--plain`) and reports no OpenGL errors.
-- `compare` finds a mean difference below 28 of 255 to `thrust-render`, over tiles of 16 pixels. Measured: 17 to 20.
+- `compare` finds a mean difference below 28 of 255 to `thrust-render`, over tiles of 16 pixels. Measured: 18 to 22.
 - Every shader variant passes `glslangValidator` for both languages.
 - `Painter`: unit tests for letters and ellipsis, `picture` returns the drawn colours without a window.
+- `effects`: turning off each effect changes the picture, and 300 frames with all of them allocate nothing.
 - `moving`: a pose on the GPU equals the CPU, an actor that was posed far away and moved back stays visible, a spawned scene equals a loaded one, memory is constant and frames allocate nothing.

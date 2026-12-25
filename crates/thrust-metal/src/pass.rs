@@ -5,10 +5,10 @@ use crate::pipelines::{Pipeline, Sampler};
 use crate::targets::RawTexture;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
-use objc2_metal::{MTLIndexType, MTLPrimitiveType, MTLRenderCommandEncoder};
+use objc2_metal::{MTLIndexType, MTLPrimitiveType, MTLRenderCommandEncoder, MTLWinding};
 use std::ptr::NonNull;
 use thrust_core::bytemuck::{self, NoUninit, Pod, Zeroable};
-use thrust_raster::backend::{Batch, Frame, INDEX, Step};
+use thrust_raster::backend::{Batch, Frame, INDEX, Part, Step};
 
 pub(crate) type Encoder = Retained<ProtocolObject<dyn MTLRenderCommandEncoder>>;
 
@@ -20,10 +20,14 @@ pub(crate) enum Slot {
     Visible,
     Influences,
     Actor,
-    Cascade,
+    Lens,
     Surface,
     Lamps,
     Texel,
+    Paint,
+    Kinds,
+    Board,
+    Specks,
 }
 
 #[derive(Clone, Copy)]
@@ -39,6 +43,10 @@ pub(crate) enum Unit {
     Bones,
     Morphs,
     Source,
+    Shelter,
+    Probe,
+    Mirror,
+    LampShadow,
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -94,6 +102,8 @@ pub(crate) fn bind_frame(encoder: &Encoder, frame: &Frame<Metal>, sampler: &Samp
     fragment(Slot::Surface, frame.surface(0).0);
     fragment_texture(encoder, Unit::Sky, &frame.sky().raw);
     fragment_texture(encoder, Unit::Cells, &frame.cells().raw);
+    fragment_texture(encoder, Unit::Shelter, &frame.shelter().raw);
+    encoder.setFrontFacingWinding(MTLWinding::CounterClockwise);
 }
 
 pub(crate) fn bind_material(encoder: &Encoder, frame: &Frame<Metal>, step: Step, material: u32) {
@@ -104,6 +114,17 @@ pub(crate) fn bind_material(encoder: &Encoder, frame: &Frame<Metal>, step: Step,
     if !step.depth_only() {
         fragment_texture(encoder, Unit::Arm, &arm.raw);
         fragment_texture(encoder, Unit::Normal, &normal.raw);
+    }
+}
+
+pub(crate) fn draw_quads(encoder: &Encoder, count: u32) {
+    unsafe {
+        encoder.drawPrimitives_vertexStart_vertexCount_instanceCount(
+            MTLPrimitiveType::TriangleStrip,
+            0,
+            4,
+            count as usize,
+        );
     }
 }
 
@@ -118,6 +139,10 @@ pub(crate) fn draw_batch(encoder: &Encoder, frame: &Frame<Metal>, batch: &Batch)
         };
         vertex_bytes(encoder, Slot::Actor, &actor);
     }
+    draw_part(encoder, frame, part, batch.start, batch.count);
+}
+
+pub(crate) fn draw_part(encoder: &Encoder, frame: &Frame<Metal>, part: &Part, first: u32, count: u32) {
     let kind = if part.wide {
         MTLIndexType::UInt32
     } else {
@@ -131,9 +156,9 @@ pub(crate) fn draw_batch(encoder: &Encoder, frame: &Frame<Metal>, batch: &Batch)
                 kind,
                 &frame.indices().raw,
                 part.first_index as usize * INDEX,
-                batch.count as usize,
+                count as usize,
                 part.first_vertex as isize,
-                batch.start as usize,
+                first as usize,
             );
     }
 }

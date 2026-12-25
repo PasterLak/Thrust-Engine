@@ -11,6 +11,14 @@ pub(crate) struct Targets {
     pub resolved: Option<Target>,
     pub picture: Texture,
     pub screen: Option<(Target, Texture)>,
+    pub mirror: Option<Mirror>,
+}
+
+pub(crate) struct Mirror {
+    pub size: [u32; 2],
+    pub scene: Target,
+    pub resolved: Option<Target>,
+    pub picture: Texture,
 }
 
 pub(crate) struct Shadows {
@@ -36,7 +44,13 @@ impl Targets {
         } else {
             None
         };
+        let mirror = if quality.mirror_scale > 0.0 {
+            Some(Mirror::new(device, inner, quality)?)
+        } else {
+            None
+        };
         Ok(Self {
+            mirror,
             inner,
             output,
             scene,
@@ -53,7 +67,11 @@ impl Targets {
     pub fn bytes(&self) -> usize {
         let resolved = self.resolved.as_ref().map_or(0, |target| target.bytes);
         let screen = self.screen.as_ref().map_or(0, |(_, texture)| texture.bytes);
-        self.scene.bytes + resolved + self.picture.bytes + screen
+        self.scene.bytes
+            + resolved
+            + self.picture.bytes
+            + screen
+            + self.mirror.as_ref().map_or(0, Mirror::bytes)
     }
 
     pub fn delete(self, device: &Device) {
@@ -66,6 +84,45 @@ impl Targets {
             device.delete_texture(texture);
         }
         device.delete_texture(self.picture);
+        if let Some(mirror) = self.mirror {
+            mirror.delete(device);
+        }
+    }
+}
+
+impl Mirror {
+    fn new(device: &Device, inner: [u32; 2], quality: &Quality) -> Result<Self> {
+        let size = inner.map(|side| ((side as f32 * quality.mirror_scale).round() as u32).max(1));
+        let layout = TextureLayout::plain(Pixels::Rgba8, size, Filter::Smooth, None);
+        let picture = device.texture(layout)?;
+        let (scene, resolved) = if quality.samples > 1 {
+            let scene = device.picture_target(size, None, true, quality.samples)?;
+            (
+                scene,
+                Some(device.picture_target(size, Some(&picture), false, 1)?),
+            )
+        } else {
+            (device.picture_target(size, Some(&picture), true, 1)?, None)
+        };
+        Ok(Self {
+            size,
+            scene,
+            resolved,
+            picture,
+        })
+    }
+
+    fn bytes(&self) -> usize {
+        let resolved = self.resolved.as_ref().map_or(0, |target| target.bytes);
+        self.scene.bytes + resolved + self.picture.bytes
+    }
+
+    fn delete(self, device: &Device) {
+        device.delete_target(self.scene);
+        if let Some(target) = self.resolved {
+            device.delete_target(target);
+        }
+        device.delete_texture(self.picture);
     }
 }
 
@@ -76,12 +133,16 @@ impl Shadows {
         } else {
             Pixels::Depth16
         };
+        Self::with(device, pixels, quality.shadow_side, quality.shadow_cascades)
+    }
+
+    pub fn with(device: &Device, pixels: Pixels, side: u32, count: u32) -> Result<Self> {
         let layout = TextureLayout {
-            layers: quality.shadow_cascades,
-            ..TextureLayout::plain(pixels, [quality.shadow_side; 2], Filter::Compared, None)
+            layers: count,
+            ..TextureLayout::plain(pixels, [side; 2], Filter::Compared, None)
         };
         let map = device.texture(layout)?;
-        let layers = (0..quality.shadow_cascades).map(|layer| device.shadow_target(&map, layer));
+        let layers = (0..count).map(|layer| device.shadow_target(&map, layer));
         Ok(Self {
             layers: layers.collect::<Result<_>>()?,
             map,

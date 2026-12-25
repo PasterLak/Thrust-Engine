@@ -28,14 +28,9 @@ impl Headset {
             )
         };
         let offered = entry.enumerate_extensions().map_err(no_runtime)?;
-        if !offered.khr_vulkan_enable2 {
-            return Err(Error::new(
-                "xr.vulkan",
-                "the OpenXR runtime does not offer XR_KHR_vulkan_enable2",
-            ));
-        }
         let mut extensions = xr::ExtensionSet::default();
-        extensions.khr_vulkan_enable2 = true;
+        extensions.khr_vulkan_enable2 = offered.khr_vulkan_enable2;
+        extensions.khr_opengl_enable = offered.khr_opengl_enable;
         extensions.khr_visibility_mask = offered.khr_visibility_mask;
         extensions.fb_display_refresh_rate = offered.fb_display_refresh_rate;
         extensions.ext_hand_tracking = offered.ext_hand_tracking;
@@ -73,18 +68,6 @@ impl Headset {
         let blend = instance
             .enumerate_environment_blend_modes(system, stereo)
             .map_err(failed("blend modes"))?;
-        let needs = instance
-            .graphics_requirements::<xr::Vulkan>(system)
-            .map_err(failed("Vulkan version"))?;
-        if VULKAN < needs.min_api_version_supported {
-            return Err(Error::new(
-                "xr.vulkan",
-                format!(
-                    "{} needs Vulkan {}, the engine uses {VULKAN}",
-                    properties.runtime_name, needs.min_api_version_supported
-                ),
-            ));
-        }
         let device = instance
             .system_properties(system)
             .map_err(failed("headset name"))?;
@@ -112,6 +95,29 @@ impl Headset {
 
     pub fn start(self, config: GpuConfig) -> Result<Session> {
         Session::new(self, config)
+    }
+
+    pub(crate) fn check_vulkan(&self) -> Result<()> {
+        if self.instance.exts().khr_vulkan_enable2.is_none() {
+            return Err(Error::new(
+                "xr.vulkan",
+                "the OpenXR runtime does not offer XR_KHR_vulkan_enable2",
+            ));
+        }
+        let needs = self
+            .instance
+            .graphics_requirements::<xr::Vulkan>(self.system)
+            .map_err(failed("Vulkan version"))?;
+        if VULKAN < needs.min_api_version_supported {
+            return Err(Error::new(
+                "xr.vulkan",
+                format!(
+                    "{} needs Vulkan {}, the engine uses {VULKAN}",
+                    self.name, needs.min_api_version_supported
+                ),
+            ));
+        }
+        Ok(())
     }
 }
 

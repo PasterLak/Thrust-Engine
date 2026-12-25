@@ -15,6 +15,7 @@ mod particles;
 mod renderer;
 mod residency;
 mod resolution;
+mod ripples;
 mod settings;
 mod sheet;
 mod skins;
@@ -30,6 +31,7 @@ use thrust_scene as sun;
 
 pub use lines::{Lines, MAX_LINES};
 pub use renderer::{Eyes, FrameStats, Lens, MAX_PANES, Pane, Panes, Renderer, RendererConfig};
+pub use ripples::{MOST_STIRRERS, Stirrer};
 pub use scene::{
     Beam, Board, Burst, Canvas, Decal, Haze, Impact, Instance, Lamp, LightSource, Material, MaterialFlags,
     Motion, Panel, ParticleKind, ParticleRoom, ParticleShape, Room, SceneDesc, SceneMesh, SceneRoom,
