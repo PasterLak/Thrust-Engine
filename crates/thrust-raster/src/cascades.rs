@@ -1,9 +1,11 @@
 use crate::frame::{CASCADES, NEAR};
 use crate::quality::Quality;
 use thrust_core::math::{Mat4, Vec3, Vec4};
+use thrust_scene::View;
 
 const REACH: f32 = 300.0;
 const SLACK: f32 = 1.08;
+const CORNERS: [(f32, f32); 4] = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)];
 
 #[derive(Clone, Copy)]
 pub(crate) struct Volume {
@@ -13,12 +15,14 @@ pub(crate) struct Volume {
     pub shadow: bool,
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct Eye {
     pub place: Vec3,
     pub right: Vec3,
     pub up: Vec3,
     pub forward: Vec3,
     pub tan: [f32; 2],
+    pub center: [f32; 2],
 }
 
 #[derive(Clone, Copy)]
@@ -52,27 +56,87 @@ impl Volume {
 
 impl Cascade {
     pub fn holds(&self, eye: &Eye, near: f32, far: f32) -> bool {
-        let sides = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)];
         self.end == far
             && [near, far].into_iter().all(|depth| {
-                let mut corners = sides.into_iter().map(|(x, y)| eye.corner(x, y, depth));
+                let mut corners = CORNERS.into_iter().map(|(x, y)| eye.corner(x, y, depth));
                 corners.all(|corner| self.volume.touches(corner, 0.0))
             })
     }
 }
 
+impl From<&thrust_core::Eye> for Eye {
+    fn from(eye: &thrust_core::Eye) -> Self {
+        Self {
+            place: eye.pose.position,
+            right: eye.pose.right(),
+            up: eye.pose.up(),
+            forward: eye.pose.forward(),
+            tan: eye.fov.half(),
+            center: eye.fov.center(),
+        }
+    }
+}
+
 impl Eye {
+    pub fn on_monitor(view: &View, [width, height]: [u32; 2]) -> Self {
+        let tan = (view.vertical_fov * 0.5).tan();
+        let forward = view.forward.normalize();
+        let right = forward.cross(Vec3::Y).normalize_or(Vec3::X);
+        Self {
+            place: view.eye,
+            right,
+            up: right.cross(forward),
+            forward,
+            tan: [tan * width as f32 / height as f32, tan],
+            center: [0.0; 2],
+        }
+    }
+
+    pub fn around(eyes: &[Self]) -> Self {
+        let sum = |part: fn(&Self) -> Vec3| eyes.iter().map(part).sum::<Vec3>();
+        let forward = sum(|eye| eye.forward).normalize();
+        let right = sum(|eye| eye.right).reject_from(forward).normalize();
+        let up = right.cross(forward);
+        let middle = sum(|eye| eye.place) / eyes.len() as f32;
+        let mut tan = [0.0f32; 2];
+        for eye in eyes {
+            for (x, y) in CORNERS {
+                let ray = eye.corner(x, y, 1.0) - eye.place;
+                let ahead = ray.dot(forward);
+                tan[0] = tan[0].max(ray.dot(right).abs() / ahead);
+                tan[1] = tan[1].max(ray.dot(up).abs() / ahead);
+            }
+        }
+        let back = eyes.iter().map(|eye| {
+            let aside = eye.place - middle;
+            let needed = (aside.dot(right).abs() / tan[0]).max(aside.dot(up).abs() / tan[1]);
+            needed - aside.dot(forward)
+        });
+        Self {
+            place: middle - forward * back.fold(0.0, f32::max),
+            right,
+            up,
+            forward,
+            tan,
+            center: [0.0; 2],
+        }
+    }
+
+    pub fn axis(&self) -> Vec3 {
+        self.forward + self.right * self.center[0] + self.up * self.center[1]
+    }
+
     pub fn volume(&self) -> Volume {
         let plane = |normal: Vec3| normal.extend(-normal.dot(self.place));
         let side = |axis: Vec3, tan: f32| (self.forward * tan + axis).normalize();
-        let [x, y] = self.tan;
+        let ([x, y], [aside, above]) = (self.tan, self.center);
         Volume::new(
             [
                 plane(self.forward),
-                plane(side(self.right, x)),
-                plane(side(-self.right, x)),
-                plane(side(self.up, y)),
-                plane(side(-self.up, y)),
+                plane(side(self.right, x - aside)),
+                plane(side(-self.right, x + aside)),
+                plane(side(self.up, y - above)),
+                plane(side(-self.up, y + above)),
             ],
             0.0,
             false,
@@ -80,7 +144,7 @@ impl Eye {
     }
 
     fn corner(&self, x: f32, y: f32, depth: f32) -> Vec3 {
-        self.place + (self.forward + self.right * (x * self.tan[0]) + self.up * (y * self.tan[1])) * depth
+        self.place + (self.axis() + self.right * (x * self.tan[0]) + self.up * (y * self.tan[1])) * depth
     }
 
     pub fn matrix(&self, near: f32, far: f32) -> Mat4 {
@@ -99,7 +163,12 @@ impl Eye {
         let lens = Mat4::from_cols(
             Vec4::X / self.tan[0],
             Vec4::Y / self.tan[1],
-            Vec4::new(0.0, 0.0, (far + near) / depth, -1.0),
+            Vec4::new(
+                self.center[0] / self.tan[0],
+                self.center[1] / self.tan[1],
+                (far + near) / depth,
+                -1.0,
+            ),
             Vec4::new(0.0, 0.0, 2.0 * far * near / depth, 0.0),
         );
         lens * view
@@ -207,12 +276,46 @@ mod tests {
             up: Vec3::Y,
             forward: Vec3::NEG_Z,
             tan: [0.9, 0.5],
+            center: [0.0; 2],
         }
+    }
+
+    fn pair() -> [Eye; 2] {
+        let head = thrust_core::Pose::looking(Vec3::new(1.0, 1.7, 0.5), Vec3::new(4.0, 0.5, -3.0));
+        let left = thrust_core::Fov {
+            left: -1.3,
+            right: 0.8,
+            up: 0.9,
+            down: -1.2,
+        };
+        thrust_core::Eye::pair(head, 0.064, left)
+            .each_ref()
+            .map(Eye::from)
+    }
+
+    #[test]
+    fn one_view_holds_what_both_eyes_see() {
+        let eyes = pair();
+        let both = Eye::around(&eyes).volume();
+        for eye in &eyes {
+            for (x, y) in CORNERS {
+                for depth in [0.1, 1.0, 500.0] {
+                    assert!(both.touches(eye.corner(x, y, depth), 0.001));
+                }
+            }
+        }
+        let alone = Eye::around(&eyes[..1]);
+        assert!(alone.place.distance(eyes[0].place) < 1e-6);
     }
 
     #[test]
     fn the_volume_agrees_with_the_matrix() {
-        let (eye, near, far) = (eye(), 0.1, 100.0);
+        agrees(eye());
+        pair().into_iter().for_each(agrees);
+    }
+
+    fn agrees(eye: Eye) {
+        let (near, far) = (0.1, 100.0);
         let (matrix, volume) = (eye.matrix(near, far), eye.volume());
         for step in 0..1000 {
             let part = |stride: i32| (step * stride % 97) as f32 / 97.0 - 0.5;

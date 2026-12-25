@@ -8,7 +8,7 @@ use crate::sky::SkyLight;
 use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable};
 use thrust_core::math::{Mat4, Vec2, Vec3};
-use thrust_scene::{Environment, Sky, Studio, View};
+use thrust_scene::{Environment, Sky, Studio};
 
 pub const CASCADES: usize = 4;
 pub const NEAR: f32 = 0.1;
@@ -47,6 +47,8 @@ pub struct FrameData {
     rain: f32,
     snowfall: f32,
     shadow_texel: f32,
+    edges: f32,
+    axis: Vec3,
     padding: f32,
     studio: StudioData,
 }
@@ -84,7 +86,8 @@ pub struct Frame<'a, B: Backend> {
 }
 
 pub(crate) struct FrameInput<'a, B: Backend> {
-    pub view: &'a View,
+    pub time: f32,
+    pub edges: f32,
     pub environment: &'a Environment,
     pub sky: &'a Sky,
     pub light: &'a SkyLight<B>,
@@ -132,7 +135,7 @@ impl FrameData {
             view_projection: eye.matrix(NEAR, FAR),
             ambient: input.light.ambient.map(|color| color.extend(0.0).to_array()),
             eye: eye.place,
-            time: input.view.time,
+            time: input.time,
             right: eye.right,
             tan_x: eye.tan[0],
             up: eye.up,
@@ -156,6 +159,8 @@ impl FrameData {
             rain: environment.rain,
             snowfall: environment.snowfall,
             shadow_texel: 1.0 / input.shadow_side as f32,
+            edges: input.edges,
+            axis: eye.axis(),
             studio: StudioData::new(input.studio),
             ..data
         }

@@ -38,7 +38,7 @@ vec3 applyFog(vec3 color, vec3 direction, float away, float height) {
 
 vec4 finish(vec3 color, float alpha) {
     vec2 centered = pixel / frame.size - 0.5;
-    color *= 1.0 - dot(centered, centered) * 0.45;
+    color *= 1.0 - dot(centered, centered) * frame.edges;
     float grain = hash21(pixel) - 0.5;
     return vec4(agx(color * frame.exposure) + grain / 255.0, alpha);
 }

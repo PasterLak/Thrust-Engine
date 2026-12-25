@@ -1,3 +1,4 @@
+use crate::drawing::Drawing;
 use crate::hands::{Hands, Side};
 use crate::{Head, Headset, eye, failed};
 use openxr as xr;
@@ -7,7 +8,6 @@ use thrust_core::{Error, Pose, Result};
 use thrust_gpu::{Gpu, GpuConfig, HostImage};
 
 const STEREO: xr::ViewConfigurationType = xr::ViewConfigurationType::PRIMARY_STEREO;
-const SRGB_8888: u32 = 43;
 const HEAD_HEIGHT: f32 = 1.6;
 const LONGEST_STEP: f32 = 0.1;
 const IDLE: std::time::Duration = std::time::Duration::from_millis(10);
@@ -20,33 +20,34 @@ pub enum Phase {
     Ended,
 }
 
-pub struct Frame {
+pub struct Frame<T = HostImage> {
     pub head: Head,
-    pub targets: [HostImage; 2],
+    pub targets: [T; 2],
     pub period: f32,
     display: xr::Time,
     views: [xr::sys::View; 2],
 }
 
-pub struct Session {
+pub struct Session<D: Drawing = Gpu> {
     hands: Hands,
-    images: Vec<[HostImage; 2]>,
-    swapchain: xr::Swapchain<xr::Vulkan>,
+    images: Vec<[D::Target; 2]>,
+    swapchain: xr::Swapchain<D::Graphics>,
     space: xr::Space,
-    stream: xr::FrameStream<xr::Vulkan>,
+    stream: xr::FrameStream<D::Graphics>,
     waiter: xr::FrameWaiter,
-    raw: xr::Session<xr::Vulkan>,
+    raw: xr::Session<xr::AnyGraphics>,
     headset: Headset,
     events: Box<xr::EventDataBuffer>,
     phase: Phase,
     open: Option<xr::Time>,
     first: Option<xr::Time>,
     last: Option<xr::Time>,
-    gpu: Gpu,
+    owner: D,
 }
 
-impl Session {
+impl Session<Gpu> {
     pub(crate) fn new(mut headset: Headset, config: GpuConfig) -> Result<Self> {
+        headset.check_vulkan()?;
         let gpu = Gpu::hosted(config, &mut headset)?;
         let native = gpu.native();
         let binding = xr::vulkan::SessionCreateInfo {
@@ -56,14 +57,28 @@ impl Session {
             queue_family_index: native.family,
             queue_index: 0,
         };
+        Self::open(headset, gpu, &binding)
+    }
+
+    pub fn gpu(&mut self) -> &mut Gpu {
+        &mut self.owner
+    }
+}
+
+impl<D: Drawing> Session<D> {
+    pub(crate) fn open(
+        headset: Headset,
+        owner: D,
+        binding: &<D::Graphics as xr::Graphics>::SessionCreateInfo,
+    ) -> Result<Self> {
         let (raw, waiter, stream) = unsafe {
             headset
                 .instance
-                .create_session::<xr::Vulkan>(headset.system, &binding)
+                .create_session::<D::Graphics>(headset.system, binding)
         }
         .map_err(failed("create session"))?;
         let formats = raw.enumerate_swapchain_formats().map_err(failed("formats"))?;
-        if !formats.contains(&SRGB_8888) {
+        if !formats.contains(&D::SRGB) {
             return Err(Error::new("xr.format", "the headset takes no 8-bit sRGB images"));
         }
         let [width, height] = headset.eye_size;
@@ -72,7 +87,7 @@ impl Session {
                 create_flags: xr::SwapchainCreateFlags::EMPTY,
                 usage_flags: xr::SwapchainUsageFlags::TRANSFER_DST
                     | xr::SwapchainUsageFlags::COLOR_ATTACHMENT,
-                format: SRGB_8888,
+                format: D::SRGB,
                 sample_count: 1,
                 width,
                 height,
@@ -85,8 +100,9 @@ impl Session {
             .enumerate_images()
             .map_err(failed("list eye images"))?
             .into_iter()
-            .map(|image| [0, 1].map(|layer| unsafe { HostImage::new(image, layer, headset.eye_size) }))
+            .map(|image| [0, 1].map(|layer| D::target(&image, layer, headset.eye_size)))
             .collect();
+        let raw = raw.into_any_graphics();
         Ok(Self {
             hands: Hands::new(&headset, &raw)?,
             space: floor(&raw).map_err(failed("floor"))?,
@@ -101,12 +117,8 @@ impl Session {
             open: None,
             first: None,
             last: None,
-            gpu,
+            owner,
         })
-    }
-
-    pub fn gpu(&mut self) -> &mut Gpu {
-        &mut self.gpu
     }
 
     pub fn headset(&self) -> &Headset {
@@ -192,6 +204,7 @@ impl Session {
         let Some(display) = self.open.take() else {
             return Ok(());
         };
+        self.owner.claim()?;
         self.swapchain.release_image().map_err(failed("release image"))?;
         self.skip(display)
     }
@@ -203,7 +216,7 @@ impl Session {
         }
     }
 
-    pub fn wait(&mut self) -> Result<Option<Frame>> {
+    pub fn wait(&mut self) -> Result<Option<Frame<D::Target>>> {
         self.close()?;
         if !matches!(self.phase, Phase::Running | Phase::Focused) {
             std::thread::sleep(IDLE);
@@ -227,6 +240,7 @@ impl Session {
             rotation: eyes[0].pose.rotation,
         };
         let hands = self.hands.read(&self.raw, &self.space, display, face)?;
+        self.owner.claim()?;
         let index = self.swapchain.acquire_image().map_err(failed("acquire image"))?;
         self.swapchain
             .wait_image(xr::Duration::INFINITE)
@@ -253,10 +267,11 @@ impl Session {
         }))
     }
 
-    pub fn finish(&mut self, frame: Frame) -> Result<()> {
+    pub fn finish(&mut self, frame: Frame<D::Target>) -> Result<()> {
         if self.open.take() != Some(frame.display) {
             return Err(Error::new("xr.frame", "this frame is already over"));
         }
+        self.owner.claim()?;
         self.swapchain.release_image().map_err(failed("release image"))?;
         let [width, height] = self.headset.eye_size.map(|side| side as i32);
         let rect = xr::Rect2Di {
@@ -323,13 +338,13 @@ impl Session {
     }
 }
 
-impl Drop for Session {
+impl<D: Drawing> Drop for Session<D> {
     fn drop(&mut self) {
-        let _ = self.gpu.wait_idle();
+        self.owner.settle();
     }
 }
 
-fn floor(session: &xr::Session<xr::Vulkan>) -> xr::Result<xr::Space> {
+fn floor(session: &xr::Session<xr::AnyGraphics>) -> xr::Result<xr::Space> {
     let known = session.enumerate_reference_spaces()?;
     if known.contains(&xr::ReferenceSpaceType::STAGE) {
         return session.create_reference_space(xr::ReferenceSpaceType::STAGE, xr::Posef::IDENTITY);

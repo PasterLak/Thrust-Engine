@@ -1,7 +1,8 @@
 use super::{Device, SAMPLERS, Target, Unit};
 use crate::texture::{Texture, form};
 use glow::HasContext;
-use thrust_core::{Error, Result};
+use std::num::NonZeroU32;
+use thrust_core::{Error, HostLayer, Result};
 use thrust_raster::backend::{Filter, TextureLayout};
 
 impl Device {
@@ -205,6 +206,32 @@ impl Device {
                 .framebuffer_texture_layer(glow::FRAMEBUFFER, place, Some(map.raw), 0, layer as i32);
             self.gl.draw_buffers(&[glow::NONE]);
             self.gl.read_buffer(glow::NONE);
+            framebuffer
+        };
+        self.complete()?;
+        Ok(Target {
+            framebuffer,
+            renderbuffers: Vec::new(),
+            bytes: 0,
+        })
+    }
+
+    pub fn layer_target(&self, picture: HostLayer) -> Result<Target> {
+        let number = NonZeroU32::new(picture.image);
+        let raw = number.ok_or_else(|| Error::new("gl.limit", "a layer without an image"))?;
+        let framebuffer = unsafe {
+            let framebuffer = self
+                .gl
+                .create_framebuffer()
+                .map_err(Error::wrap("gl.memory", "eye target"))?;
+            self.gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
+            self.gl.framebuffer_texture_layer(
+                glow::FRAMEBUFFER,
+                glow::COLOR_ATTACHMENT0,
+                Some(glow::NativeTexture(raw)),
+                0,
+                picture.layer as i32,
+            );
             framebuffer
         };
         self.complete()?;

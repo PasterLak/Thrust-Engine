@@ -1,8 +1,11 @@
 #![allow(unsafe_code)]
 
+mod drawing;
 mod hands;
 mod headset;
 mod joints;
+#[cfg(feature = "gl")]
+mod opengl;
 mod runtime;
 mod session;
 mod simulated;

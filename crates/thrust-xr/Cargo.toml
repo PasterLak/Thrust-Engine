@@ -5,6 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+default = ["gl"]
+gl = ["thrust-platform/gl"]
+
 [dependencies]
 thrust-core.workspace = true
 thrust-gpu.workspace = true
@@ -15,7 +19,13 @@ serde_json.workspace = true
 
 [dev-dependencies]
 thrust-asset.workspace = true
+thrust-gl = { path = "../thrust-gl" }
 thrust-render = { path = "../thrust-render" }
+thrust-scene.workspace = true
+
+[[example]]
+name = "classic"
+required-features = ["gl"]
 
 [lints]
 workspace = true

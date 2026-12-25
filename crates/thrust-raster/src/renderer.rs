@@ -1,20 +1,17 @@
+mod drawing;
+
 use crate::actors::Actor;
 use crate::backend::{Backend, Limits};
-use crate::cascades::{Eye, Shadows};
-use crate::frame::{CASCADES, Frame, FrameCopy, FrameData, FrameInput};
-use crate::lamps::CELLS;
+use crate::cascades::Shadows;
+use crate::frame::{Frame, FrameCopy};
 use crate::materials::Layer;
-use crate::passes;
 use crate::quality::Quality;
 use crate::scene::{COPIES, Scene};
 use crate::sky::SkyLight;
-use crate::world::Moment;
 use thrust_asset::{AssetStore, TextureCoding, Vertex};
-use thrust_core::math::{Affine3A, Vec3};
-use thrust_core::{Error, Result, ScaleController, ScaleLimits, bytemuck};
-use thrust_scene::{
-    Canvas, Environment, Instance, Material, SceneDesc, SceneMesh, SceneStats, Sky, Studio, View,
-};
+use thrust_core::math::Affine3A;
+use thrust_core::{Error, HostLayer, Result, ScaleController, ScaleLimits, bytemuck};
+use thrust_scene::{Canvas, Instance, Material, SceneDesc, SceneMesh, SceneStats, Studio};
 
 pub struct RendererConfig {
     pub output: [u32; 2],
@@ -265,120 +262,19 @@ impl<B: Backend> Renderer<B> {
         self.device.present()
     }
 
+    pub fn stand_in_layers(&mut self) -> Result<[HostLayer; 2]> {
+        self.device.make_current()?;
+        self.device.stand_in_layers()
+    }
+
+    pub fn read_layer(&mut self, layer: HostLayer) -> Result<Vec<u8>> {
+        self.device.make_current()?;
+        self.device.read_layer(layer)
+    }
+
     pub fn read_picture(&self) -> Result<Vec<u8>> {
         self.device.make_current()?;
         self.device.read_picture()
-    }
-
-    pub fn render(&mut self, view: &View, environment: &Environment) -> Result<()> {
-        self.device.make_current()?;
-        if self.scene.is_none() {
-            return Err(no_scene());
-        }
-        self.device.begin_frame()?;
-        self.follow_budget()?;
-        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
-        let device = &self.device;
-        let studio = &self.studio;
-        let (sky, exposure) = if self.quality.studio {
-            let sky = Sky {
-                light: studio.light_direction,
-                light_color: studio.light_color,
-                light_angle: studio.light_angle,
-                night: studio.lamps,
-                ..environment.sky()
-            };
-            (sky, studio.exposure)
-        } else {
-            let sky = environment.sky();
-            let light = &mut self.sky;
-            let exposure = light.update(device, environment, &sky, view.reset, view.delta)?;
-            (sky, exposure)
-        };
-        let [width, height] = device.output().map(|side| side as f32);
-        let tan = (view.vertical_fov * 0.5).tan();
-        let forward = view.forward.normalize();
-        let right = forward.cross(Vec3::Y).normalize_or(Vec3::X);
-        let eye = Eye {
-            place: view.eye,
-            right,
-            up: right.cross(forward),
-            forward,
-            tan: [tan * width / height, tan],
-        };
-        if view.reset || sky.light_color.max_element() <= 0.0 {
-            self.shadows.forget();
-        }
-        let mut fresh = [false; CASCADES];
-        if sky.light_color.max_element() > 0.0 {
-            fresh = self.shadows.update(&eye, sky.light, &self.quality);
-        }
-        let mut volumes = [eye.volume(); CASCADES + 1];
-        let mut shadows = [None; CASCADES];
-        let mut views = 1;
-        for (layer, cascade) in self.shadows.cascades().iter().enumerate() {
-            if let Some(cascade) = cascade.filter(|_| fresh[layer]) {
-                volumes[views] = cascade.volume;
-                shadows[layer] = Some(views);
-                views += 1;
-            }
-        }
-        let moment = Moment {
-            eye: view.eye,
-            time: view.time,
-            pixels: device.inner()[1] as f32 / (tan * self.quality.smallest_pixels),
-            environment,
-        };
-        let world = &mut scene.world;
-        world.animate(&scene.meshes.shapes, &moment);
-        scene.actors.flush(device, |instance, center, radius| {
-            world.reshape(instance, center, radius);
-        })?;
-        world.flush(device)?;
-        scene.meshes.flush(device)?;
-        world.cull(&volumes[..views], &moment);
-
-        self.index = (self.index + 1) % COPIES;
-        let copy = &self.copies[self.index];
-        let data = FrameData::new(&FrameInput {
-            view,
-            environment,
-            sky: &sky,
-            light: &self.sky,
-            eye: &eye,
-            cascades: self.shadows.cascades(),
-            exposure,
-            size: device.inner(),
-            shadow_side: self.quality.shadow_side,
-            studio,
-        });
-        device.write_buffer(&copy.frame, 0, bytemuck::bytes_of(&data))?;
-        self.stats = FrameStats {
-            gpu_milliseconds: self.stats.gpu_milliseconds,
-            render_scale: device.inner()[1] as f32 / device.output()[1] as f32,
-            ..FrameStats::default()
-        };
-        if sky.night > 0.0 {
-            scene.lamps.assign(&eye, &volumes[0]);
-            self.stats.lamps = scene.lamps.shown as u32;
-            device.write_buffer(&copy.lamps, 0, bytemuck::bytes_of(&scene.lamps.data))?;
-            let width = CELLS[0] * CELLS[2];
-            let height = CELLS[1] * self.quality.lamp_layers() as usize;
-            device.write_texture(&copy.cells, 0, [0, 0, width, height], &scene.lamps.cells)?;
-        }
-        let list = bytemuck::cast_slice(&scene.world.visible);
-        device.write_buffer(&scene.visible[self.index], 0, list)?;
-
-        let frame = Frame {
-            scene,
-            copy,
-            sky: self.sky.texture(),
-            index: self.index,
-            shadows,
-            views,
-        };
-        self.stats.count(&frame);
-        passes::draw(&mut self.device, &frame, self.quality.early_depth)
     }
 }
 

@@ -23,6 +23,6 @@ pub use painter::{Canvas, Painter, Quad};
 pub use quality::Quality;
 pub use renderer::{FrameStats, MemoryUse, Renderer, RendererConfig};
 pub use thrust_scene::{
-    Beam, Canvas as Overlay, Environment, Haze, Instance, LightSource, Material, MaterialFlags, Motion, Room,
-    SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Studio, View, Visibility,
+    Beam, Canvas as Overlay, Environment, Eyes, Haze, Instance, LightSource, Material, MaterialFlags, Motion,
+    Room, SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Studio, View, Visibility,
 };

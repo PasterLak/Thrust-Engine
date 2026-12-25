@@ -92,8 +92,9 @@ impl Lamps {
                 ((z as f32 + 1.0 - bias) / scale).exp2()
             };
             let (from, to) = (start.max(depth - radius), end.min(depth + radius).max(start));
-            let span = |axis: Vec3, tan: f32, count: usize| {
-                let along = offset.dot(axis);
+            let span = |axis: Vec3, center: f32, tan: f32, count: usize| {
+                let along = offset.dot(axis) - depth * center;
+                let radius = radius * (1.0 + center * center).sqrt();
                 let edge = |value: f32| {
                     let depth = if value < 0.0 { from } else { to };
                     value / (depth.max(0.01) * tan) * 0.5 + 0.5
@@ -106,8 +107,8 @@ impl Lamps {
                 let high = (far_edge(along + radius) * count as f32).floor();
                 low as usize..(high.max(-1.0) as isize + 1).clamp(0, count as isize) as usize
             };
-            for y in span(eye.up, eye.tan[1], CELLS[1]) {
-                for x in span(eye.right, eye.tan[0], CELLS[0]) {
+            for y in span(eye.up, eye.center[1], eye.tan[1], CELLS[1]) {
+                for x in span(eye.right, eye.center[0], eye.tan[0], CELLS[0]) {
                     let column = x + z * CELLS[0];
                     let width = CELLS[0] * CELLS[2];
                     let count = &mut self.counts[y * width + column];
@@ -144,6 +145,7 @@ mod tests {
             up: Vec3::Y,
             forward: Vec3::NEG_Z,
             tan: [0.9, 0.5],
+            center: [0.3, -0.1],
         };
         let lamp = LightSource {
             position,
@@ -158,7 +160,8 @@ mod tests {
             let part = |stride: usize| (step * stride % 101) as f32 / 50.5 - 1.0;
             let offset = Vec3::new(part(31), part(17), part(53)) * radius;
             let point = Vec3::from(lamp.position) + offset;
-            let (x, y) = (point.x / -point.z / 0.9, point.y / -point.z / 0.5);
+            let x = (point.x / -point.z - eye.center[0]) / eye.tan[0];
+            let y = (point.y / -point.z - eye.center[1]) / eye.tan[1];
             if offset.length() > radius || x.abs() >= 1.0 || y.abs() >= 1.0 {
                 continue;
             }

@@ -1,17 +1,18 @@
-use crate::device::{Attribute, Block, Buffer, Device, Format, Unit};
+use crate::device::{Attribute, Block, Buffer, Device, Format, Target, Unit};
 use crate::programs::Programs;
 use crate::targets::{Shadows, Targets};
 use crate::texture::Texture;
-use thrust_core::{Error, Result};
+use thrust_core::{Error, HostLayer, Result};
 use thrust_platform::GlContext;
 use thrust_raster::backend::{
-    Backend, Batch, BufferKind, BufferUse, Filter, Frame, FrameData, INDEX, INFLUENCE, LampData, Limits,
-    Look, Pixels, Step, Target, TextureLayout, VERTEX,
+    Aim, Backend, Batch, BufferKind, BufferUse, Filter, Frame, FrameData, INDEX, INFLUENCE, LampData, Limits,
+    Look, Pixels, Step, Target as Pass, TextureLayout, VERTEX,
 };
 use thrust_raster::{Quality, RendererConfig};
 
 const SHADOW_OFFSET: [f32; 2] = [1.6, 2.0];
 const SHARPENING: f32 = 0.35;
+const MOST_LAYERS: usize = 16;
 
 pub struct OpenGl {
     device: Device,
@@ -20,6 +21,9 @@ pub struct OpenGl {
     shadows: Shadows,
     shadow_side: u32,
     overlay: Option<Texture>,
+    aim: Aim,
+    layers: Vec<(HostLayer, Target)>,
+    stand_ins: Vec<Texture>,
 }
 
 impl Backend for OpenGl {
@@ -39,6 +43,9 @@ impl Backend for OpenGl {
             shadows: Shadows::new(&device, &quality)?,
             shadow_side: quality.shadow_side,
             overlay: None,
+            aim: Aim::default(),
+            layers: Vec::with_capacity(MOST_LAYERS),
+            stand_ins: Vec::new(),
             device,
         })
     }
@@ -142,13 +149,15 @@ impl Backend for OpenGl {
         device.bind_texture(Unit::Bones, bones);
         device.bind_texture(Unit::Morphs, morphs);
         device.bind_indices(frame.indices());
-        device.start_timer();
+        if self.aim.is_first() {
+            device.start_timer();
+        }
     }
 
-    fn begin_target(&mut self, _: &Frame<Self>, target: Target) -> Result<()> {
+    fn begin_target(&mut self, _: &Frame<Self>, target: Pass) -> Result<()> {
         let device = &self.device;
         match target {
-            Target::Shadow(layer) => {
+            Pass::Shadow(layer) => {
                 device.begin(
                     Some(&self.shadows.layers[layer]),
                     [self.shadow_side; 2],
@@ -156,7 +165,7 @@ impl Backend for OpenGl {
                     true,
                 );
             }
-            Target::Scene => {
+            Pass::Scene => {
                 device.bind_texture(Unit::Shadow, &self.shadows.map);
                 device.begin(Some(&self.targets.scene), self.targets.inner, true, true);
             }
@@ -223,12 +232,60 @@ impl Backend for OpenGl {
     }
 
     fn end_drawing(&mut self) -> Result<()> {
-        finish(&self.device, &self.targets, &self.programs);
-        if let Some(overlay) = &self.overlay {
+        let aimed = self.aim.layer;
+        let found = self.layers.iter().find(|(layer, _)| Some(*layer) == aimed);
+        let layer = found.map(|(_, target)| target);
+        finish(&self.device, &self.targets, &self.programs, layer);
+        if let Some(overlay) = self.overlay.as_ref().filter(|_| layer.is_none()) {
             cover(&self.device, &self.targets, &self.programs, overlay);
         }
-        self.device.stop_timer();
+        if self.aim.is_last() {
+            self.device.stop_timer();
+        }
         Ok(())
+    }
+
+    fn aim(&mut self, aim: Aim) -> Result<()> {
+        self.aim = aim;
+        let Some(layer) = aim.layer else {
+            return Ok(());
+        };
+        if layer.size != self.targets.output {
+            return Err(Error::new(
+                "raster.eyes",
+                "the layer has another size than the picture",
+            ));
+        }
+        if self.layers.iter().any(|(known, _)| *known == layer) {
+            return Ok(());
+        }
+        if self.layers.len() == MOST_LAYERS {
+            let (_, oldest) = self.layers.remove(0);
+            self.device.delete_target(oldest);
+        }
+        let target = self.device.layer_target(layer)?;
+        self.layers.push((layer, target));
+        Ok(())
+    }
+
+    fn stand_in_layers(&mut self) -> Result<[HostLayer; 2]> {
+        let size = self.targets.output;
+        let layout = TextureLayout {
+            layers: 2,
+            ..TextureLayout::plain(Pixels::Rgba8, size, Filter::Exact, None)
+        };
+        let texture = self.device.texture(layout)?;
+        let image = texture.raw.0.get();
+        self.stand_ins.push(texture);
+        Ok([0, 1].map(|layer| HostLayer { image, layer, size }))
+    }
+
+    fn read_layer(&mut self, layer: HostLayer) -> Result<Vec<u8>> {
+        let target = self.device.layer_target(layer)?;
+        let pixels = self.device.read_picture(&target, layer.size);
+        self.device.delete_target(target);
+        self.device.check("read layer")?;
+        Ok(pixels)
     }
 
     fn show_overlay(&mut self, picture: Option<([u32; 2], &[u8])>) -> Result<()> {
@@ -288,7 +345,7 @@ impl Backend for OpenGl {
     }
 }
 
-fn finish(device: &Device, targets: &Targets, programs: &Programs) {
+fn finish(device: &Device, targets: &Targets, programs: &Programs, layer: Option<&Target>) {
     match &targets.resolved {
         Some(resolved) => {
             device.resolve(&targets.scene, resolved, targets.inner);
@@ -296,10 +353,11 @@ fn finish(device: &Device, targets: &Targets, programs: &Programs) {
         }
         None => device.discard(&targets.scene, false),
     }
-    let target = match (&targets.screen, device.has_window()) {
-        (Some((target, _)), _) => Some(target),
-        (None, true) => None,
-        (None, false) => return,
+    let target = match (layer, &targets.screen, device.has_window()) {
+        (Some(layer), ..) => Some(layer),
+        (None, Some((target, _)), _) => Some(target),
+        (None, None, true) => None,
+        (None, None, false) => return,
     };
     let scaled = targets.inner != targets.output;
     let texel = |side: u32| 1.0 / side as f32;

@@ -2620,9 +2620,11 @@ dependencies = [
  "serde_json",
  "thrust-asset",
  "thrust-core",
+ "thrust-gl",
  "thrust-gpu",
  "thrust-platform",
  "thrust-render",
+ "thrust-scene",
 ]
 
 [[package]]

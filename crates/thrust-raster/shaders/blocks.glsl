@@ -44,6 +44,8 @@ BLOCK(Frame) {
     float rain;
     float snowfall;
     float shadowTexel;
+    float edges;
+    PACKED axis;
     float padding;
     PACKED studioSky;
     float pitGlow;

@@ -1,7 +1,7 @@
 use crate::quality::Quality;
 use crate::renderer::RendererConfig;
 use thrust_asset::{TextureCoding, TextureKind};
-use thrust_core::{Error, Result};
+use thrust_core::{Error, HostLayer, Result};
 
 pub use crate::frame::{CASCADES, FAR, Frame, FrameData, NEAR};
 pub use crate::lamps::{CELLS, LampData};
@@ -64,6 +64,23 @@ pub struct Limits {
     pub studio: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Aim {
+    pub eye: usize,
+    pub eyes: usize,
+    pub layer: Option<HostLayer>,
+}
+
+impl Aim {
+    pub fn is_first(&self) -> bool {
+        self.eye == 0
+    }
+
+    pub fn is_last(&self) -> bool {
+        self.eye + 1 >= self.eyes
+    }
+}
+
 pub trait Backend: Sized {
     type Context;
     type Buffer;
@@ -104,6 +121,18 @@ pub trait Backend: Sized {
     fn draw_sky(&mut self);
     fn end_target(&mut self);
     fn end_drawing(&mut self) -> Result<()>;
+    fn aim(&mut self, aim: Aim) -> Result<()> {
+        if aim.eyes < 2 && aim.layer.is_none() {
+            return Ok(());
+        }
+        Err(Error::new("raster.eyes", "this renderer draws one eye"))
+    }
+    fn stand_in_layers(&mut self) -> Result<[HostLayer; 2]> {
+        Err(Error::new("raster.eyes", "this renderer draws one eye"))
+    }
+    fn read_layer(&mut self, _: HostLayer) -> Result<Vec<u8>> {
+        Err(Error::new("raster.eyes", "this renderer draws one eye"))
+    }
     fn show_overlay(&mut self, _: Option<([u32; 2], &[u8])>) -> Result<()> {
         Err(Error::new("raster.overlay", "this renderer has no overlay"))
     }

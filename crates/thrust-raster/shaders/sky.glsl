@@ -1,5 +1,5 @@
 vec4 shadeSky(vec2 ndc) {
-    vec3 direction = normalize(frame.forward + frame.right * (ndc.x * frame.tanX) + frame.up * (ndc.y * frame.tanY));
+    vec3 direction = normalize(frame.axis + frame.right * (ndc.x * frame.tanX) + frame.up * (ndc.y * frame.tanY));
     vec3 color = skyRadiance(direction, 0.0);
     if (STUDIO) return finishStudio(color, direction, 1e9);
     float height = max(direction.y, 0.0);

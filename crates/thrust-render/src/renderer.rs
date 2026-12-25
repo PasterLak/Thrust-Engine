@@ -50,10 +50,10 @@ const LIGHT_LIMIT: usize = 64;
 const FRAME_COPIES: usize = 2;
 
 pub(crate) use eyes::Camera;
-pub use eyes::Eyes;
 pub use panes::{Lens, MAX_PANES, Pane, Panes};
 #[cfg(test)]
 pub(crate) use projection::projection;
+pub use thrust_scene::Eyes;
 
 pub struct RendererConfig {
     pub output: [u32; 2],

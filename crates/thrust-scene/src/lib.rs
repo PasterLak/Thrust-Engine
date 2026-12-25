@@ -19,4 +19,4 @@ pub use scene::{
 };
 pub use studio::{Beam, Haze, Studio};
 pub use sun::{Environment, Sky};
-pub use view::View;
+pub use view::{Eyes, View};

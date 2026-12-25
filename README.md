@@ -112,7 +112,7 @@ NVIDIA libraries are not part of this repository. Without them the engine uses i
 | **Input** | Keyboard, mouse and up to four gamepads with hot plugging and vibration (evdev on Linux, XInput and `gilrs` on Windows, so PlayStation and Switch pads work too, GameController without vibration on macOS and iOS), and touch with up to ten fingers. One table per game state maps buttons to keys. |
 | **Audio** | Low-latency output, WAV clips and procedural sound |
 | **Hot reload** | Edited project code and shaders go live in a running program and the world keeps its state. A shipped build links everything statically |
-| **VR** | Two eyes in one frame that share all world updates and the light both can see, at 1.6 times the cost of one, with optional foveation. Sharp windows and signs in the world, held and thrown bodies. The OpenXR session with poses, controllers and haptics starts on a Quest 3 over Link, a longer test while worn is still open. |
+| **VR** | Ray traced, or with the OpenGL renderer for weaker PCs (tried with a simulated headset only). Two eyes in one frame that share all world updates and the light both can see, at 1.6 times the cost of one, with optional foveation. Sharp windows and signs in the world, held and thrown bodies. The OpenXR session with poses, controllers and haptics starts on a Quest 3 over Link, a longer test while worn is still open. |
 | **Debug drawing** | Lines, arrows, axes, boxes and spheres over the finished picture, without cost when unused |
 | **Agent tooling** | An AI agent or a test reads, changes, steps, saves, replays and compares a running project through seven MCP tools |
 
@@ -187,7 +187,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-reload` | Reloads project code while it runs, development only |
 | `thrust-agent` | Observe, control, save and replay a project |
 | `thrust-render` | Ray-traced renderer, shaders, settings |
-| `thrust-xr` | Headsets through OpenXR: session, eyes, controllers, and a simulated head for tests |
+| `thrust-xr` | Headsets through OpenXR: session, eyes, controllers and hands, for Vulkan and for the OpenGL renderer, and a simulated head for tests |
 | `thrust-gl` | Simple raster renderer for OpenGL 3.3 and ES 3.0, takes the same scenes. `Painter` draws rectangles and text for ordinary programs |
 | `thrust-metal` | The same raster renderer and `Painter` for Macs on Metal |
 | `thrust-raster` | What both raster renderers share: culling, lamps, sky, meshes, order of the passes, shader formulas |
@@ -226,7 +226,7 @@ The full design is in [`specs/`](specs/INDEX.md), and the reasons behind it are 
 - [ ] OpenGL renderer on old PCs and phones
 - [ ] Linux on real GPUs
 - [x] Stereo rendering for VR
-- [ ] VR tested in a headset
+- [x] VR tested in a headset
 - [ ] Multiplayer
 
 Milestones and their exit checks are in [`plan/ROADMAP.md`](plan/ROADMAP.md).
