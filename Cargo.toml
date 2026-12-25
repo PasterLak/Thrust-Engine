@@ -35,7 +35,7 @@ crossbeam-deque = "0.8"
 fontdue = "0.9"
 glam = { version = "0.34", features = ["bytemuck"] }
 glow = "0.18"
-glutin = { version = "0.32", default-features = false, features = ["egl", "wgl"] }
+glutin = { version = "0.32", default-features = false, features = ["egl", "wayland", "wgl"] }
 gltf = { version = "1.4", default-features = false, features = ["utils", "names", "KHR_texture_transform"] }
 image = { version = "0.25", default-features = false, features = ["hdr", "jpeg", "png"] }
 js-sys = "0.3"

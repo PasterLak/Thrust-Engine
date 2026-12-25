@@ -106,6 +106,7 @@ The Metal renderer takes 4 to 7 ms a frame at 1280x720 on a MacBook Pro 16 with 
 - Rust stable and Python 3.11+
 - On Windows: the MSVC toolchain and Git Bash
 - On Ubuntu: `build-essential pkg-config libasound2-dev libudev-dev libxkbcommon-x11-0 curl xz-utils git python3`
+- On Fedora: `gcc gcc-c++ pkgconf-pkg-config alsa-lib-devel systemd-devel`
 
 ```bash
 git clone https://github.com/PasterLak/Thrust-Engine.git

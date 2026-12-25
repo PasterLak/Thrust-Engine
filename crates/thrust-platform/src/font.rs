@@ -13,13 +13,16 @@ const PLACES: [&str; 2] = [
 #[cfg(target_os = "android")]
 const PLACES: [&str; 2] = ["/system/fonts/Roboto-Regular.ttf", "/system/fonts/DroidSans.ttf"];
 #[cfg(not(any(windows, target_os = "macos", target_os = "ios", target_os = "android")))]
-const PLACES: [&str; 6] = [
+const PLACES: [&str; 9] = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/TTF/DejaVuSans.ttf",
     "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
     "/usr/share/fonts/noto/NotoSans-Regular.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+    "/usr/share/fonts/liberation-sans-fonts/LiberationSans-Regular.ttf",
+    "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
+    "/usr/share/fonts/google-noto/NotoSans-Regular.ttf",
 ];
 
 pub fn system_font() -> Option<Vec<u8>> {
