@@ -211,6 +211,9 @@ impl Renderer {
             Work::Refit => {
                 if let Some(scene) = &self.scene {
                     commands.refit_blas(name, &scene.stirred);
+                    for shape in &scene.reshaped {
+                        commands.rebuild_blas("reshape", *shape);
+                    }
                 }
                 Ok(())
             }

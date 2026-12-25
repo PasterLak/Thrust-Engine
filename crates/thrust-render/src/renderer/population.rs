@@ -94,6 +94,15 @@ impl Renderer {
         Some(&mut pose.vertices)
     }
 
+    pub fn reshape(&mut self, mesh: usize, part: usize) -> Option<&mut [Vertex]> {
+        let poses = &mut self.scene.as_mut()?.poses;
+        let index = poses
+            .binary_search_by_key(&(mesh, part), |pose| (pose.mesh, pose.part))
+            .ok()?;
+        poses[index].reshaped = true;
+        self.pose(mesh, part)
+    }
+
     pub fn guide(&mut self, instance: usize, transform: Option<Affine3A>) {
         if let Some(rooms) = &mut self.rooms {
             rooms.shadows.place(instance, transform);

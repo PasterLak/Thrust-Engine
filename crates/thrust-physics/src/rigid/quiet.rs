@@ -57,7 +57,7 @@ impl RigidBodies {
             let up = Vec3::Y * (center.y - walker.y).clamp(-half, half);
             passes(center, reach + radius, self.walker_from + up, walker + up)
         };
-        if self.changed || !self.softs_rest(near) {
+        if self.changed || !self.softs_rest(near) || !self.waters_rest() {
             return false;
         }
         self.bodies.iter().all(|body| {

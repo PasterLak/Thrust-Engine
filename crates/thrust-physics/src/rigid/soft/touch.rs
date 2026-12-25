@@ -44,7 +44,7 @@ pub struct Touches {
 }
 
 impl Partner {
-    fn of(handle: Option<RigidBodyHandle>, bodies: &RigidBodySet) -> Self {
+    pub fn of(handle: Option<RigidBodyHandle>, bodies: &RigidBodySet) -> Self {
         let state = handle.and_then(|handle| bodies.get(handle));
         let moves = state.filter(|state| state.is_dynamic() && !state.is_sleeping());
         let turns = moves.map_or(Mat3::ZERO, turning);
@@ -66,20 +66,52 @@ impl Partner {
         }
     }
 
-    fn speed(&self, place: Vec3) -> Vec3 {
+    pub fn speed(&self, place: Vec3) -> Vec3 {
         self.velocity + self.spin.cross(place - self.middle)
     }
 
-    fn gone(&self, place: Vec3) -> Vec3 {
+    pub fn gone(&self, place: Vec3) -> Vec3 {
         self.moved[0] + self.moved[1].cross(place - self.middle)
     }
 
-    fn give(&self, place: Vec3, way: Vec3) -> f32 {
+    pub fn give(&self, place: Vec3, way: Vec3) -> f32 {
         let arm = (place - self.middle).cross(way);
         self.lightness + arm.dot(self.turns * arm)
     }
 
-    fn take(&mut self, place: Vec3, impulse: Vec3) {
+    pub fn go(&mut self, delta: f32) {
+        self.moved[0] += self.velocity * delta;
+        self.moved[1] += self.spin * delta;
+    }
+
+    pub fn moves(&self) -> bool {
+        self.lightness > 0.0
+    }
+
+    pub fn hand_over(&self, bodies: &mut RigidBodySet, stirs: bool, pushed: &mut bool) {
+        let Some(state) = self.handle.and_then(|handle| bodies.get_mut(handle)) else {
+            return;
+        };
+        if self.asleep.is_some() {
+            if stirs {
+                state.wake_up(true);
+                *pushed = true;
+            }
+        } else if self.moves() {
+            let [velocity, spin] = self.first;
+            state.set_linvel(state.linvel() + vector(self.velocity - velocity), false);
+            state.set_angvel(state.angvel() + vector(self.spin - spin), false);
+        }
+    }
+
+    pub fn shove(&mut self, place: Vec3, impulse: Vec3, delta: f32) {
+        let before = [self.velocity, self.spin];
+        self.take(place, impulse);
+        self.moved[0] += (self.velocity - before[0]) * delta;
+        self.moved[1] += (self.spin - before[1]) * delta;
+    }
+
+    pub fn take(&mut self, place: Vec3, impulse: Vec3) {
         self.velocity += impulse * self.lightness;
         self.spin += self.turns * (place - self.middle).cross(impulse);
     }
@@ -93,7 +125,7 @@ fn turning(state: &RigidBody) -> Mat3 {
     Mat3::from_cols(axis(Vec3::X), axis(Vec3::Y), axis(Vec3::Z))
 }
 
-fn nearest(collider: &Collider, from: Vec3) -> Option<(Vec3, Vec3)> {
+pub fn nearest(collider: &Collider, from: Vec3, reach: f32) -> Option<(Vec3, Vec3)> {
     if collider.shape().as_heightfield().is_some() {
         let turn = Quat::from_array(collider.rotation().to_array());
         let up = turn * Vec3::Y;
@@ -101,7 +133,7 @@ fn nearest(collider: &Collider, from: Vec3) -> Option<(Vec3, Vec3)> {
         let hit =
             collider
                 .shape()
-                .cast_ray_and_get_normal(collider.position(), &ray, BEHIND + REACH, true)?;
+                .cast_ray_and_get_normal(collider.position(), &ray, BEHIND + reach, true)?;
         let normal = plain(hit.normal);
         let normal = if normal.dot(up) < 0.0 { -normal } else { normal };
         return Some((from + up * (BEHIND - hit.time_of_impact), normal));
@@ -116,7 +148,7 @@ fn nearest(collider: &Collider, from: Vec3) -> Option<(Vec3, Vec3)> {
         from - surface
     };
     let away = out.length();
-    (away > 1e-6 && (found.is_inside || away < REACH)).then(|| (surface, out / away))
+    (away > 1e-6 && (found.is_inside || away < reach)).then(|| (surface, out / away))
 }
 
 impl Touches {
@@ -141,7 +173,7 @@ impl Touches {
             if place.cmplt(low).any() || place.cmpgt(high).any() {
                 continue;
             }
-            if let Some((surface, normal)) = nearest(collider, *place) {
+            if let Some((surface, normal)) = nearest(collider, *place, REACH) {
                 self.list.push(Touch {
                     feeler: feeler as u16,
                     partner,
@@ -160,8 +192,7 @@ impl Touches {
 
     pub fn begin(&mut self, delta: f32) {
         for partner in &mut self.partners {
-            partner.moved[0] += partner.velocity * delta;
-            partner.moved[1] += partner.spin * delta;
+            partner.go(delta);
         }
         self.list.iter_mut().for_each(|touch| touch.push = 0.0);
     }
@@ -221,21 +252,12 @@ impl Touches {
 
     pub fn hand_over(&self, bodies: &mut RigidBodySet, delta: f32, pushed: &mut bool) {
         for (index, partner) in self.partners.iter().enumerate() {
-            let Some(state) = partner.handle.and_then(|handle| bodies.get_mut(handle)) else {
-                continue;
-            };
-            if let Some(mass) = partner.asleep {
+            let stirs = partner.asleep.is_some_and(|mass| {
                 let list = self.list.iter().filter(|touch| touch.partner as usize == index);
                 let push: f32 = list.map(|touch| touch.push).sum();
-                if push / mass / delta > WAKES {
-                    state.wake_up(true);
-                    *pushed = true;
-                }
-            } else if partner.lightness > 0.0 {
-                let [velocity, spin] = partner.first;
-                state.set_linvel(state.linvel() + vector(partner.velocity - velocity), false);
-                state.set_angvel(state.angvel() + vector(partner.spin - spin), false);
-            }
+                push / mass / delta > WAKES
+            });
+            partner.hand_over(bodies, stirs, pushed);
         }
     }
 

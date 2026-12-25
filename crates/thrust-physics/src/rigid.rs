@@ -17,6 +17,7 @@ mod ragdoll;
 mod shifting;
 mod soft;
 mod tiles;
+mod water;
 
 pub use barring::Spot;
 pub use breaking::{BreakDesc, Piece, Seam};
@@ -27,6 +28,7 @@ pub use muscles::Bone;
 pub use ragdoll::Ragdoll;
 pub use soft::SoftDesc;
 pub use tiles::GroundTiles;
+pub use water::{Skin, SkinDesc, WaterDesc};
 
 pub type Place = (Quat, Vec3);
 
@@ -100,6 +102,7 @@ pub struct RigidBodies {
     breakables: Vec<breaking::Breakable>,
     vehicles: Vec<driving::Vehicle>,
     softs: Vec<soft::Soft>,
+    waters: Vec<water::Water>,
 }
 
 impl Shape {
@@ -174,6 +177,7 @@ impl RigidBodies {
             breakables: Vec::new(),
             vehicles: Vec::new(),
             softs: Vec::new(),
+            waters: Vec::new(),
         }
     }
 
@@ -303,6 +307,7 @@ impl RigidBodies {
             self.float();
             self.roll_vehicles();
             self.step_softs();
+            self.step_waters();
             self.world.step();
             self.feel_hits();
             self.sleep_on();

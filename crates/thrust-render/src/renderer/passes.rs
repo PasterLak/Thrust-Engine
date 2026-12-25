@@ -174,7 +174,7 @@ impl Renderer {
         graph
             .pass("animate", run(Shader::Animate, push, groups))
             .writes(Usage::Compute, &written);
-        if !scene.stirred.is_empty() {
+        if !scene.stirred.is_empty() || !scene.reshaped.is_empty() {
             graph
                 .pass("deform", Work::Deform { push })
                 .writes(Usage::Compute, &[Resource::Vertices]);

@@ -108,6 +108,7 @@ impl Geometry {
             buffers,
             vertices: part.vertices.clone(),
             stale: STALE_FRAMES,
+            reshaped: false,
         });
         Ok(())
     }

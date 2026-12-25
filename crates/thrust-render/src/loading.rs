@@ -42,6 +42,7 @@ pub(crate) struct Scene {
     pub deform_groups: Vec<u32>,
     pub flexible: Vec<(usize, BlasId)>,
     pub stirred: Vec<BlasId>,
+    pub reshaped: Vec<BlasId>,
     pub poses: Vec<Pose>,
     pub guides: Guides,
     pub placement: Placement,
@@ -128,6 +129,7 @@ pub(crate) struct Pose {
     pub buffers: [BufferId; 2],
     pub vertices: Vec<Vertex>,
     pub stale: u8,
+    pub reshaped: bool,
 }
 
 pub(crate) const STALE_FRAMES: u8 = 2;
@@ -387,6 +389,7 @@ impl Scene {
                 .collect(),
             deforms: gpu.create_buffer_with(bytemuck::cast_slice(&geometry.deforms))?,
             stirred: Vec::with_capacity(geometry.flexible.len()),
+            reshaped: Vec::with_capacity(geometry.flexible.len()),
             flexible: geometry.flexible,
             poses: geometry.poses,
             guides: Guides::new(
@@ -429,6 +432,7 @@ impl Scene {
 
     pub fn stir(&mut self, gpu: &mut Gpu) -> Result<()> {
         self.stirred.clear();
+        self.reshaped.clear();
         for pose in &mut self.poses {
             if pose.stale > 0 {
                 let target = pose.buffers[gpu.frame_slot()];
@@ -437,11 +441,14 @@ impl Scene {
         }
         let mut poses = self.poses.iter().peekable();
         for (mesh, shape) in &self.flexible {
-            let mut stale = false;
+            let (mut stale, mut reshaped) = (false, false);
             while let Some(pose) = poses.next_if(|pose| pose.mesh <= *mesh) {
                 stale |= pose.stale > 0;
+                reshaped |= pose.reshaped;
             }
-            if stale {
+            if stale && reshaped {
+                self.reshaped.push(*shape);
+            } else if stale {
                 self.stirred.push(*shape);
             }
         }

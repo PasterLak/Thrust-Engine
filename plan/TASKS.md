@@ -107,7 +107,7 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.73 | 017 | Blend spaces for gaits by speed and direction | Feet of the mannequin do not slide between walk and run
 - [x] X.74 | 017 | Motion matching on top of X.73 | Clip choice by trajectory within a measured budget
 - [x] X.75 | 047 | Soft bodies and metal that dents | A soft ball keeps its volume, a hit panel stays dented
-- [ ] X.76 | new | Water that pours and fills vessels | A tank fills to the right level and spills over
+- [x] X.76 | 049 | Water that pours and fills vessels | A tank fills to the right level and spills over
 - [x] X.77 | 048 | Cutscenes: timeline of cameras, clips, sounds and events | A scene plays the same at any frame rate and can be scrubbed
 - [ ] X.78 | new | Video on screens and in the interface | A clip plays in step with its sound
 - [ ] X.79 | 017 | Faces: lip shapes from sound and recorded expressions on morph targets | A spoken line moves the lips in time
