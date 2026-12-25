@@ -206,6 +206,7 @@ impl<B: Backend> Meshes<B> {
                     cutout: false,
                     bumpy: false,
                     layered: false,
+                    shader: 0,
                 }),
                 first_vertex,
                 vertices: count,

@@ -80,6 +80,7 @@ BLOCK(Surface) {
     float coat;
     float sheen;
     float brushed;
+    vec4 values[2];
 } NAMED(surface);
 
 BLOCK(Lamps) {

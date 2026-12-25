@@ -13,7 +13,7 @@ pub use thrust_raster::{
     Actor, Beam, Board, Burst, Decal, Environment, Eyes, FrameStats, Globe, Ground, GroundLook, Haze, Impact,
     Instance, Lamp, LightSource, Material, MaterialFlags, MemoryUse, Motion, Overlay, ParticleKind,
     ParticleRoom, ParticleShape, Quality, Relief, RendererConfig, Ring, Room, Rough, SceneDesc, SceneMesh,
-    SceneRoom, SceneStats, Skin, SkinPart, Space, Studio, View, Visibility,
+    SceneRoom, SceneStats, Skin, SkinPart, Space, Studio, SurfaceShader, View, Visibility,
 };
 
 pub type Painter = thrust_raster::Painter<GlCanvas>;
