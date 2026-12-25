@@ -4,12 +4,13 @@ use thrust_core::math::Vec3;
 
 const GRIP: f32 = 0.5;
 const STILL: f32 = 0.03;
+const CREEP: f32 = 0.004;
 const PATIENCE: f32 = 0.6;
 const RECOIL: f32 = 0.2;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Touch {
-    pub particle: usize,
+    pub sample: usize,
     pub mover: usize,
     pub place: Vec3,
     pub normal: Vec3,
@@ -30,6 +31,7 @@ pub(crate) struct Mover {
 pub(super) struct Rest {
     time: f32,
     touches: usize,
+    places: Vec<Vec3>,
 }
 
 impl Mover {
@@ -45,14 +47,24 @@ impl Mover {
 }
 
 pub(super) struct Pin {
-    index: usize,
+    pub index: usize,
     from: Vec3,
-    goal: Vec3,
+    pub goal: Vec3,
+}
+
+fn corners_of(columns: usize, count: usize, sample: usize) -> [usize; 4] {
+    if sample < count {
+        return [sample; 4];
+    }
+    let cell = sample - count;
+    let first = cell / columns * (columns + 1) + cell % columns;
+    [first, first + 1, first + columns + 1, first + columns + 2]
 }
 
 impl Cloth {
     pub fn loosen(&mut self) {
         self.tethered = false;
+        self.keep_off_itself();
         self.free.fill(1.0);
         for pin in &self.pins {
             self.free[pin.index] = 0.0;
@@ -100,8 +112,10 @@ impl Cloth {
 
     pub fn advance_among(&mut self, delta: f32, wind: Wind, bodies: &mut RigidBodies) {
         let cell = self.desc.size.x / self.desc.cells[0] as f32;
+        self.sample();
         bodies.feel(
-            &self.positions,
+            &self.samples,
+            &mut self.outside,
             [cell, delta],
             &mut self.touches,
             &mut self.movers,
@@ -120,19 +134,40 @@ impl Cloth {
         self.touches.clear();
     }
 
+    fn sample(&mut self) {
+        let [columns, rows] = self.desc.cells;
+        let count = self.positions.len();
+        self.samples.clear();
+        self.samples.reserve_exact(count + columns * rows);
+        self.samples.extend_from_slice(&self.positions);
+        for sample in count..count + columns * rows {
+            let places = corners_of(columns, count, sample).map(|corner| self.positions[corner]);
+            self.samples.push(places.iter().sum::<Vec3>() * 0.25);
+        }
+    }
+
     pub fn is_resting(&self) -> bool {
         self.rest.time >= PATIENCE
+    }
+
+    fn keeps_place(&self) -> bool {
+        let mut places = self.positions.iter().zip(&self.rest.places);
+        self.rest.places.len() == self.positions.len()
+            && places.all(|(now, then)| now.distance_squared(*then) < CREEP * CREEP)
     }
 
     fn may_rest(&mut self, delta: f32, wind: Wind) -> bool {
         let slow = |speed: &Vec3| speed.length_squared() < STILL * STILL;
         let calm = wind.velocity == Vec3::ZERO
-            && self.touches.len() == self.rest.touches
+            && self.touches.len().abs_diff(self.rest.touches) <= self.touches.len() / 50
             && self.pins.iter().all(|pin| pin.from == pin.goal)
             && self.touches.iter().all(|touch| slow(&touch.velocity))
-            && (self.is_resting() || self.velocities.iter().all(slow));
+            && (self.is_resting() || self.keeps_place());
         self.rest.touches = self.touches.len();
         self.rest.time = if calm { self.rest.time + delta } else { 0.0 };
+        if !calm {
+            self.rest.places.clone_from(&self.positions);
+        }
         self.is_resting()
     }
 
@@ -155,25 +190,34 @@ impl Cloth {
         }
         for touch in &mut self.touches {
             let mover = &mut self.movers[touch.mover];
-            let index = touch.particle;
-            if self.free[index] == 0.0 {
+            let count = self.positions.len();
+            let corners = corners_of(self.desc.cells[0], count, touch.sample);
+            let parts = if touch.sample < count { 1 } else { 4 };
+            let corners = &corners[..parts];
+            let mean =
+                |places: &[Vec3]| corners.iter().map(|corner| places[*corner]).sum::<Vec3>() / parts as f32;
+            let free = corners.iter().map(|corner| self.free[*corner]).sum::<f32>();
+            if free == 0.0 {
                 continue;
             }
-            let start = self.positions[index];
+            let start = mean(&self.positions);
             let depth = (touch.place + mover.shift - touch.velocity * left - start).dot(touch.normal);
             if depth <= 0.0 {
                 continue;
             }
             let lifted = start + touch.normal * depth;
-            let slide = lifted - self.previous[index] - (touch.velocity + mover.speed) * SUBSTEP;
+            let slide = lifted - mean(&self.previous) - (touch.velocity + mover.speed) * SUBSTEP;
             let slide = slide.reject_from_normalized(touch.normal);
             let stopped = lifted - slide.clamp_length_max(GRIP * depth);
-            let share = self.inverse_mass / (self.inverse_mass + mover.inverse_mass);
+            let inverse_mass = self.inverse_mass / free;
+            let share = inverse_mass / (inverse_mass + mover.inverse_mass);
             let moved = (stopped - start) * share;
             let leaves = (touch.velocity + mover.speed).dot(touch.normal) < -0.02;
             let recoil = if leaves { RECOIL } else { 1.0 };
-            touch.push += moved * recoil;
-            self.positions[index] += moved;
+            touch.push += moved * (recoil * free);
+            for corner in corners {
+                self.positions[*corner] += moved * self.free[*corner];
+            }
             mover.shift -= (stopped - start) * ((1.0 - share) * recoil);
         }
         for mover in &mut self.movers {
@@ -254,6 +298,42 @@ mod tests {
         for place in cloth.positions() {
             let inside = place.x.abs() < 0.24 && place.z.abs() < 0.24 && place.y < 0.69;
             assert!(!inside && place.y > -0.01, "{place}");
+        }
+    }
+
+    #[test]
+    fn a_sheet_dragged_over_a_table_stays_above_it() {
+        let mut bodies = room();
+        let (middle, half) = (vec3(0.0, 0.7, 0.0), vec3(0.35, 0.02, 0.35));
+        bodies.add_wall(middle, half, 0.0);
+        let mut cloth = sheet(0.9);
+        play(&mut cloth, &mut bodies, 2.0);
+        let mut deepest = 0.0f32;
+        let start = cloth.positions()[SIDE];
+        for frame in 0..180 {
+            let share = frame as f32 / 90.0;
+            let goal = start + vec3(-0.5 * share, 0.45 * (share * 3.0).sin().abs(), 0.6 * share);
+            let slack = cloth.slack(&[(SIDE, goal)]);
+            cloth.pin(SIDE, Some(goal + slack));
+            play(&mut cloth, &mut bodies, 0.012);
+            for place in cloth.positions().iter().filter(|place| **place != goal + slack) {
+                let inside = half - (*place - middle).abs();
+                deepest = deepest.max(inside.min_element());
+            }
+        }
+        assert!(deepest < 0.004, "{deepest}");
+        cloth.pin(SIDE, None);
+        play(&mut cloth, &mut bodies, 5.0);
+        assert!(cloth.is_resting());
+        for quad in 0..SIDE * SIDE {
+            let corners = corners_of(SIDE, (SIDE + 1) * (SIDE + 1), quad + (SIDE + 1) * (SIDE + 1));
+            let place = corners
+                .map(|corner| cloth.positions()[corner])
+                .iter()
+                .sum::<Vec3>()
+                * 0.25;
+            let inside = half - (place - middle).abs();
+            assert!(inside.min_element() < 0.004, "{place}");
         }
     }
 
@@ -339,7 +419,8 @@ mod tests {
             spent[0] += start.elapsed().as_secs_f32();
             let start = std::time::Instant::now();
             bodies.feel(
-                &cloth.positions,
+                &cloth.samples,
+                &mut cloth.outside,
                 [1.0 / SIDE as f32, 0.011],
                 &mut cloth.touches,
                 &mut cloth.movers,

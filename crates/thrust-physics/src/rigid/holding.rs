@@ -48,6 +48,10 @@ impl Held {
         )
     }
 
+    pub fn start(&self) -> Vec3 {
+        self.from.1
+    }
+
     pub fn shown(&self, now: Place) -> Place {
         let turn = (self.goal.0 * self.from.0.inverse()).normalize();
         ((turn * now.0).normalize(), now.1 + self.goal.1 - self.from.1)

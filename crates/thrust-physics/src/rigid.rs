@@ -5,10 +5,12 @@ use rapier3d::prelude::{
 };
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 
+mod barring;
 mod feeling;
 mod holding;
 mod quiet;
 
+pub use barring::Spot;
 pub use holding::{Contact, Surroundings};
 
 const STEP: f32 = 1.0 / 120.0;

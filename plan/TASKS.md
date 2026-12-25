@@ -48,7 +48,7 @@ Format: state, id, specs, work, acceptance. States: space open, `~` active, `x` 
 ## Later, requested by the owner
 - [x] X.1 | 008 | Texture streaming: the GPU records the mip level each texture needs, a fixed-size pool loads and evicts mips | A scene with 8 GB of textures runs in a 2 GB pool without visible gaps
 - [ ] X.2 | 011, 013 | VR view through `thrust-xr` | ThrustVillage in stereo at the headset rate
-- [ ] X.3 | 013 | Cloth self-collision | A folded flag does not pass through itself
+- [x] X.3 | 013 | Cloth self-collision | A folded flag does not pass through itself
 
 ## Graphics ideas, by priority
 Blocks ordinary games:
