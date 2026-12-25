@@ -57,7 +57,7 @@ impl MaterialFlags {
     pub const FILM: Self = Self(1 << 46);
     pub const FLAME: Self = Self(1 << 47);
     pub const PANE: Self = Self(1 << 48);
-
+    pub const SOIL: Self = Self(1 << 62);
     pub const TEXTURED: Self = Self(1 << 63);
     pub const ALL: Self = Self(u64::MAX);
 
@@ -88,7 +88,12 @@ impl MaterialFlags {
         let flags = desc.materials.iter().map(Material::traits);
         let parts = desc.meshes.iter().flat_map(|mesh| &mesh.parts);
         let drawn = parts.map(|(material, _)| desc.materials[*material].needs());
-        flags.chain(drawn).fold(Self::NONE, Self::bitor)
+        let ground = if desc.ground_patches > 0 {
+            Self::SOIL
+        } else {
+            Self::NONE
+        };
+        flags.chain(drawn).fold(ground, Self::bitor)
     }
 
     pub fn sieved(self) -> bool {
@@ -397,6 +402,7 @@ pub struct SceneDesc {
     pub fine_textures: bool,
     pub skins: Vec<Skin>,
     pub guises: Vec<GuiseRoom>,
+    pub ground_patches: usize,
     pub room: SceneRoom,
     pub particles: ParticleRoom,
 }

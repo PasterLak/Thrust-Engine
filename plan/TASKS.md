@@ -70,7 +70,7 @@ Widens the range of projects:
 - [x] X.38 | 004 | Anisotropic highlights for brushed metal and hair | Matches the path tracer within the error threshold
 - [x] X.39 | 004 | Rough metal reflects the ground below it, now it shows a dark horizon | The blue ball of the `layers` example matches the path tracer
 - [x] X.14 | 030 | Hair and fur of real strands | The `fur` example stays near the path tracer, a flock in ThrustVillage has a measured cost
-- [ ] X.15 | 002, 004 | Project-defined material shaders in place of scene-specific flags such as `TARMAC` and `BIRCH` | A sample adds a material without an engine change. Done for OpenGL (`surfaces` example), open for `thrust-render` and Metal
+- [ ] X.15 | 002, 004 | Project-defined material shaders in place of scene-specific flags such as `TARMAC` and `BIRCH` | A sample adds a material without an engine change. Done for OpenGL (`surfaces` example) and `thrust-render` (`dressed` example), open for Metal
 - [x] X.16 | 029 | GPU sprites, 2D shapes, sharp text and UI drawing | 10 000 sprites in one benchmark, text sharp at any scale
 - [x] X.17 | 006 | Debug lines and shapes | Costs nothing when unused
 - [x] X.18 | 028 | Orthographic camera, split screen and render to texture | A sample shows two views and a minimap

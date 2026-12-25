@@ -51,7 +51,7 @@
 | **Views** | VR, split screen, orthographic maps and camera pictures on materials |
 | **2D** | Sprites, shapes and sharp text at any size. 10 000 sprites take 0.14 ms on an RTX 3060 Ti |
 
-Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3.3 / ES 3.0** and **Metal**. With OpenGL a game can give materials its own shaders, and the same renderer runs in **browsers** as WebAssembly on WebGL 2. It also builds as an Android package, tested in the emulator only.
+Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3.3 / ES 3.0** and **Metal**. A game can give materials its own shaders, and one text serves OpenGL and ray tracing. The OpenGL renderer also runs in **browsers** as WebAssembly on WebGL 2. It also builds as an Android package, tested in the emulator only.
 
 ### Engine
 
@@ -61,7 +61,7 @@ Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3
 | **Physics** | Rigid bodies on top of Rapier, buoyancy, a walking capsule, deterministic cloth |
 | **Animation** | glTF skeletons and morph targets on the GPU, smooth states, layers, root motion, inverse kinematics for limbs, feet and gaze, spring bones, retargeting, ragdolls with muscles, compressed clips. Crowds of thousands that share poses and coarser bodies with distance |
 | **Navigation** | Walkable ground from collision meshes in tiles that can be rebuilt while the game runs, ways with jumps and costly areas, crowds that avoid each other and gather, sight, patrol, flight and search |
-| **Large worlds** | Exact places at any distance and an origin that moves without a visible jump, for physics, cloth, sound and the Vulkan and OpenGL renderers. Planets, moons, rings and suns at true size and distance in both. With OpenGL also landing from orbit to the ground without a loading screen, shadows of mountains, and the gravity of each body |
+| **Large worlds** | Exact places at any distance and an origin that moves without a visible jump, for physics, cloth, sound and the Vulkan and OpenGL renderers. Planets, moons, rings and suns at true size and distance, and landing from orbit to the ground without a loading screen, with shadows of mountains and the gravity of each body |
 | **Assets** | glTF import, texture compression, mesh simplification, disk cache |
 | **Input** | Keyboard, mouse, touch and up to four gamepads |
 | **Audio** | Low-latency output, clips and procedural sound. Up to hundreds of sounds around the head for headphones and VR, with Doppler shift, dull behind walls, heard from open doors, echo by size and material of the room |

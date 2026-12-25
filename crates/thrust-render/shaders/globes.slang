@@ -135,9 +135,9 @@ float4 globeColor(Frame* frame, Globes* globes, int i, float3 direction, float a
     float reach = way.w * aside;
     float depth = globes->grounds[i].w;
     float away = 1e30;
+    float air = height < 0.05 ? 1.0 - frame->air : 1.0;
+    float cover = ahead > 0.0 ? saturate(0.5 - over / fine) : 0.0;
     if (ahead > 0.0) {
-        float cover = saturate(0.5 - over / fine);
-        float air = height < 0.05 ? 1.0 - frame->air : 1.0;
         if (cover > 0.0) {
             away = height * (2.0 + height) / (way.w * ahead + sqrt(max(-over * (1.0 + reach), 0.0)));
             float3 normal = normalize(direction * away - way.xyz * way.w);
@@ -162,14 +162,16 @@ float4 globeColor(Frame* frame, Globes* globes, int i, float3 direction, float a
             }
             body *= cover;
         }
-        if (depth > 0.0 && cover < 1.0) {
-            float3 nearest = normalize(direction * (way.w * ahead) - way.xyz * way.w);
-            float column = 1.0 - exp(-2.2 * exp(-max(over, 0.0) / depth));
-            float light = smoothstep(-0.3, 0.3, dot(nearest, sun)) * column * air * (1.0 - cover);
-            body.rgb += globes->airs[i].rgb * (SUNLIGHT * light);
-            body.a += (1.0 - body.a) * column * 0.6 * air;
-        }
         if (glow.x > 0.0) body.rgb += glow * (0.02 * (1.0 - cover) * exp(-max(over, 0.0) * 3.0) + 0.004 * (1.0 - cover) / (1.0 + over * over));
+    }
+    if (depth > 0.0 && cover < 1.0) {
+        float along = way.w * ahead / sqrt(2.0 * depth);
+        float part = ahead > 0.0 ? 0.5 + 0.5 * along / sqrt(along * along + 0.5) : 0.5 / (1.0 - along * 1.5);
+        float3 nearest = normalize(direction * max(way.w * ahead, 0.0) - way.xyz * way.w);
+        float column = 1.0 - exp(-2.2 * part * exp(-max(ahead > 0.0 ? over : height, 0.0) / depth));
+        float light = smoothstep(-0.3, 0.3, dot(nearest, sun)) * column * air * (1.0 - cover);
+        body.rgb += globes->airs[i].rgb * (SUNLIGHT * light);
+        body.a += (1.0 - body.a) * column * 0.6 * air;
     }
     return ringAway < away ? ring + body * (1.0 - ring.a) : body + ring * (1.0 - body.a);
 }

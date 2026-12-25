@@ -1,7 +1,7 @@
 use crate::live::{Slots, limit, unknown};
 use crate::materials::{MaterialRecord, NO_TEXTURE, SCREEN};
 use crate::residency::{Need, Residency};
-use crate::scene::{Material, MaterialFlags, SceneDesc};
+use crate::scene::{Material, MaterialFlags};
 use std::collections::VecDeque;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -14,7 +14,6 @@ use thrust_gpu::{BufferId, BufferKind, Commands, Format, Gpu, ImageDesc, ImageId
 const MAX_SLOTS: usize = 2048;
 const TAIL_SIDE: u32 = 128;
 const REFERENCE_MIP: i32 = 10;
-const STAGING_BYTES: [u64; 2] = [6 << 20, 12 << 20];
 const WORKERS: usize = 4;
 const MAX_PENDING: usize = 16;
 const RELEASE_FRAMES: u32 = 3;
@@ -141,11 +140,11 @@ impl TextureStreamer {
     pub fn new(
         gpu: &mut Gpu,
         uploader: &mut Uploader,
-        desc: &SceneDesc,
+        materials: &[Material],
         store: &Arc<AssetStore>,
+        room: usize,
+        staging_bytes: u64,
     ) -> Result<Self> {
-        let (materials, room) = (&desc.materials[..], desc.room.materials);
-        let staging_bytes = STAGING_BYTES[usize::from(desc.fine_textures)];
         let (jobs, slots) = collect_jobs(materials);
         let known = jobs.clone();
         let mut textures = Vec::with_capacity(jobs.len());

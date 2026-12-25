@@ -43,16 +43,16 @@ fn stamps(folder: &Path) -> Stamps {
     stamps
 }
 
-fn hashes(folder: &Path, shaders: &[(&'static str, Stage)]) -> Result<Vec<u64>> {
+fn hashes(folder: &Path, added: Option<&Path>, shaders: &[(&'static str, Stage)]) -> Result<Vec<u64>> {
     shaders
         .iter()
-        .map(|(name, stage)| hash_sources(folder, name, *stage))
+        .map(|(name, stage)| hash_sources(folder, added, name, *stage))
         .collect()
 }
 
 impl Watch {
     fn check(&mut self) -> Outcome {
-        let hashes = hashes(&self.compiler.sources, &self.shaders)?;
+        let hashes = hashes(&self.compiler.sources, self.compiler.added(), &self.shaders)?;
         let changed: Vec<_> = (0..hashes.len())
             .filter(|&index| hashes[index] != self.loaded[index])
             .collect();
@@ -90,7 +90,7 @@ impl Watch {
 impl Compiler {
     pub fn watch(self, loaded_from: &Path, shaders: Vec<(&'static str, Stage)>) -> Result<ShaderWatcher> {
         let watch = Watch {
-            loaded: hashes(loaded_from, &shaders)?,
+            loaded: hashes(loaded_from, self.added(), &shaders)?,
             compiler: self,
             shaders,
             failed: false,

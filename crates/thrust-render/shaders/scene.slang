@@ -191,6 +191,8 @@ float3 groundNormal(Frame* frame, uint terrain, Surface surface) {
 }
 
 #include "paint.slang"
+#include "ground_look.slang"
+#include "own.slang"
 
 Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, float spread, bool detailed) {
     GeometryRecord record = frame->geometries[hit.geometry];
@@ -227,6 +229,11 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     surface.metal = material.metal;
     surface.occlusion = 1.0;
 
+    if (finished(material.finish, FINISH_SOIL)) {
+        shadeSoil(frame, triangle, weights, hit.distance, surface);
+        dustSnow(frame, material.verge, 0.0, surface);
+        return surface;
+    }
     if (finished(material.finish, FINISH_PAINTED)) {
         float coated = applyPaint(frame, hit, triangle, weights, material, detailed, surface);
         dustSnow(frame, material.verge, has(flags, FLAG_FOLIAGE) ? 0.0 : coated, surface);
@@ -363,6 +370,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
         if (has(flags, FLAG_BLENDED)) hidden = blendVerge(frame, material, surface, rawUv.x, cone / facing, detailed, direction);
         if (has(flags, FLAG_BIRCH)) birchBark(surface, hit.local);
     }
+    if (!terrain) dressMaterial(frame, record.material, rawUv, -direction, hit.distance, surface);
     if (hidden > 0.0) {
         Surface ground = surface;
         if (!terrain) {

@@ -4,14 +4,6 @@ float3 morphNormal(uint packed) {
     return (float3(uint3(packed, packed >> 10, packed >> 20) & 1023) - 511.0) * (4.0 / 1022.0);
 }
 
-uint encodeVertexNormal(float3 normal) {
-    normal /= max(abs(normal.x) + abs(normal.y) + abs(normal.z), 1e-20);
-    float2 side = select(normal.xy >= 0.0, float2(1.0), float2(-1.0));
-    float2 flat = normal.z < 0.0 ? (1.0 - abs(normal.yx)) * side : normal.xy;
-    int2 packed = int2(round(clamp(flat, -1.0, 1.0) * 32767.0));
-    return (uint(packed.x) & 0xffff) | (uint(packed.y) << 16);
-}
-
 static const uint FRESH = 1u << 31;
 
 [shader("compute")]

@@ -2,6 +2,7 @@ use super::Renderer;
 use super::eyes::SecondEye;
 use super::shaders::Shader;
 use crate::crowd::Crowd;
+use crate::dresses::Dresses;
 use crate::loading::{STALE_FRAMES, Scene};
 use crate::place::Place;
 use crate::ripples::Ripples;
@@ -48,7 +49,14 @@ impl Renderer {
         } else {
             Place::World
         };
-        let (scene, scope) = gpu.scoped(|gpu| Scene::new(gpu, desc, store, place))?;
+        let dressed = self.pipelines.looks > 0;
+        let (scene, scope) = gpu.scoped(|gpu| {
+            let mut scene = Scene::new(gpu, desc, store, place)?;
+            if dressed {
+                scene.dresses = Some(Dresses::new(gpu, desc.materials.len() + desc.room.materials)?);
+            }
+            Ok(scene)
+        })?;
         if let Some(rooms) = &mut self.rooms {
             rooms.enter(desc);
         }

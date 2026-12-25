@@ -327,6 +327,14 @@ unsafe fn build_one(
 
 impl Commands<'_> {
     pub fn refit_blas(&mut self, name: &'static str, ids: &[BlasId]) {
+        self.renew(name, ids, true);
+    }
+
+    pub fn rebuild_shapes(&mut self, name: &'static str, ids: &[BlasId]) {
+        self.renew(name, ids, false);
+    }
+
+    fn renew(&mut self, name: &'static str, ids: &[BlasId], refit_only: bool) {
         if ids.is_empty() {
             return;
         }
@@ -334,13 +342,18 @@ impl Commands<'_> {
         gpu.frames[gpu.frame].time(&gpu.context.device, self.raw, name, |raw| {
             for (accel, refit) in ids.iter().filter_map(|id| gpu.shape(*id)) {
                 let Some(refit) = refit else { continue };
-                let info = build_info(BLAS, refit_flags(), &refit.geometries)
-                    .mode(vk::BuildAccelerationStructureModeKHR::UPDATE)
-                    .src_acceleration_structure(accel.raw)
-                    .dst_acceleration_structure(accel.raw)
-                    .scratch_data(vk::DeviceOrHostAddressKHR {
-                        device_address: refit.scratch.address,
-                    });
+                let info = build_info(BLAS, refit_flags(), &refit.geometries);
+                let info = if refit_only {
+                    info.mode(vk::BuildAccelerationStructureModeKHR::UPDATE)
+                        .src_acceleration_structure(accel.raw)
+                } else {
+                    info
+                };
+                let info =
+                    info.dst_acceleration_structure(accel.raw)
+                        .scratch_data(vk::DeviceOrHostAddressKHR {
+                            device_address: refit.scratch.address,
+                        });
                 unsafe {
                     build_one(&gpu.context.accel, raw, &info, &refit.ranges);
                 }

@@ -181,6 +181,15 @@ impl Renderer {
         if !traces {
             return;
         }
+        if scene.soil.as_ref().is_some_and(|soil| soil.jobs() > 0) {
+            graph
+                .pass("soil", Work::Soil { push })
+                .writes(Usage::Compute, &[Resource::Vertices]);
+            graph
+                .pass("soil_shapes", Work::SoilShapes)
+                .reads(Usage::Build, &[Resource::Vertices])
+                .writes(Usage::Build, &[Resource::Shapes]);
+        }
         if !scene.actors.jobs.is_empty() {
             graph
                 .pass("skin", Work::Skin { push })

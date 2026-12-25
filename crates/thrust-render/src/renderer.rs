@@ -2,11 +2,13 @@ mod bake;
 mod between;
 mod direct;
 mod drawn;
+mod dressing;
 mod effects;
 mod enlarging;
 mod eyes;
 mod framing;
 mod inhabitants;
+mod landing;
 mod moving;
 mod output;
 mod pace;
@@ -181,11 +183,7 @@ impl Renderer {
         store: &Arc<AssetStore>,
         features: MaterialFlags,
     ) -> Result<Self> {
-        if !gpu.has_pipeline_cache() {
-            gpu.load_pipeline_cache(&store.side_file(PIPELINE_FILE))?;
-        }
-        let pipelines = Pipelines::prepare(gpu, store, Place::World, features)?;
-        Self::assemble(gpu, config, pipelines)
+        Self::with_surfaces(gpu, config, store, features, &[])
     }
 
     fn assemble(gpu: &mut Gpu, config: &RendererConfig, pipelines: Pipelines) -> Result<Self> {
@@ -370,6 +368,9 @@ impl Renderer {
         if let Some(scene) = &mut self.scene {
             scene.textures.set_budget(gpu, self.settings.texture_budget);
             scene.textures.prepare(gpu)?;
+        }
+        self.follow_ground(gpu, cameras[0].eye, false)?;
+        if let Some(scene) = &mut self.scene {
             scene.guides.upload(gpu)?;
             scene.placement.upload(gpu)?;
             scene.lamps.prepare();
@@ -391,6 +392,7 @@ impl Renderer {
         if let Some(globes) = &mut self.globes {
             globes.upload(gpu, self.origin.place(cameras[0].eye))?;
         }
+        self.upload_ground(gpu)?;
         if let Some(quads) = &mut self.quads {
             quads.upload(gpu)?;
         }

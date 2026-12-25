@@ -20,7 +20,7 @@ static const uint USE_SHADOW_RAYS = 16384;
 static const uint SHADOW_VIEWS = 4;
 static const uint ROOF_VIEW = 3;
 static const uint USE_HELD = 32768;
-static const float FAR = 20000.0;
+static const float FAR = 1.0e8;
 
 struct Vertex {
     float3 position;
@@ -380,6 +380,29 @@ struct SkinRecord {
     uint padding[3];
 };
 
+struct GroundVertex {
+    int16_t4 place;
+    int16_t4 slide;
+    uint2 normals;
+    uint2 look;
+};
+
+struct SoilJob {
+    float3 way;
+    float fades;
+    float radius;
+    uint slot;
+    uint padding[2];
+};
+
+struct SoilHead {
+    GroundVertex* sources;
+    Vertex* targets;
+    uint globe;
+    uint padding[3];
+    SoilJob jobs[1];
+};
+
 struct Globes {
     float4 ways[16];
     float4 sizes[16];
@@ -499,6 +522,12 @@ struct Interior {
     uint padding;
     LampHead* shadows;
     uint spare[2];
+};
+
+struct DressRecord {
+    float4 values[2];
+    uint shader;
+    uint spare[3];
 };
 
 struct Frame {
@@ -646,6 +675,8 @@ struct Frame {
     float backdropStrength;
     uint bloom;
     Globes* globes;
+    SoilHead* soil;
+    DressRecord* dresses;
     float4 watchers[3];
     uint pane;
     uint parallel;
@@ -756,6 +787,7 @@ static const uint FINISH_THIN = 1u << 13;
 static const uint FINISH_FILM = 1u << 14;
 static const uint FINISH_FLAME = 1u << 15;
 static const uint FINISH_PANE = 1u << 16;
+static const uint FINISH_SOIL = 1u << 30;
 static const uint FINISH_TEXTURED = 1u << 31;
 static const float MATTE_KIND = 0.1;
 
@@ -807,6 +839,14 @@ float2 encodeOct(float3 n) {
     n /= abs(n.x) + abs(n.y) + abs(n.z);
     if (n.z >= 0.0) return n.xy;
     return (1.0 - abs(n.yx)) * float2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+}
+
+uint encodeVertexNormal(float3 normal) {
+    normal /= max(abs(normal.x) + abs(normal.y) + abs(normal.z), 1e-20);
+    float2 side = select(normal.xy >= 0.0, float2(1.0), float2(-1.0));
+    float2 flat = normal.z < 0.0 ? (1.0 - abs(normal.yx)) * side : normal.xy;
+    int2 packed = int2(round(clamp(flat, -1.0, 1.0) * 32767.0));
+    return (uint(packed.x) & 0xffff) | (uint(packed.y) << 16);
 }
 
 float3 decodeVertexNormal(uint packed) {
