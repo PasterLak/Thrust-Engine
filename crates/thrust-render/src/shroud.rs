@@ -18,8 +18,8 @@ pub struct ShroudDesc {
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
-struct ShroudRecord {
-    origin: [f32; 2],
+pub(crate) struct ShroudRecord {
+    pub(crate) origin: [f32; 2],
     inverse: [f32; 2],
     cells: [u32; 2],
     dim_brightness: f32,
@@ -34,6 +34,7 @@ struct ShroudRecord {
 const HEADER: u64 = 64;
 
 pub(crate) struct Shroud {
+    pub origin: [f32; 2],
     values: Vec<u8>,
     width: usize,
     buffers: [BufferId; 2],
@@ -83,6 +84,7 @@ impl Shroud {
             Ok(buffer)
         };
         Ok(Self {
+            origin: desc.origin,
             buffers: [buffer()?, buffer()?],
             values: vec![0; width * height],
             width,
@@ -100,6 +102,7 @@ impl Shroud {
 
     pub fn upload(&mut self, gpu: &mut Gpu) -> Result<()> {
         let slot = gpu.frame_slot();
+        gpu.write(self.buffers[slot], 0, bytes_of(&self.origin))?;
         let rows = std::mem::take(&mut self.stale[slot]);
         if rows.is_empty() {
             return Ok(());

@@ -35,8 +35,8 @@ struct KindRecord {
 
 #[derive(Clone, Copy, Pod, Zeroable, Debug, PartialEq)]
 #[repr(C)]
-struct BurstRecord {
-    position: Vec3,
+pub(crate) struct BurstRecord {
+    pub(crate) position: Vec3,
     radius: f32,
     direction: Vec3,
     spread: f32,
@@ -49,8 +49,8 @@ struct BurstRecord {
 }
 
 #[derive(Default)]
-struct Ring {
-    capacity: u32,
+pub(crate) struct Ring {
+    pub(crate) capacity: u32,
     next: u32,
     used: u32,
     clock: f64,
@@ -75,9 +75,9 @@ impl Ring {
 }
 
 pub(crate) struct Particles {
-    ring: Ring,
+    pub(crate) ring: Ring,
     kinds: Vec<KindRecord>,
-    queued: Vec<BurstRecord>,
+    pub(crate) queued: Vec<BurstRecord>,
     spawning: Vec<BurstRecord>,
     pub pool: BufferId,
     kind_buffers: [BufferId; COPIES],

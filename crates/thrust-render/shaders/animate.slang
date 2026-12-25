@@ -23,7 +23,7 @@ void brush(Frame* frame, InstanceRecord record, float time, bool earlier, inout 
         most = max(most, near);
     }
     if (most <= 0.0) return;
-    float seed = hash21(origin.xz * 1.7) * 40.0;
+    float seed = hash21(rooted(origin.xz) * 1.7) * 40.0;
     float2 rustle = float2(sin(time * 13.0 + seed), cos(time * 11.0 + seed)) * (most * tracks->stir);
     float2 push = rustle * (tree ? 0.012 : 0.05);
     if (!tree) {
@@ -39,10 +39,10 @@ void pose(Frame* frame, InstanceRecord record, float time, bool earlier, out flo
     float wind = frame->wind;
     float2 heading = frame->windHeading;
     float3 origin = float3(rows[0].w, rows[1].w, rows[2].w);
-    float seed = hash21(origin.xz * 1.7);
+    float seed = hash21(rooted(origin.xz) * 1.7);
     if (record.kind == 1) {
         float lift = length(float3(rows[0].y, rows[1].y, rows[2].y));
-        float push = gust(frame, origin.xz + seed * 3.0, time) + wind * 0.2 * sin(time * (2.1 + seed) + seed * 40.0);
+        float push = gust(frame, origin.xz + frame->anchor.xz + seed * 3.0, time) + wind * 0.2 * sin(time * (2.1 + seed) + seed * 40.0);
         float cross = wind * 0.3 * sin(time * (1.3 + seed * 0.6) + seed * 17.0);
         lift *= 1.0 - frame->snow * record.motion.z;
         for (int row = 0; row < 3; row++) rows[row].y *= 1.0 - frame->snow * record.motion.z;
@@ -88,7 +88,7 @@ bool outOfSeason(Frame* frame, InstanceRecord record) {
     if (record.kind == 7) return frame->snow < 0.06;
     if (record.kind == 8) return frame->autumn <= record.motion.x || frame->snow > 0.35;
     if (record.kind != 1) return false;
-    float bare = 0.2 + 0.5 * hash21(float2(record.rows[0].w, record.rows[2].w));
+    float bare = 0.2 + 0.5 * hash21(rooted(float2(record.rows[0].w, record.rows[2].w)));
     if (record.motion.w < 0.0 && frame->autumn * 1.15 > bare + 0.3) return true;
     return frame->snow * record.motion.z > 0.9 || record.motion.w > 0.0 && frame->snow > bare;
 }
@@ -99,9 +99,10 @@ void drift(InstanceRecord record, float time, out float4 rows[3]) {
     float age = frac(time / record.motion.y + phase);
     float size = smoothstep(0.0, 0.7, age) * (1.0 - smoothstep(0.85, 1.0, age));
     float turn = time * record.motion.z * (0.4 + frac(phase * 37.0));
-    float2 around = float2(rows[0].w, rows[2].w);
-    rows[0].w = around.x * cos(turn) - around.y * sin(turn) + sin(time * 0.21 + phase * 71.0) * record.motion.w;
-    rows[2].w = around.x * sin(turn) + around.y * cos(turn) + sin(time * 0.17 + phase * 53.0) * record.motion.w;
+    float2 home = push.frame->home.xz;
+    float2 around = float2(rows[0].w, rows[2].w) - home;
+    rows[0].w = home.x + around.x * cos(turn) - around.y * sin(turn) + sin(time * 0.21 + phase * 71.0) * record.motion.w;
+    rows[2].w = home.y + around.x * sin(turn) + around.y * cos(turn) + sin(time * 0.17 + phase * 53.0) * record.motion.w;
     rows[1].w += sin(time * 0.19 + phase * 91.0) * record.motion.w;
     for (int row = 0; row < 3; row++) rows[row].xyz *= max(size, 0.01);
 }
@@ -119,7 +120,7 @@ bool detailVisible(Frame* frame, InstanceRecord record) {
     float size = record.motion.x;
     float range = record.motion.y;
     float2 center = float2(record.rows[0].w, record.rows[2].w);
-    float2 parent = (floor(center / (size * 2.0)) + 0.5) * size * 2.0;
+    float2 parent = (floor((center - frame->home.xz) / (size * 2.0)) + 0.5) * size * 2.0 + frame->home.xz;
     bool refined = record.motion.z == 0.0 && gapTo(frame, center, size) < range * size;
     bool reached = record.motion.w != 0.0 || gapTo(frame, parent, size * 2.0) < range * size * 2.0;
     return reached && !refined;

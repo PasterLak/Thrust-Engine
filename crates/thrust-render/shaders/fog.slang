@@ -1,6 +1,7 @@
 #include "lights.slang"
 
-float fogDensity(Frame* frame, float3 p) {
+float fogDensity(Frame* frame, float3 position) {
+    float3 p = anchored(position);
     float2 drift = frame->windHeading * frame->time * (0.3 + frame->wind);
     float patches = valueNoise3(float3((p.x - drift.x) * 0.045, p.y * 0.12, (p.z - drift.y) * 0.045));
     patches = 0.35 + 1.3 * patches * patches;

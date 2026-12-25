@@ -6,7 +6,7 @@ static const float STANDING_OUT = 0.35;
 float heightAt(float2 p) {
     float from = 300.0;
     for (int layer = 0; layer < 4; layer++) {
-        RayDesc ray = { float3(p.x, from, p.y), 0.0, float3(0.0, -1.0, 0.0), 600.0 };
+        RayDesc ray = { push.frame->home + float3(p.x, from, p.y), 0.0, float3(0.0, -1.0, 0.0), 600.0 };
         RayQuery<RAY_FLAG_CULL_NON_OPAQUE> query;
         query.TraceRayInline(scene, RAY_FLAG_NONE, 1, ray);
         query.Proceed();

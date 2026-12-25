@@ -55,7 +55,7 @@ float3 flameLight(Frame* frame, VolumeRecord volume, float3 p, out float heat) {
     float hot = saturate(heat * (1.25 - 0.75 * rise));
     float3 color = lerp(float3(1.0, 0.11, 0.008), float3(1.0, 0.34, 0.045), smoothstep(0.05, 0.4, hot));
     color = lerp(color, float3(1.0, 0.62, 0.2), smoothstep(0.4, 0.95, hot));
-    float bed = smoothstep(0.1, 0.0, rise) * saturate(1.0 - length(away) / volume.radius) * smoothstep(0.35, 0.7, volumeNoise(frame, p * 1.9 + frame->time * 0.01).r);
+    float bed = smoothstep(0.1, 0.0, rise) * saturate(1.0 - length(away) / volume.radius) * smoothstep(0.35, 0.7, volumeNoise(frame, anchored(p) * 1.9 + frame->time * 0.01).r);
     return volume.glow * (color * (heat * (0.7 + 0.5 * hot)) + float3(1.0, 0.1, 0.008) * (bed * 0.8)) / volume.radius;
 }
 
