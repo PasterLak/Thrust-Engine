@@ -1,8 +1,10 @@
 use super::Renderer;
+use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use thrust_asset::AssetStore;
-use thrust_core::{Result, bytemuck};
+use thrust_core::{Error, Result, bytemuck};
 use thrust_gpu::Gpu;
+use thrust_scene::SurfaceShader;
 use thrust_shader::{Compiler, ShaderWatcher, Stage};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -137,6 +139,7 @@ pub(super) const DRAWING: [(&str, Stage); 16] = [
     ("sheet_fragment", Stage::Fragment),
 ];
 
+const OWN: &str = "shaders/own_surfaces";
 pub(super) const PIPELINE_FILE: &str = "pipelines.bin";
 
 pub(super) struct LiveShaders {
@@ -150,8 +153,9 @@ impl Renderer {
     }
 
     pub fn watch_shaders(&mut self, folder: &Path) -> Result<()> {
-        let drawing = shader_compiler()?.compile_all(&DRAWING)?;
-        let watcher = compiler_for(folder)?.watch(&Self::shader_folder(), all().collect())?;
+        let own = self.pipelines.own.as_deref();
+        let drawing = shader_compiler(own)?.compile_all(&DRAWING)?;
+        let watcher = compiler_for(folder, own)?.watch(&Self::shader_folder(), all().collect())?;
         self.live = Some(LiveShaders { watcher, drawing });
         Ok(())
     }
@@ -177,25 +181,74 @@ fn all() -> impl Iterator<Item = (&'static str, Stage)> {
     COMPUTE.iter().map(|pass| (*pass, Stage::Compute)).chain(DRAWING)
 }
 
-fn compiler_for(folder: &Path) -> Result<Compiler> {
-    Compiler::new(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."), folder)
+fn compiler_for(folder: &Path, own: Option<&str>) -> Result<Compiler> {
+    let compiler = Compiler::new(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."), folder)?;
+    match own {
+        Some(own) => compiler.with_addition("THRUST_DRESSED", "own_surfaces.slang", own),
+        None => Ok(compiler),
+    }
 }
 
-pub(super) fn shader_compiler() -> Result<Compiler> {
-    compiler_for(&Renderer::shader_folder())
+pub(super) fn own_surfaces(shaders: &[SurfaceShader]) -> Option<String> {
+    if shaders.is_empty() {
+        return None;
+    }
+    let mut text = String::new();
+    let mut cases = String::new();
+    for (index, shader) in shaders.iter().enumerate() {
+        let (name, source) = (shader.name.replace(['"', '\\', '\n'], "_"), &shader.source);
+        let _ = write!(
+            text,
+            "namespace look{index} {{\n#line 1 \"{name}\"\n{source}\n}}\n"
+        );
+        let _ = writeln!(
+            cases,
+            "    case {index}: look{index}::dressSurface(dress); break;"
+        );
+    }
+    let _ = write!(
+        text,
+        "#line 1 \"own_surfaces.slang\"\nvoid dressAny(uint index, inout Dress dress) {{\n    switch (index) {{\n{cases}    default: break;\n    }}\n}}\n"
+    );
+    Some(text)
 }
 
-pub(super) fn load(store: &AssetStore) -> Result<Vec<Vec<u32>>> {
+pub(super) fn shader_compiler(own: Option<&str>) -> Result<Compiler> {
+    compiler_for(&Renderer::shader_folder(), own)
+}
+
+pub(super) fn load(store: &AssetStore, own: Option<&str>) -> Result<Vec<Vec<u32>>> {
     let name = |pass: &str| format!("shaders/{pass}");
     let jobs: Vec<_> = all().collect();
     if store.is_pack() {
+        if own.is_some_and(|own| store.embedded(OWN).ok().as_deref() != Some(own.as_bytes())) {
+            let text = "the pack was made with other surface shaders";
+            return Err(Error::new("render.shader", text));
+        }
         let load =
             |(pass, _): &(&str, Stage)| Ok(bytemuck::pod_collect_to_vec(&store.embedded(&name(pass))?));
         return jobs.iter().map(load).collect();
     }
-    let shaders = shader_compiler()?.compile_all(&jobs)?;
+    let shaders = shader_compiler(own)?.compile_all(&jobs)?;
+    if let Some(own) = own {
+        store.embed(OWN, own.as_bytes().to_vec());
+    }
     for ((pass, _), code) in jobs.iter().zip(&shaders) {
         store.embed(&name(pass), bytemuck::cast_slice(code).to_vec());
     }
     Ok(shaders)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn own_surfaces_are_kept_apart_and_called_by_their_number() {
+        assert_eq!(own_surfaces(&[]), None);
+        let shaders = [SurfaceShader::new("a\"b", "A"), SurfaceShader::new("c", "B")];
+        let text = own_surfaces(&shaders).unwrap();
+        assert!(text.contains("namespace look0 {\n#line 1 \"a_b\"\nA\n}"));
+        assert!(text.contains("case 1: look1::dressSurface(dress); break;"));
+    }
 }

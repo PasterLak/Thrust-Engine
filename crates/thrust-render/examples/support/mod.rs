@@ -2,15 +2,17 @@
 
 pub mod yard;
 
+use std::f32::consts::{PI, TAU};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
-use thrust_asset::{AssetStore, Mesh, save_png};
-use thrust_core::math::{Vec3, vec3};
+use thrust_asset::{AssetStore, Mesh, Vertex, encode_normal, save_png};
+use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Gpu, GpuConfig};
 use thrust_render::{
-    Environment, FrameStats, Material, Renderer, RendererConfig, SceneDesc, SceneMesh, View,
+    Environment, FrameStats, Instance, Material, MaterialFlags, Motion, Renderer, RendererConfig, SceneDesc,
+    SceneMesh, SurfaceShader, View, Visibility,
 };
 
 pub const SIZE: [u32; 2] = [1280, 720];
@@ -37,6 +39,10 @@ pub struct Timing {
 
 impl Stage {
     pub fn new(name: &str) -> Result<Self> {
+        Self::dressed(name, &[])
+    }
+
+    pub fn dressed(name: &str, shaders: &[SurfaceShader]) -> Result<Self> {
         let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../.cache")
             .join(name);
@@ -49,8 +55,10 @@ impl Stage {
             target_milliseconds: 100.0,
             fixed_scale: Some(1.0),
         };
+        let renderer = Renderer::with_surfaces(&mut gpu, &config, &store, MaterialFlags::ALL, shaders)?;
+        gpu.finish_pipelines()?;
         Ok(Self {
-            renderer: Renderer::new(&mut gpu, &config, &store)?,
+            renderer,
             readback: gpu.create_buffer(u64::from(SIZE[0] * SIZE[1] * 4), BufferKind::Readback)?,
             gpu,
             environment: Environment {
@@ -234,5 +242,45 @@ pub fn cube(material: usize) -> SceneMesh {
     SceneMesh {
         parts: vec![(material, mesh)],
         flexible: false,
+    }
+}
+
+pub fn ball(rings: u32, bumps: f32) -> Mesh {
+    let mut mesh = Mesh::default();
+    let columns = rings * 2;
+    for ring in 0..=rings {
+        for column in 0..=columns {
+            let (v, u) = (ring as f32 / rings as f32, column as f32 / columns as f32);
+            let (up, around) = (v * PI, u * TAU);
+            let normal = vec3(up.sin() * around.cos(), up.cos(), up.sin() * around.sin());
+            let reach = 1.0 + 0.2 * (around * bumps).sin() * up.sin();
+            mesh.vertices.push(Vertex {
+                position: (normal * reach).to_array(),
+                normal: encode_normal(normal.to_array()),
+                uv: [u, v],
+            });
+        }
+    }
+    for corner in (0..rings).flat_map(|ring| (0..columns).map(move |column| ring * (columns + 1) + column)) {
+        let below = corner + columns + 1;
+        mesh.indices
+            .extend([corner, corner + 1, below, corner + 1, below + 1, below]);
+    }
+    mesh
+}
+
+pub fn single(material: usize, mesh: Mesh) -> SceneMesh {
+    SceneMesh {
+        parts: vec![(material, mesh)],
+        flexible: false,
+    }
+}
+
+pub fn place(mesh: usize, position: Vec3) -> Instance {
+    Instance {
+        mesh,
+        transform: Affine3A::from_translation(position),
+        visibility: Visibility::Solid,
+        motion: Motion::Still,
     }
 }

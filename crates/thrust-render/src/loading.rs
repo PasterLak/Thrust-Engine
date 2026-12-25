@@ -1,6 +1,7 @@
 use crate::clusters::{ClusterBuffers, cluster_meshes};
 use crate::crowd::NEUTRAL_TINT;
 use crate::decals::Decals;
+use crate::dresses::Dresses;
 use crate::geometry::{Geometry, no_shape};
 use crate::guides::{GuideList, Guides, matrix_rows};
 use crate::lamps::Lamps;
@@ -47,6 +48,7 @@ pub(crate) struct Scene {
     pub first_guise: usize,
     pub live: Option<Live>,
     pub soil: Option<Soil>,
+    pub dresses: Option<Dresses>,
     pub tracks: Option<Tracks>,
     pub clusters: Option<ClusterBuffers>,
     pub stats: SceneStats,
@@ -385,6 +387,7 @@ impl Scene {
                 (shapes, guises),
             )?,
             soil,
+            dresses: None,
             actors,
             first_guise: still,
             windowed: MaterialFlags::needs(desc).contains(MaterialFlags::WINDOW),

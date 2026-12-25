@@ -12,6 +12,12 @@ pub struct Compiler {
     slangc: PathBuf,
     sources: PathBuf,
     cache: PathBuf,
+    addition: Option<Addition>,
+}
+
+struct Addition {
+    folder: PathBuf,
+    define: &'static str,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -75,11 +81,31 @@ impl Compiler {
             slangc,
             sources: sources.to_owned(),
             cache,
+            addition: None,
         })
     }
 
+    pub fn with_addition(mut self, define: &'static str, file: &str, text: &str) -> Result<Self> {
+        let hash = Fnv::default()
+            .write(file.as_bytes())
+            .write(text.as_bytes())
+            .finish();
+        let folder = self.cache.join(format!("own-{hash:016x}"));
+        fs::create_dir_all(&folder).map_err(Error::wrap("shader.cache", folder.display()))?;
+        let path = folder.join(file);
+        if !fs::read(&path).is_ok_and(|old| old == text.as_bytes()) {
+            fs::write(&path, text).map_err(Error::wrap("shader.cache", path.display()))?;
+        }
+        self.addition = Some(Addition { folder, define });
+        Ok(self)
+    }
+
+    fn added(&self) -> Option<&Path> {
+        self.addition.as_ref().map(|addition| addition.folder.as_path())
+    }
+
     pub fn compile(&self, name: &str, stage: Stage) -> Result<Vec<u32>> {
-        let hash = hash_sources(&self.sources, name, stage)?;
+        let hash = hash_sources(&self.sources, self.added(), name, stage)?;
         let output = self.cache.join(format!("{name}-{hash:016x}.spv"));
         if !output.is_file() {
             self.invoke(name, stage, &output)?;
@@ -128,7 +154,11 @@ impl Compiler {
     fn invoke(&self, name: &str, stage: Stage, output: &Path) -> Result<()> {
         let source = self.sources.join(format!("{name}.slang"));
         let partial = output.with_extension(format!("{}.partial.spv", std::process::id()));
-        let result = Command::new(&self.slangc)
+        let mut command = Command::new(&self.slangc);
+        if let Some(Addition { folder, define }) = &self.addition {
+            command.arg(format!("-D{define}")).arg("-I").arg(folder);
+        }
+        let result = command
             .arg(&source)
             .args(OPTIONS)
             .args(["-stage", stage.name()])
@@ -159,7 +189,7 @@ fn includes(text: &str) -> impl Iterator<Item = &str> {
         .filter_map(|rest| rest.split('"').nth(1))
 }
 
-fn hash_sources(folder: &Path, name: &str, stage: Stage) -> Result<u64> {
+fn hash_sources(folder: &Path, added: Option<&Path>, name: &str, stage: Stage) -> Result<u64> {
     let mut hash = Fnv::default().write(stage.name().as_bytes());
     for option in OPTIONS {
         hash = hash.write(option.as_bytes());
@@ -168,6 +198,14 @@ fn hash_sources(folder: &Path, name: &str, stage: Stage) -> Result<u64> {
     let mut next = 0;
     while next < names.len() {
         let path = folder.join(&names[next]);
+        if !path.is_file() && next > 0 {
+            if let Some(path) = added.map(|added| added.join(&names[next])) {
+                let text = fs::read(&path).map_err(Error::wrap("shader.sources", path.display()))?;
+                hash = hash.write(&text);
+            }
+            next += 1;
+            continue;
+        }
         let text = fs::read_to_string(&path).map_err(Error::wrap("shader.sources", path.display()))?;
         hash = hash.write(text.as_bytes());
         for found in includes(&text) {
@@ -205,11 +243,21 @@ mod tests {
         write("a.slang", "#include \"shared.slang\"\n");
         write("b.slang", "float x;\n");
         write("shared.slang", "#include \"a.slang\"\nfloat y;\n");
-        let before = ["a", "b"].map(|name| hash_sources(&folder, name, Stage::Compute).unwrap());
+        let before = ["a", "b"].map(|name| hash_sources(&folder, None, name, Stage::Compute).unwrap());
         write("shared.slang", "float z;\n");
-        let after = ["a", "b"].map(|name| hash_sources(&folder, name, Stage::Compute).unwrap());
+        let after = ["a", "b"].map(|name| hash_sources(&folder, None, name, Stage::Compute).unwrap());
         assert_ne!(before[0], after[0]);
         assert_eq!(before[1], after[1]);
+        write("a.slang", "#include \"added.slang\"\n");
+        let added = folder.join("added");
+        fs::create_dir_all(&added).unwrap();
+        let with = |text: &str| {
+            fs::write(added.join("added.slang"), text).unwrap();
+            ["a", "b"].map(|name| hash_sources(&folder, Some(&added), name, Stage::Compute).unwrap())
+        };
+        let (first, second) = (with("float x;\n"), with("float y;\n"));
+        assert_ne!(first[0], second[0]);
+        assert_eq!(first[1], second[1]);
         fs::remove_dir_all(&folder).unwrap();
     }
 }

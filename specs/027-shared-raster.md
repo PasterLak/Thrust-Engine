@@ -25,13 +25,15 @@ A feature of the raster renderers is written once, in `thrust-raster`, and works
 They are a shader variant (`Look::layered`), so scenes without them pay nothing. As a branch in the common shader they cost 1.7 % of the GPU time on Intel UHD 630.
 
 ## Own surface shaders
-A game gives a surface its own look without a change of the engine. `Renderer::add_surface_shader` takes a name and a text with `void dressSurface(inout Dress dress)`, `Renderer::dress` puts it on a material with eight numbers, `surface.values[0]` and `[1]`.
+A game gives a surface its own look without a change of the engine. A `SurfaceShader` is a name and a text with `void dressSurface(inout Dress dress)`. `Renderer::add_surface_shader` takes it here, `Renderer::with_surfaces` in `thrust-render`, `Renderer::dress` puts it on a material with eight numbers, `surface.values[0]` and `[1]`.
 - `Dress` (`dress.glsl`) brings place, view, uv, time and distance. The shader changes normal, colour, glow, roughness, metal and shade. The engine keeps light, shadows, reflections, wetness, snow and fog.
 - `valueNoise`, `fbm`, `hash21` and `ramp` are there. `place` runs on through a moved origin and repeats after 32 km.
 - A text that does not compile returns `gl.shader` with its own line number, and the renderer goes on.
 - At most 32. Each is compiled at once, with and without a skeleton, so add them while loading. They outlive `load_scene`, `dress` does not.
-- Built for OpenGL. Metal returns `raster.shader`, `thrust-render` has no such call yet.
-- `cargo run --release -p thrust-gl --example surfaces`: seven looks on eight materials cost 0.07 ms at 1280x720 on an RTX 3060 Ti, and taking them off gives exactly the first picture back.
+- One text serves OpenGL and `thrust-render`. It is written in GLSL. `own.slang` gives Slang the same names: `vec3`, `mix`, `fract`, `mod`, `atan`, `inversesqrt`. Leave out matrices, constants outside of functions, arrays, `texture`, `dFdx` and `discard`.
+- `thrust-render` compiles all texts into every shader that meets a surface, so an own look also shows in reflections and its glow lights the scene. They are therefore given when the renderer is made. A pack holds the compiled code and refuses other texts. Renderers without own shaders keep their old code.
+- Metal returns `raster.shader`.
+- `cargo run --release -p thrust-gl --example surfaces`: seven looks on eight materials cost 0.07 ms at 1280x720 on an RTX 3060 Ti, and taking them off gives exactly the first picture back. `cargo run --release -p thrust-render --example dressed` shows the same looks with ray tracing for 0.4 ms and compares them with the path tracer.
 
 ## Adding a feature
 1. A formula: change the shared shader. A new file goes into `shaders.rs` and into the lists in `programs.rs` and `pipelines.rs`.

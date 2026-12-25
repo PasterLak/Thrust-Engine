@@ -3,6 +3,7 @@ mod boards;
 mod clusters;
 mod crowd;
 mod decals;
+mod dresses;
 mod frame;
 mod geometry;
 mod globes;
@@ -53,7 +54,7 @@ pub use scene::{
     Beam, Board, Burst, Canvas, Decal, Globe, Ground, GroundLook, GuiseRoom, Haze, Impact, Instance, Lamp,
     LightSource, Material, MaterialFlags, Motion, Panel, ParticleKind, ParticleRoom, ParticleShape, Relief,
     Ring, Room, Rough, SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Space, Spot, Studio,
-    View, Visibility,
+    SurfaceShader, View, Visibility,
 };
 pub use settings::{Lighting, PictureFilter, Settings, Shadows, Upscaler};
 pub use sheet::{MAX_MARKS, Shape, Sheet, Sprite, Style};

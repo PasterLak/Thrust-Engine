@@ -25,8 +25,10 @@ impl Renderer {
             .as_ref()
             .ok_or_else(|| Error::new("render.no_scene", "load a scene first"))?;
         let rooms = scene.room_count;
-        let pipeline =
-            gpu.create_pipelines(&shader_compiler()?.compile_all(&[("bake", Stage::Compute)])?, &[])?[0];
+        let pipeline = gpu.create_pipelines(
+            &shader_compiler(self.pipelines.own.as_deref())?.compile_all(&[("bake", Stage::Compute)])?,
+            &[],
+        )?[0];
         let bytes = ROOM_WORDS * 16;
         let sums = gpu.create_buffer(bytes as u64, BufferKind::Readback)?;
         let mut data = self.frame_data(

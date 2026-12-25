@@ -1,8 +1,9 @@
-use super::shaders::{COMPUTE, Shader, load};
+use super::shaders::{COMPUTE, Shader, load, own_surfaces};
 use crate::scene::MaterialFlags;
 use thrust_asset::AssetStore;
 use thrust_core::{Error, Result};
 use thrust_gpu::{Blend, DrawPipeline, Format, Gpu, MeshPipeline, PipelineId};
+use thrust_scene::{MOST_SURFACE_SHADERS, SurfaceShader};
 use thrust_shader::ChangedShader;
 
 const SCREENS: [Format; 2] = [Format::Rgba8Unorm, Format::Rgba16Float];
@@ -47,6 +48,8 @@ pub(super) struct Pipelines {
     pub ruts: [PipelineId; 2],
     constants: [u32; 5],
     features: MaterialFlags,
+    pub own: Option<String>,
+    pub looks: usize,
 }
 
 type Recipe = for<'a> fn(&'a [Vec<u32>], &'a [u32]) -> MeshPipeline<'a>;
@@ -129,13 +132,27 @@ impl Pipelines {
     }
 
     pub fn new(gpu: &mut Gpu, store: &AssetStore, studio: bool) -> Result<Self> {
-        let made = Self::prepare(gpu, store, studio, MaterialFlags::ALL)?;
+        let made = Self::prepare(gpu, store, studio, MaterialFlags::ALL, &[])?;
         gpu.finish_pipelines()?;
         Ok(made)
     }
 
-    pub fn prepare(gpu: &mut Gpu, store: &AssetStore, studio: bool, features: MaterialFlags) -> Result<Self> {
-        let mut shaders = load(store)?;
+    pub fn prepare(
+        gpu: &mut Gpu,
+        store: &AssetStore,
+        studio: bool,
+        features: MaterialFlags,
+        looks: &[SurfaceShader],
+    ) -> Result<Self> {
+        if looks.len() > MOST_SURFACE_SHADERS {
+            return Err(Error::new("render.limit", "too many surface shaders"));
+        }
+        let features = match looks {
+            [] => features,
+            _ => features | MaterialFlags::TEXTURED | MaterialFlags::GILDED,
+        };
+        let own = own_surfaces(looks);
+        let mut shaders = load(store, own.as_deref())?;
         let mut codes = shaders.split_off(COMPUTE.len());
         let sheet = codes.split_off(FLAT_CODES + 2);
         let flat = [codes.split_off(FLAT_CODES), sheet].map(|codes| FlatPipeline { codes, made: None });
@@ -195,6 +212,8 @@ impl Pipelines {
             ruts,
             constants,
             features,
+            own,
+            looks: looks.len(),
         })
     }
 

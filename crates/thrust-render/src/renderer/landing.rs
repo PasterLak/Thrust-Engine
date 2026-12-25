@@ -62,6 +62,9 @@ impl Renderer {
     }
 
     pub(super) fn upload_ground(&mut self, gpu: &mut Gpu) -> Result<()> {
+        if let Some(dresses) = self.scene.as_mut().and_then(|scene| scene.dresses.as_mut()) {
+            dresses.write(gpu)?;
+        }
         let soil = self.scene.as_mut().and_then(|scene| scene.soil.as_mut());
         if let (Some(soil), Some(globes)) = (soil, &self.globes) {
             soil.upload(gpu, |globe| globes.slot(globe))?;

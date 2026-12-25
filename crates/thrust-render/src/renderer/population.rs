@@ -2,6 +2,7 @@ use super::Renderer;
 use super::eyes::SecondEye;
 use super::shaders::Shader;
 use crate::crowd::Crowd;
+use crate::dresses::Dresses;
 use crate::loading::{STALE_FRAMES, Scene};
 use crate::ripples::Ripples;
 use crate::scene::{MaterialFlags, SceneDesc, SceneStats};
@@ -41,7 +42,14 @@ impl Renderer {
         }
         self.unload_scene(gpu)?;
         let studio = self.studio.is_some();
-        let (scene, scope) = gpu.scoped(|gpu| Scene::new(gpu, desc, store, studio))?;
+        let dressed = self.pipelines.looks > 0;
+        let (scene, scope) = gpu.scoped(|gpu| {
+            let mut scene = Scene::new(gpu, desc, store, studio)?;
+            if dressed {
+                scene.dresses = Some(Dresses::new(gpu, desc.materials.len() + desc.room.materials)?);
+            }
+            Ok(scene)
+        })?;
         self.scene_scope = Some(scope);
         if scene.windowed {
             self.pipelines.ensure(gpu, Shader::Windows)?;

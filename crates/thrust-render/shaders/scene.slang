@@ -187,6 +187,7 @@ float3 groundNormal(Frame* frame, uint terrain, Surface surface) {
 
 #include "paint.slang"
 #include "ground_look.slang"
+#include "own.slang"
 
 Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, float spread, bool detailed) {
     GeometryRecord record = frame->geometries[hit.geometry];
@@ -357,6 +358,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
         if (has(flags, FLAG_BLENDED)) hidden = blendVerge(frame, material, surface, rawUv.x, cone / facing, detailed, direction);
         if (has(flags, FLAG_BIRCH)) birchBark(surface, hit.local);
     }
+    if (!terrain) dressMaterial(frame, record.material, rawUv, -direction, hit.distance, surface);
     if (hidden > 0.0) {
         Surface ground = surface;
         if (!terrain) {

@@ -469,6 +469,12 @@ struct Sprites {
     uint padding[3];
 };
 
+struct DressRecord {
+    float4 values[2];
+    uint shader;
+    uint spare[3];
+};
+
 struct Frame {
     float4 viewProjection[4];
     float4 previousViewProjection[4];
@@ -615,7 +621,7 @@ struct Frame {
     uint bloom;
     Globes* globes;
     SoilHead* soil;
-    uint soilSpare[2];
+    DressRecord* dresses;
     float4 watchers[3];
     uint pane;
     uint parallel;

@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 pub mod layers;
+pub mod looks;
 pub mod moving;
 pub mod scene;
 pub mod window;

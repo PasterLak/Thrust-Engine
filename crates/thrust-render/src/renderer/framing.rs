@@ -58,7 +58,10 @@ impl Renderer {
                 Some(soil) => soil.address(gpu)?,
                 None => 0,
             },
-            soil_spare: [0; 2],
+            dresses: match &scene.dresses {
+                Some(dresses) => dresses.address(gpu)?,
+                None => 0,
+            },
             watchers: self.watchers,
             pane: camera.pane,
             ripples: [NO_RIPPLES; 2],

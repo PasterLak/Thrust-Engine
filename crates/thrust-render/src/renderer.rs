@@ -2,6 +2,7 @@ mod bake;
 mod between;
 mod direct;
 mod drawn;
+mod dressing;
 mod effects;
 mod enlarging;
 mod eyes;
@@ -180,11 +181,7 @@ impl Renderer {
         store: &Arc<AssetStore>,
         features: MaterialFlags,
     ) -> Result<Self> {
-        if !gpu.has_pipeline_cache() {
-            gpu.load_pipeline_cache(&store.side_file(PIPELINE_FILE))?;
-        }
-        let pipelines = Pipelines::prepare(gpu, store, false, features)?;
-        Self::assemble(gpu, config, pipelines, None)
+        Self::with_surfaces(gpu, config, store, features, &[])
     }
 
     fn assemble(
