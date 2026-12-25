@@ -16,6 +16,7 @@ pub struct Part {
     pub mesh: u32,
     pub material: u32,
     pub look: Look,
+    pub thin: bool,
     pub first_vertex: u32,
     pub vertices: u32,
     pub first_index: u32,
@@ -208,6 +209,7 @@ impl<B: Backend> Meshes<B> {
                     layered: false,
                     shader: 0,
                 }),
+                thin: materials.is_thin(*material),
                 first_vertex,
                 vertices: count,
                 first_index,
@@ -262,6 +264,7 @@ impl<B: Backend> Meshes<B> {
     pub fn look_again(&mut self, materials: &Materials<B>) {
         let mut moved = false;
         for part in &mut self.parts {
+            part.thin = materials.is_thin(part.material as usize);
             let look = materials.look(part.material as usize, part.look.skinned);
             if let Some(look) = look.filter(|look| *look != part.look) {
                 part.look = look;
