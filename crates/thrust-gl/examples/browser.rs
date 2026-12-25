@@ -168,7 +168,6 @@ impl Walk {
         let [cpu, slow_cpu] = middle(&mut self.cpu);
         let [gpu, slow_gpu] = middle(&mut self.gpu);
         let [gap, slow_gap] = middle(&mut self.gaps);
-        log(&renderer.device_name()?);
         log(&format!(
             "report size {size:?} coding {:?} compiled {:.0} ms first picture {:.0} ms cpu {cpu:.2} ms (99 % {slow_cpu:.2}) gpu {gpu:.2} ms (99 % {slow_gpu:.2}, {}) gap {gap:.2} ms (99 % {slow_gap:.2}) problems {} memory {:?} {:?}",
             renderer.coding(),
@@ -201,6 +200,7 @@ impl Host for Walk {
         };
         let renderer = Renderer::new(GlContext::for_window(window, wishes)?, &config)?;
         self.compiled = seconds() * 1000.0;
+        log(&renderer.device_name()?);
         self.fetch(renderer.coding(), "first");
         self.renderer = Some(renderer);
         Ok(())
@@ -235,6 +235,7 @@ impl Host for Walk {
         renderer.present()?;
         if self.frames == 0 {
             self.first_picture = seconds() * 1000.0;
+            log(&format!("first picture after {:.0} ms", self.first_picture));
         }
         if self.stage == Stage::Ready && self.wanted.is_some() {
             self.frames += 1;

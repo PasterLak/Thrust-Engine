@@ -18,6 +18,7 @@ canvas.addEventListener("webglcontextlost", (event) => {
 });
 canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 
+canvas.focus();
 const wasm = fetch("program.wasm");
 try {
   const { default: start } = await import("./program.js");

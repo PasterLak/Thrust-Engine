@@ -49,7 +49,7 @@
 | **Views** | VR, split screen, orthographic maps and camera pictures on materials |
 | **2D** | Sprites, shapes and sharp text at any size. 10 000 sprites take 0.14 ms on an RTX 3060 Ti |
 
-Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3.3 / ES 3.0** and **Metal**. With OpenGL a game can give materials its own shaders.
+Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3.3 / ES 3.0** and **Metal**. With OpenGL a game can give materials its own shaders, and the same renderer runs in **browsers** as WebAssembly on WebGL 2.
 
 ### Engine
 
@@ -120,6 +120,12 @@ On a Mac only the raster renderers run. They need nothing but Rust and the comma
 cargo run --release -p thrust-metal --example metal_window
 ```
 
+For browsers, `web.sh` builds an example and serves it on `http://localhost:8080`. It needs the Rust target `wasm32-unknown-unknown`, `wasm-bindgen`, `wasm-opt`, `brotli` and Node.js ([web](specs/034-web.md)):
+
+```bash
+bash tools/web.sh browser
+```
+
 To let an AI agent control a running project, add the MCP server and ask the agent to start `cargo run -p thrust-mcp --example arena`:
 
 ```bash
@@ -175,6 +181,7 @@ Still open:
 - [ ] Linux on real GPUs. It builds, passes its tests and opens windows, but has only run on a software driver
 - [ ] Metal on Apple GPUs. Tested on one Intel Mac so far
 - [ ] OpenGL renderer on old PCs and phones. Tested on one Windows PC so far
+- [ ] More for browsers: threads, WebGPU, sound, gamepads, phones and Safari
 - [ ] A longer VR test while worn. The session starts on a Quest 3 over Link
 - [ ] Multiplayer
 

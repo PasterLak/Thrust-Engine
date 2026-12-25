@@ -60,7 +60,7 @@ impl Canvas for GlCanvas {
     fn new(context: GlContext, letters: usize, quads: usize) -> Result<Self> {
         let device = Device::new(context)?;
         let source = paint_source(device.can.embedded);
-        let program = device.program(&source.name, &source.vertex, &source.fragment)?;
+        let program = device.program(&source.name, source.vertex, source.fragment)?;
         let corners = device.buffer(BufferKind::Indices, size_of_val(&CORNERS), BufferUse::Fixed)?;
         device.write_buffer(&corners, 0, cast_slice(&CORNERS))?;
         let bytes = quads * size_of::<Quad>();

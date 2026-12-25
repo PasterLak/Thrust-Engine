@@ -55,7 +55,10 @@ const send = (method, params = {}, sessionId) =>
   });
 
 let finish;
-const finished = new Promise((resolve) => (finish = resolve));
+let finished;
+const expect = () => (finished = new Promise((resolve) => (finish = resolve)));
+expect();
+const pause = (time) => new Promise((resolve) => setTimeout(resolve, time));
 const lines = new Map();
 const heard = (level, text) => {
   const line = `${level}: ${text}`;
@@ -67,7 +70,7 @@ setTimeout(() => finish(false), Number(seconds) * 1000);
 
 let passed = false;
 try {
-  let shot;
+  let shot, size, keys, touch, evaluate, load;
   if (firefox) {
     await send("session.new", { capabilities: {} });
     const { contexts } = await send("browsingContext.getTree");
@@ -77,7 +80,21 @@ try {
     });
     await send("session.subscribe", { events: ["log.entryAdded"] });
     await send("browsingContext.setViewport", { context, viewport: { width: 1280, height: 720 } });
-    await send("browsingContext.navigate", { context, url: page, wait: "none" });
+    load = () => send("browsingContext.navigate", { context, url: page, wait: "none" });
+    size = (width, height) => send("browsingContext.setViewport", { context, viewport: { width, height } });
+    keys = async (value) => {
+      const act = (actions) => send("input.performActions", { context, actions: [{ type: "key", id: "keys", actions }] });
+      await act([{ type: "keyDown", value }]);
+      await pause(1000);
+      await act([{ type: "keyUp", value }]);
+    };
+    touch = (from, to) => send("input.performActions", { context, actions: [{ type: "pointer", id: "finger", parameters: { pointerType: "touch" }, actions: [
+      { type: "pointerMove", x: from[0], y: from[1] },
+      { type: "pointerDown", button: 0 },
+      { type: "pointerMove", x: to[0], y: to[1], duration: 300 },
+      { type: "pointerUp", button: 0 },
+    ] }] });
+    evaluate = async (expression) => (await send("script.evaluate", { expression, target: { context }, awaitPromise: false })).result.value;
     shot = async () => (await send("browsingContext.captureScreenshot", { context })).data;
   } else {
     const { targetInfos } = await send("Target.getTargets");
@@ -91,11 +108,49 @@ try {
     await send("Runtime.enable", {}, sessionId);
     await send("Log.enable", {}, sessionId);
     await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false }, sessionId);
-    await send("Page.navigate", { url: page }, sessionId);
+    load = () => send("Page.navigate", { url: page }, sessionId);
+    size = (width, height) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
+    keys = async (key) => {
+      const press = (type) => send("Input.dispatchKeyEvent", { type, key, code: `Key${key.toUpperCase()}`, windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0) }, sessionId);
+      await press("keyDown");
+      await pause(1000);
+      await press("keyUp");
+    };
+    touch = async (from, to) => {
+      const move = (type, points) => send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y]) => ({ x, y })) }, sessionId);
+      await move("touchStart", [from]);
+      await move("touchMove", [to]);
+      await pause(200);
+      await move("touchEnd", []);
+    };
+    evaluate = async (expression) => (await send("Runtime.evaluate", { expression }, sessionId)).result.value;
     shot = async () => (await send("Page.captureScreenshot", { format: "png" }, sessionId)).data;
   }
+  await load();
   passed = await finished;
-  await writeFile(picture, Buffer.from(await shot(), "base64"));
+  let before = await shot();
+  await writeFile(picture, Buffer.from(before, "base64"));
+  const changed = async (what) => {
+    await pause(300);
+    const after = await shot();
+    lines.set(`${what}: the picture ${after === before ? "stays" : "changes"}`, 1);
+    before = after;
+  };
+  if (passed) {
+    await changed("nothing");
+    await keys("w");
+    await changed("key W");
+    await touch([900, 400], [1000, 400]);
+    await changed("finger");
+    await size(900, 600);
+    await pause(500);
+    lines.set(`canvas after a resize to 900x600: ${await evaluate("(({ width, height }) => `${width}x${height}`)(document.getElementById('thrust'))")}`, 1);
+    await size(1280, 720);
+    lines.set("second visit", 1);
+    expect();
+    await load();
+    passed = await finished;
+  }
 } finally {
   for (const [line, count] of lines) console.log(count > 1 ? `${count} x ${line}` : line);
   await Promise.race([

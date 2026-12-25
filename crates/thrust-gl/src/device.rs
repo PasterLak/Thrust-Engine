@@ -5,6 +5,7 @@ mod images;
 mod programs;
 
 use glow::HasContext;
+pub(crate) use programs::Program;
 use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -34,6 +35,7 @@ const SAMPLERS: [&str; 14] = [
 const WEB: bool = cfg!(target_family = "wasm");
 const TIMERS: usize = if WEB { 8 } else { 4 };
 const WHOLE_NUMBERS: [u32; 2] = [3, 4];
+const UNMASKED_RENDERER: u32 = 0x9246;
 const SHOWN_MESSAGES: u32 = 20;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -69,16 +71,6 @@ pub struct Buffer {
     size: usize,
 }
 
-pub(crate) struct Program {
-    raw: glow::Program,
-    cascade: Option<glow::UniformLocation>,
-    morphs: Option<glow::UniformLocation>,
-    texel: Option<glow::UniformLocation>,
-    board: Option<glow::UniformLocation>,
-    lens: Option<glow::UniformLocation>,
-    paint: Option<glow::UniformLocation>,
-}
-
 pub(crate) struct Target {
     pub framebuffer: glow::Framebuffer,
     pub renderbuffers: Vec<glow::Renderbuffer>,
@@ -95,6 +87,7 @@ pub(crate) struct Capabilities {
     pub uniform_alignment: usize,
     pub samples: u32,
     timers: bool,
+    pub starts_later: bool,
     invalidate: bool,
 }
 
@@ -183,6 +176,7 @@ impl Device {
             largest_texture: get(glow::MAX_TEXTURE_SIZE) as u32,
             uniform_alignment: get(glow::UNIFORM_BUFFER_OFFSET_ALIGNMENT).max(16) as usize,
             samples: get(glow::MAX_SAMPLES).max(1) as u32,
+            starts_later: WEB,
             timers: !embedded || has("EXT_disjoint_timer_query_webgl2"),
             invalidate: embedded || version >= (4, 3) || has("GL_ARB_invalidate_subdata"),
         };
@@ -270,7 +264,14 @@ impl Device {
 
     pub fn describe(&self) -> String {
         unsafe {
-            let name = self.gl.get_parameter_string(glow::RENDERER);
+            let named = WEB
+                && self
+                    .gl
+                    .supported_extensions()
+                    .contains("WEBGL_debug_renderer_info");
+            let name = self
+                .gl
+                .get_parameter_string(if named { UNMASKED_RENDERER } else { glow::RENDERER });
             format!("{name}, {}", self.gl.get_parameter_string(glow::VERSION))
         }
     }
@@ -300,27 +301,25 @@ impl Device {
         unsafe { self.gl.finish() };
     }
 
-    pub fn delete_program(&self, program: Program) {
-        unsafe { self.gl.delete_program(program.raw) };
-    }
-
-    pub fn use_program(&self, program: &Program) {
-        unsafe { self.gl.use_program(Some(program.raw)) };
-    }
-
     pub fn set_cascade(&self, program: &Program, cascade: i32) {
-        unsafe { self.gl.uniform_1_i32(program.cascade.as_ref(), cascade) };
+        unsafe {
+            self.gl
+                .uniform_1_i32(self.places(program).cascade.as_ref(), cascade)
+        };
     }
 
     pub fn set_morphs(&self, program: &Program, [x, y, z, w]: [i32; 4]) {
-        unsafe { self.gl.uniform_4_i32(program.morphs.as_ref(), x, y, z, w) };
+        unsafe {
+            self.gl
+                .uniform_4_i32(self.places(program).morphs.as_ref(), x, y, z, w)
+        };
     }
 
     pub fn set_board(&self, program: &Program, place: Mat4) {
         let values = place.to_cols_array();
         unsafe {
             self.gl
-                .uniform_matrix_4_f32_slice(program.board.as_ref(), false, &values);
+                .uniform_matrix_4_f32_slice(self.places(program).board.as_ref(), false, &values);
         }
     }
 
@@ -328,7 +327,7 @@ impl Device {
         let values = lens.to_cols_array();
         unsafe {
             self.gl
-                .uniform_matrix_4_f32_slice(program.lens.as_ref(), false, &values);
+                .uniform_matrix_4_f32_slice(self.places(program).lens.as_ref(), false, &values);
         }
     }
 
@@ -336,12 +335,15 @@ impl Device {
         let rows = [x, y, z, [opacity, 0.0, 0.0, 0.0]];
         unsafe {
             self.gl
-                .uniform_4_f32_slice(program.paint.as_ref(), rows.as_flattened());
+                .uniform_4_f32_slice(self.places(program).paint.as_ref(), rows.as_flattened());
         }
     }
 
     pub fn set_texel(&self, program: &Program, [x, y, z]: [f32; 3]) {
-        unsafe { self.gl.uniform_3_f32(program.texel.as_ref(), x, y, z) };
+        unsafe {
+            self.gl
+                .uniform_3_f32(self.places(program).texel.as_ref(), x, y, z)
+        };
     }
 
     pub fn buffer(&self, kind: BufferKind, size: usize, usage: BufferUse) -> Result<Buffer> {

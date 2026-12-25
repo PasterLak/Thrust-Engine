@@ -444,7 +444,11 @@ impl Backend for OpenGl {
     }
 
     fn present(&mut self) -> Result<()> {
-        self.device.present(self.targets.output)
+        self.device.present(self.targets.output)?;
+        if self.device.can.starts_later {
+            self.programs.start_next(&self.device)?;
+        }
+        Ok(())
     }
 
     fn read_picture(&self) -> Result<Vec<u8>> {
