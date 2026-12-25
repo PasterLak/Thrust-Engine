@@ -33,6 +33,7 @@
 | 030 | 030-hair.md | hair, fur and wool made of strands |
 | 031 | 031-large-worlds.md | worlds without edges: exact places, shifting origin, true size planets as a draft |
 | 032 | 032-character.md | third-person person: movement, camera, live animation, falling, mannequin |
+| 037 | 037-spatial-audio.md | sound around the head, walls, doors, echo, voices |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |
