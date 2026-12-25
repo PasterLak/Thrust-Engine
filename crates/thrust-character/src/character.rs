@@ -59,6 +59,20 @@ pub struct Input {
     pub jump: bool,
 }
 
+impl Input {
+    pub fn toward(wish: Vec3, view: f32, settings: &Settings) -> Self {
+        let speed = vec2(wish.x, wish.z).length();
+        let run = speed > settings.walk * 1.05;
+        let full = if run { settings.run } else { settings.walk };
+        let seen = Quat::from_rotation_y(-view) * wish / full.max(1e-3);
+        Self {
+            walk: vec2(-seen.x, seen.z).clamp_length_max(1.0),
+            run,
+            ..Self::default()
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Contact {
     pub feet: Vec3,
