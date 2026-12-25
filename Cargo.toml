@@ -66,7 +66,7 @@ gilrs = "0.11"
 snow = { version = "0.10.3", default-features = false, features = ["std", "use-chacha20poly1305", "use-blake2", "use-curve25519", "use-getrandom"] }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["AudioBuffer", "AudioBufferSourceNode", "AudioContext", "AudioContextState", "AudioDestinationNode", "Document", "Element", "HtmlCanvasElement", "Location", "Performance", "Response", "WebGl2RenderingContext", "Window", "console"] }
+web-sys = { version = "0.3", features = ["AudioBuffer", "AudioBufferSourceNode", "AudioContext", "AudioContextState", "AudioDestinationNode", "Document", "Element", "Gamepad", "GamepadButton", "GamepadMappingType", "HtmlCanvasElement", "Location", "Navigator", "Performance", "Response", "WebGl2RenderingContext", "Window", "console"] }
 web-time = "1.1"
 winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita"] }
 

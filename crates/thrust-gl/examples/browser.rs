@@ -12,8 +12,8 @@ use thrust_core::math::{Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gl::{Quality, Renderer, RendererConfig, View};
 use thrust_platform::{
-    Download, Flow, GlConfig, GlContext, GlFlavor, Host, Input, Instant, Key, Window, WindowConfig,
-    arguments, log, uptime,
+    Button, Download, Flow, GlConfig, GlContext, GlFlavor, Host, Input, Instant, Key, Rumble, Window,
+    WindowConfig, arguments, log, uptime,
 };
 use thrust_raster::texture_jobs;
 
@@ -34,6 +34,7 @@ enum Stage {
 struct Walk {
     renderer: Option<Renderer>,
     sound: Option<StreetSound>,
+    south: bool,
     download: Option<Download>,
     store: Option<AssetStore>,
     stage: Stage,
@@ -145,6 +146,11 @@ impl Walk {
     }
 
     fn steer(&mut self, input: &Input, delta: f32) {
+        let pad = input.any_gamepad();
+        if pad.pressed(Button::South) {
+            log(&format!("gamepad button, stick {:?}", pad.left()));
+        }
+        self.south = pad.held(Button::South);
         self.turn[0] += input.look[0] * TURN;
         self.turn[1] -= input.look[1] * TURN;
         let mut ahead = input.axis(Key::Back, Key::Forward);
@@ -187,6 +193,13 @@ impl Walk {
 }
 
 impl Host for Walk {
+    fn rumble(&self, slot: usize) -> Rumble {
+        Rumble {
+            strong: 0.0,
+            weak: if self.south && slot == 0 { 0.4 } else { 0.0 },
+        }
+    }
+
     fn start(&mut self, window: &Window) -> Result<()> {
         let wishes = GlConfig {
             flavor: if asked("es") {
@@ -286,6 +299,7 @@ fn main() -> Result<()> {
     let mut walk = Walk {
         renderer: None,
         sound: None,
+        south: false,
         download: None,
         store: None,
         stage: Stage::First,

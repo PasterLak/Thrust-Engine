@@ -56,7 +56,10 @@ const send = (method, params = {}, sessionId) =>
 
 let finish;
 let finished;
-const expect = () => (finished = new Promise((resolve) => (finish = resolve)));
+const expect = () => (finished = new Promise((resolve) => {
+  finish = resolve;
+  setTimeout(() => resolve(false), Number(seconds) * 1000);
+}));
 expect();
 const pause = (time) => new Promise((resolve) => setTimeout(resolve, time));
 const lines = new Map();
@@ -66,7 +69,6 @@ const heard = (level, text) => {
   if (/^report /.test(text)) finish(true);
   if (level === "error" || level === "exception") setTimeout(() => finish(false), 1000);
 };
-setTimeout(() => finish(false), Number(seconds) * 1000);
 
 let passed = false;
 try {
@@ -141,6 +143,17 @@ try {
     await keys("w");
     await changed("key W");
     if (![...lines.keys()].some((line) => /: sound /.test(line))) lines.set("no sound was mixed after a key", 1);
+    await evaluate(`(() => {
+      const button = (place) => ({ pressed: place === 0, touched: place === 0, value: place === 0 ? 1 : 0 });
+      const vibrationActuator = { playEffect: (kind, { weakMagnitude }) => (console.log("shakes " + kind + " " + weakMagnitude.toFixed(1)), Promise.resolve("complete")) };
+      const pad = { index: 0, connected: true, mapping: "standard", axes: [0, -1, 0, 0], buttons: Array.from({ length: 17 }, (_, place) => button(place)), vibrationActuator };
+      navigator.getGamepads = () => [pad, null, null, null];
+      setTimeout(() => (pad.buttons[0] = button(1)), 400);
+      setTimeout(() => (navigator.getGamepads = () => [null, null, null, null]), 700);
+    })()`);
+    await pause(900);
+    for (const expected of ["gamepad button, stick [0.0, 1.0]", "shakes dual-rumble 0.4", "shakes dual-rumble 0.0"])
+      if (![...lines.keys()].some((line) => line.endsWith(expected))) lines.set(`missing: ${expected}`, 1);
     await touch([900, 400], [1000, 400]);
     await changed("finger");
     await size(900, 600);

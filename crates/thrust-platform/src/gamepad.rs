@@ -7,7 +7,16 @@ mod backend;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 #[path = "gamepad/controller.rs"]
 mod backend;
-#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "ios", windows)))]
+#[cfg(target_family = "wasm")]
+#[path = "gamepad/web.rs"]
+mod backend;
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "ios",
+    target_family = "wasm",
+    windows
+)))]
 #[path = "gamepad/none.rs"]
 mod backend;
 #[cfg(windows)]
