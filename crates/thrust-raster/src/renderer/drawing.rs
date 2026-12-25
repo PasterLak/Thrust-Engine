@@ -179,6 +179,8 @@ impl<B: Backend> Renderer<B> {
         scene.actors.flush(device, |instance, center, radius| {
             world.reshape(instance, center, radius);
         })?;
+        scene.fit_members();
+        let world = &mut scene.world;
         scene.meshes.flush(device, |mesh| world.stir_mesh(mesh))?;
         world.flush(device)?;
         let stirred = world.stirred();

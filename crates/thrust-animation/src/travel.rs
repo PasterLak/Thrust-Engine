@@ -1,5 +1,5 @@
-use crate::pose::{Pose, Spot};
-use thrust_asset::{Channel, Clip, Local, Skeleton};
+use crate::{Footage, Pose};
+use thrust_asset::{Local, Skeleton};
 use thrust_core::math::{Affine3A, Quat, Vec3};
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -64,24 +64,17 @@ impl Root {
         }
     }
 
-    fn at(&self, clip: &Clip, time: f32) -> Travel {
+    fn at(&self, clip: &impl Footage, time: f32) -> Travel {
         let mut local = self.rest;
-        for track in clip.tracks.iter().filter(|track| track.joint == self.joint) {
-            let spot = Spot::find(track, time);
-            match &track.channel {
-                Channel::Position(values) => local.position = spot.mix(|key| values[key]),
-                Channel::Rotation(values) => local.rotation = spot.turn(values),
-                _ => {}
-            }
-        }
+        clip.joint(self.joint, time, &mut local);
         self.of(&local)
     }
 
-    pub fn between(&self, clip: &Clip, from: f32, to: f32) -> Travel {
+    pub fn between(&self, clip: &impl Footage, from: f32, to: f32) -> Travel {
         if to >= from {
             return self.at(clip, to).since(self.at(clip, from));
         }
-        let first = self.at(clip, clip.duration).since(self.at(clip, from));
+        let first = self.at(clip, clip.duration()).since(self.at(clip, from));
         first.then(self.at(clip, to).since(self.at(clip, 0.0)))
     }
 

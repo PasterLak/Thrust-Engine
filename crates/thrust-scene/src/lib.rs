@@ -21,7 +21,7 @@ pub use ground::{
 pub use lamps::{Lamp, Panel, Spot};
 pub use particles::{Burst, Impact, ParticleKind, ParticleRoom, ParticleShape};
 pub use scene::{
-    Instance, LightSource, Material, MaterialFlags, Motion, Room, SceneDesc, SceneMesh, SceneRoom,
+    GuiseRoom, Instance, LightSource, Material, MaterialFlags, Motion, Room, SceneDesc, SceneMesh, SceneRoom,
     SceneStats, Skin, SkinPart, Visibility,
 };
 pub use shader::{MOST_SURFACE_SHADERS, SurfaceShader};

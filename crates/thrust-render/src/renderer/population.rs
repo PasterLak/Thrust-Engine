@@ -94,6 +94,11 @@ impl Renderer {
         self.scene.as_mut()?.actors.actor(instance)
     }
 
+    pub fn guise(&mut self, guise: usize, fresh: bool) -> Option<Actor<'_>> {
+        let scene = self.scene.as_mut()?;
+        scene.actors.guise(scene.first_guise + guise, fresh)
+    }
+
     pub fn crowd(&mut self) -> Option<Crowd<'_>> {
         self.scene.as_mut().map(|scene| scene.guides.crowd())
     }

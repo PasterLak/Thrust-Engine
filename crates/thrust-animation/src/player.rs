@@ -1,6 +1,6 @@
-use crate::Pose;
 use crate::travel::{Root, Travel};
-use thrust_asset::{Clip, Skeleton};
+use crate::{Footage, Pose};
+use thrust_asset::Skeleton;
 use thrust_core::math::{Quat, Vec2, Vec3};
 
 pub const MOST_CLIPS: usize = 16;
@@ -188,7 +188,7 @@ impl Player {
         self.start(state, fade, 0.0);
     }
 
-    fn sample(&mut self, skeleton: &Skeleton, clips: &[Clip], phase: f32, pose: &mut Pose) {
+    fn sample(&mut self, skeleton: &Skeleton, clips: &[impl Footage], phase: f32, pose: &mut Pose) {
         let mut sum = 0.0;
         for (clip, share) in self.shares.iter().filter(|(_, share)| *share > LEAST) {
             let clip = &clips[*clip];
@@ -196,7 +196,7 @@ impl Player {
             let first = sum == *share;
             let target = if first { &mut *pose } else { &mut self.scratch };
             target.reset(skeleton);
-            target.sample(clip, phase * clip.duration);
+            target.sample(clip, phase * clip.duration());
             if let Some(root) = &self.root {
                 root.strip(target);
             }
@@ -209,7 +209,7 @@ impl Player {
     pub fn advance(
         &mut self,
         skeleton: &Skeleton,
-        clips: &[Clip],
+        clips: &[impl Footage],
         delta: f32,
         pose: &mut Pose,
         mut heard: impl FnMut(u32),
@@ -217,7 +217,7 @@ impl Player {
         let state = &self.states[self.state];
         state.motion.shares(self.aim, &mut self.shares);
         let used = || self.shares.iter().filter(|(_, share)| *share > LEAST);
-        let length: f32 = used().map(|(clip, share)| clips[*clip].duration * share).sum();
+        let length: f32 = used().map(|(clip, share)| clips[*clip].duration() * share).sum();
         let (from, rate) = (self.phase, state.speed / length.max(1e-4));
         let to = from + delta * rate;
         let ended = !state.looped && !(0.0..1.0).contains(&to);
@@ -233,7 +233,7 @@ impl Player {
         if let Some(root) = &self.root {
             for (clip, share) in used() {
                 let clip = &clips[*clip];
-                let ends = [from * clip.duration, self.phase * clip.duration];
+                let ends = [from * clip.duration(), self.phase * clip.duration()];
                 let travel = if state.speed >= 0.0 {
                     root.between(clip, ends[0], ends[1])
                 } else {
@@ -250,7 +250,7 @@ impl Player {
         let main = used().max_by(|a, b| a.1.total_cmp(&b.1)).map(|(clip, _)| *clip);
         let (low, high) = (from.min(to), from.max(to));
         for cue in self.cues.iter().filter(|cue| Some(cue.clip) == main) {
-            let at = cue.time / clips[cue.clip].duration.max(1e-4);
+            let at = cue.time / clips[cue.clip].duration().max(1e-4);
             let next = if state.looped { at + (low - at).ceil() } else { at };
             if next >= low && next < high {
                 heard(cue.name);
@@ -269,7 +269,7 @@ impl Player {
         step
     }
 
-    fn pick_up(&mut self, skeleton: &Skeleton, clips: &[Clip], rate: f32, pose: &Pose) {
+    fn pick_up(&mut self, skeleton: &Skeleton, clips: &[impl Footage], rate: f32, pose: &Pose) {
         let known = self.shown.frames;
         if known == 0 {
             self.fade[1] = 0.0;

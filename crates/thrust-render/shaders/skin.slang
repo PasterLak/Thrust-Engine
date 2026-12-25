@@ -12,6 +12,8 @@ uint encodeVertexNormal(float3 normal) {
     return (uint(packed.x) & 0xffff) | (uint(packed.y) << 16);
 }
 
+static const uint FRESH = 1u << 31;
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void main(uint3 id: SV_DispatchThreadID) {
@@ -22,7 +24,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float3 normal = decodeVertexNormal(vertex.normal);
     float4* bones = record.bones[push.target];
     uint2* active = (uint2*)(bones + record.boneCount * 3);
-    for (uint i = 0; i < push.stepSize; i++) {
+    for (uint i = 0; i < (push.stepSize & ~FRESH); i++) {
         uint target = active[i].x - record.firstMorph;
         if (target >= record.morphCount) continue;
         MorphDelta delta = record.morphs[target * record.count + id.x];
@@ -44,6 +46,6 @@ void main(uint3 id: SV_DispatchThreadID) {
     float3 turned = float3(dot(rows[0].xyz, normal), dot(rows[1].xyz, normal), dot(rows[2].xyz, normal));
     vertex.normal = encodeVertexNormal(normalize(turned));
     float3* earlier = (float3*)((uint*)record.target + record.earlier / 4);
-    earlier[id.x] = record.target[id.x].position;
+    earlier[id.x] = (push.stepSize & FRESH) != 0 ? vertex.position : record.target[id.x].position;
     record.target[id.x] = vertex;
 }

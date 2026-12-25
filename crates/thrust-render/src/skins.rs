@@ -15,6 +15,7 @@ const BONE_BYTES: usize = 48;
 const MORPH_BYTES: usize = 8;
 const GROUP: u32 = 64;
 const SETTLING: u8 = 2;
+const FRESH: u32 = 1 << 31;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -46,6 +47,7 @@ struct Member {
     blas: BlasId,
     geometry: u32,
     stale: u8,
+    fresh: bool,
 }
 
 struct Waiting {
@@ -211,7 +213,9 @@ impl Cast {
     pub fn finish(mut self, gpu: &mut Gpu, desc: &SceneDesc) -> Result<Actors> {
         let (mut bones, mut morphs, mut record, mut offset) = (0, 0, 0, 0);
         let mut members = Vec::with_capacity(self.waiting.len());
-        for waiting in &self.waiting {
+        let shapes = self.waiting.iter().map(|waiting| &waiting.shapes[..]);
+        let shapes = gpu.create_dynamic_shapes(shapes)?;
+        for (waiting, blas) in self.waiting.iter().zip(shapes) {
             let skin = &desc.skins[waiting.skin];
             let parts = skin.parts.len();
             members.push(Member {
@@ -220,9 +224,10 @@ impl Cast {
                 morphs: morphs..morphs + skin.morphs,
                 records: record..record + parts,
                 offset,
-                blas: gpu.create_dynamic_blas(&waiting.shapes)?,
+                blas,
                 geometry: waiting.first_geometry,
                 stale: SETTLING,
+                fresh: false,
             });
             bones += skin.bones;
             morphs += skin.morphs;
@@ -290,6 +295,12 @@ impl Actors {
         })
     }
 
+    pub fn guise(&mut self, instance: usize, fresh: bool) -> Option<Actor<'_>> {
+        let index = self.find(instance)?;
+        self.members[index].fresh |= fresh;
+        self.actor(instance)
+    }
+
     pub fn address(&self, gpu: &Gpu) -> Result<u64> {
         gpu.address(self.records)
     }
@@ -309,6 +320,11 @@ impl Actors {
                     .extend_from_slice(bytemuck::cast_slice(&matrix_rows(bone)));
             }
             let mut active = 0;
+            let first = if std::mem::take(&mut member.fresh) {
+                FRESH
+            } else {
+                0
+            };
             for (target, weight) in self.morphs[member.morphs.clone()].iter().enumerate() {
                 if *weight != 0.0 {
                     active += 1;
@@ -320,7 +336,7 @@ impl Actors {
             self.jobs.extend(member.records.clone().map(|record| Job {
                 record: record as u32,
                 groups: self.counts[record].div_ceil(GROUP),
-                active,
+                active: active | first,
             }));
             if member.stale == SETTLING {
                 self.refits.push(member.blas);

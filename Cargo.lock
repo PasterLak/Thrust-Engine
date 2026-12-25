@@ -2420,9 +2420,11 @@ dependencies = [
  "thrust-asset",
  "thrust-core",
  "thrust-gl",
+ "thrust-gpu",
  "thrust-physics",
  "thrust-platform",
  "thrust-reflect",
+ "thrust-render",
  "thrust-scene",
 ]
 
