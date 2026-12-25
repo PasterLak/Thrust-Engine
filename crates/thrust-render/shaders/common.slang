@@ -349,6 +349,46 @@ struct VolumeRecord {
     float puffs;
 };
 
+struct SmokeSource {
+    float3 place;
+    float radius;
+    float3 velocity;
+    float smoke;
+    float heat;
+    float fuel;
+};
+
+struct SmokeBox {
+    float3 low;
+    float cell;
+    uint3 count;
+    uint tiles;
+    float3 color;
+    uint atlas;
+    uint2* stream;
+    uint2* streamBefore;
+    uint2* matter;
+    uint2* matterBefore;
+    float* pressure;
+    float* gain;
+    uint* walls;
+    SmokeSource* sources;
+    uint sourceCount;
+    uint turn;
+    uint fresh;
+    float delta;
+    float glow;
+    float rise;
+    float weight;
+    float cooling;
+    float fading;
+    float burning;
+    float soot;
+    float wind;
+    float turbulence;
+    float curl;
+};
+
 struct Stirrer {
     float3 place;
     float radius;
@@ -693,6 +733,9 @@ struct Frame {
     float air;
     float3 anchor;
     uint globeCount;
+    SmokeBox* smoke;
+    uint smokeCount;
+    uint smokeSpare;
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;

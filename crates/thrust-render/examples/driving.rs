@@ -63,10 +63,8 @@ fn level(heights: &[f32], place: Vec2) -> f32 {
     let cell = ((place + HALF) / SPACING).clamp(Vec2::ZERO, Vec2::splat(SIDE as f32 - 1.001));
     let (column, row) = (cell.x as usize, cell.y as usize);
     let part = cell.fract();
-    let edge = |row: usize| {
-        let first = row * SIDE + column;
-        heights[first] + (heights[first + 1] - heights[first]) * part.x
-    };
+    let at = |row: usize, column: usize| heights[row * SIDE + column];
+    let edge = |row| at(row, column) + (at(row, column + 1) - at(row, column)) * part.x;
     edge(row) + (edge(row + 1) - edge(row)) * part.y
 }
 
@@ -483,10 +481,7 @@ fn drive_alone() -> Result<()> {
         frames as f32 * DELTA
     );
     if angle < TAU * 0.6 {
-        return Err(Error::new(
-            "driving.round",
-            "the car did not get around the track",
-        ));
+        return Err(Error::new("driving.round", "the car left the track"));
     }
     shown.finish()
 }

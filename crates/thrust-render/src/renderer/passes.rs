@@ -3,6 +3,7 @@ use super::eyes::SecondEye;
 use super::panes::MAX_PANES;
 use super::record::Work;
 use super::shaders::Shader;
+use crate::MOST_SMOKE_BOXES;
 use crate::backdrops::NO_BACKDROP;
 use crate::frame::{FrameData, PushData};
 use crate::ruts::Ruts;
@@ -31,7 +32,7 @@ pub(super) fn images<const N: usize>(ids: [ImageId; N]) -> [Resource; N] {
 
 pub(super) struct Declaring<'a> {
     pub graph: &'a mut Graph<Work>,
-    pub world: [Resource; 12 + MAX_PANES],
+    pub world: [Resource; 12 + MAX_PANES + MOST_SMOKE_BOXES],
 }
 
 impl Declaring<'_> {
@@ -81,6 +82,7 @@ impl Renderer {
         let screens = std::array::from_fn::<_, MAX_PANES, _>(|index| {
             image(self.panes.get(index).map_or(targets.sky, SecondEye::screen))
         });
+        let smoke = [0, 1, 2, 3].map(|index| image(self.smoke_picture(index)));
         let mut declaring = Declaring {
             graph: &mut graph,
             world: [
@@ -100,8 +102,13 @@ impl Renderer {
                 screens[2],
                 screens[3],
                 image(self.ruts.as_ref().map_or(targets.shelter, Ruts::picture)),
+                smoke[0],
+                smoke[1],
+                smoke[2],
+                smoke[3],
             ],
         };
+        self.declare_smoke(&mut declaring, plain(frame));
         self.declare_surroundings(&mut declaring, data, frame);
         for (index, (data, frame)) in frames.iter().zip(addresses).enumerate() {
             self.for_eye(index, |renderer| {

@@ -35,7 +35,7 @@ float3 sunLight(Frame* frame, Surface surface, float3 direction, bool foliage, f
     float3 origin = foliage ? leafOrigin(surface.position, surface.normal, surface.shading, key, 1.0) : offsetOrigin(surface.position, surface.normal, 1.0);
     float visible = sunVisibility(frame, origin, coneDirection(key, frame->lightAngle, random.next2()), 900.0, random);
     if (visible <= 0.0) return float3(0.0);
-    visible *= cloudShadow(frame, surface.position);
+    visible *= cloudShadow(frame, surface.position) * volumeShadow(frame, surface.position, key, random.next());
     float facing = dot(surface.shading, key);
     float3 base = surface.albedo * (1.0 - surface.metal);
     if (grooves.strength > HAIR_LAYER) return frame->lightColor * visible * hairLight(grooves.along, surface.shading, -direction, key, surface.albedo, surface.roughness);

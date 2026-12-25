@@ -32,13 +32,15 @@ const INDOORS: [Shader; 5] = [
     Shader::InteriorShade,
     Shader::LampCasters,
 ];
-const ON_DEMAND: [Shader; 6] = [
+const ON_DEMAND: [Shader; 8] = [
     Shader::Windows,
     Shader::Path,
     Shader::PathFilter,
     Shader::Keep,
     Shader::Flow,
     Shader::Between,
+    Shader::SmokeSolid,
+    Shader::Smoke,
 ];
 
 #[derive(Clone, Copy)]

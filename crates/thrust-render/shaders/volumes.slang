@@ -1,6 +1,7 @@
 #ifndef THRUST_VOLUMES
 #define THRUST_VOLUMES
 #include "sky.slang"
+#include "smoke_common.slang"
 
 float3 volumePath(Frame* frame, VolumeRecord volume, float height) {
     float2 heading = frame->windHeading;
@@ -59,8 +60,39 @@ float3 flameLight(Frame* frame, VolumeRecord volume, float3 p, out float heat) {
     return volume.glow * (color * (heat * (0.7 + 0.5 * hot)) + float3(1.0, 0.1, 0.008) * (bed * 0.8)) / volume.radius;
 }
 
+float3 addSmoke(Frame* frame, float3 color, float3 origin, float3 direction, float distance, float dither) {
+    static const int MOST = 160;
+    float3 ambient = skyRadiance(frame, float3(0.0, 1.0, 0.0), 7.0);
+    float mu = dot(direction, frame->lightDirection);
+    float3 sun = frame->lightColor * (0.2 + 0.0816 / pow(1.49 - 1.4 * mu, 1.5));
+    float3 glow = float3(0.0);
+    float kept = 1.0;
+    for (uint i = 0; i < frame->smokeCount; i++) {
+        SmokeBox box = frame->smoke[i];
+        float2 span = smokeSpan(box, origin, direction, distance);
+        if (span.x >= span.y) continue;
+        float stride = max(box.cell * 0.85, (span.y - span.x) / float(MOST));
+        float along = span.x + stride * dither;
+        while (along < span.y && kept > 0.01) {
+            float4 found = smokeAt(box, origin + direction * along);
+            if (found.x + found.y < 0.01) {
+                along += stride * 1.7;
+                continue;
+            }
+            float passed = exp(-found.x * stride);
+            float3 lit = (sun * (found.z * found.w) + ambient * (0.3 + 0.6 * found.z)) * box.color;
+            glow += lit * (kept * (1.0 - passed)) + smokeFire(found.y) * (box.glow * 14.0 * kept * stride);
+            kept *= passed;
+            along += stride;
+        }
+    }
+    return color * kept + glow;
+}
+
 float3 addVolumes(Frame* frame, float3 color, float3 origin, float3 direction, float distance, float dither, uint count) {
-    if (STUDIO || count == 0) return color;
+    if (STUDIO) return color;
+    if (frame->smokeCount != 0) color = addSmoke(frame, color, origin, direction, distance, dither);
+    if (count == 0) return color;
     static const float FEWEST = 14.0;
     static const float MOST = 40.0;
     float3 inverse = 1.0 / (abs(direction) < 1e-5 ? float3(1e-5) : direction);
@@ -137,7 +169,9 @@ float3 addVolumes(Frame* frame, float3 color, float3 origin, float3 direction, f
 }
 
 float volumeShadow(Frame* frame, float3 position, float3 direction, float dither) {
-    if (STUDIO || frame->plumeCount == 0) return 1.0;
+    if (STUDIO) return 1.0;
+    float clear = frame->smokeCount != 0 ? smokeShadow(frame, position, direction) : 1.0;
+    if (frame->plumeCount == 0) return clear;
     static const int STEPS = 6;
     float3 inverse = 1.0 / (abs(direction) < 1e-5 ? float3(1e-5) : direction);
     float depth = 0.0;
@@ -156,7 +190,7 @@ float volumeShadow(Frame* frame, float3 position, float3 direction, float dither
             depth += volumeDensity(frame, volume, position + direction * (near + (float(step) + dither) * stride), height) * stride;
         }
     }
-    return exp(-depth * 1.9);
+    return clear * exp(-depth * 1.9);
 }
 
 #endif

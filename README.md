@@ -43,7 +43,7 @@
 | **Water** | FFT ocean with foam, caustics, refraction, wakes and wet shores |
 | **Sky and weather** | Ray-marched clouds, rain, snow, rainbow, northern lights, seasons, HDR environment maps |
 | **World** | GPU terrain detail, grass that bends underfoot, footprints, decals, objects added and removed at run time |
-| **Effects** | GPU particles that bounce off the scene, lit smoke, steam and fire |
+| **Effects** | GPU particles that bounce off the scene, lit smoke and steam, fire and explosions simulated as gas that flows around things |
 | **Geometry** | Render graph, mesh shaders, two-phase occlusion culling, texture streaming within a fixed budget |
 | **Image** | Built-in temporal upscaler, dynamic resolution, HDR, motion blur, depth of field, picture filters, full-screen effects written by the game |
 | **Pacing** | Low latency mode (29 to 11 ms from input to screen when the GPU is the limit, 50 to 11 ms with vertical sync, RTX 3060 Ti), frame limit, and frame generation without a vendor library |

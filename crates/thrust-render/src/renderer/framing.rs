@@ -259,6 +259,9 @@ impl Renderer {
                 None => 0,
             },
             shadows: 0,
+            smoke: 0,
+            smoke_count: 0,
+            smoke_spare: 0,
             studio: StudioData::zeroed(),
             interior: InteriorData::zeroed(),
         };

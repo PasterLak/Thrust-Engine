@@ -1,4 +1,5 @@
 use crate::frame::FrameData;
+use crate::smoke::Smokes;
 use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable, cast_slice};
 use thrust_core::math::{Vec2, Vec3};
@@ -60,6 +61,7 @@ pub(crate) struct Volumes {
     nearest: Vec<(bool, f32, u32)>,
     records: Vec<VolumeRecord>,
     pub buffers: [BufferId; COPIES],
+    pub smokes: Smokes,
 }
 
 impl Default for VolumeMedium {
@@ -176,6 +178,7 @@ impl Volumes {
                 gpu.create_buffer(size, BufferKind::Shared)?,
                 gpu.create_buffer(size, BufferKind::Shared)?,
             ],
+            smokes: Smokes::default(),
         })
     }
 
@@ -193,6 +196,7 @@ impl Volumes {
     pub fn apply(&mut self, gpu: &mut Gpu, data: &mut FrameData) -> Result<()> {
         let visible = choose(&self.emitters, data, &mut self.nearest, &mut self.records);
         let buffer = self.buffers[gpu.frame_slot()];
+        self.smokes.apply(gpu, data)?;
         data.volumes = gpu.address(buffer)?;
         data.volume_count = visible as u32;
         data.plume_count = self.records.len() as u32;

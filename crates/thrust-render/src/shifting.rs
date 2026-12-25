@@ -139,6 +139,7 @@ impl Volumes {
         for emitter in &mut self.emitters {
             emitter.position = (Vec3::from(emitter.position) - way).to_array();
         }
+        self.smokes.shift(way);
     }
 }
 

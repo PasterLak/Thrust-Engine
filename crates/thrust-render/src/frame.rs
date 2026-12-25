@@ -168,6 +168,9 @@ pub(crate) struct FrameData {
     pub air: f32,
     pub anchor: Vec3,
     pub globe_count: u32,
+    pub smoke: u64,
+    pub smoke_count: u32,
+    pub smoke_spare: u32,
     pub studio: StudioData,
     pub interior: InteriorData,
 }

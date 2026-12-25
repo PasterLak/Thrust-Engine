@@ -24,6 +24,7 @@ mod room_light;
 mod rooms;
 mod screen_effects;
 mod shaders;
+mod smoking;
 mod surface;
 mod upscaling;
 mod vendor;
