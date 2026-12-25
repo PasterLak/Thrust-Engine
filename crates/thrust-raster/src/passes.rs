@@ -69,9 +69,18 @@ pub(crate) fn shadows<B: Backend>(device: &mut B, frame: &Frame<B>) -> Result<()
 
 pub(crate) fn probe<B: Backend>(device: &mut B, frame: &Frame<B>, face: usize) -> Result<()> {
     device.begin_target(frame, Target::Probe(face))?;
+    let covered = ground(device, frame, true);
+    if covered {
+        device.set_step(Step::Sky);
+        device.draw_sky();
+        device.forget_depth();
+    }
     walk(device, frame, frame.view, Step::Solid);
-    device.set_step(Step::Sky);
-    device.draw_sky();
+    ground(device, frame, false);
+    if !covered {
+        device.set_step(Step::Sky);
+        device.draw_sky();
+    }
     walk(device, frame, frame.view, Step::Water);
     device.end_target();
     Ok(())
@@ -79,13 +88,22 @@ pub(crate) fn probe<B: Backend>(device: &mut B, frame: &Frame<B>, face: usize) -
 
 pub(crate) fn scene<B: Backend>(device: &mut B, frame: &Frame<B>, target: Target, early: bool) -> Result<()> {
     device.begin_target(frame, target)?;
+    let covered = ground(device, frame, true);
+    if covered {
+        device.set_step(Step::Sky);
+        device.draw_sky();
+        device.forget_depth();
+    }
     if early && !device.limits().hides_covered {
         walk(device, frame, frame.view, Step::Early);
     }
     walk(device, frame, frame.view, Step::Solid);
+    ground(device, frame, false);
     paint(device, frame);
-    device.set_step(Step::Sky);
-    device.draw_sky();
+    if !covered {
+        device.set_step(Step::Sky);
+        device.draw_sky();
+    }
     walk(device, frame, frame.view, Step::Water);
     walk(device, frame, frame.view, Step::Veil);
     walk(device, frame, frame.view, Step::Tint);
@@ -99,6 +117,16 @@ pub(crate) fn scene<B: Backend>(device: &mut B, frame: &Frame<B>, target: Target
     }
     device.end_target();
     Ok(())
+}
+
+fn ground<B: Backend>(device: &mut B, frame: &Frame<B>, far: bool) -> bool {
+    let Some(soil) = frame.soil else {
+        return false;
+    };
+    device.set_step(Step::Solid);
+    soil.draw(device, frame.eye, frame.matrix, far);
+    device.end_ground(frame);
+    true
 }
 
 fn paint<B: Backend>(device: &mut B, frame: &Frame<B>) {

@@ -8,7 +8,7 @@ vec3 skyRadiance(vec3 direction, float lod) {
     if (STUDIO) return frame.studioSky;
     vec3 sky = skyTexel(encodeSky(direction), lod);
     float below = saturate(-direction.y * 6.0);
-    return mix(sky, sky * vec3(0.30, 0.28, 0.24), below);
+    return mix(sky, sky * vec3(0.30, 0.28, 0.24), below) * frame.space.y;
 }
 
 vec3 agx(vec3 color) {
@@ -27,11 +27,12 @@ vec3 agx(vec3 color) {
 }
 
 vec3 applyFog(vec3 color, vec3 direction, float away, float height) {
-    float density = 0.00047 + frame.mist * 0.00035 + frame.rain * 0.0057 + frame.snowfall * 0.0056;
+    float density = (frame.space.z > 0.0 ? 0.00004 : 0.00047) + frame.mist * 0.00035 + frame.rain * 0.0057 + frame.snowfall * 0.0056;
     float slope = abs(direction.y) < 1e-3 ? 1e-3 : direction.y;
     float rise = clamp(away * slope / 7.0, -20.0, 20.0);
     float low = frame.mist * 0.009 * exp(-max(height, 0.0) / 7.0) * (1.0 - exp(-rise)) / slope * 7.0;
     float amount = 1.0 - exp(-away * density - clamp(low, 0.0, 20.0));
+    amount *= frame.space.y;
     vec3 bent = normalize(vec3(direction.x, max(direction.y, 0.03) + 0.05, direction.z));
     return mix(color, skyRadiance(bent, 3.0), amount);
 }
