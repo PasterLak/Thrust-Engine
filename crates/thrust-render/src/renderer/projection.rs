@@ -2,8 +2,7 @@
 use crate::frame::FrameData;
 use thrust_core::math::{Mat4, Vec3, Vec4};
 
-#[cfg(all(feature = "dlss", windows))]
-const NEAR_PLANE: f32 = 0.05;
+pub(super) const NEAR_PLANE: f32 = 0.05;
 
 pub(crate) fn projection(eye: Vec3, right: Vec3, up: Vec3, forward: Vec3) -> Mat4 {
     let row = |axis: Vec3| axis.extend(-axis.dot(eye));

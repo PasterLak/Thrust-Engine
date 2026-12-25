@@ -6,6 +6,14 @@ pub enum Upscaler {
     DlssQuality,
     DlssBalanced,
     DlssPerformance,
+    FsrNative,
+    FsrQuality,
+    FsrBalanced,
+    FsrPerformance,
+    XessNative,
+    XessQuality,
+    XessBalanced,
+    XessPerformance,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]

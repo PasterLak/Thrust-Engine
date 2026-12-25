@@ -50,6 +50,7 @@ pub(super) enum Work {
     Rebuild(BlasId),
     BuildScene,
     Dlss,
+    Enlarge,
     Neural,
 }
 
@@ -167,6 +168,7 @@ impl Renderer {
                 Ok(())
             }
             Work::Dlss => self.run_dlss(commands, data),
+            Work::Enlarge => self.run_upscaler(commands, name, data),
             Work::Neural => self.run_neural(commands, data),
         }
     }

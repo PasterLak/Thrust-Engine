@@ -30,7 +30,9 @@ use thrust_scene as scene;
 use thrust_scene as sun;
 
 pub use lines::{Lines, MAX_LINES};
-pub use renderer::{Eyes, FrameStats, Lens, MAX_PANES, Pane, Panes, Renderer, RendererConfig};
+pub use renderer::{
+    Eyes, FrameStats, Lens, MAX_PANES, Pane, Panes, Renderer, RendererConfig, UpscalerSupport,
+};
 pub use ripples::{MOST_STIRRERS, Stirrer};
 pub use scene::{
     Beam, Board, Burst, Canvas, Decal, Haze, Impact, Instance, Lamp, LightSource, Material, MaterialFlags,

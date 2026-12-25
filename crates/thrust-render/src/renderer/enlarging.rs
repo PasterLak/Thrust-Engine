@@ -3,7 +3,7 @@ use super::passes::{Declaring, image, images};
 use super::record::Work;
 use super::shaders::Shader;
 use crate::frame::{FrameData, PushData};
-use thrust_gpu::{Resource, Usage};
+use thrust_gpu::{Resource, UpscalerVendor, Usage};
 
 impl Renderer {
     pub(super) fn declare_upscaling(&self, declaring: &mut Declaring<'_>, data: &FrameData, push: PushData) {
@@ -38,14 +38,19 @@ impl Renderer {
             .compute("dlss_inputs", Shader::DlssInputs, push, size)
             .reads(Usage::Compute, &[image(t.depth[now])])
             .writes(Usage::Compute, &[image(f.upscaler_depth)]);
-        let dlss = declaring
+        let (name, work) = match self.settings.upscaler.vendor() {
+            Some(UpscalerVendor::Fsr) => ("fsr", Work::Enlarge),
+            Some(UpscalerVendor::Xess) => ("xess", Work::Enlarge),
+            _ => ("dlss", Work::Dlss),
+        };
+        let vendor = declaring
             .graph
-            .pass("dlss", Work::Dlss)
+            .pass(name, work)
             .reads(Usage::Compute, &images([f.hdr, f.upscaler_depth, f.motion]))
             .writes(Usage::Compute, &[resolved])
             .writes(Usage::Transfer, &[resolved]);
         if self.reconstructing() {
-            dlss.reads(Usage::Compute, &images(f.guides));
+            vendor.reads(Usage::Compute, &images(f.guides));
         }
     }
 
