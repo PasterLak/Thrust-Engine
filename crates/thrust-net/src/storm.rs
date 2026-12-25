@@ -1,4 +1,4 @@
-use crate::Link;
+use crate::{Link, PACKET_BYTES};
 use thrust_core::Random;
 use thrust_core::Result;
 
@@ -70,7 +70,10 @@ impl<L: Link> Link for Storm<L> {
             if self.random.unit() < self.weather.loss {
                 continue;
             }
-            let mut kept = self.spare.pop().unwrap_or_default();
+            let mut kept = self
+                .spare
+                .pop()
+                .unwrap_or_else(|| Vec::with_capacity(PACKET_BYTES));
             kept.clear();
             kept.extend_from_slice(bytes);
             let wait = self.weather.delay + self.weather.jitter * self.random.unit();

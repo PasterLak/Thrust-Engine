@@ -67,7 +67,7 @@ A card with mesh shaders but no ray tracing draws open worlds with the main rend
 | **Virtual textures** | Of very large textures only the parts and the detail in view are in memory, paged by the graphics card itself. 383 MB of textures in a pool of 32 MB, of which four views need 16 MB |
 | **Virtual geometry** | Models of any size show as much detail as the picture can, from disk, in fixed memory, for rays and for OpenGL. 232 stones with 1 billion triangles, at most 4 million of them in memory: 5.3 ms a frame on an RTX 3060 Ti at 1280x720 |
 | **Baked light** | Bounced light for OpenGL and phones, prepared in seconds and kept to its room. It follows the hour, the clouds and the night without a new bake. A scene with two rooms goes from 0.31 to 0.47 ms a frame on an RTX 3060 Ti |
-| **Multiplayer** | A server decides, the own player reacts at once and is corrected. Two programs stay in step at 100 ms each way and 5 % loss. Snapshots send only what changed, 50 KB/s for 301 things. Not encrypted, no lockstep or rollback yet |
+| **Multiplayer** | A server decides, the own player reacts at once and is corrected. Two programs stay in step at 100 ms each way and 5 % loss. Snapshots send only what changed, 50 KB/s for 301 things. For duels, rollback without a server: both guess the other's keys and step again when wrong, 2.9 KB/s. Lockstep too. Not encrypted |
 | **Assets** | glTF import, texture compression, mesh simplification, disk cache |
 | **Input** | Keyboard, mouse, touch and up to four gamepads |
 | **Audio and video** | Low-latency output, clips and procedural sound. AV1 video on screens in the world and in the interface. Up to hundreds of sounds around the head for headphones and VR, with Doppler shift, dull behind walls, heard from open doors, echo by size and material of the room |
@@ -178,7 +178,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-raster` | What both raster renderers share: culling, lamps, sky, meshes, order of the passes, shader formulas |
 | `thrust-gl-kit` | OpenGL 3.3 building blocks for games with their own shaders: buffers, bloom, vector text, automatic render scale |
 | `thrust-navigation` | Walkable ground, ways, crowds and simple behaviour for characters moved by the computer |
-| `thrust-net` | Multiplayer over UDP: snapshots, prediction, correction, messages, and a simulated bad network for tests |
+| `thrust-net` | Multiplayer over UDP: snapshots, prediction, correction, rollback, lockstep, messages, and a simulated bad network for tests |
 | `thrust-graph` | Render graph: pass order, barriers and shared memory |
 | `thrust-physics` | Rigid bodies, ragdolls and cloth, headless |
 | `thrust-animation` | Skeleton poses: clips, players, inverse kinematics, spring bones, crowds, headless |
@@ -211,7 +211,7 @@ Still open:
 - [ ] OpenGL renderer on old PCs and phones. Android packages build with `bash tools/android.sh build thrust-gl phone` and run in the emulator, a real phone is still missing
 - [ ] More for browsers: threads, WebGPU, gamepads, phones and Safari
 - [ ] A longer VR test while worn. The session starts on a Quest 3 over Link
-- [ ] Multiplayer: lockstep and rollback. Server, prediction and correction work
+- [ ] Multiplayer: encryption, finding players
 
 Milestones and their exit checks are in [`plan/ROADMAP.md`](plan/ROADMAP.md).
 

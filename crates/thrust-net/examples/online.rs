@@ -1,33 +1,15 @@
 #[path = "support/arena.rs"]
 mod arena;
+#[path = "support/counting.rs"]
+mod counting;
 
 use arena::{Arena, Pilot};
-use std::alloc::{GlobalAlloc, Layout, System};
+use counting::allocations;
 use std::net::SocketAddr;
 use std::process::Command;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 use thrust_core::{Error, Result};
 use thrust_net::{Guest, GuestDesc, Host, HostDesc, Storm, UdpLink, Weather};
-
-struct Counting;
-
-static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
-
-#[global_allocator]
-static ALLOCATOR: Counting = Counting;
-
-#[allow(unsafe_code)]
-unsafe impl GlobalAlloc for Counting {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        unsafe { System.dealloc(pointer, layout) }
-    }
-}
 
 const WALKERS: usize = 300;
 const WARM: f64 = 3.0;
@@ -68,7 +50,7 @@ fn join(address: &str, seconds: f64) -> Result<()> {
         }
         if pilot.quiet && now > WARM {
             pilot.quiet = false;
-            before = ALLOCATIONS.load(Ordering::Relaxed);
+            before = allocations();
         }
         let steps = guest.update(now, &mut pilot)?;
         if steps > 0 && costs.len() < costs.capacity() {
@@ -76,7 +58,7 @@ fn join(address: &str, seconds: f64) -> Result<()> {
         }
         wait();
     }
-    let allocations = ALLOCATIONS.load(Ordering::Relaxed) - before;
+    let allocations = allocations() - before;
     costs.sort_unstable_by(f32::total_cmp);
     let stats = guest.stats();
     println!(

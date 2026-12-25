@@ -1,7 +1,7 @@
 # 057 Multiplayer
 
 ## Goal
-Players far apart share one world. The server decides, the own player reacts at once, and lost packets are not felt. `thrust-net` has the models replication and prediction of `010-headless-and-networking.md`. Lockstep and rollback are not built yet.
+Players far apart share one world. The server decides, the own player reacts at once, and lost packets are not felt. `thrust-net` has the models replication and prediction of `010-headless-and-networking.md`. Lockstep and rollback are in `058-rollback.md`.
 
 ## Interface
 - `Host::update(now, &mut impl Authority)` runs the ticks that are due: it gives every player's command to the game, calls `step`, and asks `show` for what each player may see.
