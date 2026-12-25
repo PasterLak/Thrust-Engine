@@ -7,6 +7,7 @@ mod context;
 mod device;
 #[cfg(all(feature = "dlss", windows))]
 mod dlss;
+mod draw;
 mod heap;
 mod host;
 mod memory;
@@ -32,6 +33,7 @@ pub use context::SharedWindow;
 pub use device::{Gpu, GpuCaps, GpuConfig, PipelineId};
 #[cfg(all(feature = "dlss", windows))]
 pub use dlss::{DlssGuides, DlssInputs, DlssMode};
+pub use draw::{Cull, Draws, IndirectDraw, RasterPass, RasterPipeline};
 pub use heap::{HeapId, ImageNeeds, ImagePlace};
 pub use host::{DeviceHost, HostImage, NativeDevice};
 #[cfg(all(feature = "dlss", windows))]

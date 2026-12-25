@@ -72,6 +72,33 @@ impl Gpu {
         self.add_image(image, slot)
     }
 
+    pub fn gather(&mut self, parts: &[(BufferId, u64, u64)]) -> Result<BufferId> {
+        let size = parts.iter().map(|part| part.2).sum();
+        let target = self.create_buffer(size, BufferKind::Device)?;
+        let raw = self.buffer(target)?.raw;
+        let mut end = 0;
+        let mut copies = Vec::with_capacity(parts.len());
+        for (source, offset, size) in parts {
+            let source = self.buffer(*source)?;
+            if offset + size > source.size {
+                return Err(Error::new("gpu.gather", "a part leaves its buffer"));
+            }
+            let copy = vk::BufferCopy::default()
+                .src_offset(*offset)
+                .dst_offset(end)
+                .size(*size);
+            copies.push((source.raw, copy));
+            end += size;
+        }
+        self.wait_idle()?;
+        self.submit_once(|device, commands| {
+            for (source, copy) in &copies {
+                unsafe { device.cmd_copy_buffer(commands, *source, raw, &[*copy]) };
+            }
+        })?;
+        Ok(target)
+    }
+
     pub fn uploader(&mut self) -> Result<Uploader> {
         let mut stage = || -> Result<Stage> {
             let size = STAGE_BYTES as u64;
