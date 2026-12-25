@@ -1,5 +1,6 @@
 use crate::live::{Slots, limit, unknown};
-use crate::materials::{MaterialRecord, NO_TEXTURE, SCREEN};
+use crate::materials::{MaterialRecord, NO_TEXTURE, SCREEN, collect_jobs};
+use crate::pages::{PAGED, Pages, wants_pages};
 use crate::residency::{Need, Residency};
 use crate::scene::{Material, MaterialFlags};
 use std::collections::VecDeque;
@@ -32,6 +33,7 @@ type Loaded = (usize, Texture);
 pub(crate) struct TextureStreamer {
     textures: Vec<Streamed>,
     residency: Residency,
+    pages: Option<Pages>,
     records: Vec<MaterialRecord>,
     slots: Vec<[Option<usize>; 4]>,
     screens: Vec<(usize, u32)>,
@@ -55,7 +57,7 @@ pub(crate) struct TextureStreamer {
     workers: Vec<JoinHandle<()>>,
 }
 
-fn format(kind: TextureKind) -> Format {
+pub(crate) fn format(kind: TextureKind) -> Format {
     match kind {
         TextureKind::Color => Format::Bc1Srgb,
         TextureKind::ColorCutout => Format::Bc3Srgb,
@@ -72,37 +74,6 @@ fn describe(texture: &Texture, format: Format) -> ImageDesc {
         mips: texture.mips,
         format,
     }
-}
-
-fn collect_jobs(materials: &[Material]) -> (Vec<TextureJob>, Vec<[Option<usize>; 4]>) {
-    let mut jobs: Vec<TextureJob> = Vec::new();
-    let mut slots = Vec::with_capacity(materials.len());
-    for material in materials {
-        let color = if material.cutout {
-            TextureKind::ColorCutout
-        } else {
-            TextureKind::Color
-        };
-        let sources = [
-            (&material.albedo, color),
-            (&material.normal, TextureKind::Normal),
-            (&material.arm, TextureKind::Data),
-            (&material.height, TextureKind::Height),
-        ];
-        slots.push(sources.map(|(path, kind)| {
-            path.as_ref().map(|path| {
-                let job = TextureJob {
-                    path: path.clone(),
-                    kind,
-                };
-                jobs.iter().position(|known| *known == job).unwrap_or_else(|| {
-                    jobs.push(job);
-                    jobs.len() - 1
-                })
-            })
-        }));
-    }
-    (jobs, slots)
 }
 
 struct Workers {
@@ -144,11 +115,13 @@ impl TextureStreamer {
         store: &Arc<AssetStore>,
         room: usize,
         staging_bytes: u64,
+        page_megabytes: u32,
     ) -> Result<Self> {
         let (jobs, slots) = collect_jobs(materials);
         let known = jobs.clone();
         let mut textures = Vec::with_capacity(jobs.len());
         let mut needs = Vec::with_capacity(jobs.len());
+        let mut paged = Vec::new();
         for (job, texture) in jobs.iter().zip(load_textures(&jobs, store, TAIL_SIDE)?) {
             let format = format(job.kind);
             textures.push(Streamed {
@@ -158,7 +131,7 @@ impl TextureStreamer {
                 sharp: None,
             });
             let tail = (texture.source[0] / texture.size[0]).ilog2();
-            needs.push(Need::new(
+            let mut need = Need::new(
                 tail,
                 (0..=tail).map(|mip| {
                     let side = |axis: usize| (texture.source[axis] >> mip).max(1);
@@ -172,7 +145,12 @@ impl TextureStreamer {
                 }),
                 texture.source[0],
                 staging_bytes,
-            ));
+            );
+            if page_megabytes > 0 && wants_pages(gpu, job.kind, texture.source) {
+                paged.push((job.clone(), textures[textures.len() - 1].tail));
+                need.keep_tail();
+            }
+            needs.push(need);
         }
         let records: Vec<_> = materials.iter().map(MaterialRecord::new).collect();
         let live = Slots::new(records.len(), room);
@@ -198,7 +176,9 @@ impl TextureStreamer {
             loaded,
             threads: workers,
         } = spawn_workers(jobs, store)?;
+        let pages = (!paged.is_empty()).then(|| Pages::new(gpu, store, &paged, page_megabytes));
         Ok(Self {
+            pages: pages.transpose()?,
             residency: Residency::new(needs),
             textures,
             records,
@@ -317,11 +297,15 @@ impl TextureStreamer {
     }
 
     pub fn resident_bytes(&self) -> u64 {
-        self.residency.resident_bytes()
+        self.residency.resident_bytes() + self.pages.as_ref().map_or(0, Pages::bytes)
     }
 
     pub fn settled(&self) -> bool {
-        self.recorded[0] && self.recorded[1] && self.pending == 0 && self.residency.satisfied()
+        self.recorded[0]
+            && self.recorded[1]
+            && self.pages.as_ref().is_none_or(Pages::is_settled)
+            && self.pending == 0
+            && self.residency.satisfied()
     }
 
     pub fn set_budget(&mut self, gpu: &mut Gpu, megabytes: u32) {
@@ -354,6 +338,9 @@ impl TextureStreamer {
             self.residency.advance();
         }
         self.receive(gpu, slot)?;
+        if let Some(pages) = &mut self.pages {
+            pages.prepare(gpu)?;
+        }
         self.request()?;
         if self.changed {
             self.fill_records();
@@ -415,10 +402,8 @@ impl TextureStreamer {
         while self.pending < MAX_PENDING
             && let Some((index, side)) = self.residency.next_request()
         {
-            let sent = self
-                .requests
-                .as_ref()
-                .is_some_and(|queue| queue.send((index, side)).is_ok());
+            let queue = self.requests.as_ref();
+            let sent = queue.is_some_and(|queue| queue.send((index, side)).is_ok());
             if !sent {
                 return Err(Error::new("render.stream", "the texture workers stopped"));
             }
@@ -459,12 +444,14 @@ impl TextureStreamer {
             record.textures = slots.map(|slot| {
                 slot.map_or(NO_TEXTURE, |index| {
                     let texture = &self.textures[index];
-                    let (image, side) = match texture.sharp {
-                        Some((image, mip)) => (image, self.residency.side(index, mip)),
-                        None => (texture.tail, texture.tail_side),
+                    let own = self.pages.as_ref().and_then(|pages| pages.image(texture.tail));
+                    let (image, side, paged) = match (own, texture.sharp) {
+                        (Some((image, side)), _) => (image, side, PAGED),
+                        (_, Some((image, mip))) => (image, self.residency.side(index, mip), 0),
+                        _ => (texture.tail, texture.tail_side, 0),
                     };
                     let shift = REFERENCE_MIP - side.ilog2() as i32;
-                    image.slot() | (shift as u32) << 16
+                    image.slot() | (shift as u32) << 16 | paged
                 })
             });
         }
@@ -473,7 +460,16 @@ impl TextureStreamer {
         }
     }
 
+    pub fn pages(&self, gpu: &Gpu) -> Result<u64> {
+        self.pages
+            .as_ref()
+            .map_or(Ok(0), |pages| gpu.address(pages.book()))
+    }
+
     pub fn record(&mut self, commands: &mut Commands<'_>) -> Result<()> {
+        if let Some(pages) = &mut self.pages {
+            pages.record(commands)?;
+        }
         commands.upload_images(self.staging[commands.frame_slot()], &self.uploads)?;
         if self.changed {
             commands.update_buffer(self.materials, bytemuck::cast_slice(&self.records))?;
@@ -486,7 +482,9 @@ impl TextureStreamer {
         let slot = commands.frame_slot();
         commands.move_words(self.feedback, self.readbacks[slot], UNSEEN)?;
         self.recorded[slot] = true;
-        Ok(())
+        self.pages
+            .as_mut()
+            .map_or(Ok(()), |pages| pages.collect(commands))
     }
 }
 

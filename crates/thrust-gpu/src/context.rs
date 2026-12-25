@@ -2,7 +2,7 @@ use crate::extras::Extras;
 use crate::failed;
 use crate::features::{PresentSupport, has_extension, has_mesh_shaders, has_ray_query};
 use crate::host::{DeviceHost, handle, loader, pointer};
-use crate::selection::{named_device, select_device};
+use crate::selection::{has_pages, named_device, select_device};
 use ash::{ext, khr, nv, vk};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
 use std::any::Any;
@@ -36,6 +36,7 @@ pub(crate) struct Context {
     pub scratch_alignment: u64,
     pub max_anisotropy: f32,
     pub rays: bool,
+    pub pages: bool,
     pub timestamp_period: f32,
     #[cfg(all(feature = "dlss", windows))]
     pub dlss_ready: bool,
@@ -126,6 +127,7 @@ impl Context {
         };
         let rays = rays && has_ray_query(&instance, physical)?;
         let meshes = has_mesh_shaders(&instance, physical)?;
+        let pages = has_pages(&instance, physical, family);
         extras.examine(&instance, physical, vendor_extensions(&instance, physical)?)?;
         let shows = surface != vk::SurfaceKHR::null();
         let support = if shows {
@@ -139,6 +141,7 @@ impl Context {
             prioritized: false,
             rays,
             meshes,
+            pages,
             extras: &extras,
         };
         let device = match &mut host {
@@ -167,6 +170,7 @@ impl Context {
             show_queue: (support.queues > 1).then(|| unsafe { device.get_device_queue(family, 1) }),
             name: device_name(&base),
             timestamp_period: base.limits.timestamp_period,
+            pages,
             rays,
             max_anisotropy: base.limits.max_sampler_anisotropy,
             scratch_alignment: u64::from(
@@ -334,6 +338,7 @@ struct Wanted<'a> {
     prioritized: bool,
     rays: bool,
     meshes: bool,
+    pages: bool,
     extras: &'a Extras,
 }
 
@@ -368,6 +373,7 @@ fn with_device_info<T>(
         prioritized,
         rays,
         meshes,
+        pages,
         extras,
     }: Wanted<'_>,
     create: impl FnOnce(&vk::DeviceCreateInfo<'_>) -> Result<T>,
@@ -410,7 +416,9 @@ fn with_device_info<T>(
         .shader_sampled_image_array_dynamic_indexing(true)
         .sampler_anisotropy(true)
         .texture_compression_bc(true)
-        .geometry_shader(meshes);
+        .geometry_shader(meshes)
+        .sparse_binding(pages)
+        .sparse_residency_image2_d(pages);
     let mut vulkan12 = vk::PhysicalDeviceVulkan12Features::default()
         .buffer_device_address(true)
         .descriptor_indexing(true)

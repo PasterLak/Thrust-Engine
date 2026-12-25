@@ -162,6 +162,7 @@ impl Scene {
             store,
             desc.room.materials,
             STAGING_BYTES[usize::from(desc.fine_textures)],
+            desc.page_megabytes,
         )?;
         let mut geometry = Geometry::default();
         let mut first_records = Vec::with_capacity(desc.meshes.len());

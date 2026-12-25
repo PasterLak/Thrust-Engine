@@ -15,6 +15,7 @@ const LEVEL: i32 = 19;
 enum Saved {
     File(PathBuf),
     Bytes(Vec<u8>),
+    Open(PathBuf),
 }
 
 enum Source {
@@ -261,9 +262,14 @@ pub(crate) fn table(magic: &[u8; 8], sizes: &[(u64, usize, usize)]) -> Vec<u8> {
 fn compress_all(keys: &[u64], used: &HashMap<u64, Saved>) -> Result<Vec<(usize, Vec<u8>)>> {
     thrust_core::parallel::map(keys, |key| {
         let bytes = match &used[key] {
-            Saved::File(path) => fs::read(path).map_err(Error::wrap("asset.cache", path.display()))?,
+            Saved::File(path) | Saved::Open(path) => {
+                fs::read(path).map_err(Error::wrap("asset.cache", path.display()))?
+            }
             Saved::Bytes(bytes) => bytes.clone(),
         };
+        if matches!(used[key], Saved::Open(_)) {
+            return Ok((bytes.len(), bytes));
+        }
         let blob = pack(&bytes).map_err(Error::wrap("asset.pack", "compress"))?;
         Ok((bytes.len(), blob))
     })
@@ -332,6 +338,75 @@ fn write_atomically(target: &Path, bytes: &[u8]) -> Result<()> {
     let partial = target.with_extension("partial");
     fs::write(&partial, bytes).map_err(Error::wrap("asset.write", partial.display()))?;
     fs::rename(&partial, target).map_err(Error::wrap("asset.write", target.display()))
+}
+
+pub(crate) struct Cooked {
+    path: PathBuf,
+    range: Range<u64>,
+}
+
+impl Cooked {
+    pub fn size(&self) -> u64 {
+        self.range.end - self.range.start
+    }
+
+    pub fn read(&self, part: Range<u64>) -> Result<Vec<u8>> {
+        let wrap = || Error::wrap("asset.pages", self.path.display());
+        if part.end > self.size() || part.start > part.end {
+            return Err(Error::new(
+                "asset.pages",
+                format!("{} ends too early", self.path.display()),
+            ));
+        }
+        let mut file = File::open(&self.path).map_err(wrap())?;
+        file.seek(SeekFrom::Start(self.range.start + part.start))
+            .map_err(wrap())?;
+        let mut bytes = vec![0; (part.end - part.start) as usize];
+        file.read_exact(&mut bytes).map_err(wrap())?;
+        Ok(bytes)
+    }
+}
+
+impl AssetStore {
+    pub(crate) fn cooked_file(
+        &self,
+        source: &str,
+        settings: &str,
+        cook: impl FnOnce(&Path) -> Result<Vec<u8>>,
+    ) -> Result<Cooked> {
+        let key = key(source, settings);
+        let Source::Folder { root, cache, used } = &self.0 else {
+            let (_, range, size) = self.find(key, source)?;
+            let Source::Pack { path, .. } = &self.0 else {
+                return Err(Error::new("asset.pages", "pages need a pack on disk"));
+            };
+            if range.end - range.start != *size as u64 {
+                return Err(Error::new(
+                    "asset.pages",
+                    format!("{source} is packed for reading at once"),
+                ));
+            }
+            return Ok(Cooked {
+                path: path.clone(),
+                range: range.clone(),
+            });
+        };
+        let file = root.join(source);
+        let target = cache.join(format!("{:016x}.bin", stamp(key, &file)?));
+        if fs::metadata(&target).is_err() {
+            write_atomically(&target, &cook(&file)?)?;
+        }
+        let size = fs::metadata(&target)
+            .map_err(Error::wrap("asset.cache", target.display()))?
+            .len();
+        used.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(key, Saved::Open(target.clone()));
+        Ok(Cooked {
+            path: target,
+            range: 0..size,
+        })
+    }
 }
 
 #[cfg(test)]

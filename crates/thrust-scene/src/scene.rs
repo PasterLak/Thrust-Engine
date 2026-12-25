@@ -57,6 +57,7 @@ impl MaterialFlags {
     pub const FILM: Self = Self(1 << 46);
     pub const FLAME: Self = Self(1 << 47);
     pub const PANE: Self = Self(1 << 48);
+    pub const PAGED: Self = Self(1 << 61);
     pub const SOIL: Self = Self(1 << 62);
     pub const TEXTURED: Self = Self(1 << 63);
     pub const ALL: Self = Self(u64::MAX);
@@ -93,7 +94,12 @@ impl MaterialFlags {
         } else {
             Self::NONE
         };
-        flags.chain(drawn).fold(ground, Self::bitor)
+        let paged = if desc.page_megabytes > 0 {
+            Self::PAGED
+        } else {
+            Self::NONE
+        };
+        flags.chain(drawn).fold(ground.with(paged), Self::bitor)
     }
 
     pub fn sieved(self) -> bool {
@@ -403,6 +409,7 @@ pub struct SceneDesc {
     pub skins: Vec<Skin>,
     pub guises: Vec<GuiseRoom>,
     pub ground_patches: usize,
+    pub page_megabytes: u32,
     pub room: SceneRoom,
     pub particles: ParticleRoom,
 }

@@ -1,4 +1,5 @@
 use crate::scene::{Material, MaterialFlags};
+use thrust_asset::{TextureJob, TextureKind};
 use thrust_core::bytemuck::{Pod, Zeroable};
 
 pub(crate) const NO_TEXTURE: u32 = u32::MAX;
@@ -53,4 +54,35 @@ impl MaterialRecord {
             finish: (material.flags.0 >> 32) as u32,
         }
     }
+}
+
+pub(crate) fn collect_jobs(materials: &[Material]) -> (Vec<TextureJob>, Vec<[Option<usize>; 4]>) {
+    let mut jobs: Vec<TextureJob> = Vec::new();
+    let mut slots = Vec::with_capacity(materials.len());
+    for material in materials {
+        let color = if material.cutout {
+            TextureKind::ColorCutout
+        } else {
+            TextureKind::Color
+        };
+        let sources = [
+            (&material.albedo, color),
+            (&material.normal, TextureKind::Normal),
+            (&material.arm, TextureKind::Data),
+            (&material.height, TextureKind::Height),
+        ];
+        slots.push(sources.map(|(path, kind)| {
+            path.as_ref().map(|path| {
+                let job = TextureJob {
+                    path: path.clone(),
+                    kind,
+                };
+                jobs.iter().position(|known| *known == job).unwrap_or_else(|| {
+                    jobs.push(job);
+                    jobs.len() - 1
+                })
+            })
+        }));
+    }
+    (jobs, slots)
 }

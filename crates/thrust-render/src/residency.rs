@@ -33,6 +33,10 @@ impl Need {
         }
     }
 
+    pub fn keep_tail(&mut self) {
+        self.finest = self.tail;
+    }
+
     fn cost(&self, mip: u32) -> u64 {
         if mip >= self.tail {
             0

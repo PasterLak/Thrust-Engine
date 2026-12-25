@@ -80,13 +80,17 @@ fn parse(header: &[u8]) -> Option<([u32; 2], u32)> {
     valid.then_some(([width, height], mips))
 }
 
+pub(crate) fn mip_count([width, height]: [u32; 2]) -> u32 {
+    width.min(height).max(1).ilog2().saturating_sub(1).max(1)
+}
+
 fn skipped_mips([width, height]: [u32; 2], mips: u32, limit: u32) -> u32 {
     (0..mips - 1)
         .find(|mip| (width >> mip).max(height >> mip) <= limit)
         .unwrap_or(mips - 1)
 }
 
-fn shrink(size: [u32; 2], mip: u32) -> [u32; 2] {
+pub(crate) fn shrink(size: [u32; 2], mip: u32) -> [u32; 2] {
     size.map(|side| (side >> mip).max(1))
 }
 
@@ -182,7 +186,7 @@ fn cook(path: &Path, kind: TextureKind, coding: TextureCoding) -> Result<Vec<u8>
     if (width, height) != image.dimensions() {
         image = resize(&image, width, height, FilterType::Triangle);
     }
-    let mips = width.min(height).ilog2().saturating_sub(1).max(1);
+    let mips = mip_count([width, height]);
     let mut output = Vec::new();
     output.extend_from_slice(bytemuck::cast_slice(&[width, height, mips]));
     let format = match kind {

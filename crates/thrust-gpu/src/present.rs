@@ -293,10 +293,6 @@ struct Shot {
 }
 
 impl Commands<'_> {
-    pub fn show_before(&mut self, generated: ImageId) {
-        self.gpu.pacer.generated = Some(generated);
-    }
-
     pub fn submit_and_present(self, source: ImageId, size: [u32; 2]) -> Result<()> {
         if size.contains(&0) {
             return self.submit();
@@ -343,6 +339,7 @@ impl Commands<'_> {
     fn send(self, chain: &Arc<Swapchain>, shots: &[Shot]) -> Result<()> {
         type Marker = vk::LatencyMarkerNV;
         let gpu = self.gpu;
+        let bound = gpu.take_bound();
         let (device, queue) = (&gpu.context.device, gpu.context.queue);
         let pacer = &mut gpu.pacer;
         unsafe { device.end_command_buffer(self.raw) }.map_err(failed("end commands"))?;
@@ -360,12 +357,16 @@ impl Commands<'_> {
             &[Marker::SIMULATION_END, Marker::RENDERSUBMIT_START],
         );
         let raw = [self.raw];
-        let mut waits = [vk::Semaphore::null(); 2];
+        let mut waits = [vk::Semaphore::null(); 3];
+        let mut stages = [vk::PipelineStageFlags::TRANSFER; 3];
         let mut signals = [vk::Semaphore::null(); 3];
         for (place, shot) in shots.iter().enumerate() {
             waits[place] = shot.acquired;
             signals[place] = chain.rendered[shot.index as usize];
         }
+        waits[count] = bound.unwrap_or_default();
+        stages[count] = vk::PipelineStageFlags::ALL_COMMANDS;
+        let wait_count = count + usize::from(bound.is_some());
         let mut signal_count = count;
         let mut values = [0; 3];
         if let Some(presenter) = &mut pacer.presenter {
@@ -379,8 +380,8 @@ impl Commands<'_> {
         let mut named = vk::LatencySubmissionPresentIdNV::default().present_id(last);
         let mut submit = vk::SubmitInfo::default()
             .command_buffers(&raw)
-            .wait_semaphores(&waits[..count])
-            .wait_dst_stage_mask(&[vk::PipelineStageFlags::TRANSFER; 2][..count])
+            .wait_semaphores(&waits[..wait_count])
+            .wait_dst_stage_mask(&stages[..wait_count])
             .signal_semaphores(&signals[..signal_count]);
         if pacer.presenter.is_some() {
             submit = submit.push_next(&mut timeline);

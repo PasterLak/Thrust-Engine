@@ -254,17 +254,27 @@ impl Commands<'_> {
         Ok(())
     }
 
+    pub fn show_before(&mut self, generated: ImageId) {
+        self.gpu.pacer.generated = Some(generated);
+    }
+
     pub fn submit(self) -> Result<()> {
         self.gpu.pacer.generated = None;
+        let bound = [self.gpu.take_bound().unwrap_or_default()];
         let slot = &self.gpu.frames[self.gpu.frame];
         let (device, fence) = (&self.gpu.context.device, slot.fence);
         unsafe { device.end_command_buffer(self.raw) }.map_err(failed("end commands"))?;
         let raw = [self.raw];
-        let submit = [vk::SubmitInfo::default().command_buffers(&raw)];
+        let mut submit = vk::SubmitInfo::default().command_buffers(&raw);
+        if bound[0] != vk::Semaphore::null() {
+            submit = submit
+                .wait_semaphores(&bound)
+                .wait_dst_stage_mask(&[vk::PipelineStageFlags::ALL_COMMANDS]);
+        }
         unsafe {
             device.reset_fences(&[fence]).map_err(failed("reset fence"))?;
             device
-                .queue_submit(self.gpu.context.queue, &submit, fence)
+                .queue_submit(self.gpu.context.queue, &[submit], fence)
                 .map_err(failed("submit frame"))?;
         }
         self.gpu.frame = (self.gpu.frame + 1) % self.gpu.frames.len();

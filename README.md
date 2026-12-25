@@ -64,6 +64,7 @@ Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3
 | **Navigation** | Walkable ground from collision meshes in tiles that can be rebuilt while the game runs, ways with jumps and costly areas, crowds that avoid each other and gather, sight, patrol, flight and search |
 | **Large worlds** | Exact places at any distance and an origin that moves without a visible jump, for physics, cloth, sound and the Vulkan and OpenGL renderers. Planets, moons, rings and suns at true size and distance, and landing from orbit to the ground without a loading screen, with shadows of mountains and the gravity of each body |
 | **Open worlds** | Ground, roads along curves and plants by rules come in tiles around the eye, made on threads within fixed memory. 10 km at 120 m/s through woods with 60 000 things: no frame above 10 ms on an RTX 3060 Ti |
+| **Virtual textures** | Of very large textures only the parts and the detail in view are in memory, paged by the graphics card itself. 383 MB of textures in a pool of 32 MB, of which four views need 16 MB |
 | **Assets** | glTF import, texture compression, mesh simplification, disk cache |
 | **Input** | Keyboard, mouse, touch and up to four gamepads |
 | **Audio and video** | Low-latency output, clips and procedural sound. AV1 video on screens in the world and in the interface. Up to hundreds of sounds around the head for headphones and VR, with Doppler shift, dull behind walls, heard from open doors, echo by size and material of the room |

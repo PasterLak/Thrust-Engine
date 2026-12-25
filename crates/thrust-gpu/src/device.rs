@@ -43,6 +43,7 @@ pub(crate) struct FrameSlot {
     pub commands: vk::CommandBuffer,
     pub fence: vk::Fence,
     pub acquired: vk::Semaphore,
+    pub bound: vk::Semaphore,
     pub queries: vk::QueryPool,
     pub passes: RefCell<Vec<&'static str>>,
 }
@@ -63,6 +64,7 @@ pub struct Gpu {
     pub(crate) neural: Option<crate::neural::Neural>,
     pub(crate) frames: Vec<FrameSlot>,
     pub(crate) frame: usize,
+    pub(crate) pages_bound: bool,
     pub(crate) swapchain: Option<Arc<Swapchain>>,
     pub(crate) pacer: Pacer,
     pub(crate) wide_range: bool,
@@ -135,6 +137,7 @@ impl Gpu {
             neural: None,
             frames,
             frame: 0,
+            pages_bound: false,
             swapchain: None,
             pacer: Pacer::default(),
             wide_range: false,
@@ -357,6 +360,7 @@ impl Drop for Gpu {
                 device.destroy_command_pool(frame.pool, None);
                 device.destroy_fence(frame.fence, None);
                 device.destroy_semaphore(frame.acquired, None);
+                device.destroy_semaphore(frame.bound, None);
                 device.destroy_query_pool(frame.queries, None);
             }
             device.destroy_command_pool(self.transfer_pool, None);
@@ -471,8 +475,11 @@ fn create_frame(context: &Context) -> Result<FrameSlot> {
     let commands = unsafe { device.allocate_command_buffers(&info) }.map_err(failed("allocate commands"))?[0];
     let fence_info = vk::FenceCreateInfo::default().flags(vk::FenceCreateFlags::SIGNALED);
     let fence = unsafe { device.create_fence(&fence_info, None) }.map_err(failed("create fence"))?;
-    let acquired = unsafe { device.create_semaphore(&vk::SemaphoreCreateInfo::default(), None) }
-        .map_err(failed("create semaphore"))?;
+    let semaphore = || {
+        unsafe { device.create_semaphore(&vk::SemaphoreCreateInfo::default(), None) }
+            .map_err(failed("create semaphore"))
+    };
+    let (acquired, bound) = (semaphore()?, semaphore()?);
     let query_info = vk::QueryPoolCreateInfo::default()
         .query_type(vk::QueryType::TIMESTAMP)
         .query_count(MAX_PASSES * 2);
@@ -483,6 +490,7 @@ fn create_frame(context: &Context) -> Result<FrameSlot> {
         commands,
         fence,
         acquired,
+        bound,
         queries,
         passes: RefCell::new(Vec::with_capacity(MAX_PASSES as usize)),
     })

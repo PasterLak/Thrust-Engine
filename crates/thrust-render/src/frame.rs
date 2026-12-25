@@ -43,6 +43,8 @@ pub(crate) struct FrameData {
     pub rooms: u64,
     pub room_light: u64,
     pub bake: u64,
+    pub pages: u64,
+    pub spare: [u32; 2],
     pub depth: u32,
     pub previous_depth: u32,
     pub normals: u32,

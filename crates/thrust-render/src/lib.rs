@@ -18,6 +18,7 @@ mod lines;
 mod live;
 mod loading;
 mod materials;
+mod pages;
 mod particles;
 mod place;
 mod placement;

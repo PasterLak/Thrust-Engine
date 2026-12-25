@@ -17,7 +17,7 @@ pub struct ImageNeeds {
 pub type ImagePlace = (ImageId, ImageDesc, Option<u64>);
 
 fn needs(context: &Context, desc: ImageDesc) -> Result<vk::MemoryRequirements> {
-    let raw = create_raw(context, desc)?;
+    let raw = create_raw(context, desc, vk::ImageCreateFlags::empty())?;
     let needs = unsafe { context.device.get_image_memory_requirements(raw) };
     unsafe { context.device.destroy_image(raw, None) };
     Ok(needs)
@@ -73,7 +73,7 @@ impl Gpu {
         }
         self.heaps[heap.0 as usize] = Some(slice);
         for (id, desc, offset) in used() {
-            let raw = create_raw(&self.context, desc)?;
+            let raw = create_raw(&self.context, desc, vk::ImageCreateFlags::empty())?;
             let mut place = slice;
             place.offset += offset;
             let image = Image::bind(&self.context, raw, desc, place, None)?;

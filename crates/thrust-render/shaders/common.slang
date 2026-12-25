@@ -570,6 +570,22 @@ struct DressRecord {
     uint spare[3];
 };
 
+struct PageHead {
+    uint first[8];
+    uint2 grid;
+    float2 texel;
+    uint floors;
+    uint levels;
+};
+
+struct PageBook {
+    PageHead* heads;
+    uint* floors;
+    uint* asked;
+    float bias;
+    uint spare;
+};
+
 struct Frame {
     float4 viewProjection[4];
     float4 previousViewProjection[4];
@@ -608,6 +624,8 @@ struct Frame {
     RoomRecord* rooms;
     uint* roomLight;
     float4* bake;
+    PageBook* pages;
+    uint2 frameSpare;
     uint depth;
     uint previousDepth;
     uint normals;
@@ -811,6 +829,7 @@ static const uint FLAG_PIT = 1u << 26;
 static const uint FLAG_PORTAL = 1u << 27;
 static const uint FLAG_SHELL = 1u << 28;
 static const uint FLAG_VEIL = 1u << 29;
+static const uint FINISH_PAGED = 1u << 29;
 [vk::constant_id(0)] const bool STUDIO = false;
 [vk::constant_id(1)] const bool PARK_HIDDEN = false;
 [vk::constant_id(5)] const bool INTERIOR = false;

@@ -113,7 +113,7 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.79 | 051 | Faces: lip shapes from sound and recorded expressions on morph targets | A spoken line moves the lips in time
 - [x] X.80 | 052 | Text for all scripts: shaping, right to left, fallback fonts | Arabic and Hindi match a reference
 - [x] X.81 | 053 | World streaming in tiles, roads along curves and placement rules | A walk of 10 km with constant memory and no missed frame
-- [ ] X.82 | 008 | Virtual textures: only seen parts in memory | Scene with 10 times the texture memory of its budget
+- [x] X.82 | 054 | Virtual textures: only seen parts in memory | Scene with 10 times the texture memory of its budget
 - [ ] X.83 | 004 | Virtual geometry: clusters of detail streamed from disk, for raster and rays | 1 billion unique triangles within a fixed memory budget
 - [ ] X.84 | 022 | Baked light for the raster renderers | Indoor scene close to the path tracer on OpenGL
 - [ ] X.85 | 010 | Multiplayer: snapshots, prediction and correction | Two programs stay in step at 100 ms delay and 5 % loss

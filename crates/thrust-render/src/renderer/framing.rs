@@ -119,6 +119,8 @@ impl Renderer {
             rooms: gpu.address(scene.rooms)?,
             room_light: gpu.address(scene.room_light)?,
             bake: 0,
+            pages: scene.textures.pages(gpu)?,
+            spare: [0; 2],
             depth: targets.depth[now].slot(),
             previous_depth: targets.depth[before].slot(),
             normals: targets.normals[now].slot(),

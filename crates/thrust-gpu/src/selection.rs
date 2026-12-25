@@ -61,3 +61,12 @@ fn suitable_family(
     });
     Ok(family.map(|(index, _)| index))
 }
+
+pub(crate) fn has_pages(instance: &ash::Instance, physical: vk::PhysicalDevice, family: u32) -> bool {
+    let features = unsafe { instance.get_physical_device_features(physical) };
+    let families = unsafe { instance.get_physical_device_queue_family_properties(physical) };
+    let binds = families
+        .get(family as usize)
+        .is_some_and(|family| family.queue_flags.contains(vk::QueueFlags::SPARSE_BINDING));
+    binds && features.sparse_binding == vk::TRUE && features.sparse_residency_image2_d == vk::TRUE
+}

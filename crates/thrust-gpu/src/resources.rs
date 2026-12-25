@@ -219,7 +219,7 @@ impl Buffer {
 
 impl Image {
     pub fn new(context: &Context, memory: &mut Memory, desc: ImageDesc) -> Result<Self> {
-        let raw = create_raw(context, desc)?;
+        let raw = create_raw(context, desc, vk::ImageCreateFlags::empty())?;
         let needs = unsafe { context.device.get_image_memory_requirements(raw) };
         let slice = memory.allocate(
             context,
@@ -234,7 +234,7 @@ impl Image {
     }
 
     pub fn target(context: &Context, memory: &mut Memory, desc: ImageDesc) -> Result<Self> {
-        let raw = create_raw(context, desc)?;
+        let raw = create_raw(context, desc, vk::ImageCreateFlags::empty())?;
         let needs = unsafe { context.device.get_image_memory_requirements(raw) };
         let slice = memory.allocate(context, needs, vk::MemoryPropertyFlags::DEVICE_LOCAL, false, true)?;
         let mut image = Self::bind(context, raw, desc, slice, None)?;
@@ -248,7 +248,7 @@ impl Image {
         pool: &mut StreamPool,
         desc: ImageDesc,
     ) -> Result<Option<Self>> {
-        let raw = create_raw(context, desc)?;
+        let raw = create_raw(context, desc, vk::ImageCreateFlags::empty())?;
         let needs = unsafe { context.device.get_image_memory_requirements(raw) };
         let Some((streamed, slice)) = pool.take(context, memory, needs)? else {
             unsafe { context.device.destroy_image(raw, None) };
@@ -284,6 +284,12 @@ impl Image {
     ) -> Result<Self> {
         unsafe { context.device.bind_image_memory(raw, slice.memory, slice.offset) }
             .map_err(failed("bind image"))?;
+        let mut image = Self::view_of(context, raw, desc, None)?;
+        image.streamed = streamed;
+        Ok(image)
+    }
+
+    pub fn view_of(context: &Context, raw: vk::Image, desc: ImageDesc, owned: Option<Slice>) -> Result<Self> {
         let view = create_view(context, raw, desc.format, desc.mips)?;
         let storage_view = if desc.format.storage() {
             create_view(context, raw, desc.format, 1)?
@@ -295,8 +301,8 @@ impl Image {
             view,
             storage_view,
             desc,
-            streamed,
-            owned: None,
+            streamed: None,
+            owned,
         })
     }
 
@@ -309,7 +315,11 @@ impl Image {
     }
 }
 
-pub(crate) fn create_raw(context: &Context, desc: ImageDesc) -> Result<vk::Image> {
+pub(crate) fn create_raw(
+    context: &Context,
+    desc: ImageDesc,
+    flags: vk::ImageCreateFlags,
+) -> Result<vk::Image> {
     let mut usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST;
     if desc.format.storage() {
         usage |= vk::ImageUsageFlags::STORAGE | vk::ImageUsageFlags::TRANSFER_SRC;
@@ -322,6 +332,7 @@ pub(crate) fn create_raw(context: &Context, desc: ImageDesc) -> Result<vk::Image
         _ => {}
     }
     let info = vk::ImageCreateInfo::default()
+        .flags(flags)
         .image_type(vk::ImageType::TYPE_2D)
         .format(desc.format.raw())
         .extent(vk::Extent3D {
