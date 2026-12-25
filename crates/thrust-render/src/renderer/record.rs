@@ -3,6 +3,7 @@ use super::drawn::sheet;
 #[cfg(all(feature = "dlss", windows))]
 use super::projection::view_matrices;
 use super::shaders::Shader;
+use crate::backdrops::NO_BACKDROP;
 use crate::clusters::ClusterBuffers;
 use crate::frame::{FrameData, PushData};
 use crate::quads::QuadPush;
@@ -65,6 +66,28 @@ pub(super) enum Work {
 }
 
 impl Renderer {
+    fn pipeline(&self, shader: Shader, data: &FrameData) -> Result<PipelineId> {
+        let lit = data.lamp_node_count + data.steady_lamps > 0;
+        let listens = self
+            .scene
+            .as_ref()
+            .is_some_and(|scene| scene.textures.feedback.listens());
+        let marked = data.decal_node_count > 0;
+        let fair = data.rainbow <= 0.0 && data.backdrop == NO_BACKDROP && data.globe_count == 0;
+        let dry = data.rain <= 0.0 && data.snowfall <= 0.0 && data.tracks == 0;
+        let quiet = match shader {
+            Shader::Gbuffer => !marked && !listens,
+            Shader::Compose | Shader::Shade | Shader::ShadePlain => !marked && !listens && !lit,
+            Shader::Lighting | Shader::LightingShared | Shader::LightingPlain => {
+                !marked && !lit && data.plume_count == 0
+            }
+            Shader::Post => dry && data.debug == 0,
+            _ => false,
+        };
+        let calm = (quiet && fair).then(|| self.pipelines.quiet(shader)).flatten();
+        calm.map_or_else(|| self.pipelines.compute(shader), Ok)
+    }
+
     pub(super) fn record(
         &self,
         commands: &mut Commands<'_>,
@@ -75,7 +98,7 @@ impl Renderer {
         match work {
             Work::Dispatch { shader, push, groups } => commands.dispatch(&Dispatch {
                 name,
-                pipeline: self.pipelines.compute(*shader)?,
+                pipeline: self.pipeline(*shader, data)?,
                 push: bytes_of(push),
                 groups: *groups,
             }),

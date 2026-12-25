@@ -1,3 +1,4 @@
+use crate::feedback::{Feedback, UNSEEN};
 use crate::live::{Slots, limit, unknown};
 use crate::materials::{MaterialRecord, NO_TEXTURE, SCREEN};
 use crate::residency::{Need, Residency};
@@ -11,14 +12,12 @@ use thrust_core::bytemuck::{self, Zeroable};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Commands, Format, Gpu, ImageDesc, ImageId, ImageUpload, Uploader};
 
-const MAX_SLOTS: usize = 2048;
 const TAIL_SIDE: u32 = 128;
 const REFERENCE_MIP: i32 = 10;
 const STAGING_BYTES: u64 = 6 << 20;
 const WORKERS: usize = 4;
 const MAX_PENDING: usize = 16;
 const RELEASE_FRAMES: u32 = 3;
-const UNSEEN: u32 = u32::MAX;
 
 struct Streamed {
     format: Format,
@@ -40,10 +39,8 @@ pub(crate) struct TextureStreamer {
     opaque: Vec<bool>,
     live: Slots,
     pub materials: BufferId,
-    pub feedback: BufferId,
-    readbacks: [BufferId; 2],
+    pub feedback: Feedback,
     staging: [BufferId; 2],
-    recorded: [bool; 2],
     uploads: Vec<ImageUpload>,
     requests: Option<Sender<Request>>,
     loaded: Receiver<Result<Loaded>>,
@@ -180,18 +177,13 @@ impl TextureStreamer {
             .iter()
             .any(|material| material.flags.contains(MaterialFlags::GLASS));
         let opaque = materials.iter().map(Material::opaque).collect();
-        let words = (MAX_SLOTS * 4) as u64;
         let mut buffer = |size, kind| gpu.create_buffer(size, kind);
         let materials = buffer(capacity, BufferKind::Device)?;
-        let readbacks = [
-            buffer(words, BufferKind::Readback)?,
-            buffer(words, BufferKind::Readback)?,
-        ];
         let staging = [
             buffer(STAGING_BYTES, BufferKind::Upload)?,
             buffer(STAGING_BYTES, BufferKind::Upload)?,
         ];
-        let feedback = uploader.buffer(gpu, &[&[u8::MAX; MAX_SLOTS * 4]])?;
+        let feedback = Feedback::new(gpu, uploader)?;
         let Workers {
             requests,
             loaded,
@@ -209,9 +201,7 @@ impl TextureStreamer {
             live,
             materials,
             feedback,
-            readbacks,
             staging,
-            recorded: [false; 2],
             uploads: Vec::with_capacity(MAX_PENDING),
             requests: Some(requests),
             loaded,
@@ -319,7 +309,7 @@ impl TextureStreamer {
     }
 
     pub fn settled(&self) -> bool {
-        self.recorded[0] && self.recorded[1] && self.pending == 0 && self.residency.satisfied()
+        self.feedback.complete() && self.pending == 0 && self.residency.satisfied()
     }
 
     pub fn set_budget(&mut self, gpu: &mut Gpu, megabytes: u32) {
@@ -336,8 +326,7 @@ impl TextureStreamer {
 
     pub fn prepare(&mut self, gpu: &mut Gpu) -> Result<()> {
         let slot = gpu.frame_slot();
-        if self.recorded[slot] {
-            let words: &[u32] = bytemuck::cast_slice(gpu.mapped(self.readbacks[slot], MAX_SLOTS * 4)?);
+        if let Some(words) = self.feedback.words(gpu)? {
             for (index, texture) in self.textures.iter().enumerate() {
                 let finest = |image: ImageId, mip: u32| match words[image.slot() as usize] {
                     UNSEEN => UNSEEN,
@@ -481,10 +470,7 @@ impl TextureStreamer {
     }
 
     pub fn collect(&mut self, commands: &mut Commands<'_>) -> Result<()> {
-        let slot = commands.frame_slot();
-        commands.move_words(self.feedback, self.readbacks[slot], UNSEEN)?;
-        self.recorded[slot] = true;
-        Ok(())
+        self.feedback.collect(commands)
     }
 }
 

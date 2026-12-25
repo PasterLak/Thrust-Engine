@@ -90,7 +90,7 @@ float3 applyShroud(Frame* frame, float2 uv, float3 color) {
 [numthreads(8, 8, 1)]
 void main(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID, uint thread: SV_GroupIndex) {
     Frame* frame = push.frame;
-    if (!STUDIO && frame->parallel == 0 && (frame->rain > 0.0 || frame->snowfall > 0.0)) {
+    if (!STUDIO && !QUIET && frame->parallel == 0 && (frame->rain > 0.0 || frame->snowfall > 0.0)) {
         findPrecipitation(frame, group.xy, thread);
         GroupMemoryBarrierWithGroupSync();
     }
@@ -114,7 +114,7 @@ void main(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID, uint thread: S
     float aspect = float(frame->outputSize.x) / float(frame->outputSize.y);
     color = STUDIO ? color + bloom * 0.12 : lerp(color, bloom / 5.0, 0.055);
     if ((frame->features & USE_FLARE) != 0) color += lensFlare(frame, uv, aspect);
-    if (!STUDIO && frame->parallel == 0 && (frame->rain > 0.0 || frame->snowfall > 0.0 || frame->tracks != nullptr)) {
+    if (!STUDIO && !QUIET && frame->parallel == 0 && (frame->rain > 0.0 || frame->snowfall > 0.0 || frame->tracks != nullptr)) {
         float3 direction = primaryDirection(frame, uv);
         uint2 inner = uint2(uv * float2(frame->size));
         float distance = images[frame->depth][inner].r;
@@ -130,16 +130,17 @@ void main(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID, uint thread: S
     color = STUDIO ? pow(saturate(color * level), 1.0 / 2.2) : agx(color * level);
     if (frame->pictureFilter != 0) color = applyFilter(frame, color, agx(bloom / 5.0 * level), uv, id.xy);
     float noise = hash21(float2(id.xy) + float(frame->index % 64) * 5.3) - 0.5;
-    if (frame->debug == 1) {
+    uint debug = QUIET ? 0 : frame->debug;
+    if (debug == 1) {
         uint2 inner = uint2(uv * float2(frame->size));
         color = decodeOct(images[frame->normals][inner].xy) * 0.5 + 0.5;
-    } else if (frame->debug == 2) {
+    } else if (debug == 2) {
         uint2 inner = uint2(uv * float2(frame->size));
         color = saturate(images[push.source][inner].rgb * frame->exposure[0]);
-    } else if (frame->debug == 4) {
+    } else if (debug == 4) {
         color = images[frame->light][uint2(uv * float2(frame->size))].rgb * frame->exposure[0];
         color = color / (1.0 + color);
-    } else if (frame->debug == 3) {
+    } else if (debug == 3) {
         uint2 inner = uint2(uv * float2(frame->size));
         color = images[push.source][inner].aaa;
     }

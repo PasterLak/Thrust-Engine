@@ -106,7 +106,7 @@ impl Renderer {
                 Some((buffers, _)) => gpu.address(buffers[gpu.frame_slot()])?,
                 None => 0,
             },
-            feedback: gpu.address(scene.textures.feedback)?,
+            feedback: gpu.address(scene.textures.feedback.buffer)?,
             rooms: gpu.address(scene.rooms)?,
             room_light: gpu.address(scene.room_light)?,
             bake: 0,

@@ -1,6 +1,7 @@
 #ifndef THRUST_SAMPLING
 #define THRUST_SAMPLING
 #include "common.slang"
+#include "quiet.slang"
 
 static uint notedSlot = 0;
 static uint notedLevel = 0;
@@ -12,6 +13,7 @@ static float3 footLong;
 static float3 footWide;
 
 void noteLevel(uint slot, float level) {
+    if (QUIET) return;
     heardNotes += 1;
     noteLot = noteLot * 1664525u + 1013904223u;
     bool taken = (noteLot >> 16) * heardNotes < 65536u;
@@ -26,7 +28,7 @@ void startNotes(Frame* frame, uint2 pixel) {
 
 void sendNote(Frame* frame, uint2 pixel) {
     uint2 turn = pixel + uint2(frame->index, frame->index >> 1);
-    if (heardNotes > 0 && ((turn.x | turn.y) & 1) == 0) InterlockedMin(frame->feedback[notedSlot], notedLevel);
+    if (!QUIET && heardNotes > 0 && ((turn.x | turn.y) & 1) == 0) InterlockedMin(frame->feedback[notedSlot], notedLevel);
 }
 
 float4 sampleMap(uint entry, float2 uv, float lod) {

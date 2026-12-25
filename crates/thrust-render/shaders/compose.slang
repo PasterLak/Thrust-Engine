@@ -166,7 +166,7 @@ void main(uint3 id: SV_DispatchThreadID) {
         above = skyRadiance(frame, mirror, 2.0 + roughness * 5.0);
         low = groundShare(shading, mirror, roughness);
     }
-    float3 reflected = (frame->steadyLamps > 0 ? light.rgb * min(1.0, luminance(above) / max(luminance(light.rgb), 1e-6)) : above * min(openness, 1.0)) * material.w;
+    float3 reflected = (!QUIET && frame->steadyLamps > 0 ? light.rgb * min(1.0, luminance(above) / max(luminance(light.rgb), 1e-6)) : above * min(openness, 1.0)) * material.w;
     if (!STUDIO && !foliage) reflected = lerp(reflected, ground * material.w, low);
     float sharp = gathered ? 1.0 - smoothstep(0.34, 0.52, roughness) : 1.0 - smoothstep(0.16, 0.34, roughness);
     float3 coated = reflected;
@@ -184,7 +184,7 @@ void main(uint3 id: SV_DispatchThreadID) {
             sendNote(frame, id.xy);
             bool known;
             Random lampNoise = Random(id.xy, frame->index, 41);
-            bool indoors = frame->steadyLamps > 0;
+            bool indoors = !QUIET && frame->steadyLamps > 0;
             float3 around = cachedIndirect(frame, surface, known);
             if (indoors && !known) around = frame->keptLight != nullptr ? keptLight(frame, surface, renewsLight(frame, id.xy), lampNoise) : bounceLight(frame, surface, lampNoise, known);
             traced = shadeSecondary(frame, surface, around);

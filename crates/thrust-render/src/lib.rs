@@ -3,6 +3,7 @@ mod boards;
 mod clusters;
 mod crowd;
 mod decals;
+mod feedback;
 mod frame;
 mod geometry;
 mod globes;

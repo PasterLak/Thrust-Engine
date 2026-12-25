@@ -135,6 +135,8 @@ Instanced quads in the world for shots, fire, smoke and marks on the ground. `se
 ## Start and change of scenes
 - `Renderer::prepare` compiles on a thread and returns at once. `Gpu::pipelines_ready` tells when the renderer may draw a scene, `render_interface` draws only quads until then. `Renderer::new` waits.
 - Its `MaterialFlags` name everything the program will ever use (`TEXTURED` for materials without a special surface). The rest is cut out of the shaders by a specialization constant. `load_scene` refuses a scene that needs more. Empire at first start without any cache: 83 s with all features, 15 s with its own.
+- Code that never runs still costs registers. The heavy passes therefore exist twice (`QUIET_TOO` in `pipelines.rs`): the constant `QUIET` cuts out lamps, decals, smoke shadows, backdrop, planets, rainbow, rain on the lens and texture notes. `Renderer::pipeline` picks the quiet one for each frame that has none of them, both are ready from the start.
+- Pixels note the texture levels they need in every third frame (`feedback.rs`).
 - A prepared renderer compiles the window and path tracing passes when a scene or setting first needs them.
 - `Gpu::load_pipeline_cache` and `keep_pipelines` keep the compiled pipelines in one file, 4 MB for Empire. A damaged file or one of another driver is ignored.
 - `load_scene` frees the scene before it. Everything made inside `Gpu::scoped` belongs to one `Scope` and is released together (018).

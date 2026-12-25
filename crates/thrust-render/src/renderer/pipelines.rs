@@ -14,6 +14,17 @@ const PARTICLES: usize = 10;
 const FLAT_CODES: usize = 12;
 const LAYERS: [Blend; 2] = [Blend::Over, Blend::Cover];
 const PRESSES: [Blend; 2] = [Blend::Screen, Blend::Scale];
+const QUIET: usize = 5;
+const QUIET_TOO: [Shader; 8] = [
+    Shader::Gbuffer,
+    Shader::Lighting,
+    Shader::LightingShared,
+    Shader::LightingPlain,
+    Shader::Compose,
+    Shader::Shade,
+    Shader::ShadePlain,
+    Shader::Post,
+];
 const ON_DEMAND: [Shader; 6] = [
     Shader::Windows,
     Shader::Path,
@@ -37,6 +48,7 @@ struct FlatPipeline {
 
 pub(super) struct Pipelines {
     compute: Vec<Option<PipelineId>>,
+    quiet: Vec<PipelineId>,
     asleep: Vec<(usize, Vec<u32>)>,
     pub clusters: Option<[PipelineId; 2]>,
     pub shadows: Option<[PipelineId; 2]>,
@@ -45,8 +57,13 @@ pub(super) struct Pipelines {
     quads: [PipelineId; 2],
     pub sprites: [PipelineId; 2],
     pub ruts: [PipelineId; 2],
-    constants: [u32; 5],
+    constants: [u32; 6],
     features: MaterialFlags,
+}
+
+fn hushed(mut constants: [u32; 6]) -> [u32; 6] {
+    constants[QUIET] = 1;
+    constants
 }
 
 type Recipe = for<'a> fn(&'a [Vec<u32>], &'a [u32]) -> MeshPipeline<'a>;
@@ -145,7 +162,9 @@ impl Pipelines {
             0,
             features.0 as u32,
             (features.0 >> 32) as u32,
+            0,
         ];
+        let calm = QUIET_TOO.map(|shader| shaders[shader as usize].clone());
         let asleep: Vec<_> = ON_DEMAND
             .iter()
             .map(|shader| *shader as usize)
@@ -154,6 +173,7 @@ impl Pipelines {
         let wanted: Vec<_> = shaders.iter().map(|code| !code.is_empty()).collect();
         shaders.retain(|code| !code.is_empty());
         let mut ids = gpu.start_pipelines(shaders, constants.to_vec())?.into_iter();
+        let quiet = gpu.start_pipelines(calm.to_vec(), hushed(constants).to_vec())?;
         let compute = wanted
             .iter()
             .map(|wanted| wanted.then(|| ids.next()).flatten())
@@ -185,6 +205,7 @@ impl Pipelines {
         let ruts = [rut(PRESSES[0])?, rut(PRESSES[1])?];
         Ok(Self {
             compute,
+            quiet,
             asleep,
             clusters,
             shadows,
@@ -231,6 +252,14 @@ impl Pipelines {
             .into_iter()
             .partition(|change| change.index < COMPUTE.len());
         if !computed.is_empty() {
+            let calm = |change: &ChangedShader| {
+                let place = QUIET_TOO
+                    .iter()
+                    .position(|shader| *shader as usize == change.index)?;
+                Some((*self.quiet.get(place)?, change.code.clone()))
+            };
+            let (ids, shaders): (Vec<_>, Vec<_>) = computed.iter().filter_map(calm).unzip();
+            gpu.replace_pipelines(&ids, &shaders, &hushed(self.constants))?;
             let made = |change: ChangedShader| Some((self.compute[change.index]?, change.code));
             let (ids, shaders): (Vec<_>, Vec<_>) = computed.into_iter().filter_map(made).unzip();
             gpu.replace_pipelines(&ids, &shaders, &self.constants)?;
@@ -274,6 +303,11 @@ impl Pipelines {
             gpu.replace_draw_pipeline(id, &covering(codes, RUTS, Format::Rg16Float, blend))?;
         }
         Ok(())
+    }
+
+    pub fn quiet(&self, shader: Shader) -> Option<PipelineId> {
+        let place = QUIET_TOO.iter().position(|quiet| *quiet == shader)?;
+        self.quiet.get(place).copied()
     }
 
     pub fn compute(&self, shader: Shader) -> Result<PipelineId> {

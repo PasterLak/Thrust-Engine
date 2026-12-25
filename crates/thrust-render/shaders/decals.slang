@@ -43,7 +43,7 @@ void applyDecal(Frame* frame, Decal decal, inout Surface surface, float cone, bo
 }
 
 void applyDecals(Frame* frame, uint instance, inout Surface surface, float cone, bool detailed) {
-    if (surface.water || (surface.flags & UNPAINTED) != 0 || frame->instances[instance].kind != 0) return;
+    if (QUIET || surface.water || (surface.flags & UNPAINTED) != 0 || frame->instances[instance].kind != 0) return;
     uint chosen[MOST_DECALS];
     uint count = 0;
     uint node = 0;
