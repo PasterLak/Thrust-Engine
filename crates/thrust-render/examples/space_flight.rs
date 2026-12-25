@@ -470,6 +470,12 @@ fn check() -> Result<()> {
         if !flight.standing || (flight.height - EYE).abs() > 0.05 || flight.tilt() > MOST_TILT * 1.1 {
             return Err(Error::new("flight.landing", "the landing went wrong"));
         }
+        flight.visit(7);
+        (0..6).try_for_each(|_| flight.frame(&mut shown, None, &idle, delta, false))?;
+        let bright = shown.save("left")?;
+        if bright > 0.2 {
+            return Err(Error::new("flight.left", "the ground stayed behind"));
+        }
     }
     shown.finish()
 }

@@ -86,7 +86,7 @@ vec4 shadeGround(vec3 place, vec3 facing, vec4 look) {
     if (globes.grounds[i].w > 0.0) {
         float rise = max(abs(high - low), 1.0);
         float mean = AIR_SCALE * abs(exp(-low / AIR_SCALE) - exp(-high / AIR_SCALE)) / rise;
-        float path = min(away, rise / max(dot(view, up), 0.06)) * mean;
+        float path = min(away, mix(rise / max(dot(view, up), 0.06), away, air)) * mean;
         if (rise < 2.0) path = away * exp(-low / AIR_SCALE);
         vec3 deep = path * vec3(6.0e-6, 1.1e-5, 2.1e-5);
         deep += min(path, away) * (frame.mist * 0.00012 + frame.rain * 0.003 + frame.snowfall * 0.003) * air;

@@ -169,6 +169,15 @@ impl Soil {
         self.jobs.len() as u32
     }
 
+    pub fn hide(&mut self, guides: &mut [GuideRecord]) -> bool {
+        let shown = std::mem::take(&mut self.shown);
+        guides[self.first.0..][..shown].fill(GuideRecord::zeroed());
+        self.jobs.clear();
+        self.builds.clear();
+        self.refits.clear();
+        shown > 0
+    }
+
     pub fn follow(
         &mut self,
         gpu: &mut Gpu,

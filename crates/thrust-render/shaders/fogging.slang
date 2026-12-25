@@ -54,7 +54,7 @@ float3 airOver(Frame* frame, float3 color, float3 direction, float distance) {
     float path = distance * exp(-low / SCALE);
     if (rise > 2.0) {
         float mean = SCALE * abs(exp(-low / SCALE) - exp(-high / SCALE)) / rise;
-        path = min(distance, rise / max(-dot(direction, up), 0.06)) * mean;
+        path = min(distance, lerp(rise / max(-dot(direction, up), 0.06), distance, air)) * mean;
     }
     float3 passed = exp(-path * float3(6.0e-6, 1.1e-5, 2.1e-5));
     float3 level = normalize(float3(direction.x, max(direction.y, 0.03) + 0.05, direction.z));

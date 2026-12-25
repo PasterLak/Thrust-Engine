@@ -141,14 +141,16 @@ impl Shown {
         Ok(true)
     }
 
-    pub fn save(&mut self, name: &str) -> Result<()> {
+    pub fn save(&mut self, name: &str) -> Result<f32> {
         let Some(readback) = self.readback else {
-            return Ok(());
+            return Ok(0.0);
         };
         self.gpu.wait_idle()?;
         let bytes = self.size[0] as usize * self.size[1] as usize * 4;
         let pixels = self.gpu.read(readback, bytes)?;
-        save_png(&self.folder.join(format!("{name}.png")), self.size, &pixels)
+        save_png(&self.folder.join(format!("{name}.png")), self.size, &pixels)?;
+        let bright = pixels.iter().step_by(4).filter(|red| **red > 60).count();
+        Ok(bright as f32 * 4.0 / pixels.len() as f32)
     }
 
     pub fn finish(&self) -> Result<()> {

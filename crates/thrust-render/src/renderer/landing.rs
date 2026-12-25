@@ -54,6 +54,9 @@ impl Renderer {
             return Ok(());
         };
         let Some(globe) = soil.globe().and_then(|globe| space.globes.get(globe)) else {
+            if soil.hide(&mut scene.guides.list.records) {
+                scene.guides.stale = COPIES + 1;
+            }
             return Ok(());
         };
         let place = self.origin.place(eye);
