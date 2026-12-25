@@ -215,7 +215,7 @@ fn walking_from_a_cellar_to_a_field_is_smooth() {
     let (mut space, mut mixer) = space();
     space.stream(tone(300.0), at(0.0, 0.0, -1.0)).unwrap();
     let frames = run(&mut space, &mut mixer, &(), 240, |space, time| {
-        let inside = (time * 1.5) as usize % 2 == 0;
+        let inside = ((time * 1.5) as usize).is_multiple_of(2);
         let hall = Room::shoebox(Vec3::splat(9.0), Material::BRICK);
         space.set_room(Some(if inside { hall } else { Room::OUTSIDE }));
     });

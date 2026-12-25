@@ -238,6 +238,7 @@ fn main() -> Result<()> {
         std::fs::create_dir_all(folder).map_err(Error::wrap("walk.folder", folder.display()))?;
     }
     let (mut space, mut mixer) = Space::new(Limits::default());
+    space.volume = 1.3;
     let sources: [(Box<dyn Stream>, Sound); 5] = [
         (
             Box::new(Fire {
@@ -327,7 +328,7 @@ fn main() -> Result<()> {
         }
         space.update(size as f32 / RATE as f32, &walls[usize::from(opened > 0.0)]);
         mixer.fill(part, RATE as f32);
-        if index as u32 % (FRAMES_PER_SECOND * 3) == 0 {
+        if (index as u32).is_multiple_of(FRAMES_PER_SECOND * 3) {
             let power = |side: usize| part.iter().map(|frame| frame[side].powi(2)).sum::<f32>();
             let [left, right] = [0, 1].map(|side| 10.0 * (power(side) / size as f32).log10());
             let room = space.room();
