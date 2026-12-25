@@ -11,6 +11,8 @@ use thrust_core::Error;
 
 #[cfg(all(feature = "upscalers", windows))]
 const FLOAT8: &CStr = c"VK_EXT_shader_float8";
+#[cfg(all(feature = "upscalers", windows))]
+const DERIVATIVES: &CStr = c"VK_KHR_compute_shader_derivatives";
 
 #[derive(Default)]
 pub(crate) struct Extras {
@@ -37,6 +39,8 @@ struct Known {
     matrices: bool,
     small_floats: bool,
     small_float_matrices: bool,
+    line_derivatives: bool,
+    quad_derivatives: bool,
 }
 
 #[cfg(all(feature = "upscalers", windows))]
@@ -73,6 +77,8 @@ pub(crate) struct ExtraFeatures<'a> {
     matrices: vk::PhysicalDeviceCooperativeMatrixFeaturesKHR<'a>,
     #[cfg(all(feature = "upscalers", windows))]
     small_floats: Float8Features,
+    #[cfg(all(feature = "upscalers", windows))]
+    derivatives: vk::PhysicalDeviceComputeShaderDerivativesFeaturesNV<'a>,
     #[cfg(not(all(feature = "upscalers", windows)))]
     _nothing: std::marker::PhantomData<&'a ()>,
 }
@@ -150,6 +156,9 @@ impl Extras {
             if self.known.small_floats {
                 self.want([CString::from(FLOAT8)]);
             }
+            if self.known.line_derivatives {
+                self.want([CString::from(DERIVATIVES)]);
+            }
             if let Some(xess) = &mut self.xess {
                 let names = xess.examine(instance.handle(), physical);
                 self.want(names);
@@ -184,6 +193,9 @@ impl Extras {
                 matrices: known.small_float_matrices.into(),
                 ..Float8Features::default()
             },
+            derivatives: vk::PhysicalDeviceComputeShaderDerivativesFeaturesNV::default()
+                .compute_derivative_group_linear(known.line_derivatives)
+                .compute_derivative_group_quads(known.quad_derivatives),
         }
     }
 
@@ -208,6 +220,9 @@ impl Extras {
         }
         if self.known.small_floats {
             info = info.push_next(&mut more.small_floats);
+        }
+        if self.known.line_derivatives {
+            info = info.push_next(&mut more.derivatives);
         }
         if let Some(xess) = &self.xess {
             info.p_next = xess.extend(info.p_next);
@@ -236,11 +251,13 @@ impl Known {
                 .any(|found| found.extension_name_as_c_str() == Ok(name))
         };
         let (has_matrices, has_floats) = (has(ash::khr::cooperative_matrix::NAME), has(FLOAT8));
+        let has_derivatives = has(DERIVATIVES);
         let mut vulkan11 = vk::PhysicalDeviceVulkan11Features::default();
         let mut vulkan12 = vk::PhysicalDeviceVulkan12Features::default();
         let mut vulkan13 = vk::PhysicalDeviceVulkan13Features::default();
         let mut matrices = vk::PhysicalDeviceCooperativeMatrixFeaturesKHR::default();
         let mut floats = Float8Features::default();
+        let mut derivatives = vk::PhysicalDeviceComputeShaderDerivativesFeaturesNV::default();
         let mut query = vk::PhysicalDeviceFeatures2::default()
             .push_next(&mut vulkan11)
             .push_next(&mut vulkan12)
@@ -250,6 +267,9 @@ impl Known {
         }
         if has_floats {
             query = query.push_next(&mut floats);
+        }
+        if has_derivatives {
+            query = query.push_next(&mut derivatives);
         }
         unsafe { instance.get_physical_device_features2(physical, &mut query) };
         let on = |value: vk::Bool32| value == vk::TRUE;
@@ -266,6 +286,8 @@ impl Known {
             matrices: on(matrices.cooperative_matrix),
             small_floats: on(floats.scalars),
             small_float_matrices: on(floats.matrices),
+            line_derivatives: on(derivatives.compute_derivative_group_linear),
+            quad_derivatives: on(derivatives.compute_derivative_group_quads),
         })
     }
 }

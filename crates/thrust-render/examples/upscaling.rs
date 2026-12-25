@@ -353,6 +353,7 @@ fn main() -> Result<()> {
         }
         let ready = start.elapsed().as_secs_f32() * 1000.0;
         let mut timing = Timing::default();
+        let messages = lab.gpu.validation_messages();
         let still = lab.picture(false, &mut timing)?;
         let moving = lab.picture(true, &mut timing)?;
         let after = lab.gpu.used_memory()?;
@@ -366,6 +367,10 @@ fn main() -> Result<()> {
             difference(&moving, &truth, &everything),
         );
         timing.report(&PASSES);
+        let new = lab.gpu.validation_messages() - messages;
+        if new > 0 {
+            println!("  {new} validation messages");
+        }
         lab.save(&format!("{name}_still"), SIZE, &still)?;
         lab.save(&format!("{name}_moving"), SIZE, &moving)?;
         for (row, place) in PLACES.iter().enumerate() {
