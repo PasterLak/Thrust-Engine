@@ -29,7 +29,7 @@ pub(crate) struct Mover {
 
 #[derive(Default)]
 pub(super) struct Rest {
-    time: f32,
+    pub(super) time: f32,
     touches: usize,
     pub places: Vec<Vec3>,
 }

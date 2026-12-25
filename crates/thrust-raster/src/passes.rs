@@ -57,6 +57,19 @@ pub(crate) fn shadows<B: Backend>(device: &mut B, frame: &Frame<B>) -> Result<()
     for (layer, view) in frame.shadows() {
         device.begin_target(frame, Target::Shadow(layer))?;
         walk(device, frame, view, Step::Shadow(layer));
+        if let (Some(soil), Some(cascade)) = (frame.soil, &frame.cascades[layer]) {
+            soil.cast(device, cascade);
+            device.end_ground(frame);
+        }
+        device.end_target();
+    }
+    if let Some(soil) = frame.soil.filter(|soil| soil.is_shade_due())
+        && let Some(shade) = soil.shade()
+    {
+        device.begin_far_shade()?;
+        device.set_step(Step::Shadow(0));
+        soil.cast(device, &shade);
+        device.end_ground(frame);
         device.end_target();
     }
     for (layer, lens, view) in frame.lamp_faces() {

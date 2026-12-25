@@ -140,6 +140,7 @@ impl<B: Backend> Renderer<B> {
         let eye = self.origin.place(shot.eyes[0].place);
         self.globes.write(&self.device, self.index, eye)?;
         self.follow_ground(shot.eyes[0].place, false)?;
+        self.follow_sun(shot.eyes[0].place, &sky);
         let whole = match shot.eyes {
             [alone] => *alone,
             eyes => Eye::around(eyes),
@@ -301,6 +302,7 @@ impl<B: Backend> Renderer<B> {
                 shadow_side: self.quality.shadow_side,
                 studio: &self.studio,
                 anchor: self.origin.anchor(),
+                far_shade: self.soil.as_ref().and_then(Soil::shade),
                 space: self.globes.place(self.soil.as_ref().map_or(0, Soil::globe)),
             });
             device.write_buffer(&copy.frame, 0, bytemuck::bytes_of(&data))?;
@@ -309,12 +311,14 @@ impl<B: Backend> Renderer<B> {
         let scene = &*scene;
         let soil = self.soil.as_ref();
         let soil = soil.filter(|soil| !soil.is_empty() && self.globes.slot(soil.globe()) == 0);
+        let cast = soil.is_some();
         let mut started = false;
         for (slot, angle) in angles.iter().flatten().enumerate() {
             let frame = Frame {
                 scene,
                 copy: &self.copies[self.index + slot * COPIES],
                 globes: &self.globes,
+                cascades: self.shadows.cascades(),
                 soil: soil.filter(|_| self.globes.space().is_some()),
                 sky: self.sky.texture(),
                 index: self.index,
@@ -350,6 +354,9 @@ impl<B: Backend> Renderer<B> {
                     device.end_drawing()?;
                 }
             }
+        }
+        if let Some(soil) = self.soil.as_mut().filter(|_| cast) {
+            soil.shade_drawn();
         }
         Ok(())
     }
