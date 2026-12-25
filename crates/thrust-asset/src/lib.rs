@@ -7,12 +7,15 @@ mod mesh;
 mod model;
 mod needles;
 mod picture;
+mod plain;
 mod reduce;
 mod repaint;
 mod rig;
 mod simplify;
 mod store;
 mod texture;
+#[cfg(target_family = "wasm")]
+mod without_meshopt;
 
 pub use backdrop::{Backdrop, BackdropSun};
 pub use cluster::{Cluster, Clusters, add_coarse, bounding_sphere, build_clusters};
@@ -21,6 +24,7 @@ pub use light_profile::{LightProfile, PROFILE_COLUMNS, PROFILE_ROWS};
 pub use mesh::{Mesh, Vertex, decode_normal, encode_normal};
 pub use model::{Detail, MaterialSource, Model, ModelPart, load_model};
 pub use picture::{Note, read_png_notes, save_png, save_png_with_notes};
+pub use plain::write_plain_pack;
 pub use reduce::{Reduced, Reduction, reduce_rig};
 pub use repaint::Paint;
 pub use rig::{

@@ -9,6 +9,7 @@ use thrust_core::{Error, Fnv, Result};
 const VERSION: &[u8] = b"cook-4";
 const MAGIC: &[u8; 8] = b"THRPAK01";
 const ENTRY_BYTES: usize = 32;
+#[cfg(not(target_family = "wasm"))]
 const LEVEL: i32 = 19;
 
 enum Saved {
@@ -24,9 +25,15 @@ enum Source {
     },
     Pack {
         path: PathBuf,
-        entries: HashMap<u64, (Range<u64>, usize)>,
+        entries: Table,
+    },
+    Memory {
+        bytes: Vec<u8>,
+        entries: Table,
     },
 }
+
+type Table = HashMap<u64, (Range<u64>, usize)>;
 
 pub struct AssetStore(Source);
 
@@ -43,7 +50,7 @@ impl AssetStore {
         let wrap = || Error::wrap("asset.pack", path.display());
         let mut file = File::open(path).map_err(wrap())?;
         let size = file.metadata().map_err(wrap())?.len();
-        let entries = read_table(&mut file, size).ok_or_else(|| {
+        let entries = read_table(MAGIC, &mut file, size).ok_or_else(|| {
             Error::new(
                 "asset.pack",
                 format!("{} is damaged or has another version", path.display()),
@@ -55,15 +62,20 @@ impl AssetStore {
         }))
     }
 
+    pub(crate) fn held(bytes: Vec<u8>, entries: Table) -> Self {
+        Self(Source::Memory { bytes, entries })
+    }
+
     pub fn side_file(&self, name: &str) -> PathBuf {
         match &self.0 {
             Source::Folder { cache, .. } => cache.join(name),
             Source::Pack { path, .. } => path.with_file_name(name),
+            Source::Memory { .. } => PathBuf::from(name),
         }
     }
 
     pub fn is_pack(&self) -> bool {
-        matches!(self.0, Source::Pack { .. })
+        !matches!(self.0, Source::Folder { .. })
     }
 
     pub fn cooked(
@@ -130,29 +142,37 @@ impl AssetStore {
         let used = used.lock().unwrap_or_else(PoisonError::into_inner);
         let mut keys: Vec<_> = used.keys().copied().collect();
         keys.sort_unstable();
-        let mut table = Vec::with_capacity(keys.len() * ENTRY_BYTES);
-        let mut body = Vec::new();
-        for (key, blob) in keys.iter().zip(compress_all(&keys, &used)?) {
-            for value in [*key, body.len() as u64, blob.1.len() as u64, blob.0 as u64] {
-                table.extend_from_slice(&value.to_le_bytes());
-            }
-            body.extend_from_slice(&blob.1);
-        }
-        let mut output = MAGIC.to_vec();
-        output.extend_from_slice(&(keys.len() as u64).to_le_bytes());
-        output.extend_from_slice(&table);
-        output.extend_from_slice(&body);
+        let blobs = compress_all(&keys, &used)?;
+        let sizes: Vec<_> = keys
+            .iter()
+            .zip(&blobs)
+            .map(|(key, (size, blob))| (*key, blob.len(), *size))
+            .collect();
+        let mut output = table(MAGIC, &sizes);
+        output.extend(blobs.iter().flat_map(|(_, blob)| blob));
         write_atomically(path, &output)
     }
 
     pub fn packed_start<const LENGTH: usize>(&self, source: &str, settings: &str) -> Result<[u8; LENGTH]> {
         let wrap = || Error::wrap("asset.pack", source);
-        let (file, range, _) = self.find(key(source, settings), source)?;
-        let packed = file.take(range.end - range.start);
-        let mut unpacked = zstd::stream::read::Decoder::new(packed).map_err(wrap())?;
+        let key = key(source, settings);
+        if let Some(bytes) = self.in_memory(key, source)? {
+            let damaged = || Error::new("asset.pack", format!("{source} is damaged"));
+            return bytes.first_chunk().copied().ok_or_else(damaged);
+        }
+        let (file, range, _) = self.find(key, source)?;
         let mut start = [0; LENGTH];
-        unpacked.read_exact(&mut start).map_err(wrap())?;
+        unpack_start(file.take(range.end - range.start), &mut start).map_err(wrap())?;
         Ok(start)
+    }
+
+    fn in_memory(&self, key: u64, name: &str) -> Result<Option<&[u8]>> {
+        let Source::Memory { bytes, entries } = &self.0 else {
+            return Ok(None);
+        };
+        let missing = || Error::new("asset.missing", format!("{name} is not in the pack"));
+        let (range, _) = entries.get(&key).ok_or_else(missing)?;
+        Ok(Some(&bytes[range.start as usize..range.end as usize]))
     }
 
     fn find(&self, key: u64, name: &str) -> Result<(File, &Range<u64>, &usize)> {
@@ -168,11 +188,14 @@ impl AssetStore {
     }
 
     fn packed(&self, key: u64, name: &str) -> Result<Vec<u8>> {
+        if let Some(bytes) = self.in_memory(key, name)? {
+            return Ok(bytes.to_vec());
+        }
         let (mut file, range, size) = self.find(key, name)?;
         let wrap = || Error::wrap("asset.pack", name);
         let mut packed = vec![0; (range.end - range.start) as usize];
         file.read_exact(&mut packed).map_err(wrap())?;
-        let bytes = zstd::bulk::decompress(&packed, *size).map_err(wrap())?;
+        let bytes = unpack(&packed, *size).map_err(wrap())?;
         if bytes.len() == *size {
             Ok(bytes)
         } else {
@@ -181,13 +204,56 @@ impl AssetStore {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
+fn pack(bytes: &[u8]) -> std::io::Result<Vec<u8>> {
+    zstd::bulk::compress(bytes, LEVEL)
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn unpack(bytes: &[u8], size: usize) -> std::io::Result<Vec<u8>> {
+    zstd::bulk::decompress(bytes, size)
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn unpack_start(packed: impl Read, start: &mut [u8]) -> std::io::Result<()> {
+    zstd::stream::read::Decoder::new(packed)?.read_exact(start)
+}
+
+#[cfg(target_family = "wasm")]
+fn unpack_start(_: impl Read, _: &mut [u8]) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(target_family = "wasm")]
+fn pack(_: &[u8]) -> std::io::Result<Vec<u8>> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(target_family = "wasm")]
+fn unpack(_: &[u8], _: usize) -> std::io::Result<Vec<u8>> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
+pub(crate) fn table(magic: &[u8; 8], sizes: &[(u64, usize, usize)]) -> Vec<u8> {
+    let mut output = magic.to_vec();
+    output.extend_from_slice(&(sizes.len() as u64).to_le_bytes());
+    let mut start = 0;
+    for (key, packed, size) in sizes {
+        for value in [*key, start, *packed as u64, *size as u64] {
+            output.extend_from_slice(&value.to_le_bytes());
+        }
+        start += *packed as u64;
+    }
+    output
+}
+
 fn compress_all(keys: &[u64], used: &HashMap<u64, Saved>) -> Result<Vec<(usize, Vec<u8>)>> {
     thrust_core::parallel::map(keys, |key| {
         let bytes = match &used[key] {
             Saved::File(path) => fs::read(path).map_err(Error::wrap("asset.cache", path.display()))?,
             Saved::Bytes(bytes) => bytes.clone(),
         };
-        let blob = zstd::bulk::compress(&bytes, LEVEL).map_err(Error::wrap("asset.pack", "compress"))?;
+        let blob = pack(&bytes).map_err(Error::wrap("asset.pack", "compress"))?;
         Ok((bytes.len(), blob))
     })
 }
@@ -204,11 +270,11 @@ fn read_part(path: &Path, header: usize, skip: impl Fn(&[u8]) -> Option<usize>) 
     Ok(bytes)
 }
 
-fn read_table(source: &mut impl Read, size: u64) -> Option<HashMap<u64, (Range<u64>, usize)>> {
+pub(crate) fn read_table(magic: &[u8; 8], source: &mut impl Read, size: u64) -> Option<Table> {
     let mut start = [0; 16];
     source.read_exact(&mut start).ok()?;
     let word = |data: &[u8], offset: usize| Some(u64::from_le_bytes(*data.get(offset..)?.first_chunk()?));
-    if start[..8] != *MAGIC {
+    if start[..8] != *magic {
         return None;
     }
     let length = word(&start, 8)?.checked_mul(ENTRY_BYTES as u64)?;
@@ -226,7 +292,7 @@ fn read_table(source: &mut impl Read, size: u64) -> Option<HashMap<u64, (Range<u
     Some(entries)
 }
 
-fn key(source: &str, settings: &str) -> u64 {
+pub(crate) fn key(source: &str, settings: &str) -> u64 {
     Fnv::default()
         .write(VERSION)
         .write(source.as_bytes())
@@ -291,7 +357,7 @@ mod tests {
         assert_eq!(pack.cooked("a.txt", "x", |_| Ok(Vec::new())).unwrap(), cooked);
         let bytes = fs::read(&file).unwrap();
         for length in [0, 7, 15, 40, bytes.len() - 1] {
-            assert!(read_table(&mut &bytes[..length], length as u64).is_none());
+            assert!(read_table(MAGIC, &mut &bytes[..length], length as u64).is_none());
         }
         fs::remove_dir_all(&root).unwrap();
     }

@@ -2,7 +2,9 @@ use crate::backend::{Backend, BufferKind, BufferUse, Filter, Pixels, TextureLayo
 use crate::quality::Quality;
 use std::collections::HashMap;
 use std::mem::offset_of;
-use thrust_asset::{AssetStore, TextureCoding, TextureJob, TextureKind, load_texture_as, texture_size};
+use thrust_asset::{
+    AssetStore, Texture, TextureCoding, TextureJob, TextureKind, load_texture_as, texture_size,
+};
 use thrust_core::bytemuck::{self, Pod, Zeroable};
 use thrust_core::{Error, Result, parallel};
 use thrust_scene::{Material, MaterialFlags};
@@ -161,7 +163,82 @@ fn largest_side(sources: &[([u32; 2], TextureKind)], coding: TextureCoding, side
     limit
 }
 
+fn wanted(materials: &[Material], bumpy: bool) -> (HashMap<TextureJob, usize>, Vec<TextureJob>) {
+    let mut known = HashMap::new();
+    let mut wanted = Vec::new();
+    for job in materials
+        .iter()
+        .flat_map(|material| jobs(material, bumpy))
+        .flatten()
+    {
+        known.entry(job).or_insert_with_key(|job: &TextureJob| {
+            wanted.push(job.clone());
+            wanted.len() - 1
+        });
+    }
+    (known, wanted)
+}
+
+pub fn texture_jobs(materials: &[Material], quality: &Quality) -> Vec<TextureJob> {
+    wanted(materials, quality.normal_maps).1
+}
+
+fn fitting_side(
+    jobs: &[TextureJob],
+    store: &AssetStore,
+    coding: TextureCoding,
+    quality: &Quality,
+) -> Result<u32> {
+    let glances = parallel::map(jobs, |job| {
+        texture_size(job, store, coding).map(|size| (size, job.kind))
+    })?;
+    let budget = (quality.texture_megabytes as usize) << 20;
+    Ok(largest_side(&glances, coding, quality.texture_side, budget))
+}
+
+fn upload<B: Backend>(
+    device: &B,
+    kind: TextureKind,
+    texture: &Texture,
+    quality: &Quality,
+) -> Result<B::Texture> {
+    device.texture(TextureLayout {
+        levels: texture.mips,
+        anisotropy: quality.anisotropy,
+        ..TextureLayout::plain(
+            Pixels::Material(device.limits().coding, kind),
+            texture.size,
+            Filter::Repeating,
+            Some(&texture.data),
+        )
+    })
+}
+
 impl<B: Backend> Materials<B> {
+    pub fn refresh(
+        &mut self,
+        device: &B,
+        store: &AssetStore,
+        quality: &Quality,
+        index: usize,
+    ) -> Result<bool> {
+        let coding = device.limits().coding;
+        if index == 0 {
+            let jobs: Vec<_> = self.known.keys().cloned().collect();
+            self.texture_side = fitting_side(&jobs, store, coding, quality)?;
+        }
+        let Some((job, _)) = self.known.iter().find(|(_, place)| **place == index) else {
+            return Ok(false);
+        };
+        let loaded = load_texture_as(job, store, self.texture_side, coding)?;
+        let fresh = upload(device, job.kind, &loaded, quality)?;
+        let old = std::mem::replace(&mut self.textures[index], fresh);
+        self.texture_bytes += B::texture_bytes(&self.textures[index]);
+        self.texture_bytes -= B::texture_bytes(&old);
+        device.delete_texture(old);
+        Ok(index + 1 < self.textures.len())
+    }
+
     pub fn new(
         device: &B,
         materials: &[Material],
@@ -170,37 +247,13 @@ impl<B: Backend> Materials<B> {
         quality: &Quality,
     ) -> Result<Self> {
         let coding = device.limits().coding;
-        let mut known = HashMap::new();
-        let mut wanted = Vec::new();
-        for job in materials
-            .iter()
-            .flat_map(|material| jobs(material, quality.normal_maps))
-            .flatten()
-        {
-            known.entry(job).or_insert_with_key(|job: &TextureJob| {
-                wanted.push(job.clone());
-                wanted.len() - 1
-            });
-        }
-        let glances = parallel::map(&wanted, |job| {
-            texture_size(job, store, coding).map(|size| (size, job.kind))
-        })?;
-        let budget = (quality.texture_megabytes as usize) << 20;
-        let side = largest_side(&glances, coding, quality.texture_side, budget);
+        let (known, wanted) = wanted(materials, quality.normal_maps);
+        let side = fitting_side(&wanted, store, coding, quality)?;
         let mut textures = Vec::with_capacity(wanted.len());
         for batch in wanted.chunks(BATCH) {
             let loaded = parallel::map(batch, |job| load_texture_as(job, store, side, coding))?;
             for (job, texture) in batch.iter().zip(loaded) {
-                textures.push(device.texture(TextureLayout {
-                    levels: texture.mips,
-                    anisotropy: quality.anisotropy,
-                    ..TextureLayout::plain(
-                        Pixels::Material(coding, job.kind),
-                        texture.size,
-                        Filter::Repeating,
-                        Some(&texture.data),
-                    )
-                })?);
+                textures.push(upload(device, job.kind, &texture, quality)?);
             }
         }
         let single = |color: [u8; 4]| {

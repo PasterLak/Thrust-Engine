@@ -1,4 +1,6 @@
 use crate::Mesh;
+#[cfg(target_family = "wasm")]
+use crate::without_meshopt as meshopt;
 use thrust_core::Random;
 
 pub(crate) fn compact(mesh: &Mesh, indices: &[u32]) -> Mesh {

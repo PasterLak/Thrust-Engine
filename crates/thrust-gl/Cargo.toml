@@ -14,6 +14,8 @@ glow.workspace = true
 
 [dev-dependencies]
 thrust-animation.workspace = true
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 thrust-gpu.workspace = true
 thrust-render.workspace = true
 

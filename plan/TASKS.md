@@ -90,7 +90,7 @@ Performance and hardware reach:
 - [x] X.31 | 022 | `thrust-gl`: lamps, decals, glass and particles of `SceneDesc` | A scene with each of them is recognizable next to the Vulkan picture
 - [ ] X.32 | 022 | Run `thrust-gl` on an Android phone and an old PC | The village street runs on both, with measured frame times
 - [x] X.35 | 026 | `thrust-metal`: the raster renderer on Metal | `metal_compare` below 1 of 255, `metal_moving` passes with Metal validation
-- [ ] X.43 | 022 | Build for the web: WebAssembly with SIMD and threads, WebGPU with WebGL 2 as fallback, small download, streaming assets | An example starts in Chrome, Edge and Firefox, with measured size, start time and frame time next to the native build
+- [ ] X.43 | 041 | Build for the web: WebAssembly with SIMD and threads, WebGPU with WebGL 2 as fallback, small download, streaming assets | An example starts in Chrome, Edge and Firefox, with measured size, start time and frame time next to the native build
 - [ ] X.36 | 026 | Run `thrust-metal` on an Apple GPU | `metal_village`, `metal_moving` and `metal_window` pass, with measured frame times
 - [ ] X.37 | 007 | Gamepads on macOS: try a real pad, add vibration | A pad connected while a game runs works without a restart
 - [x] X.33 | 023 | Glass pass below 2 ms with two eyes, now 3.0 ms in a room full of panes | `thrust-vr-lab --tour shots --measure 0.45 --only glass`

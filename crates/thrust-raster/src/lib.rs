@@ -32,6 +32,7 @@ mod world;
 pub use actors::Actor;
 pub use backend::Backend;
 pub use crowd::Crowd;
+pub use materials::texture_jobs;
 pub use painter::{Canvas, Painter, Quad};
 pub use quality::Quality;
 pub use renderer::{FrameStats, MemoryUse, Renderer, RendererConfig};

@@ -1,8 +1,15 @@
+mod clock;
+mod console;
 mod cursor;
+mod download;
 mod font;
 mod gamepad;
-#[cfg(feature = "gl")]
+#[cfg(all(feature = "gl", not(target_family = "wasm")))]
 mod gl;
+#[cfg(all(feature = "gl", target_family = "wasm"))]
+#[path = "gl_web.rs"]
+mod gl;
+mod handles;
 mod headset;
 #[cfg(windows)]
 mod icons;
@@ -15,9 +22,14 @@ mod metal;
 mod picture;
 mod touch;
 mod typing;
+#[cfg(target_family = "wasm")]
+mod web;
 mod window;
 
+pub use clock::{Instant, uptime};
+pub use console::{arguments, log};
 pub use cursor::{CursorId, CursorImage};
+pub use download::Download;
 pub use font::system_font;
 pub use gamepad::{Button, GAMEPADS, Gamepad, GamepadState, Rumble};
 #[cfg(feature = "gl")]

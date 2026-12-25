@@ -5,6 +5,19 @@ use std::num::NonZeroU32;
 use thrust_core::{Error, HostLayer, Result};
 use thrust_raster::backend::{Filter, Pixels, TextureLayout};
 
+#[cfg(not(target_family = "wasm"))]
+fn foreign(raw: NonZeroU32) -> Result<glow::Texture> {
+    Ok(glow::NativeTexture(raw))
+}
+
+#[cfg(target_family = "wasm")]
+fn foreign(_: NonZeroU32) -> Result<glow::Texture> {
+    Err(Error::new(
+        "gl.limit",
+        "a browser has no pictures of other programs",
+    ))
+}
+
 impl Device {
     pub fn texture(&self, layout: TextureLayout) -> Result<Texture> {
         let target = if layout.layers > 0 {
@@ -308,6 +321,7 @@ impl Device {
     pub fn layer_target(&self, picture: HostLayer) -> Result<Target> {
         let number = NonZeroU32::new(picture.image);
         let raw = number.ok_or_else(|| Error::new("gl.limit", "a layer without an image"))?;
+        let texture = foreign(raw)?;
         let framebuffer = unsafe {
             let framebuffer = self
                 .gl
@@ -317,7 +331,7 @@ impl Device {
             self.gl.framebuffer_texture_layer(
                 glow::FRAMEBUFFER,
                 glow::COLOR_ATTACHMENT0,
-                Some(glow::NativeTexture(raw)),
+                Some(texture),
                 0,
                 picture.layer as i32,
             );

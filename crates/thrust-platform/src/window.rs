@@ -1,3 +1,4 @@
+use crate::Instant;
 use crate::cursor::{CursorId, CursorImage, Cursors};
 use crate::gamepad::Pads;
 #[cfg(windows)]
@@ -6,12 +7,11 @@ use crate::keys::map_key;
 use crate::picture;
 use crate::typing::strokes;
 use crate::{GAMEPADS, Input, Key, Layout, Rumble};
-use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use thrust_core::{Error, Result};
 use winit::application::ApplicationHandler;
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_family = "wasm")))]
 use winit::dpi::PhysicalSize;
 use winit::event::{
     DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent,
@@ -20,7 +20,6 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, OwnedDisplayHan
 use winit::keyboard::PhysicalKey;
 #[cfg(target_os = "ios")]
 use winit::platform::ios::WindowAttributesExtIOS;
-#[cfg(windows)]
 use winit::window::{CursorGrabMode, Fullscreen, WindowId};
 
 const LONGEST_FRAME: f32 = 0.05;
@@ -66,6 +65,11 @@ pub trait Host {
 }
 
 impl Window {
+    pub(crate) fn raw(&self) -> &winit::window::Window {
+        &self.0.window
+    }
+
+    #[cfg(not(target_family = "wasm"))]
     pub fn size(&self) -> [u32; 2] {
         if cfg!(target_os = "ios") {
             self.0.window.outer_size().into()
@@ -163,18 +167,6 @@ impl Window {
     }
 }
 
-impl HasWindowHandle for Window {
-    fn window_handle(&self) -> std::result::Result<WindowHandle<'_>, HandleError> {
-        self.0.window.window_handle()
-    }
-}
-
-impl HasDisplayHandle for Window {
-    fn display_handle(&self) -> std::result::Result<DisplayHandle<'_>, HandleError> {
-        self.0.window.display_handle()
-    }
-}
-
 struct Runner<'a, H: Host> {
     config: WindowConfig,
     host: &'a mut H,
@@ -228,12 +220,16 @@ impl<H: Host> Runner<'_, H> {
             }
             std::process::exit(i32::from(self.outcome.is_err()));
         }
+        #[cfg(target_family = "wasm")]
+        crate::web::show_outcome(&self.config.title, &self.outcome);
         target.exit();
     }
 
     fn create(&mut self, target: &ActiveEventLoop) -> Result<()> {
         let attributes = winit::window::Window::default_attributes().with_title(&self.config.title);
-        #[cfg(not(target_os = "ios"))]
+        #[cfg(target_family = "wasm")]
+        let attributes = crate::web::attributes(attributes);
+        #[cfg(not(any(target_os = "ios", target_family = "wasm")))]
         let attributes = attributes.with_inner_size(PhysicalSize::new(self.config.width, self.config.height));
         #[cfg(windows)]
         let attributes = with_icons(attributes).with_visible(false);
@@ -296,6 +292,8 @@ impl<H: Host> Runner<'_, H> {
         self.last = Instant::now();
         self.input.play(self.host.buttons(), delta);
         let Some(window) = &self.window else { return };
+        #[cfg(target_family = "wasm")]
+        crate::web::follow_cursor(window, &mut self.input);
         if self.input.pressed(Key::Fullscreen) {
             window.set_fullscreen(!window.is_fullscreen());
         }
@@ -308,7 +306,7 @@ impl<H: Host> Runner<'_, H> {
             }
             self.menu_was_open = open;
         } else if self.input.pressed(Key::Escape) {
-            if !self.input.captured {
+            if !self.input.captured && !cfg!(target_family = "wasm") {
                 self.exit(target);
                 return;
             }

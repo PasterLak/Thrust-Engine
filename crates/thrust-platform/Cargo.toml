@@ -9,7 +9,16 @@ publish.workspace = true
 thrust-core.workspace = true
 winit.workspace = true
 raw-window-handle.workspace = true
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
 glutin = { workspace = true, optional = true }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys.workspace = true
+web-time.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 gilrs.workspace = true
