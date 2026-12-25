@@ -223,6 +223,15 @@ impl TextureStreamer {
         })
     }
 
+    pub fn recolor(&mut self, material: usize, color: [f32; 3]) {
+        if let Some(record) = self.records.get_mut(material)
+            && record.color != color
+        {
+            record.color = color;
+            self.changed = true;
+        }
+    }
+
     pub fn opaque(&self, material: usize) -> Option<bool> {
         self.opaque.get(self.place(material)?).copied()
     }
@@ -233,7 +242,7 @@ impl TextureStreamer {
 
     pub fn shines(&self, material: usize) -> bool {
         self.place(material)
-            .is_some_and(|place| self.records[place].flags & MaterialFlags::LIGHT.0 != 0)
+            .is_some_and(|place| self.records[place].flags & MaterialFlags::LIGHT.0 as u32 != 0)
     }
 
     fn place(&self, material: usize) -> Option<usize> {
@@ -281,7 +290,7 @@ impl TextureStreamer {
 
     pub fn set_material(&mut self, id: usize, material: &Material) -> Result<()> {
         let place = self.place(id).ok_or_else(|| unknown("material"))?;
-        let lights = (self.records[place].flags ^ material.flags.0) & MaterialFlags::LIGHT.0;
+        let lights = (self.records[place].flags ^ material.flags.0 as u32) & MaterialFlags::LIGHT.0 as u32;
         if self.opaque[place] != material.opaque() || lights != 0 {
             return Err(Error::new(
                 "render.material",

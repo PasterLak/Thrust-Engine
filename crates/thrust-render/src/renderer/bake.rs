@@ -31,7 +31,7 @@ impl Renderer {
         let sums = gpu.create_buffer(bytes as u64, BufferKind::Readback)?;
         let mut data = self.frame_data(
             gpu,
-            &Camera::on_monitor(view, self.output),
+            &Camera::on_monitor(view, self.roll, self.output),
             &Moment::of(view),
             environment,
         )?;

@@ -4,7 +4,7 @@ use crate::resources::{BufferId, Image, ImageId};
 use thrust_core::{Error, Result};
 
 #[must_use]
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct Scope {
     owner: u32,
     buffers: Vec<BufferId>,
@@ -68,11 +68,33 @@ impl Gpu {
             .ok_or_else(|| Error::new("gpu.scope", "no scope is open"))
     }
 
+    pub fn scoped<T>(&mut self, make: impl FnOnce(&mut Self) -> Result<T>) -> Result<(T, Scope)> {
+        self.open_scope()?;
+        let made = make(self);
+        let scope = self.close_scope()?;
+        match made {
+            Ok(made) => Ok((made, scope)),
+            Err(error) => {
+                self.release_scope(scope)?;
+                Err(error)
+            }
+        }
+    }
+
     pub fn release_scope(&mut self, scope: Scope) -> Result<()> {
-        self.close_pool()?;
+        if self
+            .pool
+            .as_ref()
+            .is_some_and(|pool| scope.buffers.contains(&pool.geometry()))
+        {
+            self.close_pool()?;
+        }
         self.wait_idle()?;
+        self.flush_retired();
         let (context, memory) = (&self.context, &mut self.memory);
-        if let Some((accel, rebuild)) = self.tlas.take() {
+        if !scope.shapes.is_empty()
+            && let Some((accel, rebuild)) = self.tlas.take()
+        {
             accel.destroy(context, memory);
             rebuild.destroy(context, memory);
         }
@@ -88,14 +110,18 @@ impl Gpu {
             if let Some(buffer) = self.buffers[id.0 as usize].take() {
                 buffer.destroy(context, memory);
             }
+            self.free_buffers.push(id);
         }
         for id in scope.images {
             let vacant = Image::vacant(self.images[id.0 as usize].desc);
-            std::mem::replace(&mut self.images[id.0 as usize], vacant).destroy(context);
+            let image = std::mem::replace(&mut self.images[id.0 as usize], vacant);
+            image.destroy(context);
+            if let Some(slice) = image.owned {
+                memory.release(context, slice);
+            }
             self.stream.free_slot(id);
         }
         memory.release_owner(context, scope.owner);
-        trim(&mut self.buffers);
         trim(&mut self.accels);
         Ok(())
     }

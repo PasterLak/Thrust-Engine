@@ -1,16 +1,19 @@
-use crate::live::MeshBounds as MeshRecord;
 use crate::scene::{Material, MaterialFlags, SceneDesc, SceneMesh, Visibility};
-use thrust_asset::{Clusters, bounding_sphere, build_clusters};
-use thrust_core::bytemuck::{self, Pod, Zeroable, bytes_of};
+use thrust_asset::{Clusters, Paint, Vertex, add_coarse, bounding_sphere, build_clusters};
+use thrust_core::bytemuck::{self, Pod, Zeroable};
+use thrust_core::math::Vec4;
 use thrust_core::{Error, Result, parallel};
 use thrust_gpu::{BufferId, BufferKind, Gpu};
 
-const LIMIT: u64 = 1 << 17;
+const LIMIT: u64 = 1 << 19;
+const SHARED_LIMIT: u32 = 1 << 17;
 const LIST_BYTES: u64 = LIMIT * 8;
 const PYRAMID_TEXELS: u64 = 174_720;
 const CLOSENESS_CELLS: u64 = 10_922;
 const FLEXIBLE_REACH: f32 = 3.0;
 const DRAW_ROW: u32 = 256;
+const DRIPS: u32 = 1;
+const UNBOUNDED: u32 = 2;
 const CUTOUT: u32 = 1 << 31;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -26,7 +29,21 @@ struct ClusterRecord {
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
-struct RasterHead {
+pub(crate) struct MeshRecord {
+    pub center: [f32; 3],
+    pub radius: f32,
+    pub first_cluster: u32,
+    pub cluster_count: u32,
+    pub triangles: u32,
+    pub traits: u32,
+    pub coarse_cluster: u32,
+    pub coarse_count: u32,
+    pub padding: [u32; 2],
+}
+
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+pub(crate) struct RasterHead {
     first_groups: [u32; 3],
     second_groups: [u32; 3],
     draws: [[u32; 3]; 4],
@@ -55,15 +72,25 @@ pub(crate) struct ClusterBuffers {
 }
 
 fn drawable(mesh: &SceneMesh, materials: &[Material], studio: bool) -> bool {
-    !mesh.flexible
-        && mesh.parts.iter().all(|(material, _)| {
-            let material = &materials[*material];
-            !material.flags.sieved() && !(studio && material.cutout)
-        })
+    mesh.parts.iter().all(|(material, _)| {
+        let material = &materials[*material];
+        !material.flags.sieved() && !(studio && material.cutout)
+    })
+}
+
+fn painted_color(vertex: &Vertex) -> Vec4 {
+    let [color, rest] = vertex.uv.map(|packed| packed as u32);
+    let channel = |word: u32, shift: u32| (word >> shift & 255) as f32 / 255.0;
+    Vec4::new(
+        channel(color, 0),
+        channel(color, 8),
+        channel(color, 16),
+        channel(rest, 0),
+    )
 }
 
 pub(crate) fn cluster_meshes(desc: &SceneDesc, studio: bool) -> Result<Vec<MeshClusters>> {
-    let mut seen = vec![false; desc.meshes.len()];
+    let mut seen = vec![desc.crowd > 0; desc.meshes.len()];
     for instance in &desc.instances {
         seen[instance.mesh] |= !matches!(instance.visibility, Visibility::Interior | Visibility::Veil);
     }
@@ -77,7 +104,19 @@ pub(crate) fn cluster_meshes(desc: &SceneDesc, studio: bool) -> Result<Vec<MeshC
         if !seen || !drawable(mesh, &desc.materials, studio) {
             return Ok(Vec::new());
         }
-        let parts: Option<Vec<_>> = mesh.parts.iter().map(|(_, part)| build_clusters(part)).collect();
+        let parts: Option<Vec<_>> = mesh
+            .parts
+            .iter()
+            .map(|(material, part)| {
+                let mut built = build_clusters(part)?;
+                let material = &desc.materials[*material];
+                if !material.cutout {
+                    let painted = material.flags.contains(MaterialFlags::PAINTED);
+                    add_coarse(part, &mut built, painted.then_some(painted_color as Paint));
+                }
+                Some(built)
+            })
+            .collect();
         Ok(parts.unwrap_or_default())
     })
 }
@@ -89,42 +128,82 @@ impl ClusterList {
         materials: &[Material],
         built: &[Clusters],
         geometry: u32,
-        bends: bool,
+        bends: Option<f32>,
     ) {
         self.meshes.resize(geometry as usize, MeshRecord::zeroed());
         let vertices = mesh.parts.iter().flat_map(|(_, part)| &part.vertices);
         let (center, radius) = bounding_sphere(vertices);
-        let radius = if bends { radius * FLEXIBLE_REACH } else { radius };
-        let first_cluster = self.clusters.len() as u32;
+        let slack = match bends {
+            None => 0.0,
+            Some(reach) if reach > 0.0 => reach,
+            Some(_) => radius * (FLEXIBLE_REACH - 1.0),
+        };
+        let radius = radius + slack;
         let drips = |material: usize| materials[material].flags.contains(MaterialFlags::DRIP);
-        for ((part, (material, _)), clusters) in (geometry..).zip(&mesh.parts).zip(built) {
-            if drips(*material) {
-                continue;
-            }
-            let cutout = if materials[*material].cutout { CUTOUT } else { 0 };
-            let base = self.words.len() as u32;
-            self.words.extend_from_slice(&clusters.words);
-            self.clusters
-                .extend(clusters.clusters.iter().map(|cluster| ClusterRecord {
+        let bases: Vec<_> = built
+            .iter()
+            .map(|clusters| {
+                let base = self.words.len() as u32;
+                self.words.extend_from_slice(&clusters.words);
+                base
+            })
+            .collect();
+        let mut push = |coarse: bool| {
+            let first = self.clusters.len() as u32;
+            let parts = (geometry..).zip(&mesh.parts).zip(built.iter().zip(&bases));
+            for ((part, (material, _)), (clusters, base)) in parts {
+                if drips(*material) {
+                    continue;
+                }
+                let cutout = if materials[*material].cutout { CUTOUT } else { 0 };
+                let (whole, reduced) = clusters.clusters.split_at(clusters.coarse);
+                let chosen = if coarse && !reduced.is_empty() {
+                    reduced
+                } else {
+                    whole
+                };
+                self.clusters.extend(chosen.iter().map(|cluster| ClusterRecord {
                     center: cluster.center.to_array(),
-                    radius: cluster.radius,
+                    radius: cluster.radius + slack,
                     geometry: part | cutout,
                     first_triangle: cluster.first_triangle,
                     first_word: base + cluster.first_word,
                     counts: cluster.vertices | cluster.triangles << 16,
                 }));
-        }
+            }
+            [first, self.clusters.len() as u32 - first]
+        };
+        let [first_cluster, cluster_count] = push(false);
+        let reduced = built
+            .iter()
+            .any(|clusters| clusters.coarse < clusters.clusters.len());
+        let [coarse_cluster, coarse_count] = if reduced {
+            push(true)
+        } else {
+            [first_cluster, cluster_count]
+        };
         self.meshes.push(MeshRecord {
             center: center.to_array(),
             radius,
             first_cluster,
-            cluster_count: self.clusters.len() as u32 - first_cluster,
+            cluster_count,
+            coarse_cluster,
+            coarse_count,
+            padding: [0; 2],
             triangles: mesh
                 .parts
                 .iter()
                 .map(|(_, part)| part.triangle_count() as u32)
                 .sum(),
-            drips: u32::from(mesh.parts.iter().any(|(material, _)| drips(*material))),
+            traits: if mesh.parts.iter().any(|(material, _)| drips(*material)) {
+                DRIPS
+            } else {
+                0
+            } | if bends.is_some_and(|reach| reach <= 0.0) {
+                UNBOUNDED
+            } else {
+                0
+            },
         });
     }
 
@@ -186,8 +265,11 @@ impl ClusterBuffers {
         [start, CLOSENESS_CELLS * 4]
     }
 
-    pub fn head(&self) -> &[u8] {
-        bytes_of(&self.head)
+    pub fn head(&self, alone: bool) -> RasterHead {
+        RasterHead {
+            limit: if alone { LIMIT as u32 } else { SHARED_LIMIT },
+            ..self.head
+        }
     }
 }
 

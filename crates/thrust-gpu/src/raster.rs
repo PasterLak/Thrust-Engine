@@ -8,10 +8,46 @@ use thrust_core::{Error, Result};
 pub struct MeshPipeline<'a> {
     pub mesh: &'a [u32],
     pub fragment: &'a [u32],
-    pub color: Format,
+    pub color: Option<Format>,
     pub keeps_alpha: bool,
     pub depth: Option<Format>,
     pub constants: &'a [u32],
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Blend {
+    #[default]
+    Over,
+    Cover,
+    Screen,
+    Scale,
+}
+
+pub struct DrawPipeline<'a> {
+    pub vertex: &'a [u32],
+    pub fragment: &'a [u32],
+    pub color: Format,
+    pub blend: Blend,
+}
+
+pub struct Drawing<'a> {
+    pub name: &'static str,
+    pub pipeline: PipelineId,
+    pub color: ImageId,
+    pub size: [u32; 2],
+    pub clear: bool,
+    pub push: &'a [u8],
+    pub vertices: u32,
+    pub instances: u32,
+}
+
+struct Recipe<'a> {
+    first: (vk::ShaderStageFlags, &'a [u32]),
+    fragment: &'a [u32],
+    color: Option<Format>,
+    depth: Option<Format>,
+    blend: Blend,
+    constants: &'a [u32],
 }
 
 #[derive(Clone, Copy)]
@@ -31,7 +67,7 @@ pub struct Overlay<'a> {
 
 pub struct Raster<'a> {
     pub name: &'static str,
-    pub color: ImageId,
+    pub color: Option<ImageId>,
     pub depth: ImageId,
     pub size: [u32; 2],
     pub clear: bool,
@@ -44,11 +80,75 @@ fn missing() -> Error {
     Error::new("gpu.mesh_shader", "the GPU has no VK_EXT_mesh_shader")
 }
 
+fn mixing(blend: Blend) -> vk::PipelineColorBlendAttachmentState {
+    use vk::BlendFactor as Factor;
+    let (source, target, kept) = match blend {
+        Blend::Over => (Factor::ONE, Factor::ONE_MINUS_SRC_ALPHA, Factor::ONE),
+        Blend::Cover => (
+            Factor::ONE,
+            Factor::ONE_MINUS_SRC_ALPHA,
+            Factor::ONE_MINUS_SRC_ALPHA,
+        ),
+        Blend::Screen => (Factor::ONE_MINUS_DST_COLOR, Factor::ONE, Factor::ONE),
+        Blend::Scale => (Factor::ZERO, Factor::SRC_COLOR, Factor::ONE),
+    };
+    vk::PipelineColorBlendAttachmentState::default()
+        .blend_enable(true)
+        .src_color_blend_factor(source)
+        .dst_color_blend_factor(target)
+        .src_alpha_blend_factor(Factor::ZERO)
+        .dst_alpha_blend_factor(kept)
+        .color_write_mask(vk::ColorComponentFlags::RGBA)
+}
+
+fn whole(size: [u32; 2]) -> (vk::Rect2D, [vk::Viewport; 1]) {
+    let [width, height] = size;
+    let area = vk::Rect2D {
+        offset: vk::Offset2D::default(),
+        extent: vk::Extent2D { width, height },
+    };
+    let viewport = vk::Viewport {
+        x: 0.0,
+        y: 0.0,
+        width: width as f32,
+        height: height as f32,
+        min_depth: 0.0,
+        max_depth: 1.0,
+    };
+    (area, [viewport])
+}
+
 impl Gpu {
     fn compile_mesh_pipeline(&self, desc: &MeshPipeline<'_>) -> Result<vk::Pipeline> {
         if self.context.mesh.is_none() {
             return Err(missing());
         }
+        self.compile_drawing(&Recipe {
+            first: (vk::ShaderStageFlags::MESH_EXT, desc.mesh),
+            fragment: desc.fragment,
+            color: desc.color,
+            depth: desc.depth,
+            blend: if desc.keeps_alpha {
+                Blend::Over
+            } else {
+                Blend::Cover
+            },
+            constants: desc.constants,
+        })
+    }
+
+    fn compile_draw_pipeline(&self, desc: &DrawPipeline<'_>) -> Result<vk::Pipeline> {
+        self.compile_drawing(&Recipe {
+            first: (vk::ShaderStageFlags::VERTEX, desc.vertex),
+            fragment: desc.fragment,
+            color: Some(desc.color),
+            depth: None,
+            blend: desc.blend,
+            constants: &[],
+        })
+    }
+
+    fn compile_drawing(&self, desc: &Recipe<'_>) -> Result<vk::Pipeline> {
         self.progress.expect(1);
         let device = &self.context.device;
         let module = |code: &[u32]| {
@@ -65,7 +165,7 @@ impl Gpu {
         let special = vk::SpecializationInfo::default()
             .map_entries(&entries)
             .data(bytemuck::cast_slice(desc.constants));
-        let modules = [module(desc.mesh)?, module(desc.fragment)?];
+        let modules = [module(desc.first.1)?, module(desc.fragment)?];
         let stage = |flag, module| {
             vk::PipelineShaderStageCreateInfo::default()
                 .stage(flag)
@@ -74,10 +174,10 @@ impl Gpu {
                 .specialization_info(&special)
         };
         let stages = [
-            stage(vk::ShaderStageFlags::MESH_EXT, modules[0]),
+            stage(desc.first.0, modules[0]),
             stage(vk::ShaderStageFlags::FRAGMENT, modules[1]),
         ];
-        let colors = [desc.color.raw()];
+        let colors: Vec<_> = desc.color.iter().map(|format| format.raw()).collect();
         let mut targets = vk::PipelineRenderingCreateInfo::default()
             .color_attachment_formats(&colors)
             .depth_attachment_format(desc.depth.map_or(vk::Format::UNDEFINED, Format::raw));
@@ -86,6 +186,7 @@ impl Gpu {
             .scissor_count(1);
         let faces = vk::PipelineRasterizationStateCreateInfo::default()
             .cull_mode(vk::CullModeFlags::NONE)
+            .depth_clamp_enable(desc.color.is_none())
             .line_width(1.0);
         let samples = vk::PipelineMultisampleStateCreateInfo::default()
             .rasterization_samples(vk::SampleCountFlags::TYPE_1);
@@ -93,26 +194,23 @@ impl Gpu {
             .depth_test_enable(desc.depth.is_some())
             .depth_write_enable(desc.depth.is_some())
             .depth_compare_op(vk::CompareOp::GREATER);
-        let mut over = vk::PipelineColorBlendAttachmentState::default()
-            .blend_enable(true)
-            .src_color_blend_factor(vk::BlendFactor::ONE)
-            .dst_color_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
-            .color_blend_op(vk::BlendOp::ADD)
-            .src_alpha_blend_factor(vk::BlendFactor::ZERO)
-            .dst_alpha_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
-            .alpha_blend_op(vk::BlendOp::ADD)
-            .color_write_mask(vk::ColorComponentFlags::RGBA);
-        let replace =
-            vk::PipelineColorBlendAttachmentState::default().color_write_mask(vk::ColorComponentFlags::R);
-        if desc.keeps_alpha {
-            over = over.dst_alpha_blend_factor(vk::BlendFactor::ONE);
-        }
-        let masks = [if desc.depth.is_some() { replace } else { over }];
-        let blend = vk::PipelineColorBlendStateCreateInfo::default().attachments(&masks);
+        let mixed = if desc.depth.is_some() {
+            vk::PipelineColorBlendAttachmentState::default().color_write_mask(vk::ColorComponentFlags::R)
+        } else {
+            mixing(desc.blend)
+        };
+        let attachments = [mixed];
+        let blend =
+            vk::PipelineColorBlendStateCreateInfo::default().attachments(&attachments[..colors.len()]);
+        let points = vk::PipelineVertexInputStateCreateInfo::default();
+        let corners = vk::PipelineInputAssemblyStateCreateInfo::default()
+            .topology(vk::PrimitiveTopology::TRIANGLE_LIST);
         let dynamic = vk::PipelineDynamicStateCreateInfo::default()
             .dynamic_states(&[vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR]);
         let info = [vk::GraphicsPipelineCreateInfo::default()
             .stages(&stages)
+            .vertex_input_state(&points)
+            .input_assembly_state(&corners)
             .viewport_state(&viewport)
             .rasterization_state(&faces)
             .multisample_state(&samples)
@@ -126,7 +224,7 @@ impl Gpu {
             unsafe { device.destroy_shader_module(module, None) };
         }
         self.progress.finish_one();
-        Ok(created.map_err(|(_, error)| failed("create mesh pipeline")(error))?[0])
+        Ok(created.map_err(|(_, error)| failed("create drawing pipeline")(error))?[0])
     }
 
     pub fn create_mesh_pipeline(&mut self, desc: &MeshPipeline<'_>) -> Result<PipelineId> {
@@ -137,6 +235,17 @@ impl Gpu {
 
     pub fn replace_mesh_pipeline(&mut self, id: PipelineId, desc: &MeshPipeline<'_>) -> Result<()> {
         let pipeline = self.compile_mesh_pipeline(desc)?;
+        self.swap_pipelines(&[id], &[pipeline])
+    }
+
+    pub fn create_draw_pipeline(&mut self, desc: &DrawPipeline<'_>) -> Result<PipelineId> {
+        let pipeline = self.compile_draw_pipeline(desc)?;
+        self.pipelines.push(pipeline);
+        Ok(PipelineId(self.pipelines.len() as u32 - 1))
+    }
+
+    pub fn replace_draw_pipeline(&mut self, id: PipelineId, desc: &DrawPipeline<'_>) -> Result<()> {
+        let pipeline = self.compile_draw_pipeline(desc)?;
         self.swap_pipelines(&[id], &[pipeline])
     }
 }
@@ -194,26 +303,14 @@ impl Commands<'_> {
                 .load_op(load)
                 .store_op(vk::AttachmentStoreOp::STORE)
         };
-        let colors = [attachment(pass.color)];
+        let colors = [attachment(pass.color.unwrap_or(pass.depth))];
         let depth = attachment(pass.depth);
-        let [width, height] = pass.size;
-        let area = vk::Rect2D {
-            offset: vk::Offset2D::default(),
-            extent: vk::Extent2D { width, height },
-        };
+        let (area, viewport) = whole(pass.size);
         let info = vk::RenderingInfo::default()
             .render_area(area)
             .layer_count(1)
-            .color_attachments(&colors)
+            .color_attachments(&colors[..usize::from(pass.color.is_some())])
             .depth_attachment(&depth);
-        let viewport = [vk::Viewport {
-            x: 0.0,
-            y: 0.0,
-            width: width as f32,
-            height: height as f32,
-            min_depth: 0.0,
-            max_depth: 1.0,
-        }];
         self.timed(pass.name, |device, raw| unsafe {
             device.cmd_begin_rendering(raw, &info);
             device.cmd_set_viewport(raw, 0, &viewport);
@@ -227,5 +324,33 @@ impl Commands<'_> {
             device.cmd_end_rendering(raw);
         });
         Ok(())
+    }
+
+    pub fn draw(&mut self, pass: &Drawing<'_>) {
+        let gpu = &*self.gpu;
+        let (area, viewport) = whole(pass.size);
+        let colors = [vk::RenderingAttachmentInfo::default()
+            .image_view(gpu.images[pass.color.0 as usize].view)
+            .image_layout(vk::ImageLayout::GENERAL)
+            .load_op(if pass.clear {
+                vk::AttachmentLoadOp::CLEAR
+            } else {
+                vk::AttachmentLoadOp::LOAD
+            })
+            .store_op(vk::AttachmentStoreOp::STORE)];
+        let info = vk::RenderingInfo::default()
+            .render_area(area)
+            .layer_count(1)
+            .color_attachments(&colors);
+        self.timed(pass.name, |device, raw| unsafe {
+            device.cmd_begin_rendering(raw, &info);
+            device.cmd_set_viewport(raw, 0, &viewport);
+            device.cmd_set_scissor(raw, 0, &[area]);
+            device.cmd_push_constants(raw, gpu.layout, gpu.context.shader_stages(), 0, pass.push);
+            let pipeline = gpu.pipelines[pass.pipeline.0 as usize];
+            device.cmd_bind_pipeline(raw, vk::PipelineBindPoint::GRAPHICS, pipeline);
+            device.cmd_draw(raw, pass.vertices, pass.instances, 0, 0);
+            device.cmd_end_rendering(raw);
+        });
     }
 }

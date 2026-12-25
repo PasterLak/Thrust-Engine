@@ -240,8 +240,8 @@ impl Tracks {
         Ok(Self {
             data,
             buffers: [
-                gpu.create_buffer(size, BufferKind::Upload)?,
-                gpu.create_buffer(size, BufferKind::Upload)?,
+                gpu.create_buffer(size, BufferKind::Shared)?,
+                gpu.create_buffer(size, BufferKind::Shared)?,
             ],
             lawns,
             slots,

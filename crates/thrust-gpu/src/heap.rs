@@ -48,7 +48,7 @@ impl Gpu {
             old.destroy(&self.context);
         }
         if let Some(slice) = heap.and_then(|heap| self.heaps[heap.0 as usize].take()) {
-            self.memory.release_dedicated(&self.context, slice);
+            self.memory.release(&self.context, slice);
         }
         let mut whole = vk::MemoryRequirements {
             size: bytes.max(1),

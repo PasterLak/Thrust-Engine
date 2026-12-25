@@ -9,7 +9,7 @@ static const int SCATTER_TAPS = 16;
 static const int SCATTER_STEPS = 192;
 
 bool isSkin(float kind) {
-    return abs(kind - SKIN_KIND) < 0.01;
+    return has(FLAG_SKIN, FLAG_SKIN) && abs(kind - SKIN_KIND) < 0.01;
 }
 
 float packScatter(float scatter) {

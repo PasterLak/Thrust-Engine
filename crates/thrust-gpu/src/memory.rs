@@ -5,6 +5,8 @@ use thrust_core::{Error, Result};
 
 const BLOCK_SIZE: u64 = 64 << 20;
 const DEDICATED_LIMIT: u64 = BLOCK_SIZE / 4;
+const NEAR_BLOCK: u64 = 8 << 20;
+const NEAR_LIMIT: u64 = 4 << 20;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Slice {
@@ -19,6 +21,7 @@ struct Block {
     linear: bool,
     size: u64,
     used: u64,
+    live: u32,
     dedicated: bool,
     owner: u32,
     mapped: *mut u8,
@@ -52,8 +55,33 @@ impl Memory {
         linear: bool,
         transient: bool,
     ) -> Result<Slice> {
-        let memory_type = self.find_type(needs.memory_type_bits, flags)?;
         let dedicated = transient || needs.size > DEDICATED_LIMIT;
+        let slice = self.place(context, needs, flags, linear, dedicated, BLOCK_SIZE)?;
+        if transient && let Some(block) = self.blocks.last_mut() {
+            block.owner = 0;
+        }
+        Ok(slice)
+    }
+
+    pub fn allocate_near(
+        &mut self,
+        context: &Context,
+        needs: vk::MemoryRequirements,
+        flags: vk::MemoryPropertyFlags,
+    ) -> Result<Slice> {
+        self.place(context, needs, flags, true, needs.size > NEAR_LIMIT, NEAR_BLOCK)
+    }
+
+    fn place(
+        &mut self,
+        context: &Context,
+        needs: vk::MemoryRequirements,
+        flags: vk::MemoryPropertyFlags,
+        linear: bool,
+        dedicated: bool,
+        block_size: u64,
+    ) -> Result<Slice> {
+        let memory_type = self.find_type(needs.memory_type_bits, flags)?;
         if !dedicated {
             for block in &mut self.blocks {
                 let start = block.used.next_multiple_of(needs.alignment);
@@ -64,24 +92,27 @@ impl Memory {
                     && start + needs.size <= block.size
                 {
                     block.used = start + needs.size;
+                    block.live += 1;
                     return Ok(block.slice(start));
                 }
             }
         }
-        let size = if dedicated { needs.size } else { BLOCK_SIZE };
+        let size = if dedicated { needs.size } else { block_size };
         let mut block = self.create_block(context, memory_type, linear, size, flags)?;
         block.used = needs.size;
         block.dedicated = dedicated;
-        block.owner = if transient { 0 } else { self.owner };
+        block.owner = self.owner;
         let slice = block.slice(0);
         self.blocks.push(block);
         Ok(slice)
     }
 
-    pub fn release_dedicated(&mut self, context: &Context, slice: Slice) {
-        if let Some(index) = self.blocks.iter().position(|block| block.memory == slice.memory)
-            && self.blocks[index].dedicated
-        {
+    pub fn release(&mut self, context: &Context, slice: Slice) {
+        let Some(index) = self.blocks.iter().position(|block| block.memory == slice.memory) else {
+            return;
+        };
+        self.blocks[index].live -= 1;
+        if self.blocks[index].live == 0 {
             let block = self.blocks.swap_remove(index);
             unsafe { context.device.free_memory(block.memory, None) };
         }
@@ -150,6 +181,7 @@ impl Memory {
             linear,
             size,
             used: 0,
+            live: 1,
             dedicated: false,
             owner: 0,
             mapped,
