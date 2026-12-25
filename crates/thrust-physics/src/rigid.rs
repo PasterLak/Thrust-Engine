@@ -8,6 +8,7 @@ use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 mod barring;
 mod breaking;
 mod doll;
+mod driving;
 mod feeling;
 mod holding;
 mod muscles;
@@ -19,6 +20,7 @@ mod tiles;
 pub use barring::Spot;
 pub use breaking::{BreakDesc, Piece, Seam};
 pub use doll::{BoneState, Doll, Sets};
+pub use driving::{Controls, VehicleDesc, WheelDesc, WheelState};
 pub use holding::{Contact, Surroundings};
 pub use muscles::Bone;
 pub use ragdoll::Ragdoll;
@@ -76,6 +78,7 @@ struct Body {
     calm: quiet::Calm,
     limp: bool,
     asleep: bool,
+    swift: bool,
 }
 
 pub struct RigidBodies {
@@ -93,6 +96,7 @@ pub struct RigidBodies {
     shifted: bool,
     pull: Vec3,
     breakables: Vec<breaking::Breakable>,
+    vehicles: Vec<driving::Vehicle>,
 }
 
 impl Shape {
@@ -165,6 +169,7 @@ impl RigidBodies {
             shifted: false,
             pull: Vec3::Y * -GRAVITY,
             breakables: Vec::new(),
+            vehicles: Vec::new(),
         }
     }
 
@@ -240,6 +245,7 @@ impl RigidBodies {
             calm: quiet::Calm::at(place),
             limp: false,
             asleep: false,
+            swift: false,
         });
         self.changed = true;
         self.bodies.len() - 1
@@ -290,6 +296,7 @@ impl RigidBodies {
             self.move_pushers(step as f32 / steps as f32);
             self.pull(step, steps);
             self.float();
+            self.roll_vehicles();
             self.world.step();
             self.feel_hits();
             self.sleep_on();
@@ -339,7 +346,7 @@ impl RigidBodies {
                 continue;
             }
             let speed = state.linvel().length();
-            if speed > self.surroundings.fastest {
+            if speed > self.surroundings.fastest && !body.swift {
                 let slower = state.linvel() * (self.surroundings.fastest / speed);
                 state.set_linvel(slower, false);
             }

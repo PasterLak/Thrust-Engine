@@ -144,6 +144,7 @@ impl RigidBodies {
                 calm: quiet::Calm::at(place),
                 limp: false,
                 asleep: false,
+                swift: false,
             });
         }
         let mut breakable = Breakable {

@@ -1,6 +1,6 @@
 use std::time::Instant;
 use thrust_core::math::{Quat, Vec3, vec3};
-use thrust_physics::{BodyDesc, RigidBodies, Shape, Surroundings};
+use thrust_physics::{BodyDesc, Controls, RigidBodies, Shape, Surroundings, Terrain, VehicleDesc, WheelDesc};
 
 const RATE: f32 = 72.0;
 const SPOTS: usize = 36;
@@ -113,6 +113,99 @@ fn measure(run: &Run) {
     );
 }
 
+fn cars(count: usize, driven: bool) {
+    let mut world = RigidBodies::new(0.2, 1.7);
+    let side = 251;
+    let height = |index: usize| {
+        let (x, z) = ((index % side) as f32, (index / side) as f32);
+        ((x * 0.21).sin() + (z * 0.17).cos()) * 0.6
+    };
+    let heights: Vec<_> = (0..side * side).map(height).collect();
+    world.add_terrain(&Terrain {
+        heights: &heights,
+        columns: side,
+        origin: vec3(-250.0, 0.0, -250.0),
+        spacing: 2.0,
+    });
+    let corner = |index: usize, bit: usize| if index >> bit & 1 == 0 { -1.0 } else { 1.0 };
+    let corners = (0..8).map(|index| {
+        vec3(
+            0.85 * corner(index, 0),
+            0.35 * corner(index, 1),
+            2.0 * corner(index, 2),
+        )
+    });
+    let Some(shape) = Shape::hull(corners) else { return };
+    let wheels = [0, 1, 2, 3].map(|index| WheelDesc {
+        mount: vec3(0.8 * corner(index, 0), 0.0, 1.3 * corner(index, 1)),
+        radius: 0.34,
+        travel: 0.25,
+        steers: index < 2,
+        driven: index > 1,
+        handbrake: index > 1,
+    });
+    let cars: Vec<_> = (0..count)
+        .map(|index| {
+            world.add_vehicle(&VehicleDesc {
+                shape: &shape,
+                body: BodyDesc {
+                    rotation: Quat::IDENTITY,
+                    position: vec3(
+                        (index % 10) as f32 * 14.0 - 63.0,
+                        2.0,
+                        (index / 10) as f32 * 14.0 - 63.0,
+                    ),
+                    mass: 1200.0,
+                    friction: 0.4,
+                    bounce: 0.1,
+                    drag: 0.0,
+                    buoyancy: 1.0,
+                },
+                center: vec3(0.0, -0.2, 0.0),
+                wheels: &wheels,
+                sag: 0.4,
+                damping: 0.5,
+                grip: 1.1,
+                force: 8000.0,
+                power: 140_000.0,
+                fastest: 55.0,
+                brake: 16_000.0,
+                steering: 0.6,
+            })
+        })
+        .collect();
+    let mut times = Vec::with_capacity(600);
+    for frame in 0..1200 {
+        for (index, car) in cars.iter().enumerate().filter(|_| driven) {
+            let turn = ((frame + index * 37) as f32 * 0.01).sin();
+            world.drive(
+                *car,
+                Controls {
+                    throttle: if world.vehicle_speed(*car) < 14.0 {
+                        0.6
+                    } else {
+                        0.0
+                    },
+                    steer: turn,
+                    ..Controls::default()
+                },
+            );
+        }
+        let start = Instant::now();
+        world.advance(1.0 / 60.0, None, |_, _| {});
+        if frame >= 600 {
+            times.push(start.elapsed().as_secs_f64() * 1e6);
+        }
+    }
+    let average = times.iter().sum::<f64>() / times.len() as f64;
+    times.sort_by(f64::total_cmp);
+    let what = if driven { "driven" } else { "parked" };
+    println!(
+        "{count} cars {what}: {average:.1} us average, {:.1} us at 99%",
+        times[times.len() * 99 / 100]
+    );
+}
+
 fn main() {
     let run = |name, bodies, awake, hands, warm, frames| Run {
         name,
@@ -130,4 +223,7 @@ fn main() {
     ] {
         measure(&run);
     }
+    cars(1, true);
+    cars(100, true);
+    cars(100, false);
 }

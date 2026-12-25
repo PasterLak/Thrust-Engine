@@ -102,7 +102,7 @@ Performance and hardware reach:
 
 What other large engines have and this one lacks, in the planned order:
 - [x] X.70 | 044 | Full-screen effects written by the game | The `screen_effects` example passes
-- [ ] X.71 | new | Vehicles: wheels, springs, tyre grip, drive and brakes, headless | A car drives a course, brakes, climbs and lands a jump, 100 cars within a measured budget
+- [x] X.71 | 045 | Vehicles: wheels, springs, tyre grip, drive and brakes, headless | A car drives a course, brakes, climbs and lands a jump, 100 cars within a measured budget
 - [ ] X.72 | 020 | Smoke, fire and explosions as simulated volumes that light and shade the scene | Smoke flows around a box, matches the path tracer, measured in ms and MB
 - [ ] X.73 | 017 | Blend spaces for gaits by speed and direction | Feet of the mannequin do not slide between walk and run
 - [ ] X.74 | 017 | Motion matching on top of X.73 | Clip choice by trajectory within a measured budget

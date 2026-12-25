@@ -44,6 +44,7 @@
 | 042 | 042-breaking.md | shards, seams, breakable walls, panes and crates |
 | 043 | 043-rooms.md | closed rooms at night: finishes, torch, lamp shadow maps |
 | 044 | 044-screen-effects.md | full-screen effects written by the game |
+| 045 | 045-vehicles.md | cars: springs, tyres, drive, brakes |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |
