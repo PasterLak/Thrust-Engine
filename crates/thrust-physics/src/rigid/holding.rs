@@ -27,6 +27,7 @@ pub(super) struct Pusher {
     pub handle: RigidBodyHandle,
     pub from: Vec3,
     pub goal: Vec3,
+    pub step: Vec3,
     pub radius: f32,
     pub present: bool,
 }
@@ -189,6 +190,7 @@ impl RigidBodies {
             handle,
             from: AWAY,
             goal: AWAY,
+            step: Vec3::ZERO,
             radius,
             present: false,
         });
@@ -198,7 +200,14 @@ impl RigidBodies {
     pub fn push(&mut self, pusher: usize, place: Option<Vec3>) {
         let pusher = &mut self.pushers[pusher];
         let present = place.is_some();
-        pusher.goal = place.unwrap_or(AWAY);
+        let goal = place.unwrap_or(AWAY);
+        let step = goal - pusher.goal;
+        pusher.step = if present && step.length() < JUMP {
+            step
+        } else {
+            Vec3::ZERO
+        };
+        pusher.goal = goal;
         if present == pusher.present && pusher.goal.distance(pusher.from) < JUMP {
             return;
         }
