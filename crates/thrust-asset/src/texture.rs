@@ -273,7 +273,7 @@ mod tests {
             .collect();
         parallel::map(&jobs, |job| {
             let wave =
-                |x: u32, y: u32| (x * y / 64 ^ x.wrapping_mul(y).wrapping_mul(2_654_435_761) >> 27) as u8;
+                |x: u32, y: u32| ((x * y / 64) ^ (x.wrapping_mul(y).wrapping_mul(2_654_435_761) >> 27)) as u8;
             let picture = image::RgbaImage::from_fn(2048, 2048, |x, y| {
                 image::Rgba([wave(x, y), wave(y, x + 9), wave(x + 5, y), 255])
             });
