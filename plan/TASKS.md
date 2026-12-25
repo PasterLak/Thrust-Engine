@@ -55,6 +55,7 @@ Blocks ordinary games:
 - [x] X.4 | 002, 004 | Dynamic scene: add and remove instances, meshes, materials and lights after `load_scene` | Spawning and removing 1000 instances a frame leaks nothing and does not stall
 - [x] X.5 | 004 | Skeletal animation and morph targets on the GPU, with glTF import, structure refit and motion vectors | 100 animated characters within a measured budget, no ghosting
 - [x] X.40 | 017 | Players, layers, inverse kinematics, spring bones, retargeting and ragdolls with muscles | The `people` example walks on steps, reaches, falls and gets up
+- [x] X.42 | 032 | Third-person character with camera, live animation, ragdoll and its own model | The `third_person` example walks, jumps, falls and gets up
 - [ ] X.41 | 017 | Shared poses and level of detail for crowds, clip compression | 1000 animated characters within a measured budget
 - [x] X.6 | 004 | Local lights: spot, area and IES lights, lit by day as well as at night | Each type matches the path tracer within the error threshold
 - [x] X.7 | 004 | Light grid or light tree in place of the loop over all lamps | 1000 lights cost close to 10 in a benchmark

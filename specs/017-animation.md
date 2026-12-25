@@ -33,6 +33,7 @@ All places are in the space of the actor. Each solver places the joints it needs
 ## Ragdolls
 - `RigidBodies::add_ragdoll` in `thrust-physics` joins a capsule for each `Bone` with limits of swing and twist. It is parked and free until `fall` starts it with the places and speeds of the last two poses. Slow limp bodies are braked, so it comes to rest.
 - `flex` gives it muscles that pull to a pose. With the hips held it takes a blow and comes back, with fading strength it falls like a living body. 900 is a tense body, 200 a weak one.
+- `Doll` does the same in rapier sets that belong to the game (`Sets`), with `brake` before each step.
 - `shown` gives the places for `Pose::put`, `Player::resume` gets up from there.
 
 Measured on an i7-12700K for a person of 13 joints: player with two clips 0.5 us, feet 1.2 us, gaze and arm 0.7 us (`cost_of_a_person`).

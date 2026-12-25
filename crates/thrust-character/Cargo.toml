@@ -1,0 +1,21 @@
+[package]
+name = "thrust-character"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+thrust-core.workspace = true
+thrust-asset.workspace = true
+thrust-reflect.workspace = true
+thrust-scene.workspace = true
+thrust-animation.workspace = true
+thrust-physics = { path = "../thrust-physics" }
+
+[dev-dependencies]
+thrust-gl.workspace = true
+thrust-platform = { workspace = true, features = ["gl"] }
+
+[lints]
+workspace = true

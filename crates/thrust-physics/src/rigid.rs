@@ -6,14 +6,18 @@ use rapier3d::prelude::{
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 
 mod barring;
+mod doll;
 mod feeling;
 mod holding;
+mod muscles;
 mod quiet;
 mod ragdoll;
 
 pub use barring::Spot;
+pub use doll::{Doll, Sets};
 pub use holding::{Contact, Surroundings};
-pub use ragdoll::{Bone, Ragdoll};
+pub use muscles::Bone;
+pub use ragdoll::Ragdoll;
 
 pub type Place = (Quat, Vec3);
 
