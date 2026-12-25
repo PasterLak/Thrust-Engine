@@ -15,6 +15,7 @@ mod muscles;
 mod quiet;
 mod ragdoll;
 mod shifting;
+mod soft;
 mod tiles;
 
 pub use barring::Spot;
@@ -24,6 +25,7 @@ pub use driving::{Controls, VehicleDesc, WheelDesc, WheelState};
 pub use holding::{Contact, Surroundings};
 pub use muscles::Bone;
 pub use ragdoll::Ragdoll;
+pub use soft::SoftDesc;
 pub use tiles::GroundTiles;
 
 pub type Place = (Quat, Vec3);
@@ -97,6 +99,7 @@ pub struct RigidBodies {
     pull: Vec3,
     breakables: Vec<breaking::Breakable>,
     vehicles: Vec<driving::Vehicle>,
+    softs: Vec<soft::Soft>,
 }
 
 impl Shape {
@@ -170,6 +173,7 @@ impl RigidBodies {
             pull: Vec3::Y * -GRAVITY,
             breakables: Vec::new(),
             vehicles: Vec::new(),
+            softs: Vec::new(),
         }
     }
 
@@ -184,6 +188,7 @@ impl RigidBodies {
                 state.wake_up(true);
             }
         }
+        self.wake_softs();
         self.changed = true;
     }
 
@@ -297,6 +302,7 @@ impl RigidBodies {
             self.pull(step, steps);
             self.float();
             self.roll_vehicles();
+            self.step_softs();
             self.world.step();
             self.feel_hits();
             self.sleep_on();

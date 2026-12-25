@@ -145,7 +145,7 @@ fn surround(
 ) {
     let count = count.min(MOST_CLIPS);
     let mut whole = 0.0;
-    for index in 0..count {
+    for (index, slot) in output.iter_mut().enumerate().take(count) {
         let (place, clip) = point(index);
         let share = (0..count)
             .filter(|other| *other != index)
@@ -155,7 +155,7 @@ fn surround(
             })
             .fold(1.0, f32::min)
             .max(0.0);
-        output[index] = (clip, share);
+        *slot = (clip, share);
         whole += share;
     }
     output.iter_mut().for_each(|(_, share)| *share /= whole.max(1e-9));

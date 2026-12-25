@@ -34,6 +34,7 @@ impl RigidBodies {
             pusher.from -= way;
             pusher.goal -= way;
         }
+        self.shift_softs(way);
         self.walker_from -= way;
         if let Some(water) = &mut self.surroundings.water {
             *water -= way.y;

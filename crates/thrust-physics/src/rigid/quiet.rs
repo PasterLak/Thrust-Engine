@@ -52,10 +52,14 @@ fn passes(center: Vec3, reach: f32, from: Vec3, goal: Vec3) -> bool {
 
 impl RigidBodies {
     pub(super) fn is_quiet(&self, walker: Vec3) -> bool {
-        if self.changed {
+        let (half, radius) = self.walker_size;
+        let near = |center: Vec3, reach: f32| {
+            let up = Vec3::Y * (center.y - walker.y).clamp(-half, half);
+            passes(center, reach + radius, self.walker_from + up, walker + up)
+        };
+        if self.changed || !self.softs_rest(near) {
             return false;
         }
-        let (half, radius) = self.walker_size;
         self.bodies.iter().all(|body| {
             let center = body.now.1;
             let up = Vec3::Y * (center.y - walker.y).clamp(-half, half);
