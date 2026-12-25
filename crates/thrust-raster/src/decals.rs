@@ -1,7 +1,7 @@
 use crate::cascades::Eye;
 use crate::floors::{Bounds, UNIT, seen};
 use crate::ranges::Slots;
-use thrust_core::math::{Affine3A, Mat4};
+use thrust_core::math::{Affine3A, Mat4, Vec3, Vec3A};
 use thrust_core::{Error, Result};
 use thrust_scene::Decal;
 
@@ -105,6 +105,14 @@ impl Decals {
             .and_then(Option::as_ref)
             .ok_or_else(unknown)?;
         Ok(index)
+    }
+
+    pub fn shift(&mut self, way: Vec3) {
+        for entry in self.entries.iter_mut().flatten() {
+            entry.decal.transform.translation -= Vec3A::from(way);
+            entry.inverse = entry.decal.transform.inverse();
+            entry.bounds.shift(way);
+        }
     }
 
     pub fn fade(&mut self, id: usize, opacity: f32) -> Result<()> {

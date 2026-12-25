@@ -46,6 +46,11 @@ impl Held {
         )
     }
 
+    pub fn shift(&mut self, way: Vec3) {
+        self.from.1 -= way;
+        self.goal.1 -= way;
+    }
+
     pub fn start(&self) -> Vec3 {
         self.from.1
     }

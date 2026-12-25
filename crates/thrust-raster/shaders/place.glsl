@@ -36,6 +36,10 @@ vec3 decodeNormal(vec2 folded) {
     return normalize(n);
 }
 
+vec2 rooted(vec2 root) {
+    return floor((root + frame.anchor.xz) * 16.0 + 0.5) / 16.0;
+}
+
 float gust(vec2 p) {
     float travel = dot(p, frame.windHeading);
     float aside = frame.windHeading.x * p.y - frame.windHeading.y * p.x;
@@ -47,10 +51,10 @@ float gust(vec2 p) {
 Rows sway(Rows rows, vec4 motion) {
     vec2 heading = frame.windHeading;
     vec2 root = vec2(rows.x.w, rows.z.w);
-    float seed = hash21(root * 1.7);
+    float seed = hash21(rooted(root) * 1.7);
     float shrunk = 1.0 - frame.snow * motion.z;
     float lift = length(vec3(rows.x.y, rows.y.y, rows.z.y)) * shrunk;
-    float push = gust(root + seed * 3.0) + frame.wind * 0.2 * sin(frame.time * (2.1 + seed) + seed * 40.0);
+    float push = gust(root + frame.anchor.xz + seed * 3.0) + frame.wind * 0.2 * sin(frame.time * (2.1 + seed) + seed * 40.0);
     float aside = frame.wind * 0.3 * sin(frame.time * (1.3 + seed * 0.6) + seed * 17.0);
     float strength = motion.x * lift;
     rows.x.y = rows.x.y * shrunk + strength * (heading.x * push - heading.y * aside);
@@ -121,7 +125,7 @@ Placed placeVertex(uint instance, Shape shape, Joints joints) {
     Placed placed;
     placed.world = through(rows, vec4(shape.place, 1.0));
     placed.normal = through(rows, vec4(facing, 0.0));
-    placed.origin = vec2(rows.x.w, rows.z.w);
+    placed.origin = rooted(vec2(rows.x.w, rows.z.w));
     vec3 toEye = frame.eye - vec3(rows.x.w, rows.y.w, rows.z.w);
     placed.local = shape.place;
     placed.eye = (rows.x.xyz * toEye.x + rows.y.xyz * toEye.y + rows.z.xyz * toEye.z) / max(stretch, vec3(1e-12));

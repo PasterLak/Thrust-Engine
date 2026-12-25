@@ -59,6 +59,7 @@ pub struct FrameData {
     mirror: Vec4,
     probe: [[f32; 4]; FACES],
     studio: StudioData,
+    anchor: [f32; 4],
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -118,6 +119,7 @@ pub(crate) struct FrameInput<'a, B: Backend> {
     pub size: [u32; 2],
     pub shadow_side: u32,
     pub studio: &'a Studio,
+    pub anchor: Vec3,
 }
 
 impl StudioData {
@@ -188,6 +190,7 @@ impl FrameData {
             mirror: input.mirror,
             probe: input.probe,
             studio: StudioData::new(input.studio),
+            anchor: input.anchor.extend(0.0).to_array(),
             ..data
         }
     }

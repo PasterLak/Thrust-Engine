@@ -1,7 +1,7 @@
 use crate::backend::{Backend, BufferKind, BufferUse};
 use crate::scene::COPIES;
 use thrust_core::bytemuck::{Pod, Zeroable, bytes_of, cast_slice};
-use thrust_core::math::Vec3;
+use thrust_core::math::{Vec3, Vec4};
 use thrust_core::{Error, Random, Result};
 use thrust_scene::{Burst, Impact, ParticleKind, ParticleRoom};
 
@@ -16,6 +16,8 @@ const SEARCH: usize = 24;
 const TIRED: f32 = 2048.0;
 const LONGEST: f32 = 8192.0;
 
+const ORIGINS: usize = 8;
+
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
 pub struct Speck {
@@ -28,7 +30,7 @@ pub struct Speck {
     pub kind: f32,
     pub seed: f32,
     pub landing: f32,
-    pub padding: f32,
+    pub origin: f32,
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -46,6 +48,7 @@ struct KindRecord {
 pub struct KindData {
     kinds: [KindRecord; KINDS],
     clock: [f32; 4],
+    moved: [[f32; 4]; ORIGINS],
 }
 
 pub(crate) struct Around<'a> {
@@ -65,6 +68,8 @@ pub(crate) struct Particles<B: Backend> {
     clock: f32,
     awake: f32,
     random: Random,
+    origin: usize,
+    moved: [[f32; 4]; ORIGINS],
     specks: Option<B::Buffer>,
     uniforms: Vec<B::Buffer>,
 }
@@ -146,9 +151,22 @@ impl<B: Backend> Particles<B> {
             clock: 0.0,
             awake: 0.0,
             random: Random::new(7),
+            origin: 0,
+            moved: [[0.0; 4]; ORIGINS],
             specks: specks.transpose()?,
             uniforms: uniforms.collect::<Result<_>>()?,
         })
+    }
+
+    pub fn shift(&mut self, way: Vec3) {
+        for burst in &mut self.queued {
+            burst.position -= way;
+        }
+        for moved in &mut self.moved {
+            *moved = (Vec4::from_array(*moved) + way.extend(0.0)).to_array();
+        }
+        self.origin = (self.origin + 1) % ORIGINS;
+        self.moved[self.origin] = [0.0; 4];
     }
 
     pub fn set_kind(&mut self, index: usize, kind: &ParticleKind) -> Result<()> {
@@ -178,6 +196,7 @@ impl<B: Backend> Particles<B> {
         for (place, kind) in data.kinds.iter_mut().zip(&self.kinds) {
             *place = record(kind);
         }
+        data.moved = self.moved;
         data.clock = wind.extend(self.clock).to_array();
         data
     }
@@ -233,7 +252,7 @@ impl<B: Backend> Particles<B> {
                 kind: burst.kind as f32,
                 seed: unit(),
                 landing,
-                padding: 0.0,
+                origin: self.origin as f32,
             });
         }
         self.awake = self

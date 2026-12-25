@@ -9,7 +9,7 @@ vec4 shadeWater(vec2 surfaceUv, vec3 worldPosition) {
     float away = length(toEye);
     seenAway = away;
     vec3 view = toEye / away;
-    vec2 p = worldPosition.xz;
+    vec2 p = worldPosition.xz + frame.anchor.xz;
     vec2 along = frame.windHeading;
     vec2 across = vec2(-along.y, along.x);
     float calm = 1.0 / (1.0 + away * 0.012);

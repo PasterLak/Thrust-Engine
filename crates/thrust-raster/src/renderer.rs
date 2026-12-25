@@ -13,6 +13,7 @@ use crate::scene::{COPIES, Scene};
 use crate::sky::SkyLight;
 use thrust_asset::{AssetStore, TextureCoding, Vertex};
 use thrust_core::math::Affine3A;
+use thrust_core::world::{Origin, Shift};
 use thrust_core::{Error, HostLayer, Result, ScaleController, ScaleLimits, bytemuck};
 use thrust_scene::{
     Board, Burst, Canvas, Decal, Instance, Lamp, Material, ParticleKind, SceneDesc, SceneMesh, SceneStats,
@@ -57,6 +58,7 @@ pub struct Renderer<B: Backend> {
     stats: FrameStats,
     studio: Studio,
     boards: Boards<B>,
+    origin: Origin,
 }
 
 const SMALLEST_SCALE: f32 = 0.5;
@@ -100,6 +102,7 @@ impl<B: Backend> Renderer<B> {
             stats: FrameStats::default(),
             studio: Studio::default(),
             boards: Boards::new(),
+            origin: Origin::default(),
             scale: controller(&limits, &quality),
             shadows: Shadows::new(),
             lamp_shadows: LampShadows::new(0),
@@ -117,6 +120,7 @@ impl<B: Backend> Renderer<B> {
         let scene = Scene::new(&self.device, desc, store, &self.quality)?;
         self.device.check("load scene")?;
         let limits = self.device.limits();
+        self.origin = Origin::default();
         self.shadows.forget();
         self.lamp_shadows = LampShadows::new(if limits.effects {
             self.quality.lamp_shadows
@@ -177,6 +181,26 @@ impl<B: Backend> Renderer<B> {
         }
         self.stats.gpu_milliseconds = time.or(self.stats.gpu_milliseconds);
         Ok(())
+    }
+
+    pub fn origin(&self) -> Origin {
+        self.origin
+    }
+
+    pub fn set_origin(&mut self, origin: Origin) {
+        self.origin = origin;
+    }
+
+    pub fn shift(&mut self, shift: Shift) {
+        let way = shift.meters();
+        self.origin = self.origin.moved(shift);
+        if let Some(scene) = &mut self.scene {
+            scene.shift(way);
+        }
+        self.shadows.shift(way);
+        self.lamp_shadows.shift(way);
+        self.probe.shift(way);
+        self.boards.shift(way);
     }
 
     pub fn set_studio(&mut self, studio: Studio) {

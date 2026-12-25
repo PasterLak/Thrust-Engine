@@ -1,6 +1,7 @@
 mod contact;
 mod itself;
 mod reach;
+mod shifting;
 
 pub(crate) use contact::{Mover, Touch};
 use contact::{Pin, Rest};

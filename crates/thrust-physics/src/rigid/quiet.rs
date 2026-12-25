@@ -17,6 +17,10 @@ impl Calm {
         Self { anchor, time: 0.0 }
     }
 
+    pub fn shift(&mut self, way: Vec3) {
+        self.anchor.1 -= way;
+    }
+
     pub fn follow(&mut self, now: (Quat, Vec3), reach: f32, state: &mut RigidBody) {
         let turn = 2.0
             * (now.0.xyz() * self.anchor.0.w

@@ -4,6 +4,7 @@ use crate::{LEFT_STEP, RIGHT_STEP};
 use thrust_animation::{Cue, Gaze, Goal, Ground, Motion, Player, Pose, Stance, State};
 use thrust_asset::{Clip, Skeleton};
 use thrust_core::math::{Affine3A, Quat, Vec2, Vec3, vec2, vec3};
+use thrust_core::world::Shift;
 use thrust_core::{Error, Result};
 use thrust_physics::Place;
 use thrust_reflect::reflect;
@@ -197,6 +198,15 @@ impl Character {
         self.player.start(memory.state as usize, 0.0, memory.phase);
         self.stance.reset();
         self.memory = memory;
+    }
+
+    pub fn shift(&mut self, shift: Shift) {
+        let way = shift.meters();
+        self.feet -= way;
+        self.memory.pivot -= way;
+        for place in self.places.iter_mut().flatten() {
+            place.1 -= way;
+        }
     }
 
     pub fn place(&self) -> Affine3A {

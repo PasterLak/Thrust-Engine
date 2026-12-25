@@ -1,7 +1,7 @@
 use crate::backend::{Backend, Filter, Pixels, TextureLayout};
 use crate::cascades::Eye;
 use thrust_core::bytemuck::cast_slice;
-use thrust_core::math::{Mat4, Vec3};
+use thrust_core::math::{Mat4, Vec3, Vec3A};
 use thrust_core::{Error, Result};
 use thrust_scene::{Board, Canvas};
 
@@ -51,6 +51,12 @@ impl<B: Backend> Boards<B> {
     pub fn place(&mut self, index: usize, board: Option<Board>) -> Result<()> {
         self.slots.get_mut(index).ok_or_else(unknown)?.board = board;
         Ok(())
+    }
+
+    pub fn shift(&mut self, way: Vec3) {
+        for board in self.slots.iter_mut().filter_map(|slot| slot.board.as_mut()) {
+            board.transform.translation -= Vec3A::from(way);
+        }
     }
 
     pub fn paint(&mut self, device: &B, index: usize, canvas: &Canvas) -> Result<()> {

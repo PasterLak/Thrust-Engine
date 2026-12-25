@@ -188,6 +188,15 @@ impl Shelter {
         }
     }
 
+    pub fn shift(&mut self, way: Vec3) {
+        self.origin -= way.xz();
+        self.low -= way.y;
+        for column in &mut self.columns {
+            column.lowest -= way.y;
+            column.roof -= way.y;
+        }
+    }
+
     pub fn openness(&self, point: Vec3) -> f32 {
         if self.columns.is_empty() {
             return 1.0;

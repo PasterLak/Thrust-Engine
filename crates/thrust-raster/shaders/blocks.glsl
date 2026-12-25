@@ -65,6 +65,7 @@ BLOCK(Frame) {
     float beamRadius;
     PACKED beamColor;
     float beamHeight;
+    vec4 anchor;
 } NAMED(frame);
 
 BLOCK(Surface) {

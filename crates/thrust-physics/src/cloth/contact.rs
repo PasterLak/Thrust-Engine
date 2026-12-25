@@ -31,7 +31,7 @@ pub(crate) struct Mover {
 pub(super) struct Rest {
     time: f32,
     touches: usize,
-    places: Vec<Vec3>,
+    pub places: Vec<Vec3>,
 }
 
 impl Mover {
@@ -48,7 +48,7 @@ impl Mover {
 
 pub(super) struct Pin {
     pub index: usize,
-    from: Vec3,
+    pub from: Vec3,
     pub goal: Vec3,
 }
 
