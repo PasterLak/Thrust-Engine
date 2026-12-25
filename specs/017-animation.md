@@ -25,7 +25,7 @@ Characters with skeletons and morph targets. Poses are computed headless on the 
 ## Inverse kinematics
 All places are in the space of the actor. Each solver places the joints it needs and works on top of any pose, with a weight.
 - `Pose::reach` bends a `Limb` of two bones to a `Goal`, exact, with a direction for the knee or elbow and an easing before full length, so it does not snap straight.
-- `Pose::curl` bends a `Chain` of any length by cyclic descent, with a `Limit` of swing and twist for each joint.
+- `Pose::curl` bends a `Chain` of any length by cyclic descent, with a `Limit` for each joint: a cone with swing and twist, or a hinge with its two end angles. It starts from the pose it is given, so a chain that follows a goal moves smoothly.
 - `Pose::look` spreads a turn over spine, neck and head with a greatest angle.
 - `Pose::stand` puts feet on the ground that a callback reports, tilts them with it and lowers the hips to the lower foot. Heights are smoothed over time.
 - `Pose::sway` moves spring bones such as hair, tails and straps, keeps their length and keeps them out of `Bumper` capsules. Fixed small steps give the same hang at any frame rate.

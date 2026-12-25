@@ -9,29 +9,33 @@ const LARGEST: f32 = 0.5;
 const NUDGE: f32 = 0.05;
 
 #[derive(Clone, Copy, Debug)]
-pub struct Limit {
-    pub swing: f32,
-    pub twist: f32,
+pub enum Limit {
+    Cone { swing: f32, twist: f32 },
+    Hinge { axis: Vec3, from: f32, to: f32 },
+}
+
+fn turn_about(turn: Quat, axis: Vec3) -> f32 {
+    let angle = 2.0 * turn.xyz().dot(axis).atan2(turn.w);
+    (angle + PI).rem_euclid(2.0 * PI) - PI
 }
 
 impl Limit {
-    pub const FREE: Self = Self { swing: PI, twist: PI };
+    pub const FREE: Self = Self::Cone { swing: PI, twist: PI };
 
-    fn keep(self, turn: Quat, axis: Vec3) -> Quat {
-        let turn = if turn.w < 0.0 { -turn } else { turn };
-        let along = axis * turn.xyz().dot(axis);
-        let twist = Quat::from_xyzw(along.x, along.y, along.z, turn.w);
-        let twist = if twist.length_squared() > 1e-10 {
-            twist.normalize()
-        } else {
-            Quat::IDENTITY
-        };
-        let swing = turn * twist.inverse();
-        let held = |turn: Quat, most: f32| {
-            let turned = turn.to_scaled_axis();
-            Quat::from_scaled_axis(turned.clamp_length_max(most))
-        };
-        held(swing, self.swing) * held(twist, self.twist)
+    fn keep(self, turn: Quat, bone: Vec3) -> Quat {
+        match self {
+            Self::Cone { swing, twist } => {
+                let around = Quat::from_axis_angle(bone, turn_about(turn, bone));
+                let aside = turn * around.inverse();
+                let aside = if aside.w < 0.0 { -aside } else { aside };
+                let aside = aside.to_scaled_axis().clamp_length_max(swing);
+                let twist = turn_about(around, bone).clamp(-twist, twist);
+                Quat::from_scaled_axis(aside) * Quat::from_axis_angle(bone, twist)
+            }
+            Self::Hinge { axis, from, to } => {
+                Quat::from_axis_angle(axis, turn_about(turn, axis).clamp(from, to))
+            }
+        }
     }
 }
 
@@ -79,7 +83,15 @@ impl Pose {
                 else {
                     continue;
                 };
-                let arc = Quat::from_rotation_arc(from, to).to_scaled_axis();
+                let arc = match limit {
+                    Limit::Cone { .. } => Quat::from_rotation_arc(from, to).to_scaled_axis(),
+                    Limit::Hinge { axis, .. } => {
+                        let rest = skeleton.joints[joint].rest.rotation;
+                        let axis = self.turn_above(skeleton, joint) * rest * *axis;
+                        let [from, to] = [from, to].map(|way| way - axis * way.dot(axis));
+                        axis * from.cross(to).dot(axis).atan2(from.dot(to))
+                    }
+                };
                 let arc = Quat::from_scaled_axis(arc.clamp_length_max(LARGEST));
                 end = place + self.swing(skeleton, chain, (index, *limit), arc) * (end - place);
             }
@@ -146,7 +158,7 @@ mod tests {
     fn joints_keep_their_limits() {
         let skeleton = rope(12, 0.1);
         let mut chain = Chain::new(&skeleton, 0, 11).unwrap();
-        chain.limits.fill(Limit {
+        chain.limits.fill(Limit::Cone {
             swing: 0.3,
             twist: 0.0,
         });
@@ -157,6 +169,40 @@ mod tests {
         for joint in &pose.joints {
             let turned = joint.rotation.to_scaled_axis();
             assert!(turned.length() < 0.301 && turned.y.abs() < 0.03, "{turned}");
+        }
+    }
+
+    #[test]
+    fn a_robot_arm_turns_only_about_its_hinges() {
+        let skeleton = rope(6, 0.3);
+        let mut chain = Chain::new(&skeleton, 0, 5).unwrap();
+        let hinge = |axis, most: f32| Limit::Hinge {
+            axis,
+            from: -most,
+            to: most,
+        };
+        chain.limits = vec![
+            hinge(Vec3::Y, 2.8),
+            hinge(Vec3::X, 1.2),
+            hinge(Vec3::X, 1.9),
+            hinge(Vec3::X, 1.9),
+            hinge(Vec3::X, 1.5),
+        ];
+        let mut pose = Pose::rest(&skeleton);
+        for step in 0..400 {
+            let turn = step as f32 * 0.02;
+            let yaw = turn.sin() * 2.4;
+            let goal = vec3(yaw.sin() * 0.7, 0.8 + (turn * 1.7).sin() * 0.3, yaw.cos() * 0.7);
+            let left = pose.curl(&skeleton, &chain, goal, 1.0);
+            assert!(left < 0.02 || step < 5, "{step} {goal} {left}");
+            for (joint, limit) in pose.joints.iter().zip(&chain.limits) {
+                let Limit::Hinge { axis, to, .. } = limit else {
+                    continue;
+                };
+                let turned = joint.rotation.to_scaled_axis();
+                assert!(turned.cross(*axis).length() < 1e-3, "{turned}");
+                assert!(turned.length() < to + 1e-3, "{turned}");
+            }
         }
     }
 }
