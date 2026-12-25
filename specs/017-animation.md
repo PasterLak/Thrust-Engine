@@ -72,12 +72,12 @@ Example `crowds`, a mannequin of 17 bones and 36 184 triangles, 32 own poses, 24
 |---|---:|---:|---:|---:|---:|
 | Empty | - | - | - | - | 365 MB |
 | 1000, each an actor of its own | 0.76 ms | 2.10 ms | 47.35 ms | 42.4 ms | 4815 MB |
-| 1000 in a troupe | 0.11 ms | 0.34 ms | 6.21 ms | 1.8 ms | 719 MB |
-| 5000 in a troupe | 0.26 ms | 0.56 ms | 6.35 ms | 1.9 ms | 719 MB |
+| 1000 in a troupe | 0.10 ms | 0.33 ms | 6.14 ms | 1.8 ms | 719 MB |
+| 5000 in a troupe | 0.21 ms | 0.43 ms | 6.29 ms | 1.9 ms | 719 MB |
 
-With OpenGL the processor waits for the graphics card in these frames, so only the time on the card says something: 25.3 ms for 1000 actors of their own, 2.3 ms in a troupe, 3.8 ms for 5000, 82 MB in all.
+With OpenGL the processor waits for the graphics card in these frames, so only the time on the card says something: 25.3 ms for 1000 actors of their own, 2.4 ms in a troupe, 3.8 ms for 5000, 82 MB in all.
 
-Three clips of the mannequin shrink from 39 564 to 6744 bytes with 1.5 mm of error at the skin, to 3138 bytes with 28 mm for the last grade. For 13 joints a sample takes 0.73 us instead of 1.15 us (`cost_of_a_sample`).
+Three clips of the mannequin shrink from 39 564 to 6744 bytes with 1.5 mm of error at the skin, to 3138 bytes with 28 mm for the last grade. For 13 joints a sample takes 0.41 us instead of 0.45 us (`cost_of_a_sample`).
 
 ## Limits
 - Normals use the blended matrix, which is exact only without uneven scaling.
