@@ -48,6 +48,7 @@ const LENS_TILE: u32 = 16;
 const RESOLVED_MIPS: u32 = 8;
 const SEA_SIZE: u32 = 256;
 pub const SKY_SIZE: u32 = 1536;
+pub(crate) const SKY_ROWS: u32 = SKY_SIZE / 32;
 const NOISE_SIZE: u32 = 528;
 const SHELTER_SIZE: u32 = 1024;
 pub(crate) const FOG_SIZE: [u32; 2] = [1024, 432];
@@ -259,8 +260,12 @@ impl Targets {
         [NOISE_SIZE / 8; 2]
     }
 
-    pub fn sky_groups(&self, complete: bool) -> [u32; 2] {
-        [SKY_SIZE / if complete { 8 } else { 32 }; 2]
+    pub fn sky_groups(&self, complete: bool, rows: u32) -> [u32; 2] {
+        if complete {
+            [SKY_SIZE / 8; 2]
+        } else {
+            [SKY_ROWS, rows]
+        }
     }
 
     pub fn shelter_groups(&self, complete: bool) -> [u32; 2] {

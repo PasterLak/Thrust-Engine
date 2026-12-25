@@ -1,12 +1,17 @@
 mod bake;
+mod direct;
 mod drawn;
 mod effects;
 mod enlarging;
 mod eyes;
 mod framing;
 mod inhabitants;
+mod output;
+mod pace;
 mod panes;
 mod passes;
+mod pipelines;
+mod population;
 mod projection;
 mod raster;
 mod record;
@@ -22,32 +27,37 @@ use crate::frame::FrameData;
 use crate::hidden::Hidden;
 use crate::lines::Lines;
 use crate::loading::Scene;
+use crate::quads::Quads;
 use crate::resolution::ResolutionScaler;
 use crate::ripples::Ripples;
-use crate::scene::{MaterialFlags, SceneDesc, SceneStats, View};
+use crate::ruts::Ruts;
+use crate::scene::{MaterialFlags, View};
 use crate::settings::{Settings, Upscaler};
+use crate::shadows::Shadows;
 use crate::sheet::Sheet;
-use crate::skins::Actor;
+use crate::shroud::Shroud;
+use crate::sprites::Sprites;
 use crate::sun::Environment;
 use crate::targets::Targets;
 use crate::volumes::{VolumeEmitter, Volumes};
 use effects::{PATH_PASS, PathTracer};
 use eyes::{Moment, SecondEye, first_exposure, unusable};
-
+use pace::{SeaPace, SkyPace};
+use pipelines::{Pipelines, keep_pipelines};
 use record::Work;
 use reservoirs::Reservoirs;
-use shaders::{LiveShaders, PIPELINE_FILE, Pipelines, keep_pipelines};
+use shaders::{LiveShaders, PIPELINE_FILE};
 use std::sync::Arc;
 use std::time::Instant;
-use thrust_asset::{AssetStore, Vertex};
-use thrust_core::bytemuck::{self, Zeroable, bytes_of};
-use thrust_core::math::Affine3A;
+use thrust_asset::AssetStore;
+use thrust_core::bytemuck::{Zeroable, bytes_of};
 use thrust_core::{Error, Result};
-use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, ImageId, PassTiming, Scope};
+use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, PassTiming, Scope};
 use thrust_graph::Graph;
 
 const LIGHT_LIMIT: usize = 64;
 const FRAME_COPIES: usize = 2;
+const SHADOW_RANGE: [f32; 2] = [0.0, 300.0];
 
 pub(crate) use eyes::Camera;
 pub use panes::{Lens, MAX_PANES, Pane, Panes};
@@ -93,10 +103,20 @@ pub struct Renderer {
     overlay: Option<([BufferId; FRAME_COPIES], [u32; 2])>,
     overlay_visible: bool,
     restart: bool,
+    roll: f32,
+    flash: f32,
+    sky_pace: SkyPace,
+    sea_pace: SeaPace,
     reservoirs: Option<Reservoirs>,
     paths: PathTracer,
     focus: f32,
     studio: Option<Studio>,
+    shroud: Option<Shroud>,
+    sprites: Option<Sprites>,
+    ruts: Option<Ruts>,
+    quads: Option<Quads>,
+    shadows: Option<Shadows>,
+    shadow_range: [f32; 2],
     second: Option<SecondEye>,
     panes: Vec<SecondEye>,
     composed: bool,
@@ -138,6 +158,28 @@ impl Renderer {
         }
         let pipelines = Pipelines::new(gpu, store, studio.is_some())?;
         keep_pipelines(gpu);
+        Self::assemble(gpu, config, pipelines, studio)
+    }
+
+    pub fn prepare(
+        gpu: &mut Gpu,
+        config: &RendererConfig,
+        store: &Arc<AssetStore>,
+        features: MaterialFlags,
+    ) -> Result<Self> {
+        if !gpu.has_pipeline_cache() {
+            gpu.load_pipeline_cache(&store.side_file(PIPELINE_FILE))?;
+        }
+        let pipelines = Pipelines::prepare(gpu, store, false, features)?;
+        Self::assemble(gpu, config, pipelines, None)
+    }
+
+    fn assemble(
+        gpu: &mut Gpu,
+        config: &RendererConfig,
+        pipelines: Pipelines,
+        studio: Option<Studio>,
+    ) -> Result<Self> {
         let mut graph = Graph::default();
         let size = size_of::<FrameData>() as u64;
         Ok(Self {
@@ -147,8 +189,8 @@ impl Renderer {
             graph,
             volumes: Volumes::new(gpu)?,
             constants: [
-                gpu.create_buffer(size, BufferKind::Upload)?,
-                gpu.create_buffer(size, BufferKind::Upload)?,
+                gpu.create_buffer(size, BufferKind::Shared)?,
+                gpu.create_buffer(size, BufferKind::Shared)?,
             ],
             exposure: first_exposure(gpu)?,
             scene: None,
@@ -170,10 +212,20 @@ impl Renderer {
             overlay: None,
             overlay_visible: false,
             restart: false,
+            roll: 0.0,
+            flash: 0.0,
+            sky_pace: SkyPace::default(),
+            sea_pace: SeaPace::default(),
             reservoirs: None,
             paths: PathTracer::default(),
             focus: 0.0,
             studio,
+            shroud: None,
+            sprites: None,
+            ruts: None,
+            quads: None,
+            shadows: None,
+            shadow_range: SHADOW_RANGE,
             second: None,
             panes: Vec::new(),
             composed: false,
@@ -191,78 +243,6 @@ impl Renderer {
         })
     }
 
-    pub fn unload_scene(&mut self, gpu: &mut Gpu) -> Result<()> {
-        if let Some(mut scene) = self.scene.take() {
-            scene.textures.drop_all(gpu);
-        }
-        match self.scene_scope.take() {
-            Some(scope) => gpu.release_scope(scope),
-            None => Ok(()),
-        }
-    }
-
-    pub fn load_scene(
-        &mut self,
-        gpu: &mut Gpu,
-        desc: &SceneDesc,
-        store: &Arc<AssetStore>,
-    ) -> Result<SceneStats> {
-        self.unload_scene(gpu)?;
-        gpu.open_scope()?;
-        let made = Scene::new(gpu, desc, store, self.studio.is_some());
-        let scope = gpu.close_scope()?;
-        let scene = match made {
-            Ok(scene) => scene,
-            Err(error) => {
-                gpu.release_scope(scope)?;
-                return Err(error);
-            }
-        };
-        self.scene_scope = Some(scope);
-        let stats = scene.stats;
-        if desc
-            .materials
-            .iter()
-            .any(|material| material.flags.contains(MaterialFlags::SEA))
-        {
-            self.targets.ensure_sea(gpu)?;
-            if self.ripples.is_none() {
-                self.ripples = Some(Ripples::new(gpu)?);
-            }
-        }
-        self.scene = Some(scene);
-        self.previous = None;
-        let states = self.second.iter_mut().chain(&mut self.panes);
-        states.for_each(SecondEye::forget);
-        Ok(stats)
-    }
-
-    pub fn pose(&mut self, mesh: usize, part: usize) -> Option<&mut [Vertex]> {
-        let poses = &mut self.scene.as_mut()?.poses;
-        let pose = poses
-            .iter_mut()
-            .find(|pose| pose.mesh == mesh && pose.part == part)?;
-        Some(&mut pose.vertices)
-    }
-
-    pub fn guide(&mut self, instance: usize, transform: Option<Affine3A>) {
-        if let Some(scene) = &mut self.scene {
-            scene.lamps.follow(instance, transform.as_ref());
-            match &scene.live {
-                Some(live) if live.is_live(instance) => {
-                    if let Some(slot) = live.slot(instance) {
-                        scene.guides.place_spawned(slot, transform);
-                    }
-                }
-                _ => scene.guides.place(instance, transform),
-            }
-        }
-    }
-
-    pub fn actor(&mut self, instance: usize) -> Option<Actor<'_>> {
-        self.scene.as_mut()?.actors.actor(instance)
-    }
-
     pub fn set_volumes(&mut self, emitters: &[VolumeEmitter]) {
         self.volumes.set(emitters);
     }
@@ -273,36 +253,12 @@ impl Renderer {
         }
     }
 
-    pub fn output(&self) -> [u32; 2] {
-        self.output
+    pub fn roll(&mut self, radians: f32) {
+        self.roll = radians;
     }
 
-    pub fn textures_settled(&self) -> bool {
-        self.scene.as_ref().is_some_and(|scene| scene.textures.settled())
-    }
-
-    pub fn screen(&self) -> ImageId {
-        self.targets
-            .wide_screen
-            .filter(|_| self.settings.paper_white.is_some())
-            .unwrap_or(self.targets.screen)
-    }
-
-    pub fn stats(&self) -> FrameStats<'_> {
-        FrameStats {
-            passes: &self.timings,
-            gpu_milliseconds: self.gpu_milliseconds,
-            wait_milliseconds: self.wait_milliseconds,
-            internal: self.internal,
-            texture_bytes: self
-                .scene
-                .as_ref()
-                .map_or(0, |scene| scene.textures.resident_bytes()),
-        }
-    }
-
-    pub fn describe_graph(&self) -> String {
-        self.graph.describe()
+    pub fn flash(&mut self, share: f32) {
+        self.flash = share;
     }
 
     pub fn settings(&self) -> Settings {
@@ -371,7 +327,7 @@ impl Renderer {
     ) -> Result<Commands<'a>> {
         self.second.iter_mut().for_each(SecondEye::forget);
         self.leave_panes(gpu)?;
-        let camera = Camera::on_monitor(view, self.output);
+        let camera = Camera::on_monitor(view, self.roll, self.output);
         self.render_cameras(gpu, &[camera], &Moment::of(view), environment)
     }
 
@@ -397,6 +353,7 @@ impl Renderer {
             scene.textures.set_budget(gpu, self.settings.texture_budget);
             scene.textures.prepare(gpu)?;
             scene.guides.upload(gpu)?;
+            scene.placement.upload(gpu)?;
             scene.lamps.prepare();
             scene.decals.prepare();
             scene.particles.prepare(gpu, moment.delta)?;
@@ -410,10 +367,24 @@ impl Renderer {
                 tracks.finish();
             }
         }
+        if let Some(shroud) = &mut self.shroud {
+            shroud.upload(gpu)?;
+        }
+        if let Some(quads) = &mut self.quads {
+            quads.upload(gpu)?;
+        }
+        if let Some(sprites) = &mut self.sprites {
+            sprites.upload(gpu)?;
+        }
+        if let Some(ruts) = &mut self.ruts {
+            ruts.upload(gpu)?;
+        }
         if let Some(ripples) = &mut self.ripples {
             ripples.prepare(gpu, cameras[0].eye, cameras[0].forward, moment.time)?;
         }
         self.prepare_effects(gpu)?;
+        self.pace_sky(moment);
+        self.pace_sea(moment);
         self.prepare_lines(gpu)?;
         let mut frames = [FrameData::zeroed(); MAX_PANES];
         let mut addresses = [0; MAX_PANES];
@@ -424,14 +395,11 @@ impl Renderer {
         }
         let frames = &frames[..cameras.len()];
         self.restart = false;
-        for pose in self.scene.iter().flat_map(|scene| &scene.poses) {
-            gpu.write(
-                pose.buffers[gpu.frame_slot()],
-                0,
-                bytemuck::cast_slice(&pose.vertices),
-            )?;
+        if let Some(scene) = &mut self.scene {
+            scene.stir(gpu)?;
         }
         self.declare(frames, &addresses);
+        self.declare_quads(gpu, false)?;
         self.graph.prepare(gpu)?;
         let mut commands = gpu.begin_frame()?;
         commands.update_pool()?;
@@ -439,6 +407,7 @@ impl Renderer {
             scene.lamps.upload(&mut commands)?;
             scene.decals.upload(&mut commands)?;
             scene.textures.record(&mut commands)?;
+            scene.placement.record(&mut commands, scene.instances)?;
         }
         self.boards.upload(&mut commands)?;
         self.sheet.upload(&mut commands)?;
@@ -447,6 +416,7 @@ impl Renderer {
         })?;
         if let Some(scene) = &mut self.scene {
             scene.textures.collect(&mut commands)?;
+            scene.settle();
         }
         self.lines.clear();
         self.sheet.clear();
@@ -483,6 +453,7 @@ impl Renderer {
         }
         self.apply_effects(gpu, &mut data)?;
         self.volumes.apply(gpu, &mut data)?;
+        self.apply_direct(gpu, &mut data)?;
         let eye = camera.pane as usize;
         self.boards.aim(eye, &data);
         if !self.boards.is_empty(eye) {

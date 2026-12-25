@@ -22,7 +22,7 @@ float soleHeight(float2 local, float2 ragged) {
 }
 
 void applyTracks(Frame* frame, inout Surface surface, float cone) {
-    if (frame->tracks == nullptr || cone > 0.03 || surface.smooth.y < 0.7 || (surface.flags & FLAG_LEAFY) != 0) return;
+    if (frame->tracks == nullptr || cone > 0.03 || surface.smooth.y < 0.7 || has(surface.flags, FLAG_LEAFY)) return;
     Tracks* tracks = frame->tracks;
     float2 p = surface.position.xz;
     if (length(p - tracks->center) > tracks->radius) return;

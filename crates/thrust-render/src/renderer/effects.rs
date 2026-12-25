@@ -1,6 +1,7 @@
 use super::Renderer;
 use super::passes::{Declaring, image, images};
-use super::shaders::{Flat, Shader};
+use super::pipelines::Flat;
+use super::shaders::Shader;
 use crate::backdrops::Shown;
 use crate::frame::{FrameData, PushData};
 use thrust_asset::Backdrop;
@@ -89,7 +90,8 @@ impl Renderer {
 
     pub(super) fn prepare_effects(&mut self, gpu: &mut Gpu) -> Result<()> {
         if self.paths.wanted {
-            self.pipelines.wake(gpu)?;
+            self.pipelines.ensure(gpu, Shader::Path)?;
+            self.pipelines.ensure(gpu, Shader::PathFilter)?;
         }
         let paths = &mut self.paths;
         if !paths.wanted {

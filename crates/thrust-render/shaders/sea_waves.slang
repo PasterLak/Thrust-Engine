@@ -45,6 +45,6 @@ void main(uint3 id: SV_DispatchThreadID) {
     slope *= min(1.0, 0.8 / max(length(slope), 1e-4));
     float breaking = smoothstep(0.72, 0.3, fold);
     float before = frame->reset != 0 ? 0.0 : images[frame->sea[layer]][pixel].w;
-    float foam = max(breaking, before * exp(-frame->delta * 0.9));
+    float foam = max(breaking, before * exp(-asfloat(push.source) * 0.9));
     images[frame->sea[layer]][pixel] = float4(slope, wave.height, foam);
 }

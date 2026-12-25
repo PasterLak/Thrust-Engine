@@ -24,7 +24,7 @@ impl Gpu {
         Ok(())
     }
 
-    pub(crate) fn initialize_layout(&self, image: vk::Image, mips: u32) -> Result<()> {
+    pub(crate) fn initialize_layout(&self, image: vk::Image, range: vk::ImageSubresourceRange) -> Result<()> {
         self.submit_once(|device, commands| {
             let barrier = [vk::ImageMemoryBarrier2::default()
                 .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
@@ -32,7 +32,7 @@ impl Gpu {
                 .old_layout(vk::ImageLayout::UNDEFINED)
                 .new_layout(vk::ImageLayout::GENERAL)
                 .image(image)
-                .subresource_range(color_range(0, mips))];
+                .subresource_range(range)];
             let info = vk::DependencyInfo::default().image_memory_barriers(&barrier);
             unsafe { device.cmd_pipeline_barrier2(commands, &info) };
         })
@@ -183,7 +183,8 @@ impl Uploader {
 
     pub fn image(&mut self, gpu: &mut Gpu, desc: ImageDesc, data: &[u8]) -> Result<ImageId> {
         let expected = desc.bytes();
-        if data.len() != expected || expected > STAGE_BYTES {
+        let banded = desc.mips == 1 && !desc.format.compressed();
+        if data.len() != expected || expected > STAGE_BYTES && !banded {
             return Err(Error::new(
                 "gpu.image_data",
                 format!("{} bytes, expected {expected}", data.len()),
@@ -191,6 +192,9 @@ impl Uploader {
         }
         let image = Image::new(&gpu.context, &mut gpu.memory, desc)?;
         let id = gpu.add_scoped_image(image)?;
+        if expected > STAGE_BYTES {
+            return self.bands(gpu, id, data);
+        }
         if self.used + expected > STAGE_BYTES {
             self.flip(gpu)?;
         }
@@ -205,6 +209,47 @@ impl Uploader {
             stage.buffer.raw,
             source,
         );
+        Ok(id)
+    }
+
+    fn bands(&mut self, gpu: &mut Gpu, id: ImageId, data: &[u8]) -> Result<ImageId> {
+        let desc = gpu.images[id.0 as usize].desc;
+        let row = desc.format.mip_bytes(desc.width, 1);
+        let rows = STAGE_BYTES / row;
+        for (index, band) in data.chunks(rows * row).enumerate() {
+            if self.used + band.len() > STAGE_BYTES {
+                self.flip(gpu)?;
+            }
+            let source = self.write(band);
+            let stage = &self.stages[self.current];
+            let image = &gpu.images[id.0 as usize];
+            if index == 0 {
+                prepare_images(&gpu.context.device, stage.commands, image);
+            }
+            let region = [vk::BufferImageCopy::default()
+                .buffer_offset(source)
+                .image_subresource(color_layer(0))
+                .image_offset(vk::Offset3D {
+                    x: 0,
+                    y: (index * rows) as i32,
+                    z: 0,
+                })
+                .image_extent(vk::Extent3D {
+                    width: desc.width,
+                    height: (band.len() / row) as u32,
+                    depth: 1,
+                })];
+            let (device, general) = (&gpu.context.device, vk::ImageLayout::GENERAL);
+            unsafe {
+                device.cmd_copy_buffer_to_image(
+                    stage.commands,
+                    stage.buffer.raw,
+                    image.raw,
+                    general,
+                    &region,
+                );
+            }
+        }
         Ok(id)
     }
 

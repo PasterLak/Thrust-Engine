@@ -1,6 +1,7 @@
 #if defined(SKY) || defined(COPY) || defined(OVERLAY) || defined(BOARD)
 in vec2 corner;
 uniform vec3 texel;
+#elif defined(BARE)
 #elif defined(SPECK)
 in vec2 corner;
 in vec3 glowing;
@@ -30,7 +31,8 @@ vec3 seen(vec3 color) {
 #endif
 
 void main() {
-#if defined(SKY)
+#if defined(BARE)
+#elif defined(SKY)
     picture = shadeSky(corner);
 #elif defined(COPY)
     picture = copyPicture(corner * 0.5 + 0.5, texel.xy, texel.z);

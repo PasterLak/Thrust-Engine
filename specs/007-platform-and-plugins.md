@@ -51,7 +51,7 @@ On Windows a window is black from the moment it appears until the first frame, a
 `Input::touches` lists up to ten fingers with place, start and movement since the last frame, as parts of the window like `Input::cursor`. A finger stays in the list for the frame in which it is lifted, so a short tap is never missed. The first finger also moves the cursor and holds `Key::Click`, so menus made for a mouse work. Nothing in it is special to iOS.
 
 ## Typing
-`Input::typed` lists what was typed since the last frame, in order and with key repeat, at most 64 strokes. Text follows the keyboard layout. With Control or Alt a letter arrives as `Shortcut` and is named by its place on a US keyboard, so shortcuts work in every layout. Control and Alt together are AltGr and give text. On a Mac Command counts as Control, and Option gives text. There is no input method for scripts that need one. `Input::modifiers` holds the keys held now, for clicks.
+`Input::typed` lists what was typed since the last frame, in order and with key repeat, at most 64 strokes. Text follows the keyboard layout. With Control or Alt a letter arrives as `Shortcut` and is named by its place on a US keyboard, so shortcuts work in every layout. Control and Alt together are AltGr and give text. On a Mac Command counts as Control, and Option gives text. There is no input method for scripts that need one. `Input::modifiers` holds the keys held now, for clicks. Programs that need the plain key use `presses`: every key press of the frame in order, with repeats and `held_modifiers`, at most 32. `text` joins what was typed, at most 256 bytes.
 
 ## Gamepads
 `Input` holds up to four gamepads in fixed slots. `gamepad(slot)` is one of them, `any_gamepad()` joins all for games with one player, `uses_gamepad()` tells which device was used last, so that a game can show fitting hints. A gamepad that was just connected counts as used.
@@ -69,6 +69,8 @@ On Windows a window is black from the moment it appears until the first frame, a
 - Tests and replays feed `Input::set_gamepad` and `Input::play`.
 - Motion sensors and battery state are not covered.
 
+## Cursor
+`Window::add_cursor` takes RGBA pixels and a hotspot once, `show_cursor` selects one of them or the arrow of the system. `confine_cursor` keeps the cursor inside the window while it has the focus. The wish is renewed when the focus comes back.
 ## Application icon
 Every Windows program that links `thrust-platform` gets the engine icon, for the file, the window and the taskbar. `build.rs` turns `icon.ico` into a resource with id 32000, without a resource compiler. A project replaces it by linking its own icon resource with id 1: Windows and the window code both prefer the lower id.
 

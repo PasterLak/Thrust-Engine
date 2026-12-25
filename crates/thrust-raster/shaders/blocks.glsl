@@ -67,6 +67,8 @@ BLOCK(Frame) {
     float beamHeight;
     vec4 anchor;
     vec4 space;
+    mat4 farShade;
+    vec4 farShadeInfo;
 } NAMED(frame);
 
 BLOCK(Surface) {

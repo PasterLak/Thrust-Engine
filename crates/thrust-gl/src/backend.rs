@@ -19,7 +19,7 @@ const MOST_LAYERS: usize = 16;
 pub struct OpenGl {
     pub(crate) device: Device,
     pub(crate) programs: Programs,
-    extras: Extras,
+    pub(crate) extras: Extras,
     lens: Mat4,
     pass: Pass,
     pub(crate) window: Option<[i32; 4]>,
@@ -31,6 +31,7 @@ pub struct OpenGl {
     aim: Aim,
     layers: Vec<(HostLayer, Target)>,
     stand_ins: Vec<Texture>,
+    pub(crate) casting: bool,
     surface_shaders: Vec<SurfaceShader>,
     quality: Quality,
 }
@@ -61,6 +62,7 @@ impl Backend for OpenGl {
             layers: Vec::with_capacity(MOST_LAYERS),
             stand_ins: Vec::new(),
             surface_shaders: Vec::new(),
+            casting: false,
             quality,
             device,
         })
@@ -174,6 +176,7 @@ impl Backend for OpenGl {
         device.bind_indices(frame.indices());
         device.bind_texture(Unit::Probe, &self.extras.nothing);
         device.bind_texture(Unit::LampShadow, &self.extras.lamps.map);
+        device.bind_texture(Unit::FarShade, &self.extras.far.map);
         device.bind_texture(Unit::Shadow, &self.shadows.map);
         if let Some(mirror) = &self.targets.mirror {
             device.bind_texture(Unit::Mirror, &mirror.picture);
@@ -323,11 +326,19 @@ impl Backend for OpenGl {
     }
 
     fn begin_ground(&mut self, indices: &Buffer, lens: Mat4) {
-        self.start_ground(indices, lens);
+        self.start_ground(indices, lens, false);
     }
 
     fn draw_patch(&mut self, vertices: &Buffer, start: usize, rows: [[f32; 4]; 3], count: u32) {
         self.put_patch(vertices, start, rows, count);
+    }
+
+    fn begin_far_shade(&mut self) -> Result<()> {
+        self.start_far_shade()
+    }
+
+    fn begin_ground_cast(&mut self, indices: &Buffer, lens: Mat4) {
+        self.start_ground(indices, lens, true);
     }
 
     fn end_ground(&mut self, frame: &Frame<Self>) {
