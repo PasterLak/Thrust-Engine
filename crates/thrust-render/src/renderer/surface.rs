@@ -67,6 +67,7 @@ impl Renderer {
         }
         self.forget_paths(gpu)?;
         self.output = output;
+        self.resize_generation(gpu)?;
         self.previous = None;
         self.restart = true;
         if self.dlss_size.take().is_some() {

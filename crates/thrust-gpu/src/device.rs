@@ -3,6 +3,7 @@ use crate::context::{Context, SharedWindow, validation_messages};
 use crate::failed;
 use crate::memory::{Memory, Slice};
 use crate::pool::Pool;
+use crate::present::Pacer;
 use crate::progress::PipelineProgress;
 use crate::resources::{Buffer, BufferId, BufferKind, Image, ImageDesc, ImageId};
 use crate::scope::Scopes;
@@ -56,7 +57,8 @@ pub struct Gpu {
     pub(crate) neural: Option<crate::neural::Neural>,
     pub(crate) frames: Vec<FrameSlot>,
     pub(crate) frame: usize,
-    pub(crate) swapchain: Option<Swapchain>,
+    pub(crate) swapchain: Option<Arc<Swapchain>>,
+    pub(crate) pacer: Pacer,
     pub(crate) wide_range: bool,
     pub(crate) layout: vk::PipelineLayout,
     pub(crate) set: vk::DescriptorSet,
@@ -120,6 +122,7 @@ impl Gpu {
             frames,
             frame: 0,
             swapchain: None,
+            pacer: Pacer::default(),
             wide_range: false,
             layout,
             set,
@@ -349,6 +352,7 @@ impl Gpu {
     }
 
     pub fn wait_idle(&self) -> Result<()> {
+        self.pacer.drain();
         unsafe { self.context.device.device_wait_idle() }.map_err(failed("wait idle"))
     }
 }
@@ -365,6 +369,7 @@ impl Drop for Gpu {
         if let Some(dlss) = self.dlss.take() {
             dlss.destroy(&self.context);
         }
+        self.pacer.close(&self.context);
         if let Some(swapchain) = self.swapchain.take() {
             swapchain.destroy(&self.context);
         }

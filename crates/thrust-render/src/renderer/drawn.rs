@@ -52,24 +52,27 @@ impl Renderer {
             return;
         };
         let count = self.sheet.count();
-        let work = Work::DrawLines {
-            push: PushData {
-                frame,
-                source: address as u32,
-                target: (address >> 32) as u32,
-                step_size: count as u32,
-                filter_shadow: self.output[0] | self.output[1] << 16,
-            },
-            pipeline,
-            screen: self.screen(),
-            groups: sheet(count.div_ceil(LINES_PER_GROUP) as u32),
-        };
-        let screens = declaring.world;
-        declaring
-            .graph
-            .pass("sheet", work)
-            .reads(Usage::Shade, &screens[10..])
-            .writes(Usage::Target, &[image(self.screen())]);
+        let screens = [Some(self.screen()), self.generated_picture()];
+        for screen in screens.into_iter().flatten() {
+            let work = Work::DrawLines {
+                push: PushData {
+                    frame,
+                    source: address as u32,
+                    target: (address >> 32) as u32,
+                    step_size: count as u32,
+                    filter_shadow: self.output[0] | self.output[1] << 16,
+                },
+                pipeline,
+                screen,
+                groups: sheet(count.div_ceil(LINES_PER_GROUP) as u32),
+            };
+            let world = declaring.world;
+            declaring
+                .graph
+                .pass("sheet", work)
+                .reads(Usage::Shade, &world[10..])
+                .writes(Usage::Target, &[image(screen)]);
+        }
     }
 
     pub(super) fn declare_particles(&self, declaring: &mut Declaring<'_>, data: &FrameData, push: PushData) {

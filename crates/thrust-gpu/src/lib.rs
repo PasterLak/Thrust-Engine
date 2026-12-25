@@ -7,16 +7,21 @@ mod context;
 mod device;
 #[cfg(all(feature = "dlss", windows))]
 mod dlss;
+mod features;
 mod heap;
 mod host;
+mod latency;
 mod memory;
 #[cfg(all(feature = "dlss", windows))]
 mod neural;
 mod pipeline_cache;
 mod pool;
+mod present;
+mod presenter;
 mod progress;
 mod ranges;
 mod raster;
+mod reflex;
 mod resources;
 mod scope;
 mod stand_in;
@@ -24,6 +29,7 @@ mod streaming;
 mod swapchain;
 mod sync;
 mod upload;
+mod watch;
 
 pub use accel::{BlasGeometry, BlasId};
 pub use commands::{Commands, Dispatch, Groups, PassTiming, Resource};
@@ -33,6 +39,7 @@ pub use device::{Gpu, GpuCaps, GpuConfig, PipelineId};
 pub use dlss::{DlssGuides, DlssInputs, DlssMode};
 pub use heap::{HeapId, ImageNeeds, ImagePlace};
 pub use host::{DeviceHost, HostImage, NativeDevice};
+pub use latency::{Latency, LowLatency, PresentRecord};
 #[cfg(all(feature = "dlss", windows))]
 pub use neural::NeuralInputs;
 pub use pool::{PoolSize, PooledMesh, PooledPart};
@@ -43,6 +50,7 @@ pub use resources::{BufferId, BufferKind, Format, ImageDesc, ImageId};
 pub use scope::Scope;
 pub use stand_in::StandIn;
 pub use streaming::ImageUpload;
+pub use swapchain::Pacing;
 pub use sync::{Usage, UsageSet};
 pub use upload::Uploader;
 

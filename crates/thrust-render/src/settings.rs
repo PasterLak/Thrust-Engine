@@ -53,6 +53,7 @@ pub struct Settings {
     pub paper_white: Option<f32>,
     pub foveation: Option<f32>,
     pub shared_light: bool,
+    pub generate_frames: bool,
 }
 
 impl Default for Settings {
@@ -86,6 +87,7 @@ impl Default for Settings {
             paper_white: None,
             foveation: None,
             shared_light: true,
+            generate_frames: false,
         }
     }
 }

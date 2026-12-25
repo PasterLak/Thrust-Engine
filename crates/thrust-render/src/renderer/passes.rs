@@ -104,6 +104,7 @@ impl Renderer {
             });
         }
         self.declare_panes(&mut declaring, frames, addresses);
+        self.declare_generation(&mut declaring, data, frame);
         self.declare_sheet(&mut declaring, frame);
         self.graph = graph;
     }
