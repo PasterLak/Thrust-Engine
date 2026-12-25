@@ -7,7 +7,7 @@ A person that walks, runs, jumps, falls and gets up in any game or editor, with 
 - The game moves its own capsule. Each fixed step it gives `Contact` (place of the feet, real velocity, grounded) and `Input` to `Character::step` and gets `Outcome`: the wanted velocity, the camera, jump, landing speed and `falls` for a landing that is too hard.
 - `Around` has two questions to the world: the ground under a foot, and the free share (0 to 1) of the way between two points for the camera.
 - Input: `walk.x` right, `walk.y` ahead as the camera sees it, `look` in radians, `x` left, `y` up. A jump is accepted 0.12 s too early and 0.1 s too late.
-- Animation: stand, walk and run by speed, rise and drop, crouch. Steps follow the real speed, so feet do not slide. Feet stand on steps, knees give at a landing, the head follows the view.
+- Animation: stand, walk and run by speed, rise and drop, crouch. Steps follow the real speed and standing feet are held, so they do not slide. Feet stand on steps, knees give at a landing, the head follows the view.
 - `place` and `matrices` go to `Renderer::guide` and `actor`. Footsteps come as `LEFT_STEP` and `RIGHT_STEP`.
 - `stand_along` gives the direction up, for small planets, ships and tunnels with their own gravity. Call it before `step` with the way from the centre to the feet. Speed, view and pose turn along with it. All places, velocities and turns stay those of the world. `Ground::height` is the share of the point along `up`. `Outcome::roll` goes to `Renderer::roll`, because `View` has no direction up of its own.
 - `shift` follows a moved origin (`031-large-worlds.md`).

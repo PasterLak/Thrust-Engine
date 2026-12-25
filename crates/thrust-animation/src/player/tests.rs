@@ -156,12 +156,12 @@ fn a_plane_of_clips_gives_each_its_own_place() {
     let plane = Motion::Plane(places.iter().copied().zip(0..).collect());
     let mut shares = [(0, 0.0); MOST_CLIPS];
     for (index, place) in places.iter().enumerate() {
-        plane.shares(*place, &mut shares);
+        plane.shares(*place, &[], &mut shares);
         assert!((shares[index].1 - 1.0).abs() < 1e-5);
     }
-    plane.shares(vec2(0.0, 1.0), &mut shares);
+    plane.shares(vec2(0.0, 1.0), &[], &mut shares);
     assert!((shares[0].1 - 0.5).abs() < 1e-5 && (shares[1].1 - 0.5).abs() < 1e-5);
-    plane.shares(vec2(7.0, 3.0), &mut shares);
+    plane.shares(vec2(7.0, 3.0), &[], &mut shares);
     let sum: f32 = shares.iter().map(|(_, share)| share).sum();
     assert!((sum - 1.0).abs() < 1e-5);
 }

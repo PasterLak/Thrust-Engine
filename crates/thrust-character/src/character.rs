@@ -1,7 +1,7 @@
 use crate::gaits::{Body, RUN, WALK};
 use crate::mannequin::Mannequin;
 use crate::{LEFT_STEP, RIGHT_STEP};
-use thrust_animation::{Cue, Gaze, Goal, Ground, Motion, Player, Pose, Stance, State};
+use thrust_animation::{Cue, Gaze, Goal, Grip, Ground, Motion, Player, Pose, Stance, State};
 use thrust_asset::{Clip, Skeleton};
 use thrust_core::math::{Affine3A, Quat, Vec2, Vec3, vec2, vec3};
 use thrust_core::world::Shift;
@@ -129,6 +129,7 @@ pub struct Character {
     clips: [Clip; 6],
     player: Player,
     stance: Stance,
+    grip: Grip,
     gaze: Gaze,
     pose: Pose,
     feet: Vec3,
@@ -165,7 +166,7 @@ impl Character {
         };
         let states = vec![
             state(Motion::Clip(0)),
-            state(Motion::Line(vec![(WALK.speed, 1), (RUN.speed, 2)])),
+            state(Motion::Gaits(vec![1, 2])),
             state(Motion::Line(vec![(-2.5, 4), (2.0, 3)])),
             state(Motion::Clip(5)),
         ];
@@ -188,6 +189,9 @@ impl Character {
         gaze.widest = 1.1;
         let joints = skeleton.joints.len();
         let rest: Vec<Place> = vec![(Quat::IDENTITY, Vec3::ZERO); joints];
+        let ankles = body.legs.map(|leg| leg.joints()[2]);
+        let mut player = Player::new(&skeleton, states, cues.collect(), None);
+        player.measure(&skeleton, &clips, ankles);
         Ok(Self {
             memory: Memory {
                 distance: settings.distance,
@@ -195,7 +199,8 @@ impl Character {
                 ..Memory::default()
             },
             settings,
-            player: Player::new(&skeleton, states, cues.collect(), None),
+            player,
+            grip: Grip::new(body.legs, ankles),
             stance: Stance::new(&skeleton, body.hips, &body.legs),
             gaze,
             pose: Pose::rest(&skeleton),
@@ -212,6 +217,7 @@ impl Character {
     pub fn restore(&mut self, memory: Memory) {
         self.player.start(memory.state as usize, 0.0, memory.phase);
         self.stance.reset();
+        self.grip.reset();
         self.memory = memory;
     }
 
@@ -220,6 +226,7 @@ impl Character {
         let inside = self.memory.lean.inverse() * way;
         self.feet -= inside;
         self.memory.pivot -= inside;
+        self.grip.shift(way);
         for place in self.places.iter_mut().flatten() {
             place.1 -= way;
         }
@@ -358,32 +365,28 @@ impl Character {
         let speed = vec2(velocity.x, velocity.z).length();
         let flies = self.memory.flight > 0.12 || velocity.y > 1.0;
         let state = self.player.state();
-        let mut rate = 1.0;
         if self.memory.rising > 0.0 {
             self.player.go(CROUCHED, 0.2);
         } else if flies {
             self.player.aim(vec2(velocity.y, 0.0));
             self.player.go(FLYING, 0.16);
         } else if speed > if state == MOVING { 0.25 } else { 0.4 } {
-            let share = ((speed - WALK.speed) / (RUN.speed - WALK.speed)).clamp(0.0, 1.0);
-            let between = |walk: f32, run: f32| walk + (run - walk) * share;
-            let stride = between(WALK.speed * WALK.duration, RUN.speed * RUN.duration);
-            let natural = stride / between(WALK.duration, RUN.duration);
-            rate = (speed / natural).clamp(0.45, 1.5);
-            self.player.aim(vec2(speed, 0.0));
+            self.player.aim(vec2(0.0, speed));
             self.player.go(MOVING, if state == FLYING { 0.18 } else { 0.22 });
         } else {
             let slow = state == CROUCHED;
             self.player.go(IDLE, if slow { 0.6 } else { 0.28 });
         }
+        let actor = self.place();
         let (skeleton, pose) = (&self.skeleton, &mut self.pose);
         self.player
-            .advance(skeleton, &self.clips, delta * rate, pose, &mut *heard);
+            .advance(skeleton, &self.clips, delta, pose, &mut *heard);
         self.memory.state = self.player.state() as u32;
         self.memory.phase = self.player.phase();
         let turned = Quat::from_rotation_y(self.memory.yaw);
         let lean = self.memory.lean;
         if !flies {
+            pose.grip(skeleton, &mut self.grip, &actor, self.player.planted(), delta);
             let feet = contact.feet;
             pose.stand(skeleton, &mut self.stance, delta, |foot| {
                 let found = (around.ground)(lean * (feet + turned * foot))?;
@@ -393,6 +396,7 @@ impl Character {
                 })
             });
         } else {
+            self.grip.reset();
             self.stance.reset();
         }
         self.sink(delta, flies);

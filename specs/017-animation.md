@@ -18,6 +18,8 @@ Characters with skeletons and morph targets. Poses are computed headless on the 
 
 ## Playing
 - `Player` runs states. A state plays one clip, a line of clips by one value (speed) or a plane by two (direction), all in the same phase, at most 16 clips. A change of state keeps the offset and the speed of the old pose and lets them fade, so only the new state is sampled and a change may interrupt another. The project decides when to change.
+- `Motion::Gaits` mixes walks, runs and side steps by the wanted velocity in the space of the actor (`Player::aim`, x to its left, y ahead). `Player::measure` reads speed, length of a cycle and the time each foot stands from the clips, with or without a moving root. Clips are then lined up by the middle of a step, and the pace follows the asked speed exactly, between 0.45 and 1.6 of the natural one. A clip that stands still may be one of them.
+- `Player::planted` says how much each foot stands. `Pose::grip` keeps a standing foot where it landed in the world and lets go softly when it lifts or is more than `Grip::farthest` away. Call it after `advance` and before `stand`, and `Grip::shift` when the origin moves.
 - `Player::advance` returns the movement of the root joint for the actor and takes it out of the pose. It calls back for each `Cue` it passes, such as a footstep.
 - `Mask` gives each joint a share: `blend_masked` for a layer such as an upper body, `add` for the difference between two poses.
 - `Retarget` carries a pose to another skeleton by the turn from the rest pose. Both rest poses must have the same stance.
@@ -84,6 +86,7 @@ Three clips of the mannequin shrink from 39 564 to 6744 bytes with 1.5 mm of err
 - Crowds: acts loop, falls and other single moves need an own pose from the callback or an instance of its own. The raster renderers ignore the tint of a member.
 
 ## Acceptance
+- Standing feet slip less than 3 % of the speed at every speed from 1 to 4.2 m/s, and less than 2 % when four directions are mixed (tests of `thrust-character` and `thrust-animation`).
 - A pose on the GPU matches the same pose computed on the CPU.
 - 100 moving actors within a measured budget (`cargo run --release -p thrust-render --example actors`).
 - A walk on steps, a reaching arm, a blow, a fall and getting up look right (`cargo run --release -p thrust-render --example people`).

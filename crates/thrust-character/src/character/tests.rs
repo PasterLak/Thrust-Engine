@@ -90,6 +90,35 @@ fn feet_stay_where_they_stand_while_walking_and_running() {
     }
 }
 
+fn slip(speed: f32, holds: bool) -> f32 {
+    let mut test = Try::new(|_| 0.0);
+    test.character.settings.walk = speed;
+    if !holds {
+        test.character.grip.farthest = 0.0;
+    }
+    (0..90).for_each(|_| test.step(walk(0.0, 1.0)));
+    let (mut slid, mut stood) = (0.0, 0.0f32);
+    for _ in 0..240 {
+        let (before, down) = (test.ankles(), test.character.player.planted());
+        test.step(walk(0.0, 1.0));
+        let after = test.ankles();
+        let still = test.character.player.planted();
+        for foot in (0..2).filter(|foot| down[*foot] >= 0.5 && still[*foot] >= 0.5) {
+            slid += (after[foot].z - before[foot].z).abs() / FRAME / speed;
+            stood += 1.0;
+        }
+    }
+    slid / stood.max(1.0)
+}
+
+#[test]
+fn feet_hold_at_every_speed_between_walk_and_run() {
+    for speed in [1.0, WALK.speed, 2.0, 2.8, 3.5, RUN.speed] {
+        let [free, held] = [false, true].map(|holds| slip(speed, holds));
+        assert!(held < 0.03, "{speed} m/s: {free} free, {held} held");
+    }
+}
+
 #[test]
 fn right_is_right_of_the_view() {
     let mut test = Try::new(|_| 0.0);
