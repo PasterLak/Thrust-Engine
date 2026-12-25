@@ -134,7 +134,16 @@ pub(crate) fn ranges(counts: &[u32]) -> Vec<vk::AccelerationStructureBuildRangeI
 }
 
 impl Gpu {
+    pub(crate) fn stand_ins(&mut self, count: usize) -> Vec<BlasId> {
+        let first = self.accels.len();
+        self.accels.resize_with(first + count, || None);
+        (first..first + count).map(|index| BlasId(index as u32)).collect()
+    }
+
     pub fn create_dynamic_blas(&mut self, parts: &[BlasGeometry]) -> Result<BlasId> {
+        if !self.context.rays {
+            return Ok(self.stand_ins(1)[0]);
+        }
         let (geometries, counts) = self.triangles(parts)?;
         let (built, scratch) = self.build(BLAS, refit_flags(), &geometries, &counts)?;
         let refit = Refit {
@@ -149,6 +158,9 @@ impl Gpu {
         &mut self,
         shapes: impl Iterator<Item = &'a [BlasGeometry]>,
     ) -> Result<Vec<BlasId>> {
+        if !self.context.rays {
+            return Ok(self.stand_ins(shapes.count()));
+        }
         let mut ids = Vec::new();
         let mut shapes = shapes.peekable();
         while shapes.peek().is_some() {
@@ -195,6 +207,9 @@ impl Gpu {
     }
 
     pub fn create_tlas(&mut self, instances: BufferId, count: u32) -> Result<()> {
+        if !self.context.rays {
+            return Ok(());
+        }
         self.wait_idle()?;
         let data = vk::AccelerationStructureGeometryInstancesDataKHR::default().data(
             vk::DeviceOrHostAddressConstKHR {

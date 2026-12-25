@@ -72,6 +72,16 @@ fn tested(mut constants: [u32; 6], cutout: u32) -> [u32; 6] {
     constants
 }
 
+fn traces(code: &[u32]) -> bool {
+    const HEADER: usize = 5;
+    const CAPABILITY: u32 = 2 << 16 | 17;
+    const RAY_QUERY: u32 = 4472;
+    let listed = code.get(HEADER..).unwrap_or_default().as_chunks::<2>().0.iter();
+    listed
+        .take_while(|words| words[0] == CAPABILITY)
+        .any(|words| words[1] == RAY_QUERY)
+}
+
 type Recipe = for<'a> fn(&'a [Vec<u32>], &'a [u32]) -> MeshPipeline<'a>;
 
 fn drawing<'a>(codes: &'a [Vec<u32>], constants: &'a [u32]) -> MeshPipeline<'a> {
@@ -190,10 +200,18 @@ impl Pipelines {
         } else {
             &INDOORS
         };
-        let asleep: Vec<_> = ON_DEMAND
-            .iter()
-            .chain(unused)
-            .map(|shader| *shader as usize)
+        let rays = gpu.caps().rays;
+        let asleep: Vec<_> = (0..shaders.len())
+            .filter(|index| {
+                let listed = ON_DEMAND
+                    .iter()
+                    .chain(unused)
+                    .any(|shader| *shader as usize == *index);
+                listed || !rays && traces(&shaders[*index])
+            })
+            .collect();
+        let asleep: Vec<_> = asleep
+            .into_iter()
             .map(|index| (index, std::mem::take(&mut shaders[index])))
             .collect();
         let wanted: Vec<_> = shaders.iter().map(|code| !code.is_empty()).collect();
@@ -257,6 +275,12 @@ impl Pipelines {
         let Some(place) = sleeping else {
             return Ok(());
         };
+        if !gpu.caps().rays && traces(&self.asleep[place].1) {
+            return Err(Error::new(
+                "render.rays",
+                format!("{shader:?} needs a graphics card with ray tracing"),
+            ));
+        }
         let (index, code) = self.asleep.swap_remove(place);
         self.compute[index] = gpu.create_pipelines(&[code], &self.constants)?.pop();
         keep_pipelines(gpu);
@@ -334,5 +358,22 @@ impl Pipelines {
 
     pub fn quads(&self, wide: bool) -> PipelineId {
         self.quads[usize::from(wide)]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shaders_with_ray_queries_are_told_by_their_capabilities() {
+        let header = [0x0723_0203, 0, 0, 0, 0];
+        let shader = |capabilities: &[u32]| -> Vec<u32> {
+            let listed = capabilities.iter().flat_map(|id| [2 << 16 | 17, *id]);
+            header.into_iter().chain(listed).chain([4472, 4472]).collect()
+        };
+        assert!(traces(&shader(&[1, 4472])));
+        assert!(!traces(&shader(&[1, 11])));
+        assert!(!traces(&[]));
     }
 }

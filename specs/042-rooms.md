@@ -21,6 +21,8 @@ Material flags of rooms: `LACQUER` wood, `TILES`, `PUDDLES`, `VARNISH` on polish
 - Only faces turned away from the lamp are drawn, so lit faces never shade themselves. Casters within the `clearance` of a lamp are cut off.
 - Only the first 256 lamps of a scene can cast shadows, panels never do. Mesh shaders are required, otherwise the picture is traced.
 
+- `Gpu::without_rays` opens a card without its ray tracing, and cards that have none are accepted. Then shaders with ray queries are not compiled, no ray structures are built, and traced light answers with an error. `Gpu::caps().rays` tells it.
+
 ## Acceptance
 - A still room draws no shadow tiles, a moving door draws only the tiles that see it.
 - Other modes keep their picture and their time.
