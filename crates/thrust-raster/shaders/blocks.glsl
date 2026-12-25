@@ -50,6 +50,9 @@ BLOCK(Frame) {
     float lampCount;
     vec4 shelterPlace;
     vec4 shelterSize;
+    vec4 passing;
+    vec4 mirror;
+    vec4 probe[6];
     PACKED studioSky;
     float pitGlow;
     PACKED studioAmbient;
@@ -81,4 +84,5 @@ BLOCK(Lamps) {
     vec4 places[64];
     vec4 colors[64];
     vec4 cones[64];
+    vec4 shades[64];
 } NAMED(lamps);

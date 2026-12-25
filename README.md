@@ -142,7 +142,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-agent` | Observe, control, save and replay a project |
 | `thrust-render` | Ray-traced renderer, shaders, settings |
 | `thrust-xr` | Headsets through OpenXR: session, eyes, controllers and hands, for Vulkan and for the OpenGL renderer, and a simulated head for tests |
-| `thrust-gl` | Simple raster renderer for OpenGL 3.3 and ES 3.0, takes the same scenes. `Painter` draws rectangles and text for ordinary programs |
+| `thrust-gl` | Simple raster renderer for OpenGL 3.3 and ES 3.0, takes the same scenes. Particles, decals and glass, and by choice lamp shadows, mirrors and reflections of objects. `Painter` draws rectangles and text for ordinary programs |
 | `thrust-metal` | The same raster renderer and `Painter` for Macs on Metal |
 | `thrust-raster` | What both raster renderers share: culling, lamps, sky, meshes, order of the passes, shader formulas |
 | `thrust-gl-kit` | OpenGL 3.3 building blocks for games with their own shaders: buffers, bloom, vector text, automatic render scale |

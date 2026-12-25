@@ -1,14 +1,17 @@
 use crate::backend::{Backend, BufferKind, BufferUse, Filter, Pixels, TextureLayout};
 use crate::boards::Boards;
 use crate::cascades::{Cascade, Eye};
+use crate::decals::Paint;
+use crate::lamp_shadows::FreshFace;
 use crate::lamps::{CELLS, LampData, slices};
 use crate::materials::{Layer, SurfaceData};
-use crate::meshes::Batch;
+use crate::meshes::{Batch, Part};
+use crate::probe::FACES;
 use crate::scene::Scene;
 use crate::sky::SkyLight;
 use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable};
-use thrust_core::math::{Mat4, Vec2, Vec3};
+use thrust_core::math::{Mat4, Vec2, Vec3, Vec4};
 use thrust_scene::{Environment, Sky, Studio};
 
 pub const CASCADES: usize = 4;
@@ -52,6 +55,9 @@ pub struct FrameData {
     axis: Vec3,
     lamps: f32,
     shelter: [[f32; 4]; 2],
+    passing: [f32; 4],
+    mirror: Vec4,
+    probe: [[f32; 4]; FACES],
     studio: StudioData,
 }
 
@@ -83,10 +89,15 @@ pub struct Frame<'a, B: Backend> {
     pub(crate) copy: &'a FrameCopy<B>,
     pub(crate) sky: &'a B::Texture,
     pub(crate) index: usize,
+    pub(crate) view: usize,
     pub(crate) shadows: [Option<usize>; CASCADES],
-    pub(crate) views: usize,
+    pub(crate) lamp_faces: &'a [FreshFace],
+    pub(crate) first_lamp_face: usize,
     pub(crate) boards: &'a Boards<B>,
     pub(crate) eye: &'a Eye,
+    pub(crate) matrix: Mat4,
+    pub(crate) size: [u32; 2],
+    pub(crate) window: Option<[i32; 4]>,
 }
 
 pub(crate) struct FrameInput<'a, B: Backend> {
@@ -94,6 +105,10 @@ pub(crate) struct FrameInput<'a, B: Backend> {
     pub edges: f32,
     pub lamps: usize,
     pub shelter: [[f32; 4]; 2],
+    pub matrix: Mat4,
+    pub passing: [f32; 4],
+    pub mirror: Vec4,
+    pub probe: [[f32; 4]; FACES],
     pub environment: &'a Environment,
     pub sky: &'a Sky,
     pub light: &'a SkyLight<B>,
@@ -138,7 +153,7 @@ impl FrameData {
         let covered = environment.rain.max(environment.snowfall * 0.8);
         let [cell_scale, cell_bias] = slices();
         Self {
-            view_projection: eye.matrix(NEAR, FAR),
+            view_projection: input.matrix,
             ambient: input.light.ambient.map(|color| color.extend(0.0).to_array()),
             eye: eye.place,
             time: input.time,
@@ -169,6 +184,9 @@ impl FrameData {
             axis: eye.axis(),
             lamps: input.lamps as f32,
             shelter: input.shelter,
+            passing: input.passing,
+            mirror: input.mirror,
+            probe: input.probe,
             studio: StudioData::new(input.studio),
             ..data
         }
@@ -182,7 +200,32 @@ impl<'a, B: Backend> Frame<'a, B> {
     }
 
     pub(crate) fn boards(&self) -> impl Iterator<Item = (&'a B::Texture, Mat4, f32)> {
-        self.boards.shown(self.eye, self.eye.matrix(NEAR, FAR))
+        self.boards.shown(self.eye, self.matrix)
+    }
+
+    pub(crate) fn lamp_faces(&self) -> impl Iterator<Item = (usize, Mat4, usize)> + use<'a, B> {
+        let faces = self.lamp_faces.iter().zip(self.first_lamp_face..);
+        faces.map(|(face, view)| (face.layer, face.matrix, view))
+    }
+
+    pub(crate) fn paints(&self) -> impl Iterator<Item = (Paint, &'a [u32])> {
+        self.scene.decals.shown(self.eye, self.matrix, self.size)
+    }
+
+    pub(crate) fn painted_parts(&self, instance: u32) -> impl Iterator<Item = &'a Part> + use<'a, B> {
+        let mesh = self.scene.world.mesh_of(instance as usize) as u32;
+        self.scene.meshes.parts_of(mesh).filter(|part| {
+            let look = part.look;
+            part.indices > 0 && look.layer() == Layer::Solid && !look.cutout && !look.skinned
+        })
+    }
+
+    pub(crate) fn particles(&self) -> Option<(&'a B::Buffer, &'a B::Buffer, u32)> {
+        self.scene.particles.shown(self.index)
+    }
+
+    pub fn window(&self) -> Option<[i32; 4]> {
+        self.window
     }
 
     pub fn frame(&self) -> &'a B::Buffer {
@@ -240,14 +283,7 @@ impl<'a, B: Backend> Frame<'a, B> {
     }
 
     pub fn batches(&self, view: usize, layer: Layer) -> impl Iterator<Item = Batch<'a>> + use<'a, B> {
-        let scene = self.scene;
-        let parts = scene.meshes.parts.iter();
-        parts
-            .filter(move |part| part.look.layer() == layer && part.indices > 0)
-            .filter_map(move |part| {
-                let [start, count] = scene.world.group(view, part.mesh as usize);
-                (count > 0).then_some(Batch { part, start, count })
-            })
+        self.scene.batches(view, layer)
     }
 }
 

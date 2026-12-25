@@ -1,5 +1,6 @@
 use crate::actors::Rest;
 use crate::backend::{Backend, BufferKind, BufferUse};
+use crate::floors::Bounds;
 use crate::materials::{Look, Materials};
 use crate::ranges::Ranges;
 use thrust_asset::{Influence, Mesh, Vertex, bounding_sphere};
@@ -35,6 +36,7 @@ pub struct Batch<'a> {
 pub(crate) struct Shape {
     pub center: Vec3,
     pub radius: f32,
+    pub bounds: Option<Bounds>,
     pub alive: bool,
     pub users: u32,
 }
@@ -50,6 +52,7 @@ struct Flexible {
 pub(crate) struct Meshes<B: Backend> {
     pub shapes: Vec<Shape>,
     pub parts: Vec<Part>,
+    of_mesh: Vec<(u32, u32)>,
     part_limit: usize,
     pub vertices: B::Buffer,
     pub indices: B::Buffer,
@@ -100,6 +103,7 @@ impl<B: Backend> Meshes<B> {
         let mut output = Self {
             shapes: Vec::with_capacity(desc.meshes.len() + desc.room.meshes),
             parts: Vec::with_capacity(part_limit),
+            of_mesh: Vec::with_capacity(part_limit),
             part_limit,
             vertices: device.buffer(BufferKind::Vertices, vertex_count * VERTEX, usage(changes))?,
             indices: device.buffer(BufferKind::Indices, index_units * INDEX, usage(reserve > 0))?,
@@ -145,9 +149,10 @@ impl<B: Backend> Meshes<B> {
         Some(&mut found.vertices)
     }
 
-    pub fn flush(&mut self, device: &B) -> Result<()> {
+    pub fn flush(&mut self, device: &B, mut changed: impl FnMut(usize)) -> Result<()> {
         for entry in &mut self.flexible {
             if std::mem::take(&mut entry.changed) {
+                changed(entry.mesh);
                 let bytes = bytemuck::cast_slice(&entry.vertices);
                 device.write_buffer(&self.vertices, entry.first_vertex as usize * VERTEX, bytes)?;
             }
@@ -196,6 +201,7 @@ impl<B: Backend> Meshes<B> {
                 look: look.unwrap_or(Look {
                     water: false,
                     veil: false,
+                    glass: false,
                     skinned: skin.is_some(),
                     cutout: false,
                     bumpy: false,
@@ -224,10 +230,13 @@ impl<B: Backend> Meshes<B> {
             }
         }
         let vertices = mesh.parts.iter().flat_map(|(_, part)| &part.vertices);
-        let (center, radius) = bounding_sphere(vertices);
+        let (center, radius) = bounding_sphere(vertices.clone());
+        let mut bounds = Bounds::EMPTY;
+        vertices.for_each(|vertex| bounds.hold(vertex.position.into()));
         self.shapes[index] = Shape {
             center,
             radius: radius * if mesh.flexible { 1.5 } else { 1.0 },
+            bounds: Some(bounds),
             alive: true,
             users: 0,
         };
@@ -266,6 +275,18 @@ impl<B: Backend> Meshes<B> {
     pub fn sort(&mut self) {
         self.parts
             .sort_unstable_by_key(|part| (part.look, part.material, part.mesh, part.first_index));
+        self.of_mesh.clear();
+        let parts = self.parts.iter().zip(0..);
+        self.of_mesh.extend(parts.map(|(part, index)| (part.mesh, index)));
+        self.of_mesh.sort_unstable();
+    }
+
+    pub fn parts_of(&self, mesh: u32) -> impl Iterator<Item = &Part> {
+        let first = self.of_mesh.partition_point(|(other, _)| *other < mesh);
+        let own = self.of_mesh[first..]
+            .iter()
+            .take_while(move |(other, _)| *other == mesh);
+        own.map(|(_, part)| &self.parts[*part as usize])
     }
 
     pub fn buffer_bytes(&self) -> usize {

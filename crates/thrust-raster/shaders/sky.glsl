@@ -2,6 +2,7 @@ vec4 shadeSky(vec2 ndc) {
     vec3 direction = normalize(frame.axis + frame.right * (ndc.x * frame.tanX) + frame.up * (ndc.y * frame.tanY));
     vec3 color = skyRadiance(direction, 0.0);
     if (STUDIO) return finishStudio(color, direction, 1e9);
+    seenAway = 100000.0;
     float height = max(direction.y, 0.0);
     float veil = 0.0;
     if (height > 0.01) {

@@ -7,6 +7,7 @@ vec2 ripple(vec2 p, vec2 heading, float span, float speed) {
 vec4 shadeWater(vec2 surfaceUv, vec3 worldPosition) {
     vec3 toEye = frame.eye - worldPosition;
     float away = length(toEye);
+    seenAway = away;
     vec3 view = toEye / away;
     vec2 p = worldPosition.xz;
     vec2 along = frame.windHeading;

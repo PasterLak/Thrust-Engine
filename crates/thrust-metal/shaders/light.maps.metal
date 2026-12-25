@@ -6,6 +6,10 @@ float shadowTexel(int layer, vec3 spot) {
     return shadowMap.sample_compare(compared, vec2(spot.x, 1.0 - spot.y), layer, spot.z, level(0));
 }
 
+float lampShadowTexel(int, vec3) {
+    return 1.0;
+}
+
 vec4 shelterTexel(ivec2) {
     return vec4(0.0);
 }

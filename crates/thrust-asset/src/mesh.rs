@@ -54,7 +54,7 @@ pub fn encode_normal(normal: [f32; 3]) -> u32 {
     pack(x) | (pack(y) << 16)
 }
 
-pub(crate) fn decode_normal(packed: u32) -> [f32; 3] {
+pub fn decode_normal(packed: u32) -> [f32; 3] {
     let x = f32::from(packed as u16 as i16) / 32767.0;
     let y = f32::from((packed >> 16) as u16 as i16) / 32767.0;
     let z = 1.0 - x.abs() - y.abs();
