@@ -146,6 +146,10 @@ impl Device {
         }
     }
 
+    pub fn draw_quad(&self) {
+        unsafe { self.gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4) };
+    }
+
     pub fn draw_screen(&self) {
         unsafe { self.gl.draw_arrays(glow::TRIANGLES, 0, 3) };
     }

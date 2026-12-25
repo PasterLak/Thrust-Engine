@@ -55,6 +55,9 @@ pub(crate) fn draw<B: Backend>(device: &mut B, frame: &Frame<B>, early: bool) ->
     device.draw_sky();
     walk(device, frame, 0, Step::Water);
     walk(device, frame, 0, Step::Veil);
+    for (picture, place, opacity) in frame.boards() {
+        device.draw_board(picture, place, opacity);
+    }
     device.end_target();
     device.end_drawing()
 }

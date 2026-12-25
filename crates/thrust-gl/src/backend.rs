@@ -2,6 +2,7 @@ use crate::device::{Attribute, Block, Buffer, Device, Format, Target, Unit};
 use crate::programs::Programs;
 use crate::targets::{Shadows, Targets};
 use crate::texture::Texture;
+use thrust_core::math::Mat4;
 use thrust_core::{Error, HostLayer, Result};
 use thrust_platform::GlContext;
 use thrust_raster::backend::{
@@ -224,6 +225,20 @@ impl Backend for OpenGl {
     fn draw_sky(&mut self) {
         self.device.use_program(&self.programs.sky);
         self.device.draw_screen();
+    }
+
+    fn draw_board(&mut self, picture: &Texture, place: Mat4, opacity: f32) {
+        let device = &self.device;
+        let program = &self.programs.board;
+        device.depth_state(true, false, None);
+        device.write_color(true);
+        device.blend(true);
+        device.without_attributes(0..6);
+        device.use_program(program);
+        device.set_board(program, place);
+        device.set_texel(program, [opacity, 0.0, 0.0]);
+        device.bind_texture(Unit::Source, picture);
+        device.draw_quad();
     }
 
     fn end_target(&mut self) {

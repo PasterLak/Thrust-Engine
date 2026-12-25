@@ -62,7 +62,7 @@ impl<B: Backend> Scene<B> {
             },
             world: World::new(device, limit, meshes.shapes.len(), views, quality.studio)?,
             actors: Actors::new(device, desc, &rest)?,
-            lamps: Lamps::new(&desc.lights, quality.lamps_per_cell),
+            lamps: Lamps::new(&desc.lights, &desc.lamps, quality.lamps_per_cell),
             material_slots: Slots::new(desc.materials.len(), desc.room.materials),
             mesh_slots: Slots::new(desc.meshes.len(), desc.room.meshes),
             instance_slots: Slots::new(desc.instances.len(), desc.room.instances),
@@ -117,6 +117,15 @@ impl<B: Backend> Scene<B> {
             return Err(error);
         }
         Ok(id)
+    }
+
+    pub fn set_material(&mut self, device: &B, id: usize, material: &Material) -> Result<()> {
+        let index = self.material_slots.find(id);
+        let index = index.filter(|index| self.materials.exists(*index));
+        let index = index.ok_or_else(|| unknown("material"))?;
+        self.materials.set(device, index, material)?;
+        self.meshes.look_again(&self.materials);
+        Ok(())
     }
 
     pub fn remove_material(&mut self, id: usize) -> Result<()> {

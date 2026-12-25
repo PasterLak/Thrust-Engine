@@ -6,6 +6,7 @@
 #define TERRAIN 256u
 #define NEEDLES 2048u
 #define BLENDED 16384u
+#define LIGHT 1048576u
 #define GLOW 16777216u
 #define INK 33554432u
 #define PIT 67108864u
@@ -46,7 +47,7 @@ BLOCK(Frame) {
     float shadowTexel;
     float edges;
     PACKED axis;
-    float padding;
+    float lampCount;
     PACKED studioSky;
     float pitGlow;
     PACKED studioAmbient;
@@ -77,4 +78,5 @@ BLOCK(Surface) {
 BLOCK(Lamps) {
     vec4 places[64];
     vec4 colors[64];
+    vec4 cones[64];
 } NAMED(lamps);

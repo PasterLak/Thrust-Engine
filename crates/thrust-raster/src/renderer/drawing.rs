@@ -126,12 +126,22 @@ impl<B: Backend> Renderer<B> {
             render_scale: device.inner()[1] as f32 / device.output()[1] as f32,
             ..FrameStats::default()
         };
+        self.boards.sort(whole.place);
         for (index, eye) in shot.eyes.iter().enumerate() {
             let device = &self.device;
             let copy = &self.copies[self.index + index * COPIES];
+            scene.lamps.assign(eye, &eye.volume(), sky.night);
+            if scene.lamps.shown > 0 {
+                self.stats.lamps = self.stats.lamps.max(scene.lamps.shown as u32);
+                device.write_buffer(&copy.lamps, 0, bytemuck::bytes_of(&scene.lamps.data))?;
+                let width = CELLS[0] * CELLS[2];
+                let height = CELLS[1] * self.quality.lamp_layers() as usize;
+                device.write_texture(&copy.cells, 0, [0, 0, width, height], &scene.lamps.cells)?;
+            }
             let data = FrameData::new(&FrameInput {
                 time: shot.time,
                 edges: shot.edges,
+                lamps: scene.lamps.shown,
                 environment,
                 sky: &sky,
                 light: &self.sky,
@@ -143,14 +153,6 @@ impl<B: Backend> Renderer<B> {
                 studio,
             });
             device.write_buffer(&copy.frame, 0, bytemuck::bytes_of(&data))?;
-            if sky.night > 0.0 {
-                scene.lamps.assign(eye, &eye.volume());
-                self.stats.lamps = self.stats.lamps.max(scene.lamps.shown as u32);
-                device.write_buffer(&copy.lamps, 0, bytemuck::bytes_of(&scene.lamps.data))?;
-                let width = CELLS[0] * CELLS[2];
-                let height = CELLS[1] * self.quality.lamp_layers() as usize;
-                device.write_texture(&copy.cells, 0, [0, 0, width, height], &scene.lamps.cells)?;
-            }
             let frame = Frame {
                 scene,
                 copy,
@@ -158,6 +160,8 @@ impl<B: Backend> Renderer<B> {
                 index: self.index,
                 shadows: if index == 0 { shadows } else { [None; CASCADES] },
                 views: if index == 0 { views } else { 1 },
+                boards: &self.boards,
+                eye,
             };
             self.stats.count(&frame);
             self.device.aim(Aim {

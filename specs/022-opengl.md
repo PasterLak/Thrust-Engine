@@ -30,6 +30,7 @@ A draw is one mesh part with all its visible instances. Parts are sorted by prog
 ## Light
 - Sun or moon from `Environment::sky`, cascaded shadows with hardware filtering.
 - Sky: single scattering computed on the CPU into a 64 x 64 texture, two rows per frame when the hour changes. Its spherical harmonics light the ambient side.
+- `Renderer::set_lamp` and `set_material` change what is loaded. `paint_board` and `place_board` are those of `024-boards.md`: boards are quads in the scene pass, so edges and what stands before them are smoothed with the samples, and only changed rows are sent. `thrust-metal` does not draw them yet.
 - Lamps: the 64 nearest in view go into 16 x 9 x 16 view cells. A cell keeps 4 or 8 lamps, nearest first.
 - Fog and tone curve use the formulas of the ray traced renderer. Exposure follows an estimate from sun and sky, because reading the picture back stalls phones.
 
@@ -38,7 +39,7 @@ A draw is one mesh part with all its visible instances. Parts are sorted by prog
 - Clouds are flat and cast no shadow. No volumetric fog, particles, puddles, tracks, rain or falling snow. Wet and snowy surfaces are only tinted.
 - Water reflects the sky and hides the ground by depth, without refraction. Waves that get smaller than a pixel in the distance fade out, or they would form rings.
 - `TERRAIN` and `BLENDED` materials show their own textures without blending, `WINDOW` is dark glass. Studio materials are drawn as plain ones unless `Quality::studio` is set.
-- `SceneDesc::lamps`, `profiles`, `decals` and `particles` are ignored, only `lights` shine. `GLASS` materials are drawn solid.
+- `SceneDesc::profiles`, `decals` and `particles` are ignored. `lights` and `lamps` shine, without shadows: a panel shines as a half sphere from its middle, a spot has no picture. Materials with `LIGHT` glow but light nothing. `GLASS` materials are drawn solid.
 - `Blanket` motion and the tables `rooms` and `room_light` are ignored.
 
 ## Studio

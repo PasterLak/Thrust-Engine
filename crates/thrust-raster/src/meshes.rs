@@ -249,6 +249,20 @@ impl<B: Backend> Meshes<B> {
         self.sort();
     }
 
+    pub fn look_again(&mut self, materials: &Materials<B>) {
+        let mut moved = false;
+        for part in &mut self.parts {
+            let look = materials.look(part.material as usize, part.look.skinned);
+            if let Some(look) = look.filter(|look| *look != part.look) {
+                part.look = look;
+                moved = true;
+            }
+        }
+        if moved {
+            self.sort();
+        }
+    }
+
     pub fn sort(&mut self) {
         self.parts
             .sort_unstable_by_key(|part| (part.look, part.material, part.mesh, part.first_index));

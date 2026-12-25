@@ -9,6 +9,7 @@ const PLACE_MAPS: &str = include_str!("../shaders/place.maps.glsl");
 const MAPS: &str = include_str!("../shaders/maps.glsl");
 const MESH_VERTEX: &str = include_str!("../shaders/mesh.vert.glsl");
 const SCREEN_VERTEX: &str = include_str!("../shaders/screen.vert.glsl");
+const BOARD_VERTEX: &str = include_str!("../shaders/board.vert.glsl");
 const FRAGMENT: &str = include_str!("../shaders/main.frag.glsl");
 const PAINT_VERTEX: &str = include_str!("../shaders/paint.vert.glsl");
 const PAINT_FRAGMENT: &str = include_str!("../shaders/paint.frag.glsl");
@@ -34,6 +35,7 @@ pub(crate) struct Programs {
     water: Program,
     veil: Program,
     pub overlay: Program,
+    pub board: Program,
     pub sky: Program,
     pub copy: Program,
 }
@@ -128,6 +130,13 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
         &screen,
         &overlay,
     ));
+    output.push(source(
+        "board".into(),
+        embedded,
+        &plain("BOARD"),
+        &[BOARD_VERTEX],
+        &overlay,
+    ));
     output
 }
 
@@ -157,11 +166,19 @@ impl Programs {
             copy: one()?,
             veil: one()?,
             overlay: one()?,
+            board: one()?,
         })
     }
 
     pub fn delete(self, device: &Device) {
-        let single = [self.water, self.sky, self.copy, self.veil, self.overlay];
+        let single = [
+            self.water,
+            self.sky,
+            self.copy,
+            self.veil,
+            self.overlay,
+            self.board,
+        ];
         let many = self.solid.into_iter().chain(self.shadow).chain(self.early);
         for program in many.chain(single) {
             device.delete_program(program);

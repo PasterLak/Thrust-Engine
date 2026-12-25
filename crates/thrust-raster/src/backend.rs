@@ -1,6 +1,7 @@
 use crate::quality::Quality;
 use crate::renderer::RendererConfig;
 use thrust_asset::{TextureCoding, TextureKind};
+use thrust_core::math::Mat4;
 use thrust_core::{Error, HostLayer, Result};
 
 pub use crate::frame::{CASCADES, FAR, Frame, FrameData, NEAR};
@@ -119,6 +120,7 @@ pub trait Backend: Sized {
     fn set_material(&mut self, frame: &Frame<Self>, step: Step, material: u32);
     fn draw_batch(&mut self, frame: &Frame<Self>, step: Step, batch: &Batch);
     fn draw_sky(&mut self);
+    fn draw_board(&mut self, _picture: &Self::Texture, _place: Mat4, _opacity: f32) {}
     fn end_target(&mut self);
     fn end_drawing(&mut self) -> Result<()>;
     fn aim(&mut self, aim: Aim) -> Result<()> {

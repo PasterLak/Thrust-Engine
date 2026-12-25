@@ -2,6 +2,7 @@ mod drawing;
 
 use crate::actors::Actor;
 use crate::backend::{Backend, Limits};
+use crate::boards::Boards;
 use crate::cascades::Shadows;
 use crate::frame::{Frame, FrameCopy};
 use crate::materials::Layer;
@@ -11,7 +12,7 @@ use crate::sky::SkyLight;
 use thrust_asset::{AssetStore, TextureCoding, Vertex};
 use thrust_core::math::Affine3A;
 use thrust_core::{Error, HostLayer, Result, ScaleController, ScaleLimits, bytemuck};
-use thrust_scene::{Canvas, Instance, Material, SceneDesc, SceneMesh, SceneStats, Studio};
+use thrust_scene::{Board, Canvas, Instance, Lamp, Material, SceneDesc, SceneMesh, SceneStats, Studio};
 
 pub struct RendererConfig {
     pub output: [u32; 2],
@@ -48,6 +49,7 @@ pub struct Renderer<B: Backend> {
     index: usize,
     stats: FrameStats,
     studio: Studio,
+    boards: Boards<B>,
 }
 
 const SMALLEST_SCALE: f32 = 0.5;
@@ -90,6 +92,7 @@ impl<B: Backend> Renderer<B> {
             index: 0,
             stats: FrameStats::default(),
             studio: Studio::default(),
+            boards: Boards::new(),
             scale: controller(&limits, &quality),
             shadows: Shadows::new(),
             quality,
@@ -190,6 +193,25 @@ impl<B: Backend> Renderer<B> {
         scene.add_material(&self.device, material)
     }
 
+    pub fn set_material(&mut self, id: usize, material: &Material) -> Result<()> {
+        self.device.make_current()?;
+        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
+        scene.set_material(&self.device, id, material)
+    }
+
+    pub fn set_lamp(&mut self, lamp: usize, look: &Lamp) -> Result<()> {
+        self.scene.as_mut().ok_or_else(no_scene)?.lamps.set(lamp, look)
+    }
+
+    pub fn paint_board(&mut self, index: usize, canvas: &Canvas) -> Result<()> {
+        self.device.make_current()?;
+        self.boards.paint(&self.device, index, canvas)
+    }
+
+    pub fn place_board(&mut self, index: usize, board: Option<Board>) -> Result<()> {
+        self.boards.place(index, board)
+    }
+
     pub fn remove_material(&mut self, material: usize) -> Result<()> {
         self.scene
             .as_mut()
@@ -230,7 +252,9 @@ impl<B: Backend> Renderer<B> {
         let scene = self.scene.as_ref();
         let copies = self.copies.iter().map(FrameCopy::bytes).sum::<usize>();
         MemoryUse {
-            textures: scene.map_or(0, |scene| scene.materials.texture_bytes) + self.sky.bytes(),
+            textures: scene.map_or(0, |scene| scene.materials.texture_bytes)
+                + self.sky.bytes()
+                + self.boards.bytes(),
             geometry: scene.map_or(0, Scene::buffer_bytes) + copies,
             targets: self.device.target_bytes(),
         }

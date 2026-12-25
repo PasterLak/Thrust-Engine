@@ -8,6 +8,7 @@ use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use thrust_asset::TextureCoding;
+use thrust_core::math::Mat4;
 use thrust_core::{Error, Result};
 use thrust_platform::{GlContext, GlFlavor};
 use thrust_raster::backend::{BufferKind, BufferUse};
@@ -60,6 +61,7 @@ pub(crate) struct Program {
     cascade: Option<glow::NativeUniformLocation>,
     morphs: Option<glow::NativeUniformLocation>,
     texel: Option<glow::NativeUniformLocation>,
+    board: Option<glow::NativeUniformLocation>,
 }
 
 pub(crate) struct Target {
@@ -303,6 +305,7 @@ impl Device {
                 cascade: gl.get_uniform_location(raw, "cascade"),
                 morphs: gl.get_uniform_location(raw, "morphs"),
                 texel: gl.get_uniform_location(raw, "texel"),
+                board: gl.get_uniform_location(raw, "board"),
             })
         }
     }
@@ -321,6 +324,14 @@ impl Device {
 
     pub fn set_morphs(&self, program: &Program, [x, y, z, w]: [i32; 4]) {
         unsafe { self.gl.uniform_4_i32(program.morphs.as_ref(), x, y, z, w) };
+    }
+
+    pub fn set_board(&self, program: &Program, place: Mat4) {
+        let values = place.to_cols_array();
+        unsafe {
+            self.gl
+                .uniform_matrix_4_f32_slice(program.board.as_ref(), false, &values);
+        }
     }
 
     pub fn set_texel(&self, program: &Program, [x, y, z]: [f32; 3]) {

@@ -1,4 +1,5 @@
 use crate::backend::{Backend, BufferKind, BufferUse, Filter, Pixels, TextureLayout};
+use crate::boards::Boards;
 use crate::cascades::{Cascade, Eye};
 use crate::lamps::{CELLS, LampData, slices};
 use crate::materials::{Layer, SurfaceData};
@@ -49,7 +50,7 @@ pub struct FrameData {
     shadow_texel: f32,
     edges: f32,
     axis: Vec3,
-    padding: f32,
+    lamps: f32,
     studio: StudioData,
 }
 
@@ -83,11 +84,14 @@ pub struct Frame<'a, B: Backend> {
     pub(crate) index: usize,
     pub(crate) shadows: [Option<usize>; CASCADES],
     pub(crate) views: usize,
+    pub(crate) boards: &'a Boards<B>,
+    pub(crate) eye: &'a Eye,
 }
 
 pub(crate) struct FrameInput<'a, B: Backend> {
     pub time: f32,
     pub edges: f32,
+    pub lamps: usize,
     pub environment: &'a Environment,
     pub sky: &'a Sky,
     pub light: &'a SkyLight<B>,
@@ -161,6 +165,7 @@ impl FrameData {
             shadow_texel: 1.0 / input.shadow_side as f32,
             edges: input.edges,
             axis: eye.axis(),
+            lamps: input.lamps as f32,
             studio: StudioData::new(input.studio),
             ..data
         }
@@ -171,6 +176,10 @@ impl<'a, B: Backend> Frame<'a, B> {
     pub(crate) fn shadows(&self) -> impl Iterator<Item = (usize, usize)> + use<B> {
         let views = self.shadows.into_iter().enumerate();
         views.filter_map(|(layer, view)| view.map(|view| (layer, view)))
+    }
+
+    pub(crate) fn boards(&self) -> impl Iterator<Item = (&'a B::Texture, Mat4, f32)> {
+        self.boards.shown(self.eye, self.eye.matrix(NEAR, FAR))
     }
 
     pub fn frame(&self) -> &'a B::Buffer {

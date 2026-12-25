@@ -131,6 +131,7 @@ vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 ori
         color += around(mirrored, 0.05, ground) * (over * occlusion);
     }
     if ((surface.flags & GLOW) != 0u) color = albedo * surface.emissive;
+    if ((surface.flags & LIGHT) != 0u) color = albedo * surface.emissive;
     if ((surface.flags & LAMP) != 0u) color += vec3(1.0, 0.68, 0.36) * surface.emissive * frame.night;
     if (STUDIO) return finishStudio(addHaze(color, worldPosition.y), -view, away);
     return finish(applyFog(color, -view, away, frame.eye.y), 1.0);

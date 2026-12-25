@@ -121,6 +121,10 @@ impl<D: Drawing> Session<D> {
         })
     }
 
+    pub fn owner(&mut self) -> &mut D {
+        &mut self.owner
+    }
+
     pub fn headset(&self) -> &Headset {
         &self.headset
     }

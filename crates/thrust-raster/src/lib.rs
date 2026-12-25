@@ -1,5 +1,6 @@
 mod actors;
 pub mod backend;
+mod boards;
 mod cascades;
 mod frame;
 mod glyphs;
@@ -23,6 +24,7 @@ pub use painter::{Canvas, Painter, Quad};
 pub use quality::Quality;
 pub use renderer::{FrameStats, MemoryUse, Renderer, RendererConfig};
 pub use thrust_scene::{
-    Beam, Canvas as Overlay, Environment, Eyes, Haze, Instance, LightSource, Material, MaterialFlags, Motion,
-    Room, SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Studio, View, Visibility,
+    Beam, Board, Canvas as Overlay, Environment, Eyes, Haze, Instance, Lamp, LightSource, Material,
+    MaterialFlags, Motion, Room, SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Studio, View,
+    Visibility,
 };
