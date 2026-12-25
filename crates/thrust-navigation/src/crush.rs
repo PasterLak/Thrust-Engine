@@ -17,6 +17,7 @@ const CONTACT: f32 = 0.3;
 const SOFT: f32 = 0.1;
 const QUEUE: f32 = 0.5;
 const MOST_TRADES: u32 = 8;
+const MOST_STALLS: u32 = 3;
 const ROUNDS: usize = 4;
 const CROWDING: f32 = 1.3;
 const OBSTACLE: u32 = 1 << 31;
@@ -114,11 +115,15 @@ impl Crowded {
                         touched = (patient && me.left < full()).then_some(Touch::Join);
                     } else if me.group != 0 && me.group == other.group {
                         let nearer = flat(other.place).distance(there) < here.distance(there);
-                        touched = nearer.then_some(if me.trades < MOST_TRADES {
-                            Touch::Trade(*owner)
+                        touched = if me.stalls >= MOST_STALLS {
+                            Some(Touch::Join)
                         } else {
-                            Touch::Join
-                        });
+                            nearer.then_some(if me.trades < MOST_TRADES {
+                                Touch::Trade(*owner)
+                            } else {
+                                Touch::Join
+                            })
+                        };
                     }
                 }
                 let rests = other.prefer == Vec2::ZERO;

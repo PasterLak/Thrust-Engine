@@ -124,6 +124,7 @@ impl Crowd {
         (behind.count, behind.whole, behind.reaches, behind.waited) = (1, true, true, 0.0);
         for index in [slot, other] {
             self.walkers[index].trades += 1;
+            self.walkers[index].stalls = 0;
         }
         if me.queued || !me.whole {
             self.ask(other as u32);
@@ -258,12 +259,16 @@ impl Walker {
             let speed = self.gait.speed.min(braked);
             self.prefer = way.normalize_or_zero() * speed;
             if self.left < self.best - PROGRESS {
+                if self.best.is_finite() {
+                    self.stalls = 0;
+                }
                 (self.best, self.waited) = (self.left, 0.0);
             } else {
                 self.waited += delta;
             }
             if self.waited > PATIENCE {
                 (self.waited, self.best) = (0.0, self.left);
+                self.stalls += 1;
                 again = true;
             }
             if look && !self.sees(mesh, turn.spot.place) {

@@ -73,9 +73,13 @@ struct Run {
 }
 
 fn through(by_field: bool) -> Run {
+    crowd_through(by_field, 200, 15)
+}
+
+fn crowd_through(by_field: bool, count: usize, columns: usize) -> Run {
     let mesh = built(&mut door(1.0));
     let mut crowd = Crowd::new(200, 2048);
-    let ids = block(&mut crowd, &mesh, vec3(3.0, 0.0, 4.0), 15, 200);
+    let ids = block(&mut crowd, &mesh, vec3(3.0, 0.0, 4.0), columns, count);
     let goal = mesh.nearest(vec3(32.0, 0.0, 10.0), REACH).unwrap();
     let mut fields = [Field::new(2048)];
     if by_field {
@@ -141,6 +145,18 @@ fn two_hundred_walkers_pass_a_door_and_gather() {
     assert!(run.overlap < 0.2);
     assert!(run.turns < 2.2);
     assert_eq!(run.sum, through(false).sum);
+}
+
+#[test]
+fn nobody_stays_wedged_between_settled_walkers() {
+    std::thread::scope(|scope| {
+        for (count, columns) in [(116, 12), (123, 14), (154, 15), (193, 14)] {
+            scope.spawn(move || {
+                let run = crowd_through(false, count, columns);
+                assert!(run.seconds > 0.0, "{count} walkers never settled");
+            });
+        }
+    });
 }
 
 #[test]
