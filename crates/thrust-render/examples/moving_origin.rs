@@ -1,13 +1,12 @@
 mod support;
 
-use support::{Stage, Timing, colored, difference, floor};
-use thrust_asset::Mesh;
+use support::{Stage, Timing, colored, cube, difference, floor};
 use thrust_core::math::{Affine3A, I64Vec3, Quat, Vec3, vec3};
 use thrust_core::world::Shift;
 use thrust_core::{Error, Random, Result};
 use thrust_render::{
-    Burst, Decal, Impact, Instance, Lamp, Lighting, Motion, ParticleKind, ParticleRoom, SceneDesc, SceneMesh,
-    SceneRoom, Settings, Shadows, Visibility,
+    Burst, Decal, Impact, Instance, Lamp, Lighting, Motion, ParticleKind, ParticleRoom, SceneDesc, SceneRoom,
+    Settings, Shadows, Visibility,
 };
 
 const CELLS: Shift = Shift(I64Vec3::new(2, 0, -1));
@@ -16,32 +15,6 @@ const SOON: u32 = 41;
 const LATE: u32 = 70;
 const CROWD: usize = 100_000;
 const MOST_CHANGE: f32 = 0.3;
-
-fn cube(material: usize) -> SceneMesh {
-    let mut mesh = Mesh::default();
-    for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
-        for normal in [axis, -axis] {
-            let side = vec3(axis.y, axis.z, axis.x);
-            let (u, v) = (side, normal.cross(side));
-            let corner = |a: f32, b: f32| ((normal + u * a + v * b) * 0.5).to_array();
-            let corners = [
-                corner(-1.0, -1.0),
-                corner(1.0, -1.0),
-                corner(1.0, 1.0),
-                corner(-1.0, 1.0),
-            ];
-            mesh.quad(
-                corners,
-                [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
-                normal.to_array(),
-            );
-        }
-    }
-    SceneMesh {
-        parts: vec![(material, mesh)],
-        flexible: false,
-    }
-}
 
 fn instance(mesh: usize, transform: Affine3A, motion: Motion) -> Instance {
     Instance {

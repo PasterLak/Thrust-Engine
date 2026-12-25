@@ -6,13 +6,13 @@ use thrust_core::{Error, HostLayer, Result};
 
 pub use crate::decals::Paint;
 pub use crate::frame::{CASCADES, FAR, Frame, FrameData, NEAR};
-pub use crate::globes::GlobeData;
 pub use crate::lamps::{CELLS, LampData};
 pub use crate::materials::{Layer, Look, SurfaceData};
 pub use crate::meshes::{Batch, INDEX, INFLUENCE, Part, VERTEX};
 pub use crate::particles::{KindData, Speck};
 pub use crate::passes::{Step, Target};
 pub use crate::soil::FAR_SHADE_SIDE;
+pub use thrust_scene::GlobeData;
 pub use thrust_scene::GroundVertex;
 use thrust_scene::SurfaceShader;
 

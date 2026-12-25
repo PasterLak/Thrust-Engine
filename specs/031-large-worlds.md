@@ -1,6 +1,6 @@
 # 031 Large worlds
 
-Status: places, physics, cloth, characters and the raster renderers are built and tested with OpenGL, globes in the sky and landing on them too. `thrust-render` moves its origin, globes and ground are missing there and on Metal. Answers Q5 of `decisions.md`.
+Status: places, physics, cloth, characters and the raster renderers are built and tested with OpenGL, globes in the sky and landing on them too. `thrust-render` moves its origin and draws globes, ground is missing there. Metal has neither. Answers Q5 of `decisions.md`.
 
 ## Goal
 A world without edges. The picture and the physics are as exact a million kilometres from the centre as at the centre, and a solar system fits at its true size.
@@ -32,7 +32,7 @@ A world without edges. The picture and the physics are as exact a million kilome
 
 ## Huge things
 - `Globe` (sun, planet, moon) is a `Place`, a radius in `f64`, a turn, colours with blotches, bands or clouds, air and a ring. It is not a mesh. Way and height relative to the eye are found on the CPU in `f64`, the shader works in radii and never subtracts large numbers.
-- `Space` holds up to 16 globes, the star that lights them and `air`, the share of the own sky from 1 on the ground to 0 in a vacuum. `Renderer::set_space` takes it. The sun of the scene then comes from the star, with eclipses and the night side.
+- `Space` holds up to 16 globes, the star that lights them and `air`, the share of the own sky from 1 on the ground to 0 in a vacuum. `Renderer::set_space` takes it. The sun of the scene then comes from the star, with eclipses and the night side. `GlobeTable` in `thrust-scene` sorts and packs the globes for every renderer. In `thrust-render` clouds, fog and the measured exposure fade with `air` too, and in a vacuum the exposure is fixed.
 - Globes are drawn with the sky, near ones cover far ones, throw shadows on each other and on their ring. A globe below one pixel keeps its brightness as a point. All distances get the same light, as an adapted eye sees it.
 - The scene keeps +Y as up, so a landing place lies on the side of the globe that looks to +Y.
 - `Ground` gives a globe a real surface: `Renderer::set_ground` takes the globe and a `Relief`, which returns height and colour for a direction and a cell size. `Rough` is a ready one with land, mountains, hills and sea.
@@ -57,4 +57,5 @@ A world without edges. The picture and the physics are as exact a million kilome
 - `cargo run --release -p thrust-render --example moving_origin` compares traced light and shadow maps by day, at night and in snow with and without a shift, with a guided and an added object, a lamp, a decal and particles. The mean difference stays below 0.3 of 255. With `--measure` a shift of 99 302 instances costs 0.04 ms on an RTX 3060 Ti.
 - `cargo run --release -p thrust-gl --example shifting` compares pictures with and without a shift. The mean difference is below 0.05 of 255, the scene itself changes by 0.5 to 1.7 in half a second.
 - `cargo run --release -p thrust-gl --example solar_system`: sizes on the screen agree with the angles computed in `f64` within 1 % and 1.5 pixels, from the ground of the Earth to Neptune.
+- `cargo run --release -p thrust-render --example traced_planets` checks the same views with ray tracing within 1 % and 2 pixels.
 - `cargo run --release -p thrust-gl --example landing`: from 400 km down to 1.8 m on an earth and a moon. Between two frames of a descent the picture changes by less than 1 of 255. With `--measure` a frame takes 1.3 to 3.3 ms at 1280x720 on an RTX 3060 Ti, and all patches after a jump are there within 0.2 s.

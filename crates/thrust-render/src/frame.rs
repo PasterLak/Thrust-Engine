@@ -148,7 +148,7 @@ pub(crate) struct FrameData {
     pub backdrop_turn: Vec2,
     pub backdrop_strength: f32,
     pub bloom: u32,
-    pub backdrop_spare: [u32; 2],
+    pub globes: u64,
     pub watchers: [[f32; 4]; 3],
     pub pane: u32,
     pub parallel: u32,
@@ -162,9 +162,9 @@ pub(crate) struct FrameData {
     pub rainbow: f32,
     pub autumn: f32,
     pub home: Vec3,
-    pub home_spare: u32,
+    pub air: f32,
     pub anchor: Vec3,
-    pub anchor_spare: u32,
+    pub globe_count: u32,
     pub studio: StudioData,
 }
 

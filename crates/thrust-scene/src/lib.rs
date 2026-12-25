@@ -1,6 +1,7 @@
 mod boards;
 mod canvas;
 mod decals;
+mod globe_table;
 mod ground;
 mod lamps;
 mod particles;
@@ -14,6 +15,7 @@ mod view;
 pub use boards::Board;
 pub use canvas::Canvas;
 pub use decals::Decal;
+pub use globe_table::{GlobeData, GlobeTable};
 pub use ground::{
     Forest, Ground, GroundLook, GroundVertex, PATCH_INDICES, PATCH_VERTICES, Relief, Rough, SPLIT_REACH,
     ShownPatch, patch_indices,

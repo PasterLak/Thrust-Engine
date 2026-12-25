@@ -1,11 +1,13 @@
 use super::Renderer;
 use super::shaders::Shader;
+use crate::globes::Globes;
 use crate::shifting::{ShiftPush, move_frame};
 use thrust_core::Result;
 use thrust_core::bytemuck::bytes_of;
 use thrust_core::math::Vec3;
 use thrust_core::world::{Origin, Shift};
 use thrust_gpu::{Commands, Dispatch, Gpu, Groups};
+use thrust_scene::Space;
 
 impl Renderer {
     pub fn origin(&self) -> Origin {
@@ -52,6 +54,17 @@ impl Renderer {
         for eye in self.second.iter_mut().chain(&mut self.panes) {
             eye.shift(way);
         }
+    }
+
+    pub fn set_space(&mut self, gpu: &mut Gpu, space: Option<&Space>) -> Result<()> {
+        let Some(space) = space else {
+            return self.globes.take().map_or(Ok(()), |globes| globes.release(gpu));
+        };
+        let globes = match &mut self.globes {
+            Some(globes) => globes,
+            None => self.globes.insert(Globes::new(gpu)?),
+        };
+        globes.set(space)
     }
 
     pub(super) fn take_shift(&mut self, gpu: &Gpu) -> Result<Option<ShiftPush>> {
