@@ -127,3 +127,4 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.93 | 065 | Translations with plural forms and numbers | Forms of 13 rules, mistakes named by line, headless tests
 - [x] X.94 | 066 | Ropes between places and bodies, winches, cutting and tearing | 200 kg on 0.2 kg of rope within 2 cm, the time of a pendulum within 3 %
 - [x] X.95 | 067 | Ground of voxels that is dug and filled, with contacts and saving | A closed tunnel through chunks with its volume within 3 %, a body falls into a new hole
+- [x] X.96 | 068 | Voice chat: microphone, gate, Opus, a buffer for lost and late packets, quick messages | At 10 % loss and 60 ms jitter under 3 % of spoken time is silent, headless

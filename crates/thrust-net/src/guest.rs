@@ -33,6 +33,7 @@ pub trait Forecast {
     fn restore(&mut self, player: u8, shot: &Shot);
     fn step(&mut self, tick: u32, command: &[u8]);
     fn letter(&mut self, _bytes: &[u8]) {}
+    fn murmur(&mut self, _bytes: &[u8]) {}
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -155,6 +156,14 @@ impl<L: Link> Guest<L> {
         self.line.write_letter(letter)
     }
 
+    pub fn murmur(&mut self, bytes: &[u8]) -> Result<()> {
+        if self.state != GuestState::Playing {
+            return Ok(());
+        }
+        self.line.murmur(bytes, &mut self.packet)?;
+        self.link.send(self.host, &self.packet)
+    }
+
     pub fn newest_shot(&self) -> Option<&Shot> {
         self.shot(self.newest)
     }
@@ -197,7 +206,7 @@ impl<L: Link> Guest<L> {
                 break;
             };
             if from == self.host {
-                let _ = self.hear(now, Reader::new(&bytes[..count]));
+                let _ = self.hear(now, Reader::new(&bytes[..count]), game);
             }
         }
         let steps = match self.state {
@@ -233,7 +242,7 @@ impl<L: Link> Guest<L> {
         Ok(())
     }
 
-    fn hear(&mut self, now: f64, mut packet: Reader<'_>) -> Result<()> {
+    fn hear(&mut self, now: f64, mut packet: Reader<'_>, game: &mut impl Forecast) -> Result<()> {
         match (packet.byte()?, self.state) {
             (kind::CHALLENGE, GuestState::Asking) if packet.u64()? == self.salt => {
                 self.mark = packet.u64()?;
@@ -257,6 +266,9 @@ impl<L: Link> Guest<L> {
             }
             (kind::BYE, GuestState::Playing) if packet.u64()? == self.mark => {
                 self.state = GuestState::Closed;
+            }
+            (kind::MURMUR, GuestState::Playing) if packet.u64()? == self.mark => {
+                game.murmur(packet.rest());
             }
             (kind::DATA, GuestState::Playing) if packet.u64()? == self.mark => {
                 if let Some(body) = self.line.accept(now, packet)?.filter(|body| !body.is_empty()) {

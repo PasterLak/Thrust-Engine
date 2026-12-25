@@ -5,7 +5,7 @@ mod mixer;
 mod paths;
 mod room;
 mod tank;
-mod tape;
+pub(crate) mod tape;
 mod taps;
 mod walls;
 

@@ -146,7 +146,7 @@ impl Tape {
     }
 }
 
-pub(super) fn curve([a, b, c, d]: &[f32; TAPS], share: f32) -> f32 {
+pub(crate) fn curve([a, b, c, d]: &[f32; TAPS], share: f32) -> f32 {
     let slope = (c - a) * 0.5;
     let bend = a - 2.5 * b + 2.0 * c - 0.5 * d;
     let twist = 0.5 * (d - a) + 1.5 * (b - c);

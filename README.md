@@ -73,6 +73,7 @@ A card with mesh shaders but no ray tracing draws open worlds with the main rend
 | **Input** | Keyboard, mouse, touch and up to four gamepads. Actions with keys and buttons that players choose themselves |
 | **Saves and languages** | Save slots that survive a power cut and old versions, also in browsers. Translations with the plural forms and numbers of each language |
 | **Digging** | Ground with caves that is dug, filled and painted with balls, capsules and boxes, tells how much of what was moved, carries bodies, ropes and cloth, and saves only what changed |
+| **Voice chat** | Players hear each other in the world, with walls and distance. Opus at 24 kbit/s only while somebody speaks, push to talk, lost packets are hidden from the ear |
 | **Audio and video** | Low-latency output, clips and procedural sound. AV1 video on screens in the world and in the interface. Up to hundreds of sounds around the head for headphones and VR, with Doppler shift, dull behind walls, heard from open doors, echo by size and material of the room |
 | **VR** | OpenXR with controllers and haptics. The second eye adds about 60 % to the frame, foveation is optional |
 | **Tools** | Hot reload of code and shaders, debug drawing, spatial queries, MCP server |

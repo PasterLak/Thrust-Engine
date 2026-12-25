@@ -7,8 +7,10 @@ publish.workspace = true
 
 [features]
 music = ["dep:symphonia"]
+voice = ["dep:opus-pure"]
 
 [dependencies]
+opus-pure = { workspace = true, optional = true }
 symphonia = { workspace = true, optional = true }
 thrust-core.workspace = true
 thrust-spatial.workspace = true
@@ -24,6 +26,10 @@ web-sys.workspace = true
 [[example]]
 name = "music"
 required-features = ["music"]
+
+[[example]]
+name = "voice"
+required-features = ["voice"]
 
 [lints]
 workspace = true

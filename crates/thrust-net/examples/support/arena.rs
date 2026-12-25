@@ -80,6 +80,7 @@ pub struct Arena {
     pub walkers: Vec<Body>,
     pushes: Vec<Vec2>,
     pub letters: Vec<(u8, Vec<u8>)>,
+    pub murmurs: Vec<(u8, Vec<u8>)>,
     pub joined: u32,
     pub left: u32,
 }
@@ -145,6 +146,10 @@ impl Authority for Arena {
     fn letter(&mut self, player: u8, bytes: &[u8]) {
         self.letters.push((player, bytes.to_vec()));
     }
+
+    fn murmur(&mut self, player: u8, bytes: &[u8]) {
+        self.murmurs.push((player, bytes.to_vec()));
+    }
 }
 
 pub struct Pilot {
@@ -156,6 +161,7 @@ pub struct Pilot {
     pub wrong: u32,
     pub worst: f32,
     pub letters: Vec<Vec<u8>>,
+    pub murmurs: Vec<Vec<u8>>,
     pub quiet: bool,
 }
 
@@ -170,6 +176,7 @@ impl Pilot {
             wrong: 0,
             worst: 0.0,
             letters: Vec::new(),
+            murmurs: Vec::new(),
             quiet: true,
         }
     }
@@ -207,5 +214,9 @@ impl Forecast for Pilot {
 
     fn letter(&mut self, bytes: &[u8]) {
         self.letters.push(bytes.to_vec());
+    }
+
+    fn murmur(&mut self, bytes: &[u8]) {
+        self.murmurs.push(bytes.to_vec());
     }
 }

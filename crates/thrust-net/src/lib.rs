@@ -37,6 +37,7 @@ pub use wire::{Reader, put_signed, put_varint};
 pub const PACKET_BYTES: usize = 1200;
 pub const MOST_COMMAND_BYTES: usize = 64;
 pub const MOST_LETTER_BYTES: usize = 1 << 16;
+pub const MOST_MURMUR_BYTES: usize = 1024;
 
 pub(crate) mod kind {
     pub const HELLO: u8 = 1;
@@ -46,4 +47,5 @@ pub(crate) mod kind {
     pub const FULL: u8 = 5;
     pub const DATA: u8 = 6;
     pub const BYE: u8 = 7;
+    pub const MURMUR: u8 = 8;
 }

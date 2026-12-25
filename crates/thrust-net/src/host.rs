@@ -40,6 +40,7 @@ pub trait Authority {
     fn step(&mut self, tick: u32);
     fn show(&mut self, player: u8, shot: &mut Shot);
     fn letter(&mut self, _player: u8, _bytes: &[u8]) {}
+    fn murmur(&mut self, _player: u8, _bytes: &[u8]) {}
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -129,6 +130,15 @@ impl<L: Link> Host<L> {
         let seat = self.seats.get_mut(usize::from(player)).and_then(Option::as_mut);
         let seat = seat.ok_or_else(|| Error::new("net.player", "no such player"))?;
         seat.line.write_letter(letter)
+    }
+
+    pub fn murmur(&mut self, player: u8, bytes: &[u8]) -> Result<()> {
+        let Some(seat) = self.seats.get_mut(usize::from(player)).and_then(Option::as_mut) else {
+            return Ok(());
+        };
+        seat.line.murmur(bytes, &mut self.packet)?;
+        seat.stats.sent_bytes += self.packet.len() as u64;
+        self.link.send(seat.address, &self.packet)
     }
 
     pub fn dismiss(&mut self, player: u8, game: &mut impl Authority) -> Result<()> {
@@ -278,7 +288,7 @@ impl<L: Link> Host<L> {
                 }
                 Ok(())
             }
-            kind::DATA | kind::BYE => {
+            kind::DATA | kind::BYE | kind::MURMUR => {
                 let Ok(session) = packet.u64() else {
                     return Ok(());
                 };
@@ -292,6 +302,8 @@ impl<L: Link> Host<L> {
                 if what == kind::BYE {
                     self.seats[player] = None;
                     game.leave(player as u8);
+                } else if what == kind::MURMUR {
+                    game.murmur(player as u8, packet.rest());
                 } else if let Some(seat) = &mut self.seats[player] {
                     let _ = seat.obey(now, self.tick, packet);
                 }

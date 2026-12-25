@@ -33,6 +33,7 @@ The agent protocol is optional here too. Headless mode does not depend on the `a
 Replication is the default and is built first, then prediction, lockstep and rollback. Unused models are not linked. All four exist, see `057-multiplayer.md` and `058-rollback.md`.
 
 - State is delta-compressed against the last acknowledged state, quantized, and filtered by relevance to each client.
+- Voice and other things that are worthless when late go as murmurs, `068-voice.md`.
 - Lockstep peers exchange state hashes. A mismatch ends the match with its tick.
 - Lockstep hides nothing from a modified client. Projects that need secrecy use an authoritative model.
 - Transport is behind a small interface, with unreliable and reliable channels, encryption and a loopback version for tests.

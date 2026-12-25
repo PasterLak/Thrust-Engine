@@ -14,7 +14,7 @@ glow.workspace = true
 
 [dev-dependencies]
 thrust-animation.workspace = true
-thrust-audio = { workspace = true, features = ["music"] }
+thrust-audio = { workspace = true, features = ["music", "voice"] }
 thrust-spatial.workspace = true
 thrust-ui = { workspace = true, features = ["window"] }
 

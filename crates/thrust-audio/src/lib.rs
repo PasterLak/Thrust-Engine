@@ -7,6 +7,8 @@ mod music;
 mod output;
 mod space;
 mod synth;
+#[cfg(feature = "voice")]
+mod voice;
 mod wave;
 
 pub use clip::{Clip, Playhead};
@@ -20,6 +22,8 @@ pub use space::{
     Space, Stream, Walls,
 };
 pub use synth::{Decay, Echo, Filter, Glide, Noise, Sine};
+#[cfg(feature = "voice")]
+pub use voice::{Gate, MOST_VOICE_BYTES, Microphone, Mouth, Speech, Talker, TalkerDesc, VoicePacket, speech};
 pub use wave::save_wav;
 
 pub type Frame = [f32; 2];

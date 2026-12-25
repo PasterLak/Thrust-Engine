@@ -1,5 +1,5 @@
 use crate::wire::{Reader, broken, put_varint};
-use crate::{MOST_LETTER_BYTES, PACKET_BYTES, kind};
+use crate::{MOST_LETTER_BYTES, MOST_MURMUR_BYTES, PACKET_BYTES, kind};
 use std::collections::VecDeque;
 use thrust_core::{Error, Result};
 
@@ -85,6 +85,17 @@ impl Line {
             });
             self.next_letter = self.next_letter.wrapping_add(1);
         }
+        Ok(())
+    }
+
+    pub fn murmur(&self, bytes: &[u8], out: &mut Vec<u8>) -> Result<()> {
+        if bytes.len() > MOST_MURMUR_BYTES {
+            return Err(Error::new("net.murmur", "a murmur must fit into one packet"));
+        }
+        out.clear();
+        out.push(kind::MURMUR);
+        out.extend(self.session.to_le_bytes());
+        out.extend(bytes);
         Ok(())
     }
 

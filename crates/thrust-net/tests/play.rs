@@ -119,6 +119,27 @@ fn letters_arrive_once_and_in_order() {
 }
 
 #[test]
+fn murmurs_are_quick_and_may_get_lost() {
+    let mut game = Match::new(BAD, 2, 40, HostDesc::default());
+    game.run(3.0);
+    for number in 0..200u8 {
+        assert!(game.guests[0].0.murmur(&[number; 80]).is_ok());
+        game.run(0.02);
+        for (player, bytes) in std::mem::take(&mut game.arena.murmurs) {
+            assert!(game.host.murmur(1 - player, &bytes).is_ok());
+        }
+    }
+    game.run(0.3);
+    assert!(game.guests[0].0.murmur(&[0; 1025]).is_err());
+    let heard = &game.guests[1].1.murmurs;
+    let mut known = [false; 200];
+    heard.iter().for_each(|bytes| known[usize::from(bytes[0])] = true);
+    let count = known.iter().filter(|known| **known).count();
+    assert!((165..198).contains(&count), "{count}");
+    assert!(heard.iter().all(|bytes| bytes.len() == 80) && game.guests[0].1.murmurs.is_empty());
+}
+
+#[test]
 fn players_come_and_go() {
     let desc = HostDesc {
         players: 2,
@@ -164,7 +185,7 @@ fn a_flood_of_rubbish_changes_nothing() {
         for _ in 0..5 {
             let count = random.index(PACKET_BYTES);
             packet[..count].fill_with(|| random.next_u64() as u8);
-            packet[0] = random.index(9) as u8;
+            packet[0] = random.index(10) as u8;
             let to = random.index(2) as u32;
             assert!(foe.send(to, &packet[..count]).is_ok());
         }
