@@ -86,6 +86,20 @@ mod udp {
             Ok(Self { socket })
         }
 
+        pub(crate) fn allow_broadcast(&self) -> Result<()> {
+            self.socket
+                .set_broadcast(true)
+                .map_err(Error::wrap("net.bind", "speak to the whole network"))
+        }
+
+        pub fn local_toward(&self, other: SocketAddr) -> Option<SocketAddr> {
+            let any = if other.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" };
+            let probe = UdpSocket::bind(any).ok()?;
+            probe.connect(other).ok()?;
+            let ip = probe.local_addr().ok()?.ip();
+            Some(SocketAddr::new(ip, self.address().ok()?.port()))
+        }
+
         pub fn address(&self) -> Result<SocketAddr> {
             self.socket
                 .local_addr()

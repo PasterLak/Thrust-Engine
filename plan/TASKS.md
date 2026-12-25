@@ -119,3 +119,4 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.85 | 057 | Multiplayer: snapshots, prediction and correction | Two programs stay in step at 100 ms delay and 5 % loss
 - [x] X.86 | 058 | Rollback and lockstep between players without a server | Two and four players stay the same with delay and loss, a difference is found
 - [x] X.87 | 059 | Encrypted packets | A match goes on while packets are repeated and changed, a false server gets no player
+- [x] X.88 | 060 | Rooms: players meet by a code, a list or in the local network | Direct ways through simulated routers, over the broker where there is none

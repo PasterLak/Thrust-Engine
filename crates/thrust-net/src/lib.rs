@@ -1,8 +1,13 @@
+mod broker;
 mod guest;
 mod host;
+#[cfg(not(target_family = "wasm"))]
+mod lan;
 mod line;
 mod link;
 mod peers;
+mod rendezvous;
+mod room;
 #[cfg(not(target_family = "wasm"))]
 mod seal;
 mod seat;
@@ -12,12 +17,17 @@ mod storm;
 mod tests;
 mod wire;
 
+pub use broker::{Broker, BrokerDesc, BrokerStats};
 pub use guest::{Forecast, Guest, GuestDesc, GuestState, GuestStats};
 pub use host::{Authority, Host, HostDesc, PlayerStats};
+#[cfg(not(target_family = "wasm"))]
+pub use lan::{LanBeacon, LanGame, LanSearch, Reach};
 #[cfg(not(target_family = "wasm"))]
 pub use link::UdpLink;
 pub use link::{Link, LoopLink, LoopNet};
 pub use peers::{MOST_SEATS, Peers, PeersDesc, PeersState, PeersStats, Rewind, Turn};
+pub use rendezvous::{Friend, Rendezvous, RoomDesc, RoomState, Way};
+pub use room::{Listing, MOST_INFO_BYTES, MOST_MEMBERS, RoomCode};
 #[cfg(not(target_family = "wasm"))]
 pub use seal::{HostKeys, Key, Sealed, Trust};
 pub use shot::{MOST_RECORD_BYTES, MOST_RECORDS, Quantum, Record, Shot};

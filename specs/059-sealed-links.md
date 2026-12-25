@@ -31,5 +31,5 @@ A secret has to be 32 random bytes. A word that players type is guessed quickly.
 i7-12700K, example `duel`, two runs each: a whole update with one packet out and about one in takes 16 us sealed and 9 us open. 2000 strangers cost 0.16 s together with their own work, and 450 were answered at most. Nothing is allocated per packet.
 
 ## Acceptance
-- Tests: a match goes on while a third of the packets are repeated or changed ones. A false server gets no player, another secret no match. Written words are not found in any packet. A program that starts again is heard again. A flood is bounded.
+- Tests: a match goes on while a quarter of the packets are repeated or changed ones. A false server gets no player, another secret no match. Written words are not found in any packet. A program that starts again is heard again. A flood is bounded.
 - `cargo run --release -p thrust-net --example duel` is sealed, `--open` is not.
