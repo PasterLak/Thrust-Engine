@@ -43,7 +43,7 @@ Every view provides jitter, unjittered matrices for the current and previous fra
 - After upscaling, contrast-adaptive sharpening (RCAS) runs with `Settings::sharpness`. 0 turns it off.
 
 ## Ray tracing
-- Static meshes: compacted bottom-level structures built once. Deforming meshes: refit, with periodic rebuild. Top level: rebuilt each frame, on async compute where available.
+- Static meshes: compacted bottom-level structures built once. Deforming meshes: refit, with periodic rebuild. Top level: rebuilt each frame, on the graphics queue (D110).
 - Ray query in compute comes first. Ray tracing pipelines are added when material variety makes them faster.
 - Order of features: shadows, ambient occlusion, reflections, direct lighting with reservoir resampling, global illumination, reference path tracer.
 - Global illumination has two tiers: resampled path tracing, and a radiance cache for weaker GPUs (`Settings::kept_bounce`). The cache holds the light that reaches cells of the world of 0.25 m and more. Most pixels only read it and trace no bounce ray, a new cell or one of twelve pixels traces one and refreshes it. Resampling and the cache exclude each other, resampling wins. ThrustVillage at 864x488 inside on an RTX 3060 Ti: the lighting pass takes 3.2 ms with the cache, 4.6 ms with one traced bounce and 5.5 ms with resampling. The error against the path tracer over six views is 14.2, 13.7 and 14.1 of 255.

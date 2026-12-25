@@ -79,7 +79,7 @@ Widens the range of projects:
 
 Performance and hardware reach:
 - [x] X.21 | 002, 004 | Opacity micromaps for leaves and other cutouts (measured and not built, D88) | Measured in ThrustVillage, kept only if faster
-- [ ] X.22 | 002, 003 | Async compute, first for acceleration structure builds | Measured in ThrustVillage, kept only if faster
+- [x] X.22 | 002, 003 | Async compute, first for acceleration structure builds | Measured in ThrustVillage, kept only if faster. Not worth it, see D110
 - [x] X.23 | 004 | Radiance cache as the cheap tier of global illumination | Faster than resampled tracing, error recorded against the path tracer
 - [x] X.24 | 004 | FSR and XeSS upscaler providers | Switch at run time, missing library falls back
 - [x] X.25 | 004 | Frame generation | Frame pacing and added latency measured

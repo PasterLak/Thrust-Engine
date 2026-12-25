@@ -37,7 +37,7 @@ Images that live longer than a frame belong to the caller, which swaps two of th
 `Graph::describe` writes JSON: levels, passes, usages in every barrier, and the place of every transient image.
 
 ## Not built yet
-Asynchronous compute, recording on several threads, plugin stages. They need no change of declarations.
+Recording on several threads, plugin stages. They need no change of declarations. Asynchronous compute was measured and left out (D110).
 
 ## Acceptance
 - A unit-tested compiler that needs no GPU.

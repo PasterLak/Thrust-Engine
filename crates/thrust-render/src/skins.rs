@@ -16,6 +16,7 @@ const MORPH_BYTES: usize = 8;
 const GROUP: u32 = 64;
 const SETTLING: u8 = 2;
 const FRESH: u32 = 1 << 31;
+const REBUILT_A_FRAME: u32 = 12_000;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -46,6 +47,7 @@ struct Member {
     offset: u64,
     blas: BlasId,
     geometry: u32,
+    triangles: u32,
     stale: u8,
     fresh: bool,
 }
@@ -81,8 +83,19 @@ pub(crate) struct Actors {
     scratch: Vec<u8>,
     pub jobs: Vec<Job>,
     pub refits: Vec<BlasId>,
+    sizes: Vec<u32>,
     pub rebuild: Option<BlasId>,
     turn: usize,
+    saved: u32,
+}
+
+fn affords(saved: &mut u32, triangles: u32) -> bool {
+    *saved += REBUILT_A_FRAME;
+    let ready = *saved >= triangles;
+    if ready {
+        *saved = (*saved - triangles).min(REBUILT_A_FRAME);
+    }
+    ready
 }
 
 pub(crate) fn skins_by_mesh(desc: &SceneDesc) -> Result<HashMap<usize, usize>> {
@@ -226,6 +239,7 @@ impl Cast {
                 offset,
                 blas,
                 geometry: waiting.first_geometry,
+                triangles: waiting.shapes.iter().map(|shape| shape.index_count / 3).sum(),
                 stale: SETTLING,
                 fresh: false,
             });
@@ -261,8 +275,10 @@ impl Cast {
             scratch: Vec::with_capacity(largest),
             jobs: Vec::with_capacity(record),
             refits: Vec::with_capacity(members.len()),
+            sizes: Vec::with_capacity(members.len()),
             rebuild: None,
             turn: 0,
+            saved: 0,
             counts,
             members,
         })
@@ -308,6 +324,7 @@ impl Actors {
     pub fn upload(&mut self, gpu: &mut Gpu) -> Result<()> {
         self.jobs.clear();
         self.refits.clear();
+        self.sizes.clear();
         self.rebuild = None;
         let buffer = self.buffers[gpu.frame_slot()];
         for member in &mut self.members {
@@ -340,13 +357,31 @@ impl Actors {
             }));
             if member.stale == SETTLING {
                 self.refits.push(member.blas);
+                self.sizes.push(member.triangles);
             }
             member.stale -= 1;
         }
-        if !self.refits.is_empty() {
-            self.turn = (self.turn + 1) % self.refits.len();
-            self.rebuild = Some(self.refits.swap_remove(self.turn));
+        let next = self.turn % self.refits.len().max(1);
+        let size = self.sizes.get(next).copied();
+        if size.is_some_and(|size| affords(&mut self.saved, size)) {
+            self.turn = next + 1;
+            self.rebuild = Some(self.refits.swap_remove(next));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn large_bodies_are_built_again_less_often() {
+        let count = |triangles: u32| {
+            let mut saved = 0;
+            (0..1000).filter(|_| affords(&mut saved, triangles)).count()
+        };
+        assert_eq!(count(3000), 1000);
+        assert_eq!(count(REBUILT_A_FRAME * 8), 125);
     }
 }

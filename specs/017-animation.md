@@ -51,7 +51,7 @@ Measured on an i7-12700K for a person of 13 joints: player with two clips 0.5 us
 ## Rendering
 - `SceneDesc::skins` names a mesh and gives influences and morph targets per part. Each instance of such a mesh becomes an actor with its own deformed vertices, geometry records and acceleration structure. Rest vertices, influences, morphs and indices are shared.
 - `Renderer::actor(instance)` returns the matrices and morph weights to fill. The instance itself moves by `Motion::Guided`.
-- The GPU blends in one pass, keeps the last positions for motion vectors, and refits the structures. One changed actor per frame is rebuilt instead, in turn, so quality does not decay.
+- The GPU blends in one pass, keeps the last positions for motion vectors, and refits the structures. Changed actors are rebuilt instead in turn, so quality does not decay: at most one a frame, and on average 12 000 triangles a frame, so a body of 96 000 triangles is built every eighth. That saves 0.3 to 0.4 ms a frame in ThrustVillage.
 - An actor whose pose did not change costs nothing: no upload, no dispatch, no refit.
 - Actors are always traced, never drawn by the raster path. Their reach is 3 times the radius of the rest pose.
 
