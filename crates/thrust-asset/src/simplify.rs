@@ -1,7 +1,14 @@
 use crate::Mesh;
+#[cfg(target_family = "wasm")]
+use crate::without_meshopt as meshopt;
 use thrust_core::Random;
 
 pub(crate) fn compact(mesh: &Mesh, indices: &[u32]) -> Mesh {
+    compact_from(mesh, indices).0
+}
+
+pub(crate) fn compact_from(mesh: &Mesh, indices: &[u32]) -> (Mesh, Vec<u32>) {
+    let mut sources = Vec::new();
     let mut remap = vec![u32::MAX; mesh.vertices.len()];
     let mut result = Mesh {
         vertices: Vec::new(),
@@ -12,10 +19,11 @@ pub(crate) fn compact(mesh: &Mesh, indices: &[u32]) -> Mesh {
         if *slot == u32::MAX {
             *slot = result.vertices.len() as u32;
             result.vertices.push(mesh.vertices[*index as usize]);
+            sources.push(*index);
         }
         result.indices.push(*slot);
     }
-    result
+    (result, sources)
 }
 
 pub fn simplify_surface(mesh: &Mesh, error: f32) -> Mesh {

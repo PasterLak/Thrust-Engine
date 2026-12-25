@@ -1,5 +1,13 @@
 use crate::Key;
-use winit::keyboard::KeyCode;
+use winit::event::KeyEvent;
+use winit::keyboard::{KeyCode, NamedKey, PhysicalKey};
+
+pub(crate) fn physical_key(event: &KeyEvent) -> PhysicalKey {
+    if cfg!(target_os = "android") && event.logical_key == NamedKey::BrowserBack {
+        return PhysicalKey::Code(KeyCode::Escape);
+    }
+    event.physical_key
+}
 
 pub(crate) fn map_key(code: KeyCode) -> Option<Key> {
     Some(match code {

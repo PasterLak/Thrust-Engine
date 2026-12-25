@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 use thrust_asset::{AssetStore, Mesh, save_png};
-use thrust_core::math::Vec3;
+use thrust_core::math::{Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Gpu, GpuConfig};
 use thrust_render::{
@@ -208,5 +208,31 @@ pub fn colored(color: [f32; 3], roughness: f32) -> Material {
         color,
         roughness,
         ..Material::default()
+    }
+}
+
+pub fn cube(material: usize) -> SceneMesh {
+    let mut mesh = Mesh::default();
+    for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
+        for normal in [axis, -axis] {
+            let side = vec3(axis.y, axis.z, axis.x);
+            let (u, v) = (side, normal.cross(side));
+            let corner = |a: f32, b: f32| ((normal + u * a + v * b) * 0.5).to_array();
+            let corners = [
+                corner(-1.0, -1.0),
+                corner(1.0, -1.0),
+                corner(1.0, 1.0),
+                corner(-1.0, 1.0),
+            ];
+            mesh.quad(
+                corners,
+                [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+                normal.to_array(),
+            );
+        }
+    }
+    SceneMesh {
+        parts: vec![(material, mesh)],
+        flexible: false,
     }
 }

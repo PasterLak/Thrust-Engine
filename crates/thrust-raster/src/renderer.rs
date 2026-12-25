@@ -4,6 +4,7 @@ use crate::actors::Actor;
 use crate::backend::{Backend, Limits};
 use crate::boards::Boards;
 use crate::cascades::Shadows;
+use crate::crowd::Crowd;
 use crate::frame::FrameCopy;
 use crate::globes::Globes;
 use crate::lamp_shadows::LampShadows;
@@ -137,6 +138,16 @@ impl<B: Backend> Renderer<B> {
         });
         self.probe.forget();
         Ok(self.scene.insert(scene).stats)
+    }
+
+    pub fn coding(&self) -> TextureCoding {
+        self.device.limits().coding
+    }
+
+    pub fn refresh_texture(&mut self, store: &AssetStore, index: usize) -> Result<bool> {
+        self.device.make_current()?;
+        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
+        scene.materials.refresh(&self.device, store, &self.quality, index)
     }
 
     pub fn change_quality(&mut self, quality: Quality) -> Result<()> {
@@ -280,6 +291,14 @@ impl<B: Backend> Renderer<B> {
 
     pub fn actor(&mut self, instance: usize) -> Option<Actor<'_>> {
         self.scene.as_mut()?.actor(instance)
+    }
+
+    pub fn guise(&mut self, guise: usize, _fresh: bool) -> Option<Actor<'_>> {
+        self.scene.as_mut()?.actors.guise(guise)
+    }
+
+    pub fn crowd(&mut self) -> Option<Crowd<'_, B>> {
+        self.scene.as_mut().map(Crowd::new)
     }
 
     pub fn pose(&mut self, mesh: usize, part: usize) -> Option<&mut [Vertex]> {

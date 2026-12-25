@@ -10,11 +10,13 @@ mod texture;
 pub use backend::OpenGl;
 pub use canvas::GlCanvas;
 pub use thrust_raster::{
-    Actor, Beam, Board, Burst, Decal, Environment, Eyes, FrameStats, Globe, Ground, GroundLook, Haze, Impact,
-    Instance, Lamp, LightSource, Material, MaterialFlags, MemoryUse, Motion, Overlay, ParticleKind,
-    ParticleRoom, ParticleShape, Quality, Relief, RendererConfig, Ring, Room, Rough, SceneDesc, SceneMesh,
-    SceneRoom, SceneStats, Skin, SkinPart, Space, Studio, SurfaceShader, View, Visibility,
+    Actor, Beam, Board, Burst, Decal, Environment, Eyes, FrameStats, Globe, Ground, GroundLook, GuiseRoom,
+    Haze, Impact, Instance, Lamp, LightSource, Material, MaterialFlags, MemoryUse, Motion, Overlay,
+    ParticleKind, ParticleRoom, ParticleShape, Quality, Relief, RendererConfig, Ring, Room, Rough, SceneDesc,
+    SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Space, Studio, SurfaceShader, View, Visibility,
+    cook_textures,
 };
 
 pub type Painter = thrust_raster::Painter<GlCanvas>;
+pub type Crowd<'a> = thrust_raster::Crowd<'a, OpenGl>;
 pub type Renderer = thrust_raster::Renderer<OpenGl>;

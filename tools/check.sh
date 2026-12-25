@@ -12,4 +12,8 @@ if [[ $# -gt 0 ]]; then
 fi
 run_step fmt '^Diff in|^error' cargo fmt --all --check || status=1
 run_step clippy '(error|warning)(\[|:)' cargo clippy -q "${scope[@]}" --all-targets --message-format short -- -D warnings || status=1
+web=wasm32-unknown-unknown
+if [[ $# -eq 0 ]] && rustup target list --installed 2>/dev/null | grep -q "$web"; then
+  run_step web '(error|warning)(\[|:)' cargo clippy -q --target "$web" -p thrust-gl --example browser --message-format short -- -D warnings || status=1
+fi
 exit "$status"

@@ -56,6 +56,11 @@ expect "gpu passes the exit code" 7 bash tools/gpu.sh share bash -c "exit 7"
 expect "gpu usage" 1 bash tools/gpu.sh play
 expect "gpu queue is empty" 0 test -z "$(bash tools/gpu.sh list)"
 
+expect "android usage" 1 bash tools/android.sh build thrust-gl
+
+for script in tools/lib/*.sh; do
+  expect "syntax of $script" 0 bash -n "$script"
+done
 for script in tools/*.sh; do
   expect "syntax of $script" 0 bash -n "$script"
   expect "$script is registered" 0 grep -q "^$(basename "$script")" tools/index.tsv

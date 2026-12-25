@@ -17,7 +17,7 @@
 | 012 | 012-spatial.md | octree, BVH, spatial hash, k-d tree, broad phase |
 | 013 | 013-living-scene.md | terrain detail, cloth, water, settings, DLSS and neural rendering |
 | 014 | 014-studio.md | plain backgrounds, unlit and special materials, drifting dots, extra keys |
-| 017 | 017-animation.md | skeletons, morph targets, players, inverse kinematics, ragdolls, GPU skinning |
+| 017 | 017-animation.md | skeletons, morph targets, players, inverse kinematics, ragdolls, GPU skinning, compressed clips, crowds |
 | 018 | 018-dynamic-scene.md | adding and removing meshes, materials and instances at run time |
 | 019 | 019-lamps.md | point, spot, panel and profile lamps, shining meshes, lamp tree |
 | 020 | 020-particles.md | GPU particles: kinds, bursts, impact, drawing |
@@ -31,7 +31,7 @@
 | 028 | 028-panes.md | split screen, maps with an orthographic lens, camera pictures on materials |
 | 029 | 029-sheet.md | sprites, shapes and text over the picture, drawn on the GPU |
 | 030 | 030-hair.md | hair, fur and wool made of strands |
-| 031 | 031-large-worlds.md | worlds without edges: exact places, shifting origin, true size planets as a draft |
+| 031 | 031-large-worlds.md | worlds without edges: exact places, shifting origin, true size planets, landing |
 | 032 | 032-character.md | third-person person: movement, camera, live animation, falling, mannequin |
 | 033 | 033-direct-light.md | cheap picture without rays, shadow maps, single ray effects on top |
 | 034 | 034-strategy-worlds.md | painted models, blended ground, tints, shroud, ruts |
@@ -39,7 +39,9 @@
 | 037 | 037-spatial-audio.md | sound around the head, walls, doors, echo, voices |
 | 038 | 038-vendor-upscalers.md | FSR and XeSS: libraries, inputs, render sizes, measured cost |
 | 039 | 039-pacing.md | low latency, frame limit, frame generation |
-| 040 | 040-rooms.md | closed rooms at night: finishes, torch, lamp shadow maps |
+| 040 | 040-android.md | Android: entry, life cycle, package script, emulator, tile-based GPUs |
+| 041 | 041-web.md | programs in a browser: WebAssembly, WebGL 2, downloads, packs, what is missing |
+| 042 | 042-rooms.md | closed rooms at night: finishes, torch, lamp shadow maps |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

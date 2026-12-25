@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en" data-thrust="loading">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Thrust</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1014; color: #c9d1d9; font: 15px system-ui, sans-serif }
+  canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; user-select: none }
+  output { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 2em; pointer-events: none }
+  [data-thrust="shown"] output { display: none }
+  [data-thrust="failed"] output { background: #0d1014 }
+</style>
+<link rel="modulepreload" href="program.js">
+<canvas id="thrust" tabindex="0"></canvas>
+<output>Loading</output>
+<script type="module" src="boot.js"></script>
+</html>

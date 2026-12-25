@@ -111,7 +111,7 @@ float cloudShadow(Frame* frame, float3 position) {
     float level = CLOUD_BASE + 0.35;
     float2 p = anchored(position).xz * 0.001 + toward.xz / max(toward.y, 0.12) * level + cloudDrift(frame, frame->time);
     float body = cloudBody(frame, float3(p.x, level, p.y), cloudWeather(frame, p, frame->cloudCover), 0.175);
-    return lerp(1.0, 0.3, smoothstep(0.02, 0.45, body) * (1.0 - frame->rain * 0.8));
+    return lerp(1.0, 0.3, smoothstep(0.02, 0.45, body) * (1.0 - frame->rain * 0.8) * frame->air);
 }
 
 float2 encodeSky(float3 d) {
@@ -140,7 +140,7 @@ float3 skyRadiance(Frame* frame, float3 direction, float lod) {
     if (frame->backdrop != NO_TEXTURE) return backdropLight(frame, direction, lod);
     float3 sky = textures[frame->sky].SampleLevel(samplers[1], encodeSky(direction), lod > 0.0 ? lod + 1.585 : 0.0).rgb;
     float below = saturate(-direction.y * 6.0);
-    return lerp(sky, sky * float3(0.30, 0.28, 0.24), below);
+    return lerp(sky, sky * float3(0.30, 0.28, 0.24), below) * frame->air;
 }
 
 float3 skyAmbient(Frame* frame, float3 normal) {
@@ -150,6 +150,8 @@ float3 skyAmbient(Frame* frame, float3 normal) {
     return skyRadiance(frame, float3(bent.x, max(bent.y, 0.1), bent.z), 7.0) * lerp(0.35, 1.0, open);
 }
 
+#include "globes.slang"
+
 float3 celestial(Frame* frame, float3 direction, bool discs) {
     if (STUDIO) return frame->studioSky;
     float3 color = skyRadiance(frame, direction, 0.0);
@@ -157,21 +159,27 @@ float3 celestial(Frame* frame, float3 direction, bool discs) {
         float away = length(direction - frame->sunDirection) * 2.0 / frame->lightAngle;
         return discs ? color + smoothstep(1.05, 0.95, away) * frame->lightColor * 60.0 : color;
     }
-    if (direction.y < 0.0) return color;
-    float veil = textures[frame->sky].SampleLevel(samplers[1], encodeSky(direction), 0.0).a;
-    float dark = smoothstep(0.05, -0.18, frame->sunDirection.y);
+    bool space = frame->globeCount > 0;
+    if (direction.y < 0.0 && !space) return color;
+    float vacuum = 1.0 - frame->air;
+    float veil = direction.y < 0.0 ? 1.0 : textures[frame->sky].SampleLevel(samplers[1], encodeSky(direction), 0.0).a;
+    veil = lerp(veil, 1.0, vacuum);
+    float4 far = float4(0.0);
+    if (space) far = globesAlong(frame, direction, discs) * veil;
+    color *= 1.0 - far.a;
+    float dark = max(smoothstep(0.05, -0.18, frame->sunDirection.y), vacuum) * (1.0 - far.a);
     if (dark > 0.0) {
-        float2 grid = encodeSky(direction) * 420.0;
+        float2 grid = encodeSky(float3(direction.x, abs(direction.y), direction.z)) * 420.0 + (direction.y < 0.0 ? 500.0 : 0.0);
         float2 cell = floor(grid);
         float seed = hash21(cell);
         if (seed > 0.985) {
             float2 center = float2(hash21(cell + 7.1), hash21(cell + 3.7)) * 0.6 + 0.2;
             float falloff = saturate(1.0 - length(grid - cell - center) * 3.5);
             float twinkle = 0.75 + 0.25 * sin(frame->time * 3.0 + seed * 9000.0);
-            color += falloff * falloff * twinkle * (seed - 0.985) * 9.0 * dark * veil * saturate(direction.y * 6.0);
+            color += falloff * falloff * twinkle * (seed - 0.985) * 9.0 * dark * veil * lerp(saturate(direction.y * 6.0), 30.0, vacuum);
         }
         float moon = dot(direction, frame->moonDirection);
-        if (moon > 0.95) {
+        if (moon > 0.95 && !space) {
             float away = sqrt(max(2.0 - 2.0 * moon, 0.0));
             float disc = smoothstep(0.01555, 0.0149, away);
             float3 across, upward;
@@ -184,11 +192,11 @@ float3 celestial(Frame* frame, float3 direction, bool discs) {
             color += scatter * lerp(0.35, 1.0, veil) * dark * (1.0 - disc) * float3(0.75, 0.85, 1.0);
         }
     }
-    if (discs && frame->sunDirection.y > -0.02) {
+    if (discs && frame->sunDirection.y > -0.02 && !space) {
         float sun = smoothstep(0.99996, 0.99998, dot(direction, frame->sunDirection));
         color += sun * frame->lightColor * 60.0 * veil * (1.0 - frame->night);
     }
-    return color;
+    return color + far.rgb;
 }
 
 #endif

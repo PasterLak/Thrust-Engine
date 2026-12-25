@@ -1,5 +1,7 @@
 #include "common.slang"
 
+static const float VACUUM_EXPOSURE = 0.24;
+
 float measured(Frame* frame) {
     float sum = 0.0;
     float weight = 0.0;
@@ -14,6 +16,7 @@ float measured(Frame* frame) {
     }
     float average = exp2(sum / weight);
     float target = clamp(0.4 * (1.0 + (0.7 + 0.8 * frame->rain) * frame->night) * pow(average, -0.72), 0.12, 20.0);
+    if (frame->globeCount > 0) target = pow(target, frame->air) * pow(VACUUM_EXPOSURE, 1.0 - frame->air);
     if (STUDIO) target = frame->studioExposure;
     float current = STUDIO ? target : frame->exposure[0];
     float rate = frame->reset != 0 ? 1.0 : 1.0 - exp(-frame->delta * 2.5);

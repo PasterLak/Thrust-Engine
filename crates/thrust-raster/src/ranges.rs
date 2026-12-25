@@ -35,6 +35,9 @@ impl Ranges {
     }
 }
 
+const INDEX_BITS: u32 = if usize::BITS > 32 { 32 } else { 20 };
+const NEWEST: u32 = (usize::MAX >> INDEX_BITS) as u32;
+
 pub(crate) struct Slots {
     first: usize,
     generations: Vec<u32>,
@@ -64,19 +67,19 @@ impl Slots {
             }
             None => return None,
         };
-        self.generations[slot] = self.generations[slot].wrapping_add(1).max(1);
+        self.generations[slot] = (self.generations[slot].wrapping_add(1) & NEWEST).max(1);
         self.used[slot] = true;
         let index = self.first + slot;
-        Some((index, index | (self.generations[slot] as usize) << 32))
+        Some((index, index | (self.generations[slot] as usize) << INDEX_BITS))
     }
 
     pub fn find(&self, id: usize) -> Option<usize> {
-        let index = id & 0xffff_ffff;
+        let index = id & (usize::MAX >> (usize::BITS - INDEX_BITS));
         if index < self.first {
-            return (id >> 32 == 0).then_some(index);
+            return (id >> INDEX_BITS == 0).then_some(index);
         }
         let slot = index - self.first;
-        let known = self.generations.get(slot).copied()? as usize == id >> 32;
+        let known = self.generations.get(slot).copied()? as usize == id >> INDEX_BITS;
         (known && self.used[slot]).then_some(index)
     }
 

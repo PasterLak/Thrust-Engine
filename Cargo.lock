@@ -2420,10 +2420,12 @@ dependencies = [
  "thrust-asset",
  "thrust-core",
  "thrust-gl",
+ "thrust-gpu",
  "thrust-navigation",
  "thrust-physics",
  "thrust-platform",
  "thrust-reflect",
+ "thrust-render",
  "thrust-scene",
 ]
 
@@ -2450,6 +2452,7 @@ dependencies = [
  "glow",
  "thrust-animation",
  "thrust-asset",
+ "thrust-audio",
  "thrust-core",
  "thrust-gpu",
  "thrust-platform",
@@ -2549,6 +2552,7 @@ version = "0.1.0"
 dependencies = [
  "gilrs",
  "glutin",
+ "js-sys",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-core-foundation",
@@ -2559,6 +2563,10 @@ dependencies = [
  "objc2-ui-kit 0.3.2",
  "raw-window-handle",
  "thrust-core",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "web-time",
  "winit",
 ]
 

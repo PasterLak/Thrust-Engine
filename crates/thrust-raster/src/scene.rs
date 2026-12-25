@@ -1,5 +1,6 @@
 use crate::actors::{Actor, Actors, Rest};
 use crate::backend::{Backend, BufferKind, BufferUse, Filter, Pixels, TextureLayout};
+use crate::crowd::Members;
 use crate::decals::Decals;
 use crate::floors::{Bounds, Floors, UNIT, still};
 use crate::lamps::Lamps;
@@ -31,6 +32,8 @@ pub(crate) struct Scene<B: Backend> {
     pub decals: Decals,
     pub particles: Particles<B>,
     pub visible: Vec<B::Buffer>,
+    pub members: Members,
+    pub own_meshes: usize,
     material_slots: Slots,
     mesh_slots: Slots,
     instance_slots: Slots,
@@ -54,9 +57,10 @@ impl<B: Backend> Scene<B> {
         let materials = Materials::new(device, &desc.materials, desc.room.materials, store, quality)?;
         let meshes = Meshes::new(device, desc, &materials, &rest)?;
         let limit = desc.instances.len() + desc.room.instances;
+        let most = limit + desc.crowd;
         let mut visible = Vec::new();
         for _ in 0..COPIES {
-            visible.push(device.buffer(BufferKind::Vertices, limit * views * 4, BufferUse::PerFrame)?);
+            visible.push(device.buffer(BufferKind::Vertices, most * views * 4, BufferUse::PerFrame)?);
         }
         let triangles =
             |mesh: &SceneMesh| -> usize { mesh.parts.iter().map(|(_, part)| part.triangle_count()).sum() };
@@ -83,7 +87,7 @@ impl<B: Backend> Scene<B> {
                 instances: desc.instances.len(),
                 textures: materials.texture_count(),
             },
-            world: World::new(device, limit, meshes.shapes.len(), views, quality.studio)?,
+            world: World::new(device, most, meshes.shapes.len(), views, quality.studio)?,
             actors: Actors::new(device, desc, &rest)?,
             lamps: Lamps::new(&desc.lights, &desc.lamps, quality.lamps_per_cell),
             material_slots: Slots::new(desc.materials.len(), desc.room.materials),
@@ -107,6 +111,8 @@ impl<B: Backend> Scene<B> {
             materials,
             meshes,
             visible,
+            members: Members::new(limit, desc.crowd),
+            own_meshes: desc.meshes.len(),
         };
         for (index, instance) in desc.instances.iter().enumerate() {
             if instance.mesh >= desc.meshes.len() {

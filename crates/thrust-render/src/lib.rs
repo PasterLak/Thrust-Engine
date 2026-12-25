@@ -5,6 +5,7 @@ mod crowd;
 mod decals;
 mod frame;
 mod geometry;
+mod globes;
 mod guides;
 mod hidden;
 mod interior;
@@ -53,9 +54,9 @@ pub use renderer::{
 pub use ripples::{MOST_STIRRERS, Stirrer};
 pub use ruts::{Rut, Ruts, RutsDesc};
 pub use scene::{
-    Beam, Board, Burst, Canvas, Decal, Haze, Impact, Instance, Interior, Lamp, LightSource, Material,
-    MaterialFlags, Motion, Panel, ParticleKind, ParticleRoom, ParticleShape, Picture, Room, SceneDesc,
-    SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Spot, Studio, View, Visibility,
+    Beam, Board, Burst, Canvas, Decal, Globe, GuiseRoom, Haze, Impact, Instance, Interior, Lamp, LightSource,
+    Material, MaterialFlags, Motion, Panel, ParticleKind, ParticleRoom, ParticleShape, Picture, Ring, Room,
+    SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Space, Spot, Studio, View, Visibility,
 };
 pub use settings::{Lighting, PictureFilter, Settings, Shadows, Upscaler};
 pub use sheet::{MAX_MARKS, Shape, Sheet, Sprite, Style};

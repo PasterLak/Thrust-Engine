@@ -47,13 +47,45 @@ Measured on an i7-12700K for a person of 13 joints: player with two clips 0.5 us
 
 Measured on an RTX 3060 Ti at 1280x720, 100 actors with 24 bones and 6144 triangles each: 0.91 ms of GPU time (deform 0.07, refit 0.55, rebuild 0.30) and 0.9 ms of CPU time while all move, nothing while all rest.
 
+## Compressed clips
+`PackedClip::new` packs a clip for a skeleton and a `Shell`, the boxes of skin around each joint, within an error limit in metres at the skin.
+- Each track is resampled at even steps with the fewest keys that keep the limit, so sampling finds its keys without a search. A joint gets the share of the limit that its depth allows, parents first, and its error counts for everything that hangs on it.
+- A rotation takes 48 bits, places and scales take 16 bits for each axis within the range of the track, a still track one value.
+- `PackedClip::error` is the greatest distance between the skin of both clips at 120 moments per second and at every key. A clip that jumps cannot keep a small limit and is refused.
+- `Player`, `Pose::sample` and `Troupe` take both kinds of clip (`Footage`).
+
+## Crowds
+`Troupe` decides who wears which body, `guises` in the renderers are the bodies. The program owns places and acts, the troupe owns poses. Neither knows the other.
+- A guise is a slot with its own matrices, deformed vertices and acceleration structure. Any number of characters wear one. `SceneDesc::guises` gives the count for each skinned mesh, `Renderer::guise(slot, fresh)` its matrices, `Crowd::wear(member, slot, ..)` puts it on a member of `SceneDesc::crowd`. Only guises that got a new pose are sent, deformed and refitted.
+- An `Act` is a looped clip with a speed. All poses of an act run on `TroupeDesc::phases` even phases of one clock. A character keeps its phase, near or far, so a change between its own pose and the shared one shows the same moment.
+- The first `Grade` holds own poses for the nearest characters in view, at most `TroupeDesc::own`. A callback may change such a pose (gaze, feet on the ground). The change fades in and out over `TroupeDesc::fade`, and the guise is given back only when nothing of it is left.
+- Every further grade has one guise for each act and phase, a coarser mesh with fewer bones (`thrust_asset::reduce_rig`), and `every`, the frames between two poses. Guises nobody wears cost nothing.
+- A change of act takes an own pose for the length of the fade. Without a free one it waits up to one fade, then cuts.
+- Characters out of view keep a shared pose for shadows and reflections up to `TroupeDesc::unseen`, beyond it they are not drawn.
+- A grade begins where its error is below a pixel: distance = error / (field of view / rows of pixels).
+- In the example the change of grade at 12, 28 and 80 m alters fewer pixels of a body than one frame of walking does, or as many.
+- All memory is taken when the troupe and the scene are made. Limits: members, own poses, phases x acts for each further grade.
+
+Example `crowds`, a mannequin of 17 bones and 36 184 triangles, 32 own poses, 24 phases, 3 acts, grades with 36 184, 2076, 910 and 445 triangles up to 12, 28, 80 and 260 m. RTX 3060 Ti and i7-12700K, 1280x720, medians of 180 frames. No heap allocation in them.
+
+| `thrust-render` | Animation CPU | Renderer CPU | GPU | Skin, refit and rebuild | Memory |
+|---|---:|---:|---:|---:|---:|
+| Empty | - | - | - | - | 365 MB |
+| 1000, each an actor of its own | 0.76 ms | 2.10 ms | 47.35 ms | 42.4 ms | 4815 MB |
+| 1000 in a troupe | 0.10 ms | 0.33 ms | 6.14 ms | 1.8 ms | 719 MB |
+| 5000 in a troupe | 0.21 ms | 0.43 ms | 6.29 ms | 1.9 ms | 719 MB |
+
+With OpenGL the processor waits for the graphics card in these frames, so only the time on the card says something: 25.3 ms for 1000 actors of their own, 2.4 ms in a troupe, 3.8 ms for 5000, 82 MB in all.
+
+Three clips of the mannequin shrink from 39 564 to 6744 bytes with 1.5 mm of error at the skin, to 3138 bytes with 28 mm for the last grade. For 13 joints a sample takes 0.41 us instead of 0.45 us (`cost_of_a_sample`).
+
 ## Limits
 - Normals use the blended matrix, which is exact only without uneven scaling.
-- No level of detail and no shared poses for crowds yet.
-- Clips are not compressed.
+- Crowds: acts loop, falls and other single moves need an own pose from the callback or an instance of its own. The raster renderers ignore the tint of a member.
 
 ## Acceptance
 - A pose on the GPU matches the same pose computed on the CPU.
 - 100 moving actors within a measured budget (`cargo run --release -p thrust-render --example actors`).
 - A walk on steps, a reaching arm, a blow, a fall and getting up look right (`cargo run --release -p thrust-render --example people`).
+- A crowd of 1000 and 5000 within a measured budget, no jump between own and shared poses (`cargo run --release -p thrust-character --example crowds`).
 - No validation messages.

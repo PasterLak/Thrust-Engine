@@ -14,8 +14,15 @@ glow.workspace = true
 
 [dev-dependencies]
 thrust-animation.workspace = true
+thrust-audio.workspace = true
+
+[target.'cfg(not(any(target_family = "wasm", target_os = "android")))'.dev-dependencies]
 thrust-gpu.workspace = true
 thrust-render.workspace = true
+
+[[example]]
+name = "phone"
+crate-type = ["cdylib"]
 
 [lints]
 workspace = true

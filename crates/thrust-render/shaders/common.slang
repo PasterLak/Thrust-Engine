@@ -380,6 +380,18 @@ struct SkinRecord {
     uint padding[3];
 };
 
+struct Globes {
+    float4 ways[16];
+    float4 sizes[16];
+    float4 grounds[16];
+    float4 seconds[16];
+    float4 glows[16];
+    float4 airs[16];
+    float4 turns[16];
+    float4 suns[16];
+    float4 rings[16];
+};
+
 struct Shroud {
     float2 origin;
     float2 inverse;
@@ -633,7 +645,7 @@ struct Frame {
     float2 backdropTurn;
     float backdropStrength;
     uint bloom;
-    uint backdropSpare[2];
+    Globes* globes;
     float4 watchers[3];
     uint pane;
     uint parallel;
@@ -647,9 +659,9 @@ struct Frame {
     float rainbow;
     float autumn;
     float3 home;
-    uint homeSpare;
+    float air;
     float3 anchor;
-    uint anchorSpare;
+    uint globeCount;
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;

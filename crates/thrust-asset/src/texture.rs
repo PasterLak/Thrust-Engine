@@ -94,7 +94,7 @@ pub fn load_texture(job: &TextureJob, store: &AssetStore, limit: u32) -> Result<
     load_texture_as(job, store, limit, TextureCoding::Bc)
 }
 
-fn settings(job: &TextureJob, coding: TextureCoding) -> String {
+pub(crate) fn settings(job: &TextureJob, coding: TextureCoding) -> String {
     match coding {
         TextureCoding::Bc => format!("{:?}", job.kind),
         _ => format!("{:?} {coding:?}", job.kind),
@@ -138,6 +138,17 @@ pub fn load_texture_as(
         mips: mips - first,
         data,
     })
+}
+
+pub(crate) fn cooked_texture(
+    job: &TextureJob,
+    store: &AssetStore,
+    limit: u32,
+    coding: TextureCoding,
+) -> Result<Vec<u8>> {
+    let texture = load_texture_as(job, store, limit, coding)?;
+    let header = [texture.size[0], texture.size[1], texture.mips];
+    Ok([bytemuck::cast_slice(&header), &texture.data].concat())
 }
 
 pub(crate) fn alpha_path(albedo: &Path) -> PathBuf {

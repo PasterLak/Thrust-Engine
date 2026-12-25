@@ -2,8 +2,11 @@
 
 mod drawing;
 mod images;
+mod programs;
+mod tiles;
 
 use glow::HasContext;
+pub(crate) use programs::Program;
 use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -31,7 +34,11 @@ const SAMPLERS: [&str; 15] = [
     "lampShadowMap",
     "farShadeMap",
 ];
-const TIMERS: usize = 4;
+const WEB: bool = cfg!(target_family = "wasm");
+const TIMERS: usize = if WEB { 8 } else { 4 };
+const WHOLE_NUMBERS: [u32; 2] = [3, 4];
+const UNMASKED_RENDERER: u32 = 0x9246;
+const TIMER_EXTENSIONS: [&str; 2] = ["GL_EXT_disjoint_timer_query", "EXT_disjoint_timer_query_webgl2"];
 const SHOWN_MESSAGES: u32 = 20;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -63,29 +70,14 @@ pub(crate) enum Unit {
 }
 
 pub struct Buffer {
-    raw: glow::NativeBuffer,
+    raw: glow::Buffer,
     target: u32,
     size: usize,
 }
 
-pub(crate) struct Program {
-    raw: glow::NativeProgram,
-    cascade: Option<glow::NativeUniformLocation>,
-    morphs: Option<glow::NativeUniformLocation>,
-    texel: Option<glow::NativeUniformLocation>,
-    board: Option<glow::NativeUniformLocation>,
-    lens: Option<glow::NativeUniformLocation>,
-    paint: Option<glow::NativeUniformLocation>,
-}
-
-pub(crate) struct StartedProgram {
-    raw: glow::NativeProgram,
-    shaders: Vec<glow::NativeShader>,
-}
-
 pub(crate) struct Target {
-    pub framebuffer: glow::NativeFramebuffer,
-    pub renderbuffers: Vec<glow::NativeRenderbuffer>,
+    pub framebuffer: glow::Framebuffer,
+    pub renderbuffers: Vec<glow::Renderbuffer>,
     pub bytes: usize,
 }
 
@@ -99,6 +91,8 @@ pub(crate) struct Capabilities {
     pub uniform_alignment: usize,
     pub samples: u32,
     timers: bool,
+    pub starts_later: bool,
+    tile_samples: Option<tiles::Storage>,
     invalidate: bool,
     parallel_compile: bool,
 }
@@ -126,7 +120,7 @@ pub(crate) struct Device {
     context: GlContext,
     pub can: Capabilities,
     messages: Arc<AtomicU32>,
-    queries: Vec<glow::NativeQuery>,
+    queries: Vec<glow::Query>,
     asked: Cell<usize>,
     answered: Cell<usize>,
 }
@@ -148,6 +142,9 @@ fn below(what: &str) -> Error {
 impl Device {
     pub fn new(context: GlContext) -> Result<Self> {
         context.make_current()?;
+        #[cfg(target_family = "wasm")]
+        let mut gl = glow::Context::from_webgl2_context(context.raw());
+        #[cfg(not(target_family = "wasm"))]
         let mut gl = unsafe { glow::Context::from_loader_function_cstr(|name| context.function(name)) };
         let embedded = context.flavor() == GlFlavor::Embedded;
         let version = gl.version();
@@ -156,11 +153,17 @@ impl Device {
             return Err(below(&format!("version {}.{}", version.0, version.1)));
         }
         let has = |name: &str| gl.supported_extensions().contains(name);
-        let rgtc = !embedded || has("GL_EXT_texture_compression_rgtc");
-        let s3tc = has("GL_EXT_texture_compression_s3tc")
-            && (has("GL_EXT_texture_sRGB") || has("GL_EXT_texture_compression_s3tc_srgb"));
-        let anisotropic = has("GL_EXT_texture_filter_anisotropic") || !embedded && version >= (4, 6);
-        let etc2 = embedded || version >= (4, 3) || has("GL_ARB_ES3_compatibility");
+        let rgtc = !embedded || has("GL_EXT_texture_compression_rgtc") || has("EXT_texture_compression_rgtc");
+        let s3tc = has("WEBGL_compressed_texture_s3tc") && has("WEBGL_compressed_texture_s3tc_srgb")
+            || has("GL_EXT_texture_compression_s3tc")
+                && (has("GL_EXT_texture_sRGB") || has("GL_EXT_texture_compression_s3tc_srgb"));
+        let anisotropic = has("GL_EXT_texture_filter_anisotropic")
+            || has("EXT_texture_filter_anisotropic")
+            || !embedded && version >= (4, 6);
+        let etc2 = embedded && !WEB
+            || has("WEBGL_compressed_texture_etc")
+            || version >= (4, 3)
+            || has("GL_ARB_ES3_compatibility");
         let get = |name| unsafe { gl.get_parameter_i32(name) };
         let can = Capabilities {
             embedded,
@@ -179,7 +182,11 @@ impl Device {
             largest_texture: get(glow::MAX_TEXTURE_SIZE) as u32,
             uniform_alignment: get(glow::UNIFORM_BUFFER_OFFSET_ALIGNMENT).max(16) as usize,
             samples: get(glow::MAX_SAMPLES).max(1) as u32,
-            timers: !embedded,
+            starts_later: WEB,
+            timers: !embedded || TIMER_EXTENSIONS.into_iter().any(&has),
+            tile_samples: (embedded && has(tiles::EXTENSION))
+                .then(|| tiles::storage(context.function(c"glRenderbufferStorageMultisampleEXT")))
+                .flatten(),
             parallel_compile: has("GL_KHR_parallel_shader_compile") || has("GL_ARB_parallel_shader_compile"),
             invalidate: embedded || version >= (4, 3) || has("GL_ARB_invalidate_subdata"),
         };
@@ -212,6 +219,9 @@ impl Device {
                 .create_vertex_array()
                 .map_err(Error::wrap("gl.memory", "vertex array"))?;
             gl.bind_vertex_array(Some(layout));
+            for slot in WHOLE_NUMBERS {
+                gl.vertex_attrib_4_u32(slot, 0, 0, 0, 0);
+            }
             gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
             gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
             if !can.embedded {
@@ -250,6 +260,10 @@ impl Device {
         Ok(())
     }
 
+    pub fn has_timers(&self) -> bool {
+        self.can.timers
+    }
+
     pub fn has_window(&self) -> bool {
         self.context.has_window()
     }
@@ -264,7 +278,14 @@ impl Device {
 
     pub fn describe(&self) -> String {
         unsafe {
-            let name = self.gl.get_parameter_string(glow::RENDERER);
+            let named = WEB
+                && self
+                    .gl
+                    .supported_extensions()
+                    .contains("WEBGL_debug_renderer_info");
+            let name = self
+                .gl
+                .get_parameter_string(if named { UNMASKED_RENDERER } else { glow::RENDERER });
             format!("{name}, {}", self.gl.get_parameter_string(glow::VERSION))
         }
     }
@@ -294,95 +315,25 @@ impl Device {
         unsafe { self.gl.finish() };
     }
 
-    pub fn program(&self, name: &str, vertex: &str, fragment: &str) -> Result<Program> {
-        self.finish_program(name, &self.start_program(name, vertex, fragment)?)
-    }
-
-    pub fn compile_in_parallel(&self, threads: u32) {
-        if self.can.parallel_compile {
-            unsafe { self.gl.max_shader_compiler_threads(threads) };
-        }
-    }
-
-    pub fn start_program(&self, name: &str, vertex: &str, fragment: &str) -> Result<StartedProgram> {
-        let failed = |log: String| Error::new("gl.shader", format!("{name}: {log}"));
-        let gl = &self.gl;
-        unsafe {
-            let raw = gl.create_program().map_err(failed)?;
-            let mut shaders = Vec::with_capacity(2);
-            for (stage, source) in [(glow::VERTEX_SHADER, vertex), (glow::FRAGMENT_SHADER, fragment)] {
-                let shader = gl.create_shader(stage).map_err(failed)?;
-                gl.shader_source(shader, source);
-                gl.compile_shader(shader);
-                gl.attach_shader(raw, shader);
-                shaders.push(shader);
-            }
-            gl.link_program(raw);
-            Ok(StartedProgram { raw, shaders })
-        }
-    }
-
-    pub fn finish_program(&self, name: &str, started: &StartedProgram) -> Result<Program> {
-        let failed = |log: String| Error::new("gl.shader", format!("{name}: {log}"));
-        let gl = &self.gl;
-        let raw = started.raw;
-        unsafe {
-            if !gl.get_program_link_status(raw) {
-                let broken = |shader: &&glow::NativeShader| !gl.get_shader_compile_status(**shader);
-                let log = match started.shaders.iter().find(broken) {
-                    Some(shader) => gl.get_shader_info_log(*shader),
-                    None => gl.get_program_info_log(raw),
-                };
-                return Err(failed(log));
-            }
-            for shader in &started.shaders {
-                gl.detach_shader(raw, *shader);
-                gl.delete_shader(*shader);
-            }
-            gl.use_program(Some(raw));
-            for (binding, block) in BLOCKS.iter().enumerate() {
-                if let Some(index) = gl.get_uniform_block_index(raw, block) {
-                    gl.uniform_block_binding(raw, index, binding as u32);
-                }
-            }
-            for (unit, sampler) in SAMPLERS.iter().enumerate() {
-                if let Some(place) = gl.get_uniform_location(raw, sampler) {
-                    gl.uniform_1_i32(Some(&place), unit as i32);
-                }
-            }
-            Ok(Program {
-                raw,
-                cascade: gl.get_uniform_location(raw, "cascade"),
-                morphs: gl.get_uniform_location(raw, "morphs"),
-                texel: gl.get_uniform_location(raw, "texel"),
-                board: gl.get_uniform_location(raw, "board"),
-                lens: gl.get_uniform_location(raw, "lens"),
-                paint: gl.get_uniform_location(raw, "paint"),
-            })
-        }
-    }
-
-    pub fn delete_program(&self, program: Program) {
-        unsafe { self.gl.delete_program(program.raw) };
-    }
-
-    pub fn use_program(&self, program: &Program) {
-        unsafe { self.gl.use_program(Some(program.raw)) };
-    }
-
     pub fn set_cascade(&self, program: &Program, cascade: i32) {
-        unsafe { self.gl.uniform_1_i32(program.cascade.as_ref(), cascade) };
+        unsafe {
+            self.gl
+                .uniform_1_i32(self.places(program).cascade.as_ref(), cascade)
+        };
     }
 
     pub fn set_morphs(&self, program: &Program, [x, y, z, w]: [i32; 4]) {
-        unsafe { self.gl.uniform_4_i32(program.morphs.as_ref(), x, y, z, w) };
+        unsafe {
+            self.gl
+                .uniform_4_i32(self.places(program).morphs.as_ref(), x, y, z, w)
+        };
     }
 
     pub fn set_board(&self, program: &Program, place: Mat4) {
         let values = place.to_cols_array();
         unsafe {
             self.gl
-                .uniform_matrix_4_f32_slice(program.board.as_ref(), false, &values);
+                .uniform_matrix_4_f32_slice(self.places(program).board.as_ref(), false, &values);
         }
     }
 
@@ -390,7 +341,7 @@ impl Device {
         let values = lens.to_cols_array();
         unsafe {
             self.gl
-                .uniform_matrix_4_f32_slice(program.lens.as_ref(), false, &values);
+                .uniform_matrix_4_f32_slice(self.places(program).lens.as_ref(), false, &values);
         }
     }
 
@@ -398,12 +349,15 @@ impl Device {
         let rows = [x, y, z, [opacity, 0.0, 0.0, 0.0]];
         unsafe {
             self.gl
-                .uniform_4_f32_slice(program.paint.as_ref(), rows.as_flattened());
+                .uniform_4_f32_slice(self.places(program).paint.as_ref(), rows.as_flattened());
         }
     }
 
     pub fn set_texel(&self, program: &Program, [x, y, z]: [f32; 3]) {
-        unsafe { self.gl.uniform_3_f32(program.texel.as_ref(), x, y, z) };
+        unsafe {
+            self.gl
+                .uniform_3_f32(self.places(program).texel.as_ref(), x, y, z)
+        };
     }
 
     pub fn buffer(&self, kind: BufferKind, size: usize, usage: BufferUse) -> Result<Buffer> {

@@ -1,5 +1,6 @@
 use crate::backend::{Backend, Filter, Pixels, TextureLayout};
 use std::collections::HashMap;
+use std::iter::repeat_n;
 use std::ops::Range;
 use thrust_asset::{Influence, MorphDelta};
 use thrust_core::math::{Affine3A, Vec3};
@@ -10,6 +11,7 @@ const COPIES: usize = 3;
 const WIDTH: usize = 1024;
 const MORPH_TEXELS: usize = 2;
 const MORPHS: usize = 4;
+const FIRST_GUISE: usize = 1 << (usize::BITS - 1);
 
 pub struct Actor<'a> {
     pub bones: &'a mut [Affine3A],
@@ -35,6 +37,8 @@ struct Member {
     bones: Range<usize>,
     morphs: Range<usize>,
     texel: usize,
+    sphere: (Vec3, f32),
+    stale: usize,
 }
 
 struct SkinBounds {
@@ -51,7 +55,8 @@ pub(crate) struct Actors<B: Backend> {
     maps: Vec<B::Texture>,
     deltas: B::Texture,
     copy: usize,
-    stale: usize,
+    guises: usize,
+    fresh: usize,
 }
 
 impl Rest {
@@ -159,12 +164,24 @@ impl<B: Backend> Actors<B> {
             maps: Vec::new(),
             deltas,
             copy: 0,
-            stale: COPIES,
+            guises: 0,
+            fresh: COPIES,
         };
         let mut texel = 0;
-        for (index, instance) in desc.instances.iter().enumerate() {
-            let Some(skin) = desc.skins.iter().position(|skin| skin.mesh == instance.mesh) else {
-                continue;
+        let guises = desc
+            .guises
+            .iter()
+            .flat_map(|room| repeat_n(room.mesh, room.count));
+        let worn = desc.instances.iter().map(|instance| instance.mesh);
+        for (index, mesh) in worn.enumerate().chain((FIRST_GUISE..).zip(guises)) {
+            let Some(skin) = desc.skins.iter().position(|skin| skin.mesh == mesh) else {
+                if index < FIRST_GUISE {
+                    continue;
+                }
+                return Err(Error::new(
+                    "raster.scene",
+                    format!("a guise needs a skin for mesh {mesh}"),
+                ));
             };
             let source = &desc.skins[skin];
             let (bone, morph) = (output.bones.len(), output.morphs.len());
@@ -176,7 +193,10 @@ impl<B: Backend> Actors<B> {
                 bones: bone..bone + source.bones,
                 morphs: morph..morph + source.morphs,
                 texel,
+                sphere: (Vec3::ZERO, 0.0),
+                stale: COPIES,
             });
+            output.guises += usize::from(index >= FIRST_GUISE);
             texel += source.bones * 3 + MORPH_TEXELS;
         }
         output.texels = vec![[0.0; 4]; rows(texel) * WIDTH];
@@ -203,42 +223,85 @@ impl<B: Backend> Actors<B> {
         found.ok().map(|index| &self.members[index])
     }
 
+    pub fn guise_mesh(&self, guise: usize) -> Option<usize> {
+        let first = self.members.len() - self.guises;
+        let member = self.members.get(first + guise)?;
+        Some(self.bounds[member.skin].mesh)
+    }
+
+    pub fn guise_motion(&self, guise: usize) -> Option<[f32; 4]> {
+        self.motion(FIRST_GUISE + guise)
+    }
+
+    pub fn guise_sphere(&self, guise: usize) -> Option<(Vec3, f32)> {
+        self.member(FIRST_GUISE + guise).map(|member| member.sphere)
+    }
+
+    pub fn guise(&mut self, guise: usize) -> Option<Actor<'_>> {
+        self.actor(FIRST_GUISE + guise)
+    }
+
     pub fn actor(&mut self, instance: usize) -> Option<Actor<'_>> {
-        let member = self.member(instance)?;
-        let (bones, morphs) = (member.bones.clone(), member.morphs.clone());
-        self.stale = COPIES;
+        let found = self
+            .members
+            .binary_search_by_key(&instance, |member| member.instance);
+        let member = &mut self.members[found.ok()?];
+        member.stale = COPIES;
+        self.fresh = COPIES;
         Some(Actor {
-            bones: &mut self.bones[bones],
-            morphs: &mut self.morphs[morphs],
+            bones: &mut self.bones[member.bones.clone()],
+            morphs: &mut self.morphs[member.morphs.clone()],
         })
     }
 
-    pub fn flush(&mut self, device: &B, mut moved: impl FnMut(usize, Vec3, f32)) -> Result<()> {
-        if self.members.is_empty() || self.stale == 0 {
-            return Ok(());
-        }
-        if self.stale == COPIES {
-            for member in &self.members {
-                let bones = &self.bones[member.bones.clone()];
-                let texels = &mut self.texels[member.texel..][..bones.len() * 3 + MORPH_TEXELS];
-                for (bone, rows) in bones.iter().zip(texels.chunks_mut(3)) {
-                    rows.copy_from_slice(&matrix_rows(bone));
-                }
-                let strongest = strongest(&self.morphs[member.morphs.clone()]);
-                texels[bones.len() * 3..].copy_from_slice(&strongest);
-                let (center, radius) = around(bones, &self.bounds[member.skin].bones);
-                moved(member.instance, center, radius);
+    fn convert(&mut self, mut moved: impl FnMut(usize, Vec3, f32)) {
+        for member in self.members.iter_mut().filter(|member| member.stale == COPIES) {
+            let bones = &self.bones[member.bones.clone()];
+            let texels = &mut self.texels[member.texel..][..bones.len() * 3 + MORPH_TEXELS];
+            for (bone, rows) in bones.iter().zip(texels.chunks_mut(3)) {
+                rows.copy_from_slice(&matrix_rows(bone));
+            }
+            let strongest = strongest(&self.morphs[member.morphs.clone()]);
+            texels[bones.len() * 3..].copy_from_slice(&strongest);
+            member.sphere = around(bones, &self.bounds[member.skin].bones);
+            if member.instance < FIRST_GUISE {
+                moved(member.instance, member.sphere.0, member.sphere.1);
             }
         }
-        self.stale -= 1;
+    }
+
+    fn send(&self, device: &B, rows: &Range<usize>) -> Result<()> {
+        let texels = &self.texels[rows.start * WIDTH..rows.end * WIDTH];
+        let place = [0, rows.start, WIDTH, rows.len()];
+        device.write_texture(&self.maps[self.copy], 0, place, bytemuck::cast_slice(texels))
+    }
+
+    pub fn flush(&mut self, device: &B, moved: impl FnMut(usize, Vec3, f32)) -> Result<()> {
+        if self.members.is_empty() || self.fresh == 0 {
+            return Ok(());
+        }
+        self.convert(moved);
+        self.fresh -= 1;
         self.copy = (self.copy + 1) % COPIES;
-        let place = [0, 0, WIDTH, self.texels.len() / WIDTH];
-        device.write_texture(
-            &self.maps[self.copy],
-            0,
-            place,
-            bytemuck::cast_slice(&self.texels),
-        )
+        let mut waiting = 0..0;
+        for index in 0..self.members.len() {
+            let member = &mut self.members[index];
+            if member.stale == 0 {
+                continue;
+            }
+            member.stale -= 1;
+            let last = member.texel + member.bones.len() * 3 + MORPH_TEXELS;
+            let rows = member.texel / WIDTH..last.div_ceil(WIDTH);
+            if rows.start <= waiting.end && !waiting.is_empty() {
+                waiting.end = waiting.end.max(rows.end);
+                continue;
+            }
+            if !waiting.is_empty() {
+                self.send(device, &waiting)?;
+            }
+            waiting = rows;
+        }
+        self.send(device, &waiting)
     }
 
     pub fn maps(&self) -> [&B::Texture; 2] {

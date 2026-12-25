@@ -7,6 +7,9 @@ const RESERVED_THREADS: usize = 4;
 const MAX_WORKERS: usize = 12;
 
 fn worker_count() -> usize {
+    if cfg!(target_family = "wasm") {
+        return 0;
+    }
     let threads = thread::available_parallelism().map_or(RESERVED_THREADS, usize::from);
     threads.saturating_sub(RESERVED_THREADS).clamp(1, MAX_WORKERS)
 }
@@ -20,14 +23,21 @@ pub fn fill_rows<T: Send>(values: &mut [T], columns: usize, value: impl Fn(usize
             }
         }
     };
+    let workers = worker_count();
+    if workers == 0 {
+        return run();
+    }
     thread::scope(|scope| {
-        for _ in 0..worker_count() {
+        for _ in 0..workers {
             scope.spawn(run);
         }
     });
 }
 
 pub fn map<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> Result<R> + Sync) -> Result<Vec<R>> {
+    if worker_count() == 0 {
+        return items.iter().map(work).collect();
+    }
     let workers = worker_count().min(items.len());
     let next = AtomicUsize::new(0);
     let run = || {

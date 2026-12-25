@@ -79,6 +79,7 @@ impl Refit {
 pub(crate) const TRACED: vk::BuildAccelerationStructureFlagsKHR =
     vk::BuildAccelerationStructureFlagsKHR::PREFER_FAST_TRACE;
 pub(crate) const BLAS: vk::AccelerationStructureTypeKHR = vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL;
+const SHAPES_AT_ONCE: usize = 64;
 const TLAS: vk::AccelerationStructureTypeKHR = vk::AccelerationStructureTypeKHR::TOP_LEVEL;
 
 fn refit_flags() -> vk::BuildAccelerationStructureFlagsKHR {
@@ -142,6 +143,40 @@ impl Gpu {
             scratch,
         };
         Ok(self.add_shape(built, Some(refit)))
+    }
+
+    pub fn create_dynamic_shapes<'a>(
+        &mut self,
+        shapes: impl Iterator<Item = &'a [BlasGeometry]>,
+    ) -> Result<Vec<BlasId>> {
+        let mut ids = Vec::new();
+        let mut shapes = shapes.peekable();
+        while shapes.peek().is_some() {
+            let mut batch = Vec::with_capacity(SHAPES_AT_ONCE);
+            for parts in shapes.by_ref().take(SHAPES_AT_ONCE) {
+                let (geometries, counts) = self.triangles(parts)?;
+                let (accel, scratch) = self.reserve(BLAS, refit_flags(), &geometries, &counts)?;
+                let refit = Refit {
+                    geometries,
+                    ranges: ranges(&counts),
+                    scratch,
+                };
+                batch.push((accel, refit));
+            }
+            self.submit_once(|_, commands| {
+                for (accel, refit) in &batch {
+                    let info = build_info(BLAS, refit_flags(), &refit.geometries)
+                        .dst_acceleration_structure(accel.raw)
+                        .scratch_data(vk::DeviceOrHostAddressKHR {
+                            device_address: refit.scratch.address,
+                        });
+                    unsafe { build_one(&self.context.accel, commands, &info, &refit.ranges) };
+                }
+            })?;
+            let built = batch.into_iter();
+            ids.extend(built.map(|(accel, refit)| self.add_shape(accel, Some(refit))));
+        }
+        Ok(ids)
     }
 
     pub(crate) fn add_shape(&mut self, accel: Accel, refit: Option<Refit>) -> BlasId {
@@ -214,7 +249,7 @@ impl Gpu {
         Ok((geometries, counts))
     }
 
-    fn build(
+    fn reserve(
         &mut self,
         kind: vk::AccelerationStructureTypeKHR,
         flags: vk::BuildAccelerationStructureFlagsKHR,
@@ -239,7 +274,18 @@ impl Gpu {
         )?;
         let scratch_size = sizes.build_scratch_size.max(sizes.update_scratch_size);
         let scratch = Buffer::new(&self.context, &mut self.memory, scratch_size, BufferKind::Device)?;
-        let info = info
+        Ok((accel, scratch))
+    }
+
+    fn build(
+        &mut self,
+        kind: vk::AccelerationStructureTypeKHR,
+        flags: vk::BuildAccelerationStructureFlagsKHR,
+        geometries: &[vk::AccelerationStructureGeometryKHR<'_>],
+        counts: &[u32],
+    ) -> Result<(Accel, Buffer)> {
+        let (accel, scratch) = self.reserve(kind, flags, geometries, counts)?;
+        let info = build_info(kind, flags, geometries)
             .dst_acceleration_structure(accel.raw)
             .scratch_data(vk::DeviceOrHostAddressKHR {
                 device_address: scratch.address,

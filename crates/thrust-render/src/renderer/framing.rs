@@ -3,6 +3,7 @@ use super::eyes::{Camera, Moment};
 use super::projection::halton;
 use crate::backdrops::NO_BACKDROP;
 use crate::frame::FrameData;
+use crate::globes::Globes;
 use crate::interior::InteriorData;
 use crate::ripples::NO_RIPPLES;
 use crate::studio::{self, StudioData};
@@ -24,7 +25,10 @@ impl Renderer {
             .scene
             .as_ref()
             .ok_or_else(|| Error::new("render.no_scene", "load a scene first"))?;
-        let sky = environment.sky();
+        let sky = match self.globes.as_ref().and_then(Globes::space) {
+            Some(space) => space.sky(environment, self.origin.place(camera.eye)),
+            None => environment.sky(),
+        };
         let (now, before) = ((self.index & 1) as usize, (self.index & 1 ^ 1) as usize);
         let size = self.internal_size();
         let reservoirs = match &self.reservoirs {
@@ -47,7 +51,10 @@ impl Renderer {
             backdrop_level: 0.0,
             backdrop_turn: Vec2::X,
             backdrop_strength: 0.0,
-            backdrop_spare: [0; 2],
+            globes: match &self.globes {
+                Some(globes) => globes.address(gpu)?,
+                None => 0,
+            },
             watchers: self.watchers,
             pane: camera.pane,
             ripples: [NO_RIPPLES; 2],
@@ -59,9 +66,9 @@ impl Renderer {
             rainbow: environment.rainbow,
             autumn: environment.autumn,
             home: self.home,
-            home_spare: 0,
+            air: self.globes.as_ref().map_or(1.0, Globes::air),
             anchor: self.origin.anchor(),
-            anchor_spare: 0,
+            globe_count: self.globes.as_ref().map_or(0, Globes::count),
             bloom: self.targets.frame.bloom.slot(),
             view_projection,
             previous_view_projection: view_projection,

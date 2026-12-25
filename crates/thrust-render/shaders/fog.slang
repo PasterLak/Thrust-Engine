@@ -9,7 +9,7 @@ float fogDensity(Frame* frame, float3 position) {
     patches = 0.35 + 1.3 * patches * patches;
     float low = exp(-max(p.y, 0.0) / 7.0) * frame->mist * 0.011 * patches;
     float wide = 0.00035 * exp(-max(p.y, 0.0) / 60.0);
-    return low + wide + frame->rain * 0.0035 + frame->snowfall * 0.003;
+    return (low + wide + frame->rain * 0.0035 + frame->snowfall * 0.003) * frame->air;
 }
 
 float3 lampGlow(Frame* frame, float3 position, float3 direction, inout Random random) {

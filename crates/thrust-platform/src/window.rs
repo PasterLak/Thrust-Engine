@@ -1,26 +1,26 @@
+use crate::Instant;
 use crate::cursor::{CursorId, CursorImage, Cursors};
+use crate::entry;
 use crate::gamepad::Pads;
 #[cfg(windows)]
 use crate::icons::with_icons;
-use crate::keys::map_key;
+use crate::keys::{map_key, physical_key};
 use crate::picture;
 use crate::typing::strokes;
 use crate::{GAMEPADS, Input, Key, Layout, Rumble};
-use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use thrust_core::{Error, Result};
 use winit::application::ApplicationHandler;
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_family = "wasm")))]
 use winit::dpi::PhysicalSize;
 use winit::event::{
     DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent,
 };
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, OwnedDisplayHandle};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, OwnedDisplayHandle};
 use winit::keyboard::PhysicalKey;
 #[cfg(target_os = "ios")]
 use winit::platform::ios::WindowAttributesExtIOS;
-#[cfg(windows)]
 use winit::window::{CursorGrabMode, Fullscreen, WindowId};
 
 const LONGEST_FRAME: f32 = 0.05;
@@ -66,6 +66,11 @@ pub trait Host {
 }
 
 impl Window {
+    pub(crate) fn raw(&self) -> &winit::window::Window {
+        &self.0.window
+    }
+
+    #[cfg(not(target_family = "wasm"))]
     pub fn size(&self) -> [u32; 2] {
         if cfg!(target_os = "ios") {
             self.0.window.outer_size().into()
@@ -85,7 +90,7 @@ impl Window {
             let size = window.inner_size();
             return [left, top, size.width, size.height];
         }
-        [0, 0, width, height]
+        entry::safe_area([width, height]).unwrap_or([0, 0, width, height])
     }
 
     pub fn scale(&self) -> f64 {
@@ -163,18 +168,6 @@ impl Window {
     }
 }
 
-impl HasWindowHandle for Window {
-    fn window_handle(&self) -> std::result::Result<WindowHandle<'_>, HandleError> {
-        self.0.window.window_handle()
-    }
-}
-
-impl HasDisplayHandle for Window {
-    fn display_handle(&self) -> std::result::Result<DisplayHandle<'_>, HandleError> {
-        self.0.window.display_handle()
-    }
-}
-
 struct Runner<'a, H: Host> {
     config: WindowConfig,
     host: &'a mut H,
@@ -192,7 +185,7 @@ struct Runner<'a, H: Host> {
 }
 
 pub fn run<H: Host>(config: WindowConfig, host: &mut H) -> Result<()> {
-    let events = EventLoop::new().map_err(Error::wrap("platform.events", "event loop"))?;
+    let events = entry::event_loop().map_err(Error::wrap("platform.events", "event loop"))?;
     events.set_control_flow(ControlFlow::Poll);
     let mut runner = Runner {
         config,
@@ -212,6 +205,7 @@ pub fn run<H: Host>(config: WindowConfig, host: &mut H) -> Result<()> {
     events
         .run_app(&mut runner)
         .map_err(Error::wrap("platform.events", "event loop"))?;
+    entry::release_surfaces();
     runner.outcome
 }
 
@@ -228,12 +222,16 @@ impl<H: Host> Runner<'_, H> {
             }
             std::process::exit(i32::from(self.outcome.is_err()));
         }
+        #[cfg(target_family = "wasm")]
+        crate::web::show_outcome(&self.config.title, &self.outcome);
         target.exit();
     }
 
     fn create(&mut self, target: &ActiveEventLoop) -> Result<()> {
         let attributes = winit::window::Window::default_attributes().with_title(&self.config.title);
-        #[cfg(not(target_os = "ios"))]
+        #[cfg(target_family = "wasm")]
+        let attributes = crate::web::attributes(attributes);
+        #[cfg(not(any(target_os = "ios", target_family = "wasm")))]
         let attributes = attributes.with_inner_size(PhysicalSize::new(self.config.width, self.config.height));
         #[cfg(windows)]
         let attributes = with_icons(attributes).with_visible(false);
@@ -296,6 +294,8 @@ impl<H: Host> Runner<'_, H> {
         self.last = Instant::now();
         self.input.play(self.host.buttons(), delta);
         let Some(window) = &self.window else { return };
+        #[cfg(target_family = "wasm")]
+        crate::web::follow_cursor(window, &mut self.input);
         if self.input.pressed(Key::Fullscreen) {
             window.set_fullscreen(!window.is_fullscreen());
         }
@@ -308,7 +308,7 @@ impl<H: Host> Runner<'_, H> {
             }
             self.menu_was_open = open;
         } else if self.input.pressed(Key::Escape) {
-            if !self.input.captured {
+            if !self.input.captured && !cfg!(target_family = "wasm") {
                 self.exit(target);
                 return;
             }
@@ -356,10 +356,13 @@ impl<H: Host> ApplicationHandler for Runner<'_, H> {
     }
 
     fn resumed(&mut self, target: &ActiveEventLoop) {
-        if self.window.is_none()
-            && let Err(error) = self.create(target)
-        {
+        let outcome = match &self.window {
+            Some(window) => entry::restore_surfaces(window),
+            None => self.create(target),
+        };
+        if let Err(error) = outcome {
             self.finish(target, Err(error));
+            return;
         }
         if std::mem::take(&mut self.paused) {
             self.host.pause(false);
@@ -381,6 +384,7 @@ impl<H: Host> ApplicationHandler for Runner<'_, H> {
         self.paused = true;
         self.input.release_all();
         self.host.pause(true);
+        entry::release_surfaces();
         target.set_control_flow(ControlFlow::Wait);
     }
 
@@ -464,7 +468,7 @@ impl<H: Host> ApplicationHandler for Runner<'_, H> {
                 let modifiers = self.input.modifiers;
                 let input = &mut self.input;
                 strokes(&event, modifiers, |stroke| input.stroke(stroke));
-                if let PhysicalKey::Code(code) = event.physical_key
+                if let PhysicalKey::Code(code) = physical_key(&event)
                     && let Some(key) = map_key(code)
                 {
                     self.input.set(key, down);

@@ -76,7 +76,7 @@ impl Backend for OpenGl {
             uniform_alignment: can.uniform_alignment,
             samples: can.samples,
             hides_covered: can.embedded,
-            exact_timer: !cfg!(target_os = "macos"),
+            exact_timer: self.device.has_timers() && !cfg!(target_os = "macos"),
             studio: true,
             shelter: true,
             effects: true,
@@ -172,6 +172,8 @@ impl Backend for OpenGl {
         device.bind_block(Block::Frame, frame.frame(), 0, size_of::<FrameData>());
         device.bind_block(Block::Globes, frame.globes(), 0, size_of::<GlobeData>());
         device.bind_block(Block::Lamps, frame.lamps(), 0, size_of::<LampData>());
+        let (surfaces, offset, size) = frame.surface(0);
+        device.bind_block(Block::Surface, surfaces, offset, size);
         device.bind_texture(Unit::Sky, frame.sky());
         device.bind_texture(Unit::Cells, frame.cells());
         device.bind_texture(Unit::Shelter, frame.shelter());
@@ -370,8 +372,8 @@ impl Backend for OpenGl {
             (Pass::Mirror, Some(mirror)) => {
                 if let Some(resolved) = &mirror.resolved {
                     device.resolve(&mirror.scene, resolved, mirror.size);
-                    device.discard(&mirror.scene, true);
                 }
+                device.discard(&mirror.scene, mirror.resolved.is_some());
             }
             _ => {}
         }
@@ -422,7 +424,7 @@ impl Backend for OpenGl {
             ..TextureLayout::plain(Pixels::Rgba8, size, Filter::Exact, None)
         };
         let texture = self.device.texture(layout)?;
-        let image = texture.raw.0.get();
+        let image = texture.number();
         self.stand_ins.push(texture);
         Ok([0, 1].map(|layer| HostLayer { image, layer, size }))
     }
@@ -459,7 +461,11 @@ impl Backend for OpenGl {
     }
 
     fn present(&mut self) -> Result<()> {
-        self.device.present(self.targets.output)
+        self.device.present(self.targets.output)?;
+        if self.device.can.starts_later {
+            self.programs.start_next(&self.device)?;
+        }
+        Ok(())
     }
 
     fn read_picture(&self) -> Result<Vec<u8>> {

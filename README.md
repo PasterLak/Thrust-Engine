@@ -51,7 +51,7 @@
 | **Views** | VR, split screen, orthographic maps and camera pictures on materials |
 | **2D** | Sprites, shapes and sharp text at any size. 10 000 sprites take 0.14 ms on an RTX 3060 Ti |
 
-Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3.3 / ES 3.0** and **Metal**. With OpenGL a game can give materials its own shaders.
+Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3.3 / ES 3.0** and **Metal**. With OpenGL a game can give materials its own shaders, and the same renderer runs in **browsers** as WebAssembly on WebGL 2. It also builds as an Android package, tested in the emulator only.
 
 ### Engine
 
@@ -59,9 +59,9 @@ Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3
 |---|---|
 | **ECS and jobs** | Archetype chunks, change detection, plain functions as systems, work stealing |
 | **Physics** | Rigid bodies on top of Rapier, buoyancy, a walking capsule, deterministic cloth |
-| **Animation** | glTF skeletons and morph targets on the GPU, smooth states, layers, root motion, inverse kinematics for limbs, feet and gaze, spring bones, retargeting, ragdolls with muscles |
+| **Animation** | glTF skeletons and morph targets on the GPU, smooth states, layers, root motion, inverse kinematics for limbs, feet and gaze, spring bones, retargeting, ragdolls with muscles, compressed clips. Crowds of thousands that share poses and coarser bodies with distance |
 | **Navigation** | Walkable ground from collision meshes in tiles that can be rebuilt while the game runs, ways with jumps and costly areas, crowds that avoid each other and gather, sight, patrol, flight and search |
-| **Large worlds** | Exact places at any distance and an origin that moves without a visible jump, for physics, cloth, sound and the Vulkan and OpenGL renderers. With OpenGL also planets, moons, rings and suns at true size and distance, with landing from orbit to the ground without a loading screen, shadows of mountains, and the gravity of each body |
+| **Large worlds** | Exact places at any distance and an origin that moves without a visible jump, for physics, cloth, sound and the Vulkan and OpenGL renderers. Planets, moons, rings and suns at true size and distance in both. With OpenGL also landing from orbit to the ground without a loading screen, shadows of mountains, and the gravity of each body |
 | **Assets** | glTF import, texture compression, mesh simplification, disk cache |
 | **Input** | Keyboard, mouse, touch and up to four gamepads |
 | **Audio** | Low-latency output, clips and procedural sound. Up to hundreds of sounds around the head for headphones and VR, with Doppler shift, dull behind walls, heard from open doors, echo by size and material of the room |
@@ -123,6 +123,12 @@ On a Mac only the raster renderers run. They need nothing but Rust and the comma
 cargo run --release -p thrust-metal --example metal_window
 ```
 
+For browsers, `web.sh` builds an example and serves it on `http://localhost:8080`. It needs the Rust target `wasm32-unknown-unknown`, `wasm-bindgen`, `wasm-opt`, `brotli` and Node.js ([web](specs/041-web.md)):
+
+```bash
+bash tools/web.sh browser
+```
+
 To let an AI agent control a running project, add the MCP server and ask the agent to start `cargo run -p thrust-mcp --example arena`:
 
 ```bash
@@ -153,7 +159,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-navigation` | Walkable ground, ways, crowds and simple behaviour for characters moved by the computer |
 | `thrust-graph` | Render graph: pass order, barriers and shared memory |
 | `thrust-physics` | Rigid bodies, ragdolls and cloth, headless |
-| `thrust-animation` | Skeleton poses: clips, players, inverse kinematics, spring bones, headless |
+| `thrust-animation` | Skeleton poses: clips, players, inverse kinematics, spring bones, crowds, headless |
 | `thrust-character` | Third-person person: movement, camera, live animation, falling and getting up, a mannequin made by code |
 | `thrust-scene` | Scene description, camera and weather, shared by the renderers |
 | `thrust-asset` | Models, animated rigs, textures, simplification, cache |
@@ -178,7 +184,8 @@ Still open:
 
 - [ ] Linux on real GPUs. It builds, passes its tests and opens windows, but has only run on a software driver
 - [ ] Metal on Apple GPUs. Tested on one Intel Mac so far
-- [ ] OpenGL renderer on old PCs and phones. Tested on one Windows PC so far
+- [ ] OpenGL renderer on old PCs and phones. Android packages build with `bash tools/android.sh build thrust-gl phone` and run in the emulator, a real phone is still missing
+- [ ] More for browsers: threads, WebGPU, sound, gamepads, phones and Safari
 - [ ] A longer VR test while worn. The session starts on a Quest 3 over Link
 - [ ] Multiplayer
 

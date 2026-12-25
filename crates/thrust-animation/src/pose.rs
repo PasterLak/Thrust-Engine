@@ -1,6 +1,6 @@
-use crate::Mask;
+use crate::{Footage, Mask};
 use std::ops::{Add, Mul};
-use thrust_asset::{Channel, Clip, Interpolation, Local, Skeleton, Track};
+use thrust_asset::{Interpolation, Local, Skeleton, Track};
 use thrust_core::math::{Affine3A, Quat, Vec3, Vec4};
 
 #[derive(Clone, Debug)]
@@ -26,15 +26,13 @@ impl Pose {
         self.morphs.copy_from_slice(&skeleton.morphs);
     }
 
-    pub fn sample(&mut self, clip: &Clip, time: f32) {
-        for track in &clip.tracks {
-            self.apply(track, time);
-        }
+    pub fn sample(&mut self, clip: &impl Footage, time: f32) {
+        clip.show(self, time);
     }
 
-    pub fn sample_looped(&mut self, clip: &Clip, time: f32) {
-        let time = if clip.duration > 0.0 {
-            time.rem_euclid(clip.duration)
+    pub fn sample_looped(&mut self, clip: &impl Footage, time: f32) {
+        let time = if clip.duration() > 0.0 {
+            time.rem_euclid(clip.duration())
         } else {
             0.0
         };
@@ -146,20 +144,6 @@ impl Pose {
     pub fn joint(&self, joint: usize) -> Option<&Affine3A> {
         self.world.get(joint)
     }
-
-    fn apply(&mut self, track: &Track, time: f32) {
-        let spot = Spot::find(track, time);
-        match &track.channel {
-            Channel::Position(values) => self.joints[track.joint].position = spot.mix(|key| values[key]),
-            Channel::Scale(values) => self.joints[track.joint].scale = spot.mix(|key| values[key]),
-            Channel::Rotation(values) => self.joints[track.joint].rotation = spot.turn(values),
-            Channel::Morphs { first, count, values } => {
-                for (target, weight) in self.morphs[*first..first + count].iter_mut().enumerate() {
-                    *weight = spot.mix(|key| values[key * count + target]);
-                }
-            }
-        }
-    }
 }
 
 pub(crate) struct Spot {
@@ -215,7 +199,7 @@ impl Spot {
 mod tests {
     use super::*;
     use std::f32::consts::FRAC_PI_2;
-    use thrust_asset::{Bind, Joint};
+    use thrust_asset::{Bind, Channel, Clip, Joint};
 
     fn arm() -> Skeleton {
         let joint = |parent, height: f32| Joint {

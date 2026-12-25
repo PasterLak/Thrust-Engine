@@ -1,4 +1,6 @@
 use crate::repaint::{Paint, keep_colors};
+#[cfg(target_family = "wasm")]
+use crate::without_meshopt as meshopt;
 use crate::{Mesh, Vertex};
 use thrust_core::math::Vec3;
 

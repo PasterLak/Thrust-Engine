@@ -9,11 +9,23 @@ pub(crate) struct Form {
 }
 
 pub struct Texture {
-    pub(crate) raw: glow::NativeTexture,
+    pub(crate) raw: glow::Texture,
     pub(crate) target: u32,
     pub(crate) pixels: Pixels,
     pub(crate) size: [u32; 2],
     pub(crate) bytes: usize,
+}
+
+impl Texture {
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn number(&self) -> u32 {
+        self.raw.0.get()
+    }
+
+    #[cfg(target_family = "wasm")]
+    pub(crate) fn number(&self) -> u32 {
+        0
+    }
 }
 
 fn block(coding: TextureCoding, kind: TextureKind) -> u32 {

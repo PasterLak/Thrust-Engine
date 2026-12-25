@@ -10,7 +10,9 @@ const PLACES: [&str; 2] = [
     "/System/Library/Fonts/Core/Helvetica.ttc",
     "/System/Library/Fonts/Core/HelveticaNeue.ttc",
 ];
-#[cfg(not(any(windows, target_os = "macos", target_os = "ios")))]
+#[cfg(target_os = "android")]
+const PLACES: [&str; 2] = ["/system/fonts/Roboto-Regular.ttf", "/system/fonts/DroidSans.ttf"];
+#[cfg(not(any(windows, target_os = "macos", target_os = "ios", target_os = "android")))]
 const PLACES: [&str; 6] = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/TTF/DejaVuSans.ttf",

@@ -15,6 +15,7 @@ const FRAGMENT: &str = include_str!("../shaders/main.frag.glsl");
 const GROUND_VERTEX: &str = include_str!("../shaders/ground.vert.glsl");
 const PAINT_VERTEX: &str = include_str!("../shaders/paint.vert.glsl");
 const PAINT_FRAGMENT: &str = include_str!("../shaders/paint.frag.glsl");
+const FIRST: [&str; 7] = ["solid0", "solid1", "shadow0", "shadow1", "sky", "copy", "water"];
 const COMPILERS: u32 = 3;
 const GLOBES: &str = "#define GLOBES\n";
 const FAR_SHADE: &str = "#define FAR_SHADE 0.000488\n";
@@ -36,6 +37,7 @@ pub(crate) struct Source {
 
 pub(crate) struct Programs {
     solid: Vec<Program>,
+    bumpy: bool,
     shadow: Vec<Program>,
     early: Vec<Program>,
     water: Program,
@@ -181,7 +183,8 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
     let copy = painted(&[shaders::COPY]);
     let looks = (0..Look::COUNT).map(Look::numbered);
     let mut output = Vec::new();
-    for (index, look) in looks.clone().enumerate() {
+    for look in solid_looks(quality.normal_maps) {
+        let index = look.index();
         let defines = defines("SOLID", false, look);
         output.push(source(format!("solid{index}"), embedded, &defines, &mesh, &solid));
     }
@@ -258,25 +261,43 @@ pub(crate) fn share_programs(one: &Quality, other: &Quality) -> bool {
 
 fn own_programs(device: &Device, quality: &Quality, shader: &SurfaceShader) -> Result<[Program; 2]> {
     let [still, skinned] = own_sources(device.can.embedded, quality, shader)
-        .map(|source| device.program(&source.name, &source.vertex, &source.fragment));
+        .map(|source| device.program(&source.name, source.vertex, source.fragment));
     Ok([still?, skinned?])
+}
+
+fn solid_looks(bumpy: bool) -> impl Iterator<Item = Look> {
+    (0..Look::COUNT)
+        .map(Look::numbered)
+        .filter(move |look| bumpy || !look.bumpy)
+}
+
+fn begin(device: &Device, programs: &[Program]) -> Result<()> {
+    for program in programs {
+        if !device.can.starts_later || FIRST.contains(&program.name()) {
+            device.start_program(program)?;
+        }
+    }
+    if device.can.starts_later {
+        return Ok(());
+    }
+    programs
+        .iter()
+        .try_for_each(|program| device.finish_program(program))
 }
 
 impl Programs {
     pub fn new(device: &Device, quality: &Quality, shaders: &[SurfaceShader]) -> Result<Self> {
         let sources = sources(device.can.embedded, quality);
+        let programs: Vec<_> = sources
+            .into_iter()
+            .map(|source| Program::new(&source.name, source.vertex, source.fragment))
+            .collect();
         device.compile_in_parallel(COMPILERS);
-        let start = |source: Source| {
-            let started = device.start_program(&source.name, &source.vertex, &source.fragment)?;
-            Ok((source.name, started))
-        };
-        let started = sources.into_iter().map(start).collect::<Result<Vec<_>>>()?;
-        let mut programs = started
-            .iter()
-            .map(|(name, started)| device.finish_program(name, started));
+        begin(device, &programs)?;
+        let mut programs = programs.into_iter().map(Ok);
         let mut take = |count: usize| programs.by_ref().take(count).collect::<Result<Vec<_>>>();
         let (solid, shadow, early) = (
-            take(Look::COUNT)?,
+            take(solid_looks(quality.normal_maps).count())?,
             take(Look::DEPTH_COUNT)?,
             take(Look::DEPTH_COUNT / 2)?,
         );
@@ -289,6 +310,7 @@ impl Programs {
         Ok(Self {
             own: own.collect::<Result<_>>()?,
             solid,
+            bumpy: quality.normal_maps,
             shadow,
             early,
             water: one()?,
@@ -304,6 +326,24 @@ impl Programs {
             ground: one()?,
             ground_cast: one()?,
         })
+    }
+
+    pub fn start_next(&self, device: &Device) -> Result<()> {
+        let single = [
+            &self.veil,
+            &self.overlay,
+            &self.board,
+            &self.tint,
+            &self.clear,
+            &self.paint,
+            &self.speck,
+            &self.ground,
+        ];
+        let many = self.early.iter().chain(&self.solid).chain(&self.shadow);
+        match many.chain(single).find(|program| !program.is_started()) {
+            Some(program) => device.start_program(program),
+            None => Ok(()),
+        }
     }
 
     pub fn add(&mut self, device: &Device, quality: &Quality, shader: &SurfaceShader) -> Result<()> {
@@ -344,7 +384,8 @@ impl Programs {
             Step::Solid | Step::Paint if look.shader > 0 => {
                 &self.own[usize::from(look.shader) - 1][usize::from(look.skinned)]
             }
-            _ => &self.solid[look.index()],
+            _ if self.bumpy => &self.solid[look.index()],
+            _ => &self.solid[look.index() % 4 + look.index() / 8 * 4],
         }
     }
 }
@@ -352,6 +393,13 @@ impl Programs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn looks_without_normal_maps_lie_close() {
+        let looks: Vec<_> = solid_looks(false).map(Look::index).collect();
+        let places = looks.iter().map(|index| index % 4 + index / 8 * 4);
+        assert!(places.eq(0..looks.len()));
+    }
     use std::path::{Path, PathBuf};
     use std::process::Command;
 

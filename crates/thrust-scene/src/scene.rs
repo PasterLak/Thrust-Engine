@@ -2,8 +2,7 @@ use crate::decals::Decal;
 use crate::lamps::Lamp;
 use crate::particles::ParticleRoom;
 use std::ops::{BitOr, Range};
-use thrust_asset::{Influence, MorphDelta};
-use thrust_asset::{LightProfile, Mesh};
+use thrust_asset::{Influence, LightProfile, Mesh, MorphDelta, RigPart, Skeleton};
 use thrust_core::math::Affine3A;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -340,6 +339,28 @@ pub struct Skin {
     pub parts: Vec<SkinPart>,
 }
 
+impl Skin {
+    pub fn new(mesh: usize, skeleton: &Skeleton, parts: &[RigPart]) -> Self {
+        let part = |part: &RigPart| SkinPart {
+            influences: part.influences.clone(),
+            first_morph: part.first_morph,
+            morphs: part.morphs.clone(),
+        };
+        Self {
+            mesh,
+            bones: skeleton.binds.len(),
+            morphs: skeleton.morphs.len(),
+            parts: parts.iter().map(part).collect(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct GuiseRoom {
+    pub mesh: usize,
+    pub count: usize,
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SceneRoom {
     pub instances: usize,
@@ -375,6 +396,7 @@ pub struct SceneDesc {
     pub crowd: usize,
     pub fine_textures: bool,
     pub skins: Vec<Skin>,
+    pub guises: Vec<GuiseRoom>,
     pub room: SceneRoom,
     pub particles: ParticleRoom,
 }

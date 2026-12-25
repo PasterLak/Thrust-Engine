@@ -7,6 +7,8 @@ use thrust_gpu::{BufferId, BufferKind, Gpu};
 pub(crate) const COPIES: u32 = 2;
 const HELD: u32 = 64;
 
+pub(crate) type Shape = (u64, u32);
+
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
 pub(crate) struct GuideRecord {
@@ -40,7 +42,8 @@ pub(crate) struct GuideList {
 pub(crate) struct Guides {
     pub(crate) list: GuideList,
     packed: Vec<u32>,
-    shapes: Vec<Option<(u64, u32)>>,
+    shapes: Vec<Option<Shape>>,
+    guises: Vec<Shape>,
     spawned: usize,
     members: usize,
     buffers: [BufferId; COPIES as usize],
@@ -97,7 +100,7 @@ impl Guides {
         gpu: &mut Gpu,
         mut list: GuideList,
         [room, crowd]: [usize; 2],
-        shapes: Vec<Option<(u64, u32)>>,
+        (shapes, guises): (Vec<Option<Shape>>, Vec<Shape>),
     ) -> Result<Self> {
         let spawned = list.reserve(room);
         let members = list.reserve(crowd);
@@ -111,6 +114,7 @@ impl Guides {
                 .map(|record| record.packed)
                 .collect(),
             shapes,
+            guises,
             list,
             buffers: [
                 gpu.create_buffer(size, BufferKind::Shared)?,
@@ -144,7 +148,7 @@ impl Guides {
         self.stale = COPIES + 1;
         Crowd::new(
             &mut self.list.records[self.members..],
-            &self.shapes,
+            (&self.shapes, &self.guises),
             &mut self.used,
         )
     }
@@ -153,7 +157,7 @@ impl Guides {
         self.list.records.len() - self.members - self.used
     }
 
-    pub fn shape(&self, mesh: usize) -> Option<(u64, u32)> {
+    pub fn shape(&self, mesh: usize) -> Option<Shape> {
         self.shapes.get(mesh).copied()?
     }
 

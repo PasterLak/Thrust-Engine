@@ -13,11 +13,12 @@ use crate::scene::{Instance, MaterialFlags, Motion, SceneDesc, SceneMesh, SceneS
 use crate::skins::{Actors, Cast, skins_by_mesh};
 use crate::streaming::TextureStreamer;
 use crate::tracks::{Lawn, Tracks, pool};
+use std::iter::repeat_n;
 use std::sync::Arc;
 use thrust_asset::{AssetStore, Mesh, Vertex};
-use thrust_core::Result;
 use thrust_core::bytemuck::{self, Pod, Zeroable};
 use thrust_core::math::Vec2;
+use thrust_core::{Error, Result};
 use thrust_gpu::{BlasId, BufferId, BufferKind, Gpu};
 
 pub(crate) struct Scene {
@@ -43,6 +44,7 @@ pub(crate) struct Scene {
     pub guides: Guides,
     pub placement: Placement,
     pub actors: Actors,
+    pub first_guise: usize,
     pub live: Option<Live>,
     pub tracks: Option<Tracks>,
     pub clusters: Option<ClusterBuffers>,
@@ -154,26 +156,43 @@ impl Scene {
         }
         drop(clusters);
         let mut cast = Cast::default();
-        for (index, instance) in desc.instances.iter().enumerate() {
-            if let Some(skin) = skins.get(&instance.mesh) {
-                let source = (first_records[instance.mesh], &geometry.parts[instance.mesh][..]);
-                let first = cast.add(
-                    gpu,
-                    &mut uploader,
-                    desc,
-                    [index, *skin],
-                    &mut geometry.records,
-                    source,
-                )?;
-                let mesh = &desc.meshes[instance.mesh];
-                geometry
-                    .clusters
-                    .add(mesh, &desc.materials, &[], first, Some(0.0));
-            }
+        let guises = desc
+            .guises
+            .iter()
+            .flat_map(|room| repeat_n(room.mesh, room.count));
+        let worn = desc.instances.iter().map(|instance| instance.mesh);
+        for (index, mesh) in worn.chain(guises.clone()).enumerate() {
+            let Some(skin) = skins.get(&mesh) else {
+                if index < desc.instances.len() {
+                    continue;
+                }
+                return Err(Error::new(
+                    "render.skin",
+                    format!("a guise needs a skin for mesh {mesh}"),
+                ));
+            };
+            let source = (first_records[mesh], &geometry.parts[mesh][..]);
+            let first = cast.add(
+                gpu,
+                &mut uploader,
+                desc,
+                [index, *skin],
+                &mut geometry.records,
+                source,
+            )?;
+            let mesh = &desc.meshes[mesh];
+            geometry
+                .clusters
+                .add(mesh, &desc.materials, &[], first, Some(0.0));
         }
         uploader.finish(gpu)?;
         let blases = geometry.build(gpu, &desc.meshes, |mesh| skins.contains_key(&mesh))?;
         let actors = cast.finish(gpu, desc)?;
+        let still = desc.instances.len();
+        let guises: Vec<_> = (still..still + guises.count())
+            .filter_map(|index| actors.shape(index))
+            .map(|(blas, first)| (gpu.blas_address(blas), first))
+            .collect();
         let counts: Vec<_> = desc.meshes.iter().map(triangles).collect();
         let mut instances = Vec::with_capacity(desc.instances.len());
         let mut instanced_triangles = 0;
@@ -215,7 +234,6 @@ impl Scene {
                 ..InstanceRecord::new(instance, shape, guide)
             });
         }
-        let still = instances.len();
         let first_member = guides.len() + desc.room.instances;
         instances.extend((0..desc.crowd).map(|member| InstanceRecord {
             kind: 5,
@@ -340,8 +358,9 @@ impl Scene {
             stirred: Vec::with_capacity(geometry.flexible.len()),
             flexible: geometry.flexible,
             poses: geometry.poses,
-            guides: Guides::new(gpu, guides, [desc.room.instances, desc.crowd], shapes)?,
+            guides: Guides::new(gpu, guides, [desc.room.instances, desc.crowd], (shapes, guises))?,
             actors,
+            first_guise: still,
             windowed: MaterialFlags::needs(desc).contains(MaterialFlags::WINDOW),
             stats: SceneStats {
                 unique_triangles: counts.iter().sum(),

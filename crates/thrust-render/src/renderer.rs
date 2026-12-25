@@ -29,6 +29,7 @@ use crate::Studio;
 use crate::backdrops::Shown;
 use crate::boards::Boards;
 use crate::frame::FrameData;
+use crate::globes::Globes;
 use crate::hidden::Hidden;
 use crate::interior::Rooms;
 use crate::lines::Lines;
@@ -126,6 +127,7 @@ pub struct Renderer {
     studio: Option<Studio>,
     rooms: Option<Rooms>,
     shroud: Option<Shroud>,
+    globes: Option<Globes>,
     sprites: Option<Sprites>,
     ruts: Option<Ruts>,
     quads: Option<Quads>,
@@ -232,6 +234,7 @@ impl Renderer {
             studio: None,
             rooms: None,
             shroud: None,
+            globes: None,
             sprites: None,
             ruts: None,
             quads: None,
@@ -384,6 +387,9 @@ impl Renderer {
         }
         if let Some(shroud) = &mut self.shroud {
             shroud.upload(gpu)?;
+        }
+        if let Some(globes) = &mut self.globes {
+            globes.upload(gpu, self.origin.place(cameras[0].eye))?;
         }
         if let Some(quads) = &mut self.quads {
             quads.upload(gpu)?;
