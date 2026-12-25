@@ -4,8 +4,8 @@
 
 # Thrust Engine
 
-**A code-only, ray-traced engine in Rust and Vulkan.**
-*Games, apps and simulations. No editor, just code.*
+**A ray-traced engine in Rust and Vulkan, made for code and AI agents first.**
+*Games, apps and simulations. Prefer to click? There is an [editor](https://github.com/PasterLak/Thrust-Engine-Editor) too.*
 
 ![Rust](https://img.shields.io/badge/Rust-2024_edition-F0401F?style=for-the-badge&logo=rust&logoColor=white)
 ![Vulkan](https://img.shields.io/badge/Vulkan-ray_queries-AC162C?style=for-the-badge&logo=vulkan&logoColor=white)
@@ -15,7 +15,7 @@
 
 <img src="docs/media/hero.jpg" alt="Snowy mountains and a fjord at sunset, seen through spruce branches" width="100%">
 
-[Features](#features) · [Gallery](#gallery) · [Performance](#performance) · [Getting started](#getting-started) · [Architecture](#architecture) · [Roadmap](#roadmap)
+[Features](#features) · [Gallery](#gallery) · [Performance](#performance) · [Getting started](#getting-started) · [Architecture](#architecture) · [Roadmap](#roadmap) · [Editor](https://github.com/PasterLak/Thrust-Engine-Editor)
 
 </div>
 
@@ -26,8 +26,9 @@
 
 - 🔦 **Ray tracing first.** Shadows, reflections, bounce light and refraction are traced, and a built-in path tracer shows what the picture should look like.
 - ⚡ **Built for speed.** GPU-driven, with fixed memory limits and a steady frame that aims for zero heap allocations.
-- 🧩 **Code only.** A project is a normal Rust crate: easy to diff, review and automate.
-- 🤖 **Open to AI agents.** An agent or a test can read, change, step and replay a running project through MCP.
+- 🧩 **Code first.** A project is a normal Rust crate: easy to diff, review and automate.
+- 🤖 **Made for AI agents.** An agent or a test can read, change, step and replay a running project through MCP.
+- 🎛️ **An editor if you want one.** [Thrust Editor](https://github.com/PasterLak/Thrust-Engine-Editor) is a separate program built on the engine, with scenes, blocks, Rust and C# scripts. The engine never needs it.
 - 🖥️ **Headless when needed.** Physics, animation and ECS run without a window, GPU or audio.
 
 ## Features
@@ -82,6 +83,20 @@ Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3
 | Low sun, volumetric fog and long shadows | Warm light on water and rock |
 
 Real-time renderer at 1080p, Ultra preset, with DLAA, Ray Reconstruction and the experimental neural pass. The scene is a demo project that is not published yet.
+
+<div align="center">
+
+<img src="docs/media/faces.jpg" alt="Twelve close pictures of three human faces in different light" width="100%">
+
+**Faces.** Skin with pores, tears and sweat, eyes with a real cornea, and hair, lashes and brows from single strands
+
+<img src="docs/media/vr-lab.jpg" alt="Six rooms of a VR test project: mirrors, physics, glass, particles, light and weather" width="100%">
+
+**VR lab.** Traced mirrors, cloth and physics, tinted and frosted glass, particles, coloured lamps and weather
+
+</div>
+
+Both are demo projects that are not published yet. The faces run on a development version of the engine. The VR pictures are taken without a headset, all but the particles with the path tracer. Head scans: Digital Emily 2.1 by USC Institute for Creative Technologies and the Wikihuman project, 3D Scan Store, and Ten24.
 
 ## Performance
 

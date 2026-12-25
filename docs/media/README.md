@@ -20,3 +20,5 @@ The clock is fixed. Pictures are rendered at 1920x1080 and stored at 1600x900.
 In the ThrustVillage folder, `bash tools/readme-shots.sh` takes all of them again and `bash tools/readme-shots.sh hero,harbor` only some. Set `OUT` to a folder to compare before replacing.
 
 Pictures saved by ThrustVillage hold their camera, weather, time and settings as PNG text. `cargo run --release -- --shots <folder> --from <picture.png>` takes the same picture again. A new picture needs a row in `shots.tsv` and a place in the main README.
+
+`faces.jpg` and `vr-lab.jpg` are collages from the ThrustFace and ThrustVrLab projects, stored 2000 pixels wide. They have no row in `shots.tsv`. `faces.jpg` shows licensed head scans: keep their credits in the main README, and never add the scans themselves to this repository.
