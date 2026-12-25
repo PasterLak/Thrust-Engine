@@ -82,8 +82,8 @@ Performance and hardware reach:
 - [ ] X.22 | 002, 003 | Async compute, first for acceleration structure builds | Measured in ThrustVillage, kept only if faster
 - [x] X.23 | 004 | Radiance cache as the cheap tier of global illumination | Faster than resampled tracing, error recorded against the path tracer
 - [x] X.24 | 004 | FSR and XeSS upscaler providers | Switch at run time, missing library falls back
-- [ ] X.25 | 004 | Frame generation | Frame pacing and added latency measured
-- [ ] X.26 | 002 | Low-latency mode such as Reflex | Input latency measured before and after
+- [x] X.25 | 004 | Frame generation | Frame pacing and added latency measured
+- [x] X.26 | 002 | Low-latency mode such as Reflex | Input latency measured before and after
 - [x] X.28 | 018 | `load_scene` frees the memory of the scene before it | Loading a scene 20 times keeps memory constant
 - [ ] X.29 | 002 | Keep compiled pipelines in a cache file of the engine (done: `pipelines.bin`, without a proof that a start with an empty driver cache compiles nothing), because the driver drops its own when it is full | The second start of ThrustVillage compiles nothing, whatever the state of the driver cache
 - [x] X.30 | 004 | Bloom without square edges around very bright small sources | The night picture of the `particles` example shows round halos

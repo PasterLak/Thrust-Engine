@@ -38,6 +38,7 @@
 | 035 | 035-navigation.md | ways for characters moved by the computer: walkable ground, search, avoidance, simple behaviour |
 | 037 | 037-spatial-audio.md | sound around the head, walls, doors, echo, voices |
 | 038 | 038-vendor-upscalers.md | FSR and XeSS: libraries, inputs, render sizes, measured cost |
+| 039 | 039-pacing.md | low latency, frame limit, frame generation |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

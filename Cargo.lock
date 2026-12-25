@@ -2610,6 +2610,7 @@ dependencies = [
  "thrust-platform",
  "thrust-scene",
  "thrust-shader",
+ "winit",
 ]
 
 [[package]]

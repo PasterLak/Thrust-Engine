@@ -14,7 +14,14 @@ const PARTICLES: usize = 10;
 const FLAT_CODES: usize = 12;
 const LAYERS: [Blend; 2] = [Blend::Over, Blend::Cover];
 const PRESSES: [Blend; 2] = [Blend::Screen, Blend::Scale];
-const ON_DEMAND: [Shader; 3] = [Shader::Windows, Shader::Path, Shader::PathFilter];
+const ON_DEMAND: [Shader; 6] = [
+    Shader::Windows,
+    Shader::Path,
+    Shader::PathFilter,
+    Shader::Keep,
+    Shader::Flow,
+    Shader::Between,
+];
 
 #[derive(Clone, Copy)]
 pub(super) enum Flat {
