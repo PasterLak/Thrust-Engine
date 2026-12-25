@@ -49,7 +49,7 @@ pub use renderer::{
 pub use ripples::{MOST_STIRRERS, Stirrer};
 pub use ruts::{Rut, Ruts, RutsDesc};
 pub use scene::{
-    Beam, Board, Burst, Canvas, Decal, Globe, Haze, Impact, Instance, Lamp, LightSource, Material,
+    Beam, Board, Burst, Canvas, Decal, Globe, GuiseRoom, Haze, Impact, Instance, Lamp, LightSource, Material,
     MaterialFlags, Motion, Panel, ParticleKind, ParticleRoom, ParticleShape, Ring, Room, SceneDesc,
     SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Space, Spot, Studio, View, Visibility,
 };

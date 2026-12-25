@@ -4,6 +4,7 @@ use crate::actors::Actor;
 use crate::backend::{Backend, Limits};
 use crate::boards::Boards;
 use crate::cascades::Shadows;
+use crate::crowd::Crowd;
 use crate::frame::FrameCopy;
 use crate::globes::Globes;
 use crate::lamp_shadows::LampShadows;
@@ -280,6 +281,14 @@ impl<B: Backend> Renderer<B> {
 
     pub fn actor(&mut self, instance: usize) -> Option<Actor<'_>> {
         self.scene.as_mut()?.actor(instance)
+    }
+
+    pub fn guise(&mut self, guise: usize, _fresh: bool) -> Option<Actor<'_>> {
+        self.scene.as_mut()?.actors.guise(guise)
+    }
+
+    pub fn crowd(&mut self) -> Option<Crowd<'_, B>> {
+        self.scene.as_mut().map(Crowd::new)
     }
 
     pub fn pose(&mut self, mesh: usize, part: usize) -> Option<&mut [Vertex]> {

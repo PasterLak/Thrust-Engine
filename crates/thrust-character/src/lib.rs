@@ -4,6 +4,7 @@ mod mannequin;
 mod solid;
 
 pub use character::{Around, Character, Contact, Footing, Input, Memory, Outcome, Settings};
+pub use gaits::{Gait, RUN, WALK};
 pub use mannequin::Mannequin;
 pub use thrust_animation::Ground;
 pub use thrust_physics::{Bone, Place};

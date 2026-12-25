@@ -482,7 +482,7 @@ fn narrow(bind: usize) -> Result<u16> {
     u16::try_from(bind).map_err(|_| damaged("more than 65536 joints"))
 }
 
-fn normalize(weights: [f32; 4]) -> [u16; 4] {
+pub(crate) fn normalize(weights: [f32; 4]) -> [u16; 4] {
     let weights = weights.map(|weight| if weight.is_finite() { weight.max(0.0) } else { 0.0 });
     let sum: f32 = weights.iter().sum();
     if sum <= 0.0 {

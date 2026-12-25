@@ -1,7 +1,7 @@
 use super::*;
 use crate::testing::person;
 use std::f32::consts::{FRAC_PI_2, TAU};
-use thrust_asset::{Channel, Interpolation, Track};
+use thrust_asset::{Channel, Clip, Interpolation, Track};
 use thrust_core::math::{vec2, vec3};
 
 const FRAME: f32 = 1.0 / 60.0;

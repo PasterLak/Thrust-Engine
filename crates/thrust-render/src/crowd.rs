@@ -1,4 +1,4 @@
-use crate::guides::{GuideRecord, matrix_rows};
+use crate::guides::{GuideRecord, Shape, matrix_rows};
 use thrust_core::bytemuck::Zeroable;
 use thrust_core::math::Affine3A;
 
@@ -8,19 +8,21 @@ const SOLID: u32 = 1 << 24;
 
 pub struct Crowd<'a> {
     records: &'a mut [GuideRecord],
-    shapes: &'a [Option<(u64, u32)>],
+    shapes: &'a [Option<Shape>],
+    guises: &'a [Shape],
     used: &'a mut usize,
 }
 
 impl<'a> Crowd<'a> {
     pub(crate) fn new(
         records: &'a mut [GuideRecord],
-        shapes: &'a [Option<(u64, u32)>],
+        (shapes, guises): (&'a [Option<Shape>], &'a [Shape]),
         used: &'a mut usize,
     ) -> Self {
         Self {
             records,
             shapes,
+            guises,
             used,
         }
     }
@@ -34,9 +36,19 @@ impl<'a> Crowd<'a> {
     }
 
     pub fn place(&mut self, member: usize, mesh: usize, transform: &Affine3A, tint: [u8; 4]) {
-        let (Some(record), Some(Some((blas, geometry)))) =
-            (self.records.get_mut(member), self.shapes.get(mesh))
-        else {
+        if let Some(Some(shape)) = self.shapes.get(mesh) {
+            self.show(member, *shape, transform, tint);
+        }
+    }
+
+    pub fn wear(&mut self, member: usize, guise: usize, transform: &Affine3A, tint: [u8; 4]) {
+        if let Some(shape) = self.guises.get(guise) {
+            self.show(member, *shape, transform, tint);
+        }
+    }
+
+    fn show(&mut self, member: usize, (blas, geometry): (u64, u32), transform: &Affine3A, tint: [u8; 4]) {
+        let Some(record) = self.records.get_mut(member) else {
             return;
         };
         let now = matrix_rows(transform);
@@ -46,7 +58,7 @@ impl<'a> Crowd<'a> {
         record.now = now;
         record.packed = geometry | SOLID;
         record.tint = tint;
-        record.blas = *blas;
+        record.blas = blas;
     }
 
     pub fn trim(&mut self, members: usize) {
@@ -84,13 +96,18 @@ mod tests {
         let shapes = [Some((100, 0)), Some((200, 3))];
         let at = |x: f32| Affine3A::from_translation(Vec3::X * x);
         let mut used = 2;
-        let mut crowd = Crowd::new(&mut records, &shapes, &mut used);
+        let mut crowd = Crowd::new(&mut records, (&shapes, &[(300, 9)]), &mut used);
         crowd.place(1, 1, &at(2.0), NEUTRAL_TINT);
         crowd.place(1, 0, &at(3.0), [1, 2, 3, 4]);
         crowd.place(5, 0, &at(9.0), NEUTRAL_TINT);
         assert_eq!((records[1].before[3], records[1].now[3]), (2.0, 3.0));
         assert_eq!((records[1].packed, records[1].blas), (SOLID, 100));
-        let mut crowd = Crowd::new(&mut records, &shapes, &mut used);
+        let mut crowd = Crowd::new(&mut records, (&shapes, &[(300, 9)]), &mut used);
+        crowd.wear(1, 1, &at(9.0), NEUTRAL_TINT);
+        assert_eq!(crowd.records[1].blas, 100);
+        crowd.wear(1, 0, &at(4.0), NEUTRAL_TINT);
+        assert_eq!((crowd.records[1].blas, crowd.records[1].packed), (300, SOLID | 9));
+        assert_eq!((crowd.records[1].before[3], crowd.records[1].now[3]), (2.0, 4.0));
         crowd.hide(1);
         crowd.trim(5);
         assert_eq!(*crowd.used, 2);

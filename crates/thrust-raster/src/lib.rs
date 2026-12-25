@@ -2,6 +2,7 @@ mod actors;
 pub mod backend;
 mod boards;
 mod cascades;
+mod crowd;
 mod decals;
 mod floors;
 mod frame;
@@ -30,12 +31,13 @@ mod world;
 
 pub use actors::Actor;
 pub use backend::Backend;
+pub use crowd::Crowd;
 pub use painter::{Canvas, Painter, Quad};
 pub use quality::Quality;
 pub use renderer::{FrameStats, MemoryUse, Renderer, RendererConfig};
 pub use thrust_scene::{
-    Beam, Board, Burst, Canvas as Overlay, Decal, Environment, Eyes, Globe, Ground, GroundLook, Haze, Impact,
-    Instance, Lamp, LightSource, Material, MaterialFlags, Motion, ParticleKind, ParticleRoom, ParticleShape,
-    Relief, Ring, Room, Rough, SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Space, Studio,
-    SurfaceShader, View, Visibility,
+    Beam, Board, Burst, Canvas as Overlay, Decal, Environment, Eyes, Globe, Ground, GroundLook, GuiseRoom,
+    Haze, Impact, Instance, Lamp, LightSource, Material, MaterialFlags, Motion, ParticleKind, ParticleRoom,
+    ParticleShape, Relief, Ring, Room, Rough, SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart,
+    Space, Studio, SurfaceShader, View, Visibility,
 };

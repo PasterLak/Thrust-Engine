@@ -7,6 +7,7 @@ mod mesh;
 mod model;
 mod needles;
 mod picture;
+mod reduce;
 mod repaint;
 mod rig;
 mod simplify;
@@ -20,6 +21,7 @@ pub use light_profile::{LightProfile, PROFILE_COLUMNS, PROFILE_ROWS};
 pub use mesh::{Mesh, Vertex, decode_normal, encode_normal};
 pub use model::{Detail, MaterialSource, Model, ModelPart, load_model};
 pub use picture::{Note, read_png_notes, save_png, save_png_with_notes};
+pub use reduce::{Reduced, Reduction, reduce_rig};
 pub use repaint::Paint;
 pub use rig::{
     Bind, Channel, Clip, Influence, Interpolation, Joint, Local, MorphDelta, Rig, RigPart, Skeleton, Track,

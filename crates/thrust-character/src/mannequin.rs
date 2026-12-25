@@ -1,5 +1,7 @@
+use crate::gaits::{Body, RUN, WALK};
 use crate::solid::{bar, melt, solid};
-use thrust_asset::{Bind, Influence, Joint, Local, Mesh, Skeleton};
+use thrust_asset::{Bind, Clip, Influence, Joint, Local, Mesh, RigPart, Skeleton};
+use thrust_core::Result;
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_physics::Bone;
 use thrust_scene::{Material, SceneMesh, Skin, SkinPart};
@@ -407,6 +409,27 @@ impl Mannequin {
             ],
             flexible: false,
         }
+    }
+
+    pub fn clips(&self) -> Result<[Clip; 3]> {
+        let body = Body::of(&self.skeleton)?;
+        Ok([
+            body.idle(&self.skeleton),
+            body.stride(&self.skeleton, &WALK),
+            body.stride(&self.skeleton, &RUN),
+        ])
+    }
+
+    pub fn rig_parts(&self, materials: [usize; 2]) -> Vec<RigPart> {
+        let parts = materials.into_iter().zip([&self.shell, &self.joints]);
+        let part = |(material, (mesh, skin)): (usize, &(Mesh, SkinPart))| RigPart {
+            material,
+            mesh: mesh.clone(),
+            influences: skin.influences.clone(),
+            first_morph: skin.first_morph,
+            morphs: skin.morphs.clone(),
+        };
+        parts.map(part).collect()
     }
 
     pub fn skin(&self, mesh: usize) -> Skin {

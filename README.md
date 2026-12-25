@@ -59,7 +59,7 @@ Without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3
 |---|---|
 | **ECS and jobs** | Archetype chunks, change detection, plain functions as systems, work stealing |
 | **Physics** | Rigid bodies on top of Rapier, buoyancy, a walking capsule, deterministic cloth |
-| **Animation** | glTF skeletons and morph targets on the GPU, smooth states, layers, root motion, inverse kinematics for limbs, feet and gaze, spring bones, retargeting, ragdolls with muscles |
+| **Animation** | glTF skeletons and morph targets on the GPU, smooth states, layers, root motion, inverse kinematics for limbs, feet and gaze, spring bones, retargeting, ragdolls with muscles, compressed clips. Crowds of thousands that share poses and coarser bodies with distance |
 | **Navigation** | Walkable ground from collision meshes in tiles that can be rebuilt while the game runs, ways with jumps and costly areas, crowds that avoid each other and gather, sight, patrol, flight and search |
 | **Large worlds** | Exact places at any distance and an origin that moves without a visible jump, for physics, cloth, sound and the Vulkan and OpenGL renderers. Planets, moons, rings and suns at true size and distance in both. With OpenGL also landing from orbit to the ground without a loading screen, shadows of mountains, and the gravity of each body |
 | **Assets** | glTF import, texture compression, mesh simplification, disk cache |
@@ -153,7 +153,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | `thrust-navigation` | Walkable ground, ways, crowds and simple behaviour for characters moved by the computer |
 | `thrust-graph` | Render graph: pass order, barriers and shared memory |
 | `thrust-physics` | Rigid bodies, ragdolls and cloth, headless |
-| `thrust-animation` | Skeleton poses: clips, players, inverse kinematics, spring bones, headless |
+| `thrust-animation` | Skeleton poses: clips, players, inverse kinematics, spring bones, crowds, headless |
 | `thrust-character` | Third-person person: movement, camera, live animation, falling and getting up, a mannequin made by code |
 | `thrust-scene` | Scene description, camera and weather, shared by the renderers |
 | `thrust-asset` | Models, animated rigs, textures, simplification, cache |
