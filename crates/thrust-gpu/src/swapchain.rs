@@ -1,6 +1,10 @@
 use crate::context::Context;
 use crate::failed;
+use crate::watch::locked;
 use ash::{khr, vk};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 use thrust_core::{Error, Result};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -25,11 +29,25 @@ impl Pacing {
 
 pub(crate) struct Swapchain {
     loader: khr::swapchain::Device,
-    raw: vk::SwapchainKHR,
+    pub raw: vk::SwapchainKHR,
     pub images: Vec<vk::Image>,
     pub rendered: Vec<vk::Semaphore>,
     pub extent: vk::Extent2D,
+    gate: Mutex<()>,
+    stale: AtomicBool,
 }
+
+#[derive(Clone, Copy)]
+pub(crate) struct ChainDesc {
+    pub size: [u32; 2],
+    pub wide: bool,
+    pub pacing: Pacing,
+    pub vendor_latency: bool,
+    pub generates: bool,
+}
+
+const RETRY: Duration = Duration::from_micros(200);
+const GENERATING_IMAGES: u32 = 5;
 
 fn surface_formats(context: &Context) -> Result<Vec<vk::SurfaceFormatKHR>> {
     unsafe {
@@ -51,13 +69,8 @@ pub(crate) fn wide_range_format(context: &Context) -> Result<Option<vk::SurfaceF
 }
 
 impl Swapchain {
-    pub fn new(
-        context: &Context,
-        size: [u32; 2],
-        old: Option<&Swapchain>,
-        wide: bool,
-        pacing: Pacing,
-    ) -> Result<Self> {
+    pub fn new(context: &Context, desc: ChainDesc, old: Option<&Swapchain>) -> Result<Self> {
+        let (size, wide) = (desc.size, desc.wide);
         let (surface, instance) = (context.surface, &context.surface_loader);
         let caps = unsafe { instance.get_physical_device_surface_capabilities(context.physical, surface) }
             .map_err(failed("surface capabilities"))?;
@@ -74,7 +87,7 @@ impl Swapchain {
         let format = wide
             .or(plain)
             .ok_or_else(|| Error::new("gpu.surface_format", "no 8-bit surface format"))?;
-        let mode = pacing.mode(&modes);
+        let mode = desc.pacing.mode(&modes);
         let extent = vk::Extent2D {
             width: size[0].clamp(caps.min_image_extent.width, caps.max_image_extent.width),
             height: size[1].clamp(caps.min_image_extent.height, caps.max_image_extent.height),
@@ -84,9 +97,11 @@ impl Swapchain {
         } else {
             caps.max_image_count
         };
-        let info = vk::SwapchainCreateInfoKHR::default()
+        let least = if desc.generates { GENERATING_IMAGES } else { 0 };
+        let mut latency = vk::SwapchainLatencyCreateInfoNV::default().latency_mode_enable(true);
+        let mut info = vk::SwapchainCreateInfoKHR::default()
             .surface(surface)
-            .min_image_count((caps.min_image_count + 1).min(maximum))
+            .min_image_count((caps.min_image_count + 1).max(least).min(maximum))
             .image_format(format.format)
             .image_color_space(format.color_space)
             .image_extent(extent)
@@ -97,6 +112,9 @@ impl Swapchain {
             .present_mode(mode)
             .clipped(true)
             .old_swapchain(old.map_or(vk::SwapchainKHR::null(), |old| old.raw));
+        if desc.vendor_latency {
+            info = info.push_next(&mut latency);
+        }
         let loader = khr::swapchain::Device::new(&context.instance, &context.device);
         let raw = unsafe { loader.create_swapchain(&info, None) }.map_err(failed("create swapchain"))?;
         let images = unsafe { loader.get_swapchain_images(raw) }.map_err(failed("swapchain images"))?;
@@ -115,29 +133,51 @@ impl Swapchain {
             images,
             rendered,
             extent,
+            gate: Mutex::new(()),
+            stale: AtomicBool::new(false),
         })
     }
 
-    pub fn acquire(&self, signal: vk::Semaphore) -> Result<Option<u32>> {
-        match unsafe {
-            self.loader
-                .acquire_next_image(self.raw, u64::MAX, signal, vk::Fence::null())
-        } {
-            Ok((index, _)) => Ok(Some(index)),
-            Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => Ok(None),
-            Err(error) => Err(failed("acquire image")(error)),
+    pub fn acquire(&self, signal: vk::Semaphore, shared: bool) -> Result<Option<u32>> {
+        let patience = if shared { 0 } else { u64::MAX };
+        loop {
+            let gate = locked(&self.gate);
+            let fence = vk::Fence::null();
+            let outcome = unsafe { self.loader.acquire_next_image(self.raw, patience, signal, fence) };
+            drop(gate);
+            match outcome {
+                Ok((index, _)) => return Ok(Some(index)),
+                Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => return Ok(None),
+                Err(vk::Result::NOT_READY | vk::Result::TIMEOUT) => std::thread::sleep(RETRY),
+                Err(error) => return Err(failed("acquire image")(error)),
+            }
         }
     }
 
-    pub fn present(&self, queue: vk::Queue, index: u32) -> Result<bool> {
+    pub fn is_stale(&self) -> bool {
+        self.stale.load(Ordering::Relaxed)
+    }
+
+    pub fn present(&self, queue: vk::Queue, index: u32, id: Option<u64>) -> Result<()> {
         let (waits, chains, indices) = ([self.rendered[index as usize]], [self.raw], [index]);
-        let info = vk::PresentInfoKHR::default()
+        let ids = [id.unwrap_or(0)];
+        let mut named = vk::PresentIdKHR::default().present_ids(&ids);
+        let mut info = vk::PresentInfoKHR::default()
             .wait_semaphores(&waits)
             .swapchains(&chains)
             .image_indices(&indices);
-        match unsafe { self.loader.queue_present(queue, &info) } {
-            Ok(suboptimal) => Ok(!suboptimal),
-            Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => Ok(false),
+        if id.is_some() {
+            info = info.push_next(&mut named);
+        }
+        let gate = locked(&self.gate);
+        let outcome = unsafe { self.loader.queue_present(queue, &info) };
+        drop(gate);
+        match outcome {
+            Ok(false) => Ok(()),
+            Ok(true) | Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
+                self.stale.store(true, Ordering::Relaxed);
+                Ok(())
+            }
             Err(error) => Err(failed("present")(error)),
         }
     }

@@ -8,6 +8,7 @@ test.sh [crate] [args]	Tests, only failures and totals shown
 comments.sh [files]	Find forbidden comments
 doctor.sh	Report missing toolchain parts
 setup-sdk.sh	Install the pinned Vulkan SDK into third_party
+setup-upscalers.sh	Download the signed FSR and XeSS libraries from AMD and Intel into third_party
 new-tool.sh <name> <purpose>	Scaffold and register a tool
 selftest.sh	Test the tools themselves
 worktree.sh add|remove <name> | list	Separate branch and folder for a parallel agent: add|remove <name>, list

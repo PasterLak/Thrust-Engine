@@ -156,7 +156,17 @@ impl AssetStore {
         write_atomically(path, &output)
     }
 
-    fn packed(&self, key: u64, name: &str) -> Result<Vec<u8>> {
+    pub fn packed_start<const LENGTH: usize>(&self, source: &str, settings: &str) -> Result<[u8; LENGTH]> {
+        let wrap = || Error::wrap("asset.pack", source);
+        let (file, range, _) = self.find(key(source, settings), source)?;
+        let packed = file.take(range.end - range.start);
+        let mut unpacked = zstd::stream::read::Decoder::new(packed).map_err(wrap())?;
+        let mut start = [0; LENGTH];
+        unpacked.read_exact(&mut start).map_err(wrap())?;
+        Ok(start)
+    }
+
+    fn find(&self, key: u64, name: &str) -> Result<(File, &Range<u64>, &usize)> {
         let missing = || Error::new("asset.missing", format!("{name} is not in the pack"));
         let Source::Pack { path, entries } = &self.0 else {
             return Err(missing());
@@ -165,6 +175,12 @@ impl AssetStore {
         let wrap = || Error::wrap("asset.pack", name);
         let mut file = File::open(path).map_err(wrap())?;
         file.seek(SeekFrom::Start(range.start)).map_err(wrap())?;
+        Ok((file, range, size))
+    }
+
+    fn packed(&self, key: u64, name: &str) -> Result<Vec<u8>> {
+        let (mut file, range, size) = self.find(key, name)?;
+        let wrap = || Error::wrap("asset.pack", name);
         let mut packed = vec![0; (range.end - range.start) as usize];
         file.read_exact(&mut packed).map_err(wrap())?;
         let bytes = zstd::bulk::decompress(&packed, *size).map_err(wrap())?;
@@ -269,6 +285,8 @@ mod tests {
         let pack = AssetStore::pack(&file).unwrap();
         assert_eq!(pack.cooked("a.txt", "x", |_| Ok(Vec::new())).unwrap(), cooked);
         assert_eq!(pack.embedded("shader").unwrap(), [1, 2, 3]);
+        assert_eq!(pack.packed_start::<4>("a.txt", "x").unwrap(), [7; 4]);
+        assert!(pack.packed_start::<4>("a.txt", "y").is_err());
         for source in [&store, &pack] {
             let part = source.cooked_part(
                 "a.txt",

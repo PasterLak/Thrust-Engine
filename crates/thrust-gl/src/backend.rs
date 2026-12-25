@@ -1,7 +1,7 @@
 use crate::device::{Block, Buffer, Device, Target, Unit};
 use crate::extras::Extras;
 use crate::finish::{cover, finish};
-use crate::programs::Programs;
+use crate::programs::{Programs, share_programs};
 use crate::targets::{Shadows, Targets};
 use crate::texture::Texture;
 use thrust_core::math::Mat4;
@@ -85,12 +85,18 @@ impl Backend for OpenGl {
 
     fn change_quality(&mut self, quality: &Quality) -> Result<()> {
         let device = &self.device;
-        let programs = Programs::new(device, quality, &self.surface_shaders)?;
+        let programs = if share_programs(&self.quality, quality) {
+            None
+        } else {
+            Some(Programs::new(device, quality, &self.surface_shaders)?)
+        };
         let targets = Targets::new(device, self.targets.output, quality)?;
         let shadows = Shadows::new(device, quality)?;
         let extras = Extras::new(device, quality)?;
         std::mem::replace(&mut self.extras, extras).delete(device);
-        std::mem::replace(&mut self.programs, programs).delete(device);
+        if let Some(programs) = programs {
+            std::mem::replace(&mut self.programs, programs).delete(device);
+        }
         std::mem::replace(&mut self.targets, targets).delete(device);
         std::mem::replace(&mut self.shadows, shadows).delete(device);
         self.shadow_side = quality.shadow_side;

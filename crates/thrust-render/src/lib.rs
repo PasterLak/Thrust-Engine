@@ -42,7 +42,9 @@ use thrust_scene as sun;
 pub use crowd::{Crowd, NEUTRAL_TINT, layers, paint};
 pub use lines::{Lines, MAX_LINES};
 pub use quads::{NO_CLIP, Quad, QuadFill, Quads, QuadsDesc};
-pub use renderer::{Eyes, FrameStats, Lens, MAX_PANES, Pane, Panes, Renderer, RendererConfig};
+pub use renderer::{
+    Eyes, FrameStats, Lens, MAX_PANES, Pane, Panes, Renderer, RendererConfig, UpscalerSupport,
+};
 pub use ripples::{MOST_STIRRERS, Stirrer};
 pub use ruts::{Rut, Ruts, RutsDesc};
 pub use scene::{

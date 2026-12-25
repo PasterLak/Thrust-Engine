@@ -1,8 +1,10 @@
-use crate::materials::{GLANCE, jobs};
+use crate::materials::jobs;
 use std::collections::HashSet;
 use thrust_asset::{AssetStore, TextureCoding, load_texture_as};
 use thrust_core::{Result, parallel};
 use thrust_scene::Material;
+
+const GLANCE: u32 = 16;
 
 pub fn cook_textures(
     materials: &[Material],

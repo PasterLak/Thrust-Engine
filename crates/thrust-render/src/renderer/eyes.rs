@@ -206,7 +206,7 @@ impl Renderer {
 
     fn check_eyes(&self) -> Result<()> {
         let single = [
-            (self.dlss_size.is_some(), "DLSS"),
+            (self.dlss_size.is_some(), "a vendor upscaler"),
             (self.neural_size.is_some(), "neural rendering"),
             (self.paths.wanted, "path tracing"),
             (self.settings.paper_white.is_some(), "HDR output"),

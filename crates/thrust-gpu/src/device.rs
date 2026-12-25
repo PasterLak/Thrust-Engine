@@ -4,11 +4,12 @@ use crate::failed;
 use crate::memory::{Memory, Slice};
 use crate::pipelines::PipelineWork;
 use crate::pool::Pool;
+use crate::present::Pacer;
 use crate::progress::PipelineProgress;
 use crate::resources::{Buffer, BufferId, BufferKind, Image, ImageDesc, ImageId};
 use crate::scope::Scopes;
 use crate::streaming::StreamPool;
-use crate::swapchain::{Pacing, Swapchain};
+use crate::swapchain::Swapchain;
 use ash::vk;
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -53,15 +54,16 @@ pub struct Gpu {
     pub(crate) accels: Vec<Option<(Accel, Option<Refit>)>>,
     pub(crate) scopes: Scopes,
     pub(crate) tlas: Option<(Accel, Refit)>,
+    pub(crate) upscaler: Option<Box<dyn crate::upscaler::Provider>>,
     #[cfg(all(feature = "dlss", windows))]
     pub(crate) dlss: Option<crate::dlss::Dlss>,
     #[cfg(all(feature = "dlss", windows))]
     pub(crate) neural: Option<crate::neural::Neural>,
     pub(crate) frames: Vec<FrameSlot>,
     pub(crate) frame: usize,
-    pub(crate) swapchain: Option<Swapchain>,
+    pub(crate) swapchain: Option<Arc<Swapchain>>,
+    pub(crate) pacer: Pacer,
     pub(crate) wide_range: bool,
-    pub(crate) pacing: Pacing,
     pub(crate) layout: vk::PipelineLayout,
     pub(crate) set: vk::DescriptorSet,
     set_layout: vk::DescriptorSetLayout,
@@ -119,6 +121,7 @@ impl Gpu {
             accels: Vec::new(),
             scopes: Scopes::default(),
             tlas: None,
+            upscaler: None,
             #[cfg(all(feature = "dlss", windows))]
             dlss: None,
             #[cfg(all(feature = "dlss", windows))]
@@ -126,8 +129,8 @@ impl Gpu {
             frames,
             frame: 0,
             swapchain: None,
+            pacer: Pacer::default(),
             wide_range: false,
-            pacing: Pacing::Latest,
             layout,
             set,
             set_layout,
@@ -301,6 +304,7 @@ impl Gpu {
     }
 
     pub fn wait_idle(&self) -> Result<()> {
+        self.pacer.drain();
         unsafe { self.context.device.device_wait_idle() }.map_err(failed("wait idle"))
     }
 }
@@ -309,6 +313,7 @@ impl Drop for Gpu {
     fn drop(&mut self) {
         let _ = self.wait_idle();
         let _ = self.close_pool();
+        self.upscaler = None;
         #[cfg(all(feature = "dlss", windows))]
         if let Some(neural) = self.neural.take() {
             neural.destroy(self);
@@ -317,6 +322,7 @@ impl Drop for Gpu {
         if let Some(dlss) = self.dlss.take() {
             dlss.destroy(&self.context);
         }
+        self.pacer.close(&self.context);
         if let Some(swapchain) = self.swapchain.take() {
             swapchain.destroy(&self.context);
         }

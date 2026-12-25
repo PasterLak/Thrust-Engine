@@ -110,7 +110,7 @@ Rules of a reload:
 Stable third-party binary plugins are not planned. They would freeze internal interfaces for little gain.
 
 ## Vendor DLLs
-Optional libraries such as DLSS are loaded only from the application directory by full path. Absence is a normal state, not an error.
+Optional libraries such as DLSS, FSR and XeSS are loaded only from the application directory by full path. Absence is a normal state, not an error.
 
 ## Acceptance
 - An edited system is live in under 2 seconds in a small project.
