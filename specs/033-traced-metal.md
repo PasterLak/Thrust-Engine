@@ -1,4 +1,4 @@
-# 031 Ray traced renderer on Metal
+# 033 Ray traced renderer on Metal
 
 ## Goal
 `thrust-render` runs on Apple devices with the same picture, the same shaders and no change for its callers.
@@ -57,5 +57,6 @@ With `--picture NAME` the last frame is kept in `Library/Caches` of the app, `xc
 
 ## Acceptance
 - `layers` passes: the picture is at most 1.7 of 255 off the path tracer.
+- On a Radeon Pro 5300M (software ray tracing) `people`, `glass` and `lamps --many` end with 0 messages. The path traced references take longer than one GPU turn, so `skin`, `layers`, `fur` and `lamps` were run there in parts, some with fewer samples.
 - `traced_window --frames 240` ends with 0 problems, on an iPhone `--frames 12` with shader validation reports nothing.
 - `thrust-gpu` type-checks for Windows and Linux after a change of a shared file.

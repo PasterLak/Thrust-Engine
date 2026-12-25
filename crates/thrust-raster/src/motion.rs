@@ -1,5 +1,9 @@
-use thrust_core::math::{Affine3A, Mat3A, Quat, Vec3, Vec3A};
+use thrust_core::math::{Affine3A, Mat3A, Quat, Vec2, Vec3, Vec3A};
 use thrust_scene::Motion;
+
+pub(crate) fn rooted(x: f32, z: f32, anchor: Vec2) -> Vec2 {
+    ((Vec2::new(x, z) + anchor) * 16.0 + 0.5).floor() / 16.0
+}
 
 pub(crate) fn hash(x: f32, y: f32) -> f32 {
     let q = Vec3::new(x, y, x) * 0.1031;
@@ -21,11 +25,12 @@ pub(crate) fn moves(motion: Motion) -> bool {
     )
 }
 
-pub(crate) fn posed(base: &Affine3A, motion: Motion, time: f32, wind: f32) -> Affine3A {
+pub(crate) fn posed(base: &Affine3A, motion: Motion, time: f32, wind: f32, anchor: Vec2) -> Affine3A {
     let origin = base.translation;
     match motion {
         Motion::Float { roll } => {
-            let seed = hash(origin.x * 1.7, origin.z * 1.7);
+            let root = rooted(origin.x, origin.z, anchor) * 1.7;
+            let seed = hash(root.x, root.y);
             let strength = roll * (0.4 + wind);
             let lean = strength * (time * 1.1 + seed * 20.0).sin();
             let pitch = strength * 0.5 * (time * 0.83 + seed * 31.0).sin();
@@ -100,10 +105,10 @@ mod tests {
         };
         for step in 0..100 {
             let time = step as f32 * 0.37;
-            let boat = posed(&base, float, time, 0.5);
+            let boat = posed(&base, float, time, 0.5, Vec2::ZERO);
             assert!((boat.matrix3.determinant() - 1.0).abs() < 1e-3);
             assert!(boat.translation.distance(base.translation) < 0.1);
-            let bird = posed(&base, circle, time, 0.5);
+            let bird = posed(&base, circle, time, 0.5, Vec2::ZERO);
             assert!((bird.matrix3.determinant() - 1.0).abs() < 1e-3);
             assert!(bird.translation.distance(base.translation) < 13.0);
         }

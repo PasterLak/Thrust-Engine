@@ -6,11 +6,13 @@ use thrust_core::{Error, HostLayer, Result};
 
 pub use crate::decals::Paint;
 pub use crate::frame::{CASCADES, FAR, Frame, FrameData, NEAR};
+pub use crate::globes::GlobeData;
 pub use crate::lamps::{CELLS, LampData};
 pub use crate::materials::{Layer, Look, SurfaceData};
 pub use crate::meshes::{Batch, INDEX, INFLUENCE, Part, VERTEX};
 pub use crate::particles::{KindData, Speck};
 pub use crate::passes::{Step, Target};
+pub use thrust_scene::GroundVertex;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum BufferKind {
@@ -131,6 +133,13 @@ pub trait Backend: Sized {
     fn set_paint(&mut self, _frame: &Frame<Self>, _paint: &Paint) {}
     fn draw_painted(&mut self, _frame: &Frame<Self>, _part: &Part, _instance: u32) {}
     fn draw_particles(&mut self, _specks: &Self::Buffer, _kinds: &Self::Buffer, _count: u32) {}
+    fn has_ground(&self) -> bool {
+        false
+    }
+    fn begin_ground(&mut self, _indices: &Self::Buffer, _lens: Mat4) {}
+    fn draw_patch(&mut self, _vertices: &Self::Buffer, _start: usize, _rows: [[f32; 4]; 3], _count: u32) {}
+    fn end_ground(&mut self, _frame: &Frame<Self>) {}
+    fn forget_depth(&mut self) {}
     fn draw_board(&mut self, _picture: &Self::Texture, _place: Mat4, _opacity: f32) {}
     fn end_target(&mut self);
     fn end_drawing(&mut self) -> Result<()>;

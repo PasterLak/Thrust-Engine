@@ -12,8 +12,10 @@ const SCREEN_VERTEX: &str = include_str!("../shaders/screen.vert.glsl");
 const BOARD_VERTEX: &str = include_str!("../shaders/board.vert.glsl");
 const SPECK_VERTEX: &str = include_str!("../shaders/speck.vert.glsl");
 const FRAGMENT: &str = include_str!("../shaders/main.frag.glsl");
+const GROUND_VERTEX: &str = include_str!("../shaders/ground.vert.glsl");
 const PAINT_VERTEX: &str = include_str!("../shaders/paint.vert.glsl");
 const PAINT_FRAGMENT: &str = include_str!("../shaders/paint.frag.glsl");
+const GLOBES: &str = "#define GLOBES\n";
 const DESKTOP: &str = "#version 330 core\n";
 const EMBEDDED: &str = "#version 300 es
 precision highp float;
@@ -40,6 +42,7 @@ pub(crate) struct Programs {
     clear: Program,
     pub paint: Program,
     pub speck: Program,
+    pub ground: Program,
     pub overlay: Program,
     pub board: Program,
     pub sky: Program,
@@ -115,7 +118,23 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
     let overlay = painted(&[]);
     let depth = painted(&[shaders::CUTOUT]);
     let water = painted(&[shaders::SHADE, shaders::LIGHT, shaders::WATER]);
-    let sky = painted(&[shaders::SHADE, shaders::STUDIO, shaders::SKY]);
+    let sky = painted(&[
+        shaders::SHADE,
+        shaders::STUDIO,
+        GLOBES,
+        shaders::SPACE,
+        shaders::GLOBES,
+        shaders::SKY,
+    ]);
+    let ground = painted(&[
+        shaders::SHADE,
+        shaders::STUDIO,
+        shaders::LIGHT,
+        GLOBES,
+        shaders::SPACE,
+        shaders::GLOBES,
+        shaders::GROUND,
+    ]);
     let copy = painted(&[shaders::COPY]);
     let looks = (0..Look::COUNT).map(Look::numbered);
     let mut output = Vec::new();
@@ -175,6 +194,22 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
         ],
         &speck,
     ));
+    let soil = [
+        DIALECT,
+        shaders::BLOCKS,
+        shaders::NOISE,
+        PLACE_MAPS,
+        shaders::PLACE,
+        shaders::PATCH,
+        GROUND_VERTEX,
+    ];
+    output.push(source(
+        "ground".into(),
+        embedded,
+        &plain("GROUND"),
+        &soil,
+        &ground,
+    ));
     output
 }
 
@@ -209,6 +244,7 @@ impl Programs {
             clear: one()?,
             paint: one()?,
             speck: one()?,
+            ground: one()?,
         })
     }
 
@@ -224,6 +260,7 @@ impl Programs {
             self.clear,
             self.paint,
             self.speck,
+            self.ground,
         ];
         let many = self.solid.into_iter().chain(self.shadow).chain(self.early);
         for program in many.chain(single) {

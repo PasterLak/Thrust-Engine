@@ -85,5 +85,5 @@ Format: choice, reason, cost, and what would reverse it. Versions were checked o
 | Q2 | DLSS licence terms for redistribution in a public release | First publication | Include the licence and attribution, never a modified library |
 | Q3 | Licence of ThrustEngine itself | First publication | Owner decides |
 | Q4 | Minimum GPU for shipped projects | M4 | Any Vulkan 1.3 GPU for raster, RTX class for ray tracing |
-| Q5 | Large worlds: 64-bit positions or origin shifting | M4 | Origin shifting per view |
+| Q5 | Large worlds: 64-bit positions or origin shifting | Answered | Cells of whole numbers and a shifting origin, `031-large-worlds.md` |
 | Q7 | Official DLSS 5 path on RTX 50 hardware | Access to such a GPU | The signed library is prepared but untested |

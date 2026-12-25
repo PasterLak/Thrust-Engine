@@ -50,6 +50,20 @@ struct Speck {
     float4 sort;
 };
 
+struct SoilVertex {
+    short4 place;
+    short4 slide;
+    short4 normals;
+    ushort4 look;
+};
+
+struct SoilOut {
+    float4 position [[position]];
+    float3 world;
+    float3 normal;
+    float4 look;
+};
+
 struct Lens {
     float4x4 matrix;
     int cascade;
@@ -198,8 +212,9 @@ fragment float4 water_fragment(MeshOut in [[stage_in]], constant Frame& frame [[
     return water.shadeWater(in.uv, in.world);
 }
 
-fragment float4 sky_fragment(ScreenOut in [[stage_in]], constant Frame& frame [[buffer(0)]], texture2d<float> skyMap [[texture(3)]]) {
-    Sky sky = {frame, upward(frame, in.position), skyMap};
+fragment float4 sky_fragment(ScreenOut in [[stage_in]], constant Frame& frame [[buffer(0)]],
+                             constant Globes& globes [[buffer(13)]], texture2d<float> skyMap [[texture(3)]]) {
+    Sky sky = {frame, upward(frame, in.position), skyMap, globes};
     return sky.shadeSky(in.corner);
 }
 
@@ -237,4 +252,27 @@ vertex SpeckOut speck_vertex(uint vertexId [[vertex_id]], uint instanceId [[inst
 fragment float4 speck_fragment(SpeckOut in [[stage_in]], constant Frame& frame [[buffer(0)]], texture2d<float> sky [[texture(3)]]) {
     Specks specks = {frame, upward(frame, in.position), sky};
     return specks.shadeSpeck(in.corner, in.glowing, in.lighted, in.opacity, in.form);
+}
+
+static float4 signedPart(short4 value) {
+    return max(float4(value) / 32767.0, -1.0);
+}
+
+vertex SoilOut soil_vertex(uint vertexId [[vertex_id]], constant Frame& frame [[buffer(0)]], constant Lens& lens [[buffer(5)]],
+                           constant Paint& patch [[buffer(9)]], const device SoilVertex* vertices [[buffer(12)]]) {
+    SoilVertex source = vertices[vertexId];
+    Place place = {frame};
+    Place::Laid laid = place.layPatch(patch.rows[0], patch.rows[1], patch.rows[2].x, signedPart(source.place).xyz,
+                                      signedPart(source.slide).xyz, signedPart(source.normals));
+    float4 position = lens.matrix * float4(laid.world, 1.0);
+    if (lens.cascade < 0) position = reversed(frame, position);
+    return {position, laid.world, laid.normal, float4(source.look) / 65535.0};
+}
+
+fragment float4 soil_fragment(SoilOut in [[stage_in]], constant Frame& frame [[buffer(0)]], constant Lamps& lamps [[buffer(7)]],
+                              constant Globes& globes [[buffer(13)]], texture2d<float> sky [[texture(3)]],
+                              depth2d_array<float> shadow [[texture(4)]], texture2d<uint, access::read> cells [[texture(5)]],
+                              texture2d<float, access::read> shelter [[texture(10)]], depth2d_array<float> lampShadow [[texture(13)]]) {
+    Soil soil = {frame, upward(frame, in.position), sky, lamps, shadow, cells, shelter, lampShadow, globes};
+    return soil.shadeGround(in.world, in.normal, in.look);
 }

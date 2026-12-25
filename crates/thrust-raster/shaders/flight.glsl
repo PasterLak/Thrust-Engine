@@ -17,14 +17,15 @@ Flown fly(vec4 birth, vec4 thrown, vec4 lit, vec4 sort, vec2 corner) {
     vec3 last = swarm.clock.xyz * kind.air.y - vec3(0.0, pull / drag, 0.0);
     float time = clamp(age, 0.0, min(life, sort.z));
     float slowed = exp(-drag * time);
-    vec3 place = birth.xyz + last * time + (thrown.xyz - last) * ((1.0 - slowed) / drag);
+    vec3 back = swarm.moved[int(sort.w)].xyz;
+    vec3 place = birth.xyz - back + last * time + (thrown.xyz - last) * ((1.0 - slowed) / drag);
     vec3 speed = last + (thrown.xyz - last) * slowed;
     bool shown = age >= 0.0 && age < life;
     bool resting = false;
     if (age > sort.z) {
         shown = shown && impact >= 0.0;
         resting = true;
-        place.y = lit.w + 0.004;
+        place.y = lit.w - back.y + 0.004;
         time = age - sort.z;
         for (int i = 0; i < 4 && resting; i++) {
             speed = vec3(speed.x * 0.7, -speed.y, speed.z * 0.7) * max(impact, 0.0);

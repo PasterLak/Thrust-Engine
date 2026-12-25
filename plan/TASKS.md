@@ -55,6 +55,7 @@ Blocks ordinary games:
 - [x] X.4 | 002, 004 | Dynamic scene: add and remove instances, meshes, materials and lights after `load_scene` | Spawning and removing 1000 instances a frame leaks nothing and does not stall
 - [x] X.5 | 004 | Skeletal animation and morph targets on the GPU, with glTF import, structure refit and motion vectors | 100 animated characters within a measured budget, no ghosting
 - [x] X.40 | 017 | Players, layers, inverse kinematics, spring bones, retargeting and ragdolls with muscles | The `people` example walks on steps, reaches, falls and gets up
+- [x] X.42 | 032 | Third-person character with camera, live animation, ragdoll and its own model | The `third_person` example walks, jumps, falls and gets up
 - [ ] X.41 | 017 | Shared poses and level of detail for crowds, clip compression | 1000 animated characters within a measured budget
 - [x] X.6 | 004 | Local lights: spot, area and IES lights, lit by day as well as at night | Each type matches the path tracer within the error threshold
 - [x] X.7 | 004 | Light grid or light tree in place of the loop over all lamps | 1000 lights cost close to 10 in a benchmark
@@ -86,9 +87,10 @@ Performance and hardware reach:
 - [x] X.28 | 018 | `load_scene` frees the memory of the scene before it | Loading a scene 20 times keeps memory constant
 - [ ] X.29 | 002 | Keep compiled pipelines in a cache file of the engine (done: `pipelines.bin`, without a proof that a start with an empty driver cache compiles nothing), because the driver drops its own when it is full | The second start of ThrustVillage compiles nothing, whatever the state of the driver cache
 - [x] X.30 | 004 | Bloom without square edges around very bright small sources | The night picture of the `particles` example shows round halos
-- [ ] X.31 | 022 | `thrust-gl`: lamps, decals, glass and particles of `SceneDesc` | A scene with each of them is recognizable next to the Vulkan picture
+- [x] X.31 | 022 | `thrust-gl`: lamps, decals, glass and particles of `SceneDesc` | A scene with each of them is recognizable next to the Vulkan picture
 - [ ] X.32 | 022 | Run `thrust-gl` on an Android phone and an old PC | The village street runs on both, with measured frame times
 - [x] X.35 | 026 | `thrust-metal`: the raster renderer on Metal | `metal_compare` below 1 of 255, `metal_moving` passes with Metal validation
+- [ ] X.43 | 022 | Build for the web: WebAssembly with SIMD and threads, WebGPU with WebGL 2 as fallback, small download, streaming assets | An example starts in Chrome, Edge and Firefox, with measured size, start time and frame time next to the native build
 - [ ] X.36 | 026 | Run `thrust-metal` on an Apple GPU | `metal_village`, `metal_moving` and `metal_window` pass, with measured frame times
 - [ ] X.37 | 007 | Gamepads on macOS: try a real pad, add vibration | A pad connected while a game runs works without a restart
 - [x] X.33 | 023 | Glass pass below 2 ms with two eyes, now 3.0 ms in a room full of panes | `thrust-vr-lab --tour shots --measure 0.45 --only glass`

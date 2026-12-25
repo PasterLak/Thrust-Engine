@@ -40,7 +40,7 @@ vec4 shadePit(vec3 position, vec3 normal, vec3 view, float away) {
 vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 origin) {
     if (STUDIO && CUTOUT && (surface.flags & SHELL) != 0u && frontFacing) discard;
     vec2 uv = surfaceUv * surface.uvScale;
-    if ((surface.flags & (BLENDED | TERRAIN)) != 0u) uv = worldPosition.zx * surface.uvScale;
+    if ((surface.flags & (BLENDED | TERRAIN)) != 0u) uv = worldPosition.zx * surface.uvScale + fract(frame.anchor.zx * surface.uvScale);
     vec4 base = albedoTexel(uv);
     vec3 toEye = frame.eye - worldPosition;
     float away = length(toEye);
@@ -62,7 +62,7 @@ vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 ori
     float metal = arm.z * surface.metalScale;
     if ((surface.flags & GRASS) != 0u) {
         float dry = ramp(0.78, 1.0, surfaceUv.x);
-        vec3 blade = mix(meadowTint(worldPosition.xz) * vec3(0.85, 1.0, 0.75), vec3(0.2, 0.155, 0.07), dry * 0.8);
+        vec3 blade = mix(meadowTint(worldPosition.xz + frame.anchor.xz) * vec3(0.85, 1.0, 0.75), vec3(0.2, 0.155, 0.07), dry * 0.8);
         blade = mix(blade, blade * vec3(1.35, 1.2, 0.8), surfaceUv.y * surfaceUv.y * 0.7);
         albedo = blade * mix(0.35, 1.2, surfaceUv.y) * mix(0.65, 1.3, fract(surfaceUv.x * 7.0));
         normal = normalize(mix(smoothNormal, vec3(0.0, 1.0, 0.0), 0.6));

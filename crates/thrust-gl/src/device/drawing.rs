@@ -16,6 +16,13 @@ impl Device {
         }
     }
 
+    pub fn clear_depth(&self) {
+        unsafe {
+            self.gl.depth_mask(true);
+            self.gl.clear(glow::DEPTH_BUFFER_BIT);
+        }
+    }
+
     pub fn resolve(&self, from: &Target, to: &Target, size: [u32; 2]) {
         let [width, height] = size.map(|side| side as i32);
         unsafe {

@@ -14,6 +14,12 @@ impl Probe {
         self.places = [None; FACES];
     }
 
+    pub fn shift(&mut self, way: Vec3) {
+        for place in self.places.iter_mut().flatten() {
+            *place -= way;
+        }
+    }
+
     pub fn is_ready(&self) -> bool {
         self.places.iter().all(Option::is_some)
     }

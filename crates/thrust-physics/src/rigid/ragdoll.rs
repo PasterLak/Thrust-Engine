@@ -1,33 +1,9 @@
-use super::{BodyDesc, Place, RigidBodies, STEP, Shape, pose, vector};
-use rapier3d::prelude::{
-    GenericJointBuilder, ImpulseJointHandle, JointAxesMask, JointAxis, SharedShape, SphericalJointBuilder,
-};
+use super::muscles::{self, Bone, Muscle};
+use super::{BodyDesc, Place, RigidBodies, STEP, Shape, vector};
+use rapier3d::prelude::SharedShape;
 use thrust_core::math::{Affine3A, Quat, Vec3};
 
-const PARKED: f32 = -500.0;
-const NEAR: f32 = 1.15;
-const DAMPING: f32 = 1.4;
-const BENDS: [JointAxis; 3] = [JointAxis::AngX, JointAxis::AngY, JointAxis::AngZ];
-
-#[derive(Clone, Copy, Debug)]
-pub struct Bone {
-    pub parent: Option<usize>,
-    pub place: Place,
-    pub end: Vec3,
-    pub radius: f32,
-    pub mass: f32,
-    pub swing: [[f32; 2]; 2],
-    pub twist: f32,
-    pub friction: f32,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct Muscle {
-    handle: ImpulseJointHandle,
-    bones: [usize; 2],
-    frames: [Quat; 2],
-    friction: f32,
-}
+pub(super) const PARKED: f32 = -500.0;
 
 #[derive(Clone, Debug)]
 pub struct Ragdoll {
@@ -44,21 +20,6 @@ impl Shape {
             center,
             reach: from.distance(to) * 0.5 + radius,
         }
-    }
-}
-
-impl Bone {
-    fn middle(&self) -> Vec3 {
-        (self.place.1 + self.end) * 0.5
-    }
-
-    fn meets(&self, other: &Self) -> bool {
-        const PARTS: usize = 8;
-        let along = |bone: &Self, part: usize| bone.place.1.lerp(bone.end, part as f32 / PARTS as f32);
-        let reach = (self.radius + other.radius) * NEAR;
-        (0..=PARTS).any(|own| {
-            (0..=PARTS).any(|part| along(self, own).distance_squared(along(other, part)) < reach * reach)
-        })
     }
 }
 
@@ -91,46 +52,8 @@ impl RigidBodies {
                 self.add(&shape, desc)
             })
             .collect();
-        let mut muscles = Vec::with_capacity(bones.len());
-        for (index, bone) in bones.iter().enumerate() {
-            let child = self.bodies[bodies[index]].handle;
-            for (other, before) in bones[..index].iter().enumerate() {
-                if bone.parent != Some(other) && bone.meets(before) {
-                    let pass = GenericJointBuilder::new(JointAxesMask::empty()).contacts_enabled(false);
-                    let before = self.bodies[bodies[other]].handle;
-                    self.world
-                        .impulse_joints
-                        .insert(before, child, pass.build(), false);
-                }
-            }
-            let Some(parent) = bone.parent else { continue };
-            let along = (bone.end - bone.place.1).normalize_or(Vec3::Y);
-            let frame = Quat::from_rotation_arc(Vec3::X, bone.place.0.inverse() * along);
-            let (world, start) = (bone.place.0 * frame, bone.place.1);
-            let anchor = |bone: &Bone| {
-                let back = bone.place.0.inverse();
-                pose(back * world, back * (start - bone.middle()))
-            };
-            let [bend, lean] = bone.swing;
-            let mut joint = SphericalJointBuilder::new()
-                .contacts_enabled(false)
-                .local_frame1(anchor(&bones[parent]))
-                .local_frame2(anchor(bone))
-                .limits(JointAxis::AngX, [-bone.twist, bone.twist])
-                .limits(JointAxis::AngY, bend)
-                .limits(JointAxis::AngZ, lean);
-            for axis in BENDS {
-                joint = joint.motor_velocity(axis, 0.0, bone.friction);
-            }
-            let above = self.bodies[bodies[parent]].handle;
-            let joints = &mut self.world.impulse_joints;
-            muscles.push(Muscle {
-                handle: joints.insert(above, child, joint.build(), false),
-                bones: [parent, index],
-                frames: [parent, index].map(|bone| bones[bone].place.0.inverse() * world),
-                friction: bone.friction,
-            });
-        }
+        let handles: Vec<_> = bodies.iter().map(|body| self.bodies[*body].handle).collect();
+        let muscles = muscles::join(&mut self.world.impulse_joints, bones, &handles);
         let mut ragdoll = Ragdoll {
             bodies,
             muscles,
@@ -151,37 +74,19 @@ impl RigidBodies {
             self.bodies[*body].limp = true;
             self.put(*body, now[index].0, now[index].1);
             if delta > 0.0 {
-                let turned = now[index].0 * before[index].0.inverse();
-                let turned = if turned.w < 0.0 { -turned } else { turned };
                 let center = self.bodies[*body].center;
                 let middle = |place: &Place| place.1 + place.0 * center;
                 let speed = (middle(&now[index]) - middle(&before[index])) / delta;
-                self.release(*body, speed, turned.normalize().to_scaled_axis() / delta);
+                self.release(*body, speed, muscles::turning(&now[index], &before[index], delta));
             }
         }
     }
 
     pub fn flex(&mut self, ragdoll: &Ragdoll, turns: &[Quat], strength: f32) {
-        let damping = DAMPING * strength.sqrt();
         for body in &ragdoll.bodies {
             self.bodies[*body].limp = strength <= 0.0;
         }
-        for muscle in &ragdoll.muscles {
-            let Some(joint) = self.world.impulse_joints.get_mut(muscle.handle, strength > 0.0) else {
-                continue;
-            };
-            let [parent, child] = [0, 1].map(|end| turns[muscle.bones[end]] * muscle.frames[end]);
-            let bend = parent.inverse() * child;
-            let bend = if bend.w < 0.0 { -bend } else { bend };
-            for (axis, part) in BENDS.into_iter().zip(bend.xyz().to_array()) {
-                if strength > 0.0 {
-                    let goal = 2.0 * part.clamp(-1.0, 1.0).asin();
-                    joint.data.set_motor_position(axis, goal, strength, damping);
-                } else {
-                    joint.data.set_motor(axis, 0.0, 0.0, 0.0, muscle.friction);
-                }
-            }
-        }
+        muscles::flex(&mut self.world.impulse_joints, &ragdoll.muscles, turns, strength);
     }
 
     pub fn stow(&mut self, ragdoll: &mut Ragdoll) {

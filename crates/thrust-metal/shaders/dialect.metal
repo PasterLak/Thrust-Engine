@@ -10,6 +10,7 @@ using uvec3 = uint3;
 using uvec4 = uint4;
 using mat4 = float4x4;
 
+#define GLOBES
 #define BLOCK(name) struct name
 #define NAMED(name)
 #define PACKED packed_float3

@@ -6,14 +6,21 @@ use rapier3d::prelude::{
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 
 mod barring;
+mod doll;
 mod feeling;
 mod holding;
+mod muscles;
 mod quiet;
 mod ragdoll;
+mod shifting;
+mod tiles;
 
 pub use barring::Spot;
+pub use doll::{BoneState, Doll, Sets};
 pub use holding::{Contact, Surroundings};
-pub use ragdoll::{Bone, Ragdoll};
+pub use muscles::Bone;
+pub use ragdoll::Ragdoll;
+pub use tiles::GroundTiles;
 
 pub type Place = (Quat, Vec3);
 
@@ -66,6 +73,7 @@ struct Body {
     held: Option<holding::Held>,
     calm: quiet::Calm,
     limp: bool,
+    asleep: bool,
 }
 
 pub struct RigidBodies {
@@ -80,6 +88,7 @@ pub struct RigidBodies {
     walker_size: (f32, f32),
     changed: bool,
     stale: bool,
+    shifted: bool,
 }
 
 impl Shape {
@@ -149,6 +158,7 @@ impl RigidBodies {
             walker_size: (half, walker_radius),
             changed: true,
             stale: false,
+            shifted: false,
         }
     }
 
@@ -209,6 +219,7 @@ impl RigidBodies {
             held: None,
             calm: quiet::Calm::at(place),
             limp: false,
+            asleep: false,
         });
         self.changed = true;
         self.bodies.len() - 1
@@ -260,6 +271,7 @@ impl RigidBodies {
             self.pull(step, steps);
             self.float();
             self.world.step();
+            self.sleep_on();
             for body in &mut self.bodies {
                 let Some(state) = self.world.bodies.get_mut(body.handle) else {
                     continue;

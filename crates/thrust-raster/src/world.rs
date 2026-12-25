@@ -2,9 +2,9 @@ use crate::actors::{matrix_rows, stretch};
 use crate::backend::{Backend, Filter, Pixels, TextureLayout};
 use crate::cascades::Volume;
 use crate::meshes::Shape;
-use crate::motion::{hash, moves, posed};
+use crate::motion::{hash, moves, posed, rooted};
 use thrust_core::bytemuck::{self, Pod, Zeroable};
-use thrust_core::math::{Affine3A, Vec3, Vec3A};
+use thrust_core::math::{Affine3A, Vec2, Vec3, Vec3A, Vec4};
 use thrust_core::{Error, Result};
 use thrust_scene::{Environment, Instance, Motion, Visibility};
 
@@ -44,6 +44,7 @@ pub(crate) struct Moment<'a> {
     pub time: f32,
     pub pixels: f32,
     pub environment: &'a Environment,
+    pub anchor: Vec2,
 }
 
 pub(crate) struct World<B: Backend> {
@@ -88,7 +89,8 @@ fn shown(state: u8, on: bool) -> u8 {
     }
 }
 
-fn chosen(record: &Record, eye: Vec3) -> bool {
+fn chosen(record: &Record, eye: Vec3, anchor: Vec2) -> bool {
+    let eye = eye + Vec3::new(anchor.x, 0.0, anchor.y);
     let [size, range, packed, _] = record.motion;
     let (finest, coarsest) = (packed as u32 & 1 != 0, packed as u32 & 2 != 0);
     let gap = |x: f32, z: f32, size: f32| {
@@ -96,7 +98,7 @@ fn chosen(record: &Record, eye: Vec3) -> bool {
         let z = ((eye.z - z).abs() - size * 0.5).max(0.0);
         x.hypot(z)
     };
-    let (x, z) = (record.rows[0][3], record.rows[2][3]);
+    let (x, z) = (record.rows[0][3] + anchor.x, record.rows[2][3] + anchor.y);
     let wide = size * 2.0;
     let refined = !finest && gap(x, z, size) < range * size;
     let center = |value: f32| ((value / wide).floor() + 0.5) * wide;
@@ -267,6 +269,22 @@ impl<B: Backend> World<B> {
         )
     }
 
+    pub fn shift(&mut self, way: Vec3) {
+        for record in &mut self.records[..self.count] {
+            for (row, way) in record.rows.iter_mut().zip(way.to_array()) {
+                row[3] -= way;
+            }
+        }
+        for sphere in self.spheres[..self.count].iter_mut().chain(&mut self.stirred) {
+            *sphere = (Vec4::from_array(*sphere) - way.extend(0.0)).to_array();
+        }
+        for mover in &mut self.movers {
+            mover.base.translation -= Vec3A::from(way);
+        }
+        self.changed.clear();
+        self.changed.extend(0..self.count as u32);
+    }
+
     pub fn guide(&mut self, index: usize, transform: Option<Affine3A>, shape: &Shape) {
         let now = shown(self.states[index], transform.is_some());
         if now != self.states[index] {
@@ -308,7 +326,13 @@ impl<B: Backend> World<B> {
         for number in 0..self.movers.len() {
             let mover = &self.movers[number];
             let index = mover.instance as usize;
-            let matrix = posed(&mover.base, mover.motion, moment.time, moment.environment.wind);
+            let matrix = posed(
+                &mover.base,
+                mover.motion,
+                moment.time,
+                moment.environment.wind,
+                moment.anchor,
+            );
             let shape = shapes[self.meshes[index] as usize];
             self.transform(index, &matrix, shape.center, shape.radius);
         }
@@ -338,7 +362,7 @@ impl<B: Backend> World<B> {
     fn hidden(&self, index: usize, state: u8, moment: &Moment) -> bool {
         let record = &self.records[index];
         if state & CHOOSES != 0 {
-            return !chosen(record, moment.eye);
+            return !chosen(record, moment.eye, moment.anchor);
         }
         if state & RAINY != 0 {
             return moment.environment.rain <= 0.05;
@@ -347,7 +371,8 @@ impl<B: Backend> World<B> {
         if snow <= 0.0 {
             return false;
         }
-        let bare = 0.2 + 0.5 * hash(record.rows[0][3], record.rows[2][3]);
+        let root = rooted(record.rows[0][3], record.rows[2][3], moment.anchor);
+        let bare = 0.2 + 0.5 * hash(root.x, root.y);
         snow * record.motion[2] > 0.9 || record.motion[1] < 0.0 && snow > bare
     }
 
@@ -444,7 +469,7 @@ mod tests {
             let (x, z) = ((step * 37 % 128) as f32 + 0.5, (step * 53 % 128) as f32 + 0.5);
             let shown = levels.iter().filter(|(size, packed)| {
                 let center = |value: f32| ((value / size).floor() + 0.5) * size;
-                chosen(&tile(center(x), center(z), *size, *packed), eye)
+                chosen(&tile(center(x), center(z), *size, *packed), eye, Vec2::ZERO)
             });
             assert_eq!(shown.count(), 1, "{x} {z} from {eye}");
         }

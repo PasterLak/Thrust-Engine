@@ -2,9 +2,12 @@
 
 pub mod effects;
 pub mod gallery;
+pub mod landing;
 pub mod layers;
 pub mod moving;
+pub mod planets;
 pub mod scene;
+pub mod shifting;
 pub mod window;
 
 use scene::{shots, village, write_textures};

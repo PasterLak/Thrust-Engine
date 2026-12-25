@@ -1,12 +1,24 @@
 #![allow(unsafe_code)]
 
-use crate::backend::{Metal, Texture, origin, size};
+use crate::backend::{Metal, Texture};
 use crate::formats::{pack_color, row_bytes, stored_bytes};
 use crate::recorder::{fill, memory};
-use objc2_metal::{MTLBlitCommandEncoder, MTLBuffer, MTLDevice, MTLResourceOptions};
+use objc2_metal::{MTLBlitCommandEncoder, MTLBuffer, MTLDevice, MTLOrigin, MTLResourceOptions, MTLSize};
 use std::ptr::NonNull;
 use thrust_core::{Result, bytemuck};
 use thrust_raster::backend::{Backend, Pixels};
+
+pub(crate) fn size(width: usize, height: usize) -> MTLSize {
+    MTLSize {
+        width,
+        height,
+        depth: 1,
+    }
+}
+
+pub(crate) fn origin(x: usize, y: usize) -> MTLOrigin {
+    MTLOrigin { x, y, z: 0 }
+}
 
 impl Metal {
     pub(crate) fn upload(

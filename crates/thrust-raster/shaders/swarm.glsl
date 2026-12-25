@@ -9,4 +9,5 @@ struct Kind {
 BLOCK(Kinds) {
     Kind kinds[32];
     vec4 clock;
+    vec4 moved[8];
 } NAMED(swarm);

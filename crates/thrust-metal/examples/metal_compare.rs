@@ -50,7 +50,7 @@ fn main() -> thrust_core::Result<()> {
         [(shot("plain"), 0.0), (shot("layered"), 1.0)]
     }
 
-    fn pictures<B: Backend>(mut stage: Stage<B>, name: &str) -> Result<Vec<Vec<u8>>> {
+    fn pictures<B: Backend>(mut stage: Stage<B>, name: &str) -> Result<(String, Vec<Vec<u8>>)> {
         stage.load(&village(20_000, 600))?;
         let mut output = Vec::new();
         for shot in shots() {
@@ -70,8 +70,10 @@ fn main() -> thrust_core::Result<()> {
             output.push(stage.picture(&format!("{}-{name}", shot.name))?);
         }
         output.extend(gallery::pictures(&mut stage, name)?);
+        let gpu = stage.renderer.device_name()?;
+        println!("{name}: {gpu}");
         stage.finish()?;
-        Ok(output)
+        Ok((gpu, output))
     }
 
     let folder = cache("metal-compare")?;
@@ -83,9 +85,12 @@ fn main() -> thrust_core::Result<()> {
     };
     let context = GlContext::offscreen(desktop)?;
     let quality = Quality::desktop();
-    let old = pictures(Stage::<OpenGl>::new(folder.clone(), context, quality)?, "gl")?;
-    let context = MetalContext::offscreen(MetalConfig::default())?;
-    let new = pictures(Stage::<Metal>::new(folder, context, quality)?, "metal")?;
+    let (gpu, old) = pictures(Stage::<OpenGl>::new(folder.clone(), context, quality)?, "gl")?;
+    let context = MetalContext::offscreen(MetalConfig {
+        low_power: gpu.contains("Intel"),
+        ..MetalConfig::default()
+    })?;
+    let (_, new) = pictures(Stage::<Metal>::new(folder, context, quality)?, "metal")?;
     let mut worst = 0.0f32;
     let shots = shots().into_iter().chain(extra().map(|(shot, _)| shot));
     let names: Vec<&str> = shots.map(|shot| shot.name).chain(gallery::NAMES).collect();

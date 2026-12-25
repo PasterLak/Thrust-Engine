@@ -13,7 +13,7 @@ use thrust_core::{Error, Result};
 use thrust_platform::{GlContext, GlFlavor};
 use thrust_raster::backend::{BufferKind, BufferUse};
 
-const BLOCKS: [&str; 4] = ["Frame", "Surface", "Lamps", "Kinds"];
+const BLOCKS: [&str; 5] = ["Frame", "Surface", "Lamps", "Kinds", "Globes"];
 const SAMPLERS: [&str; 14] = [
     "albedoMap",
     "armMap",
@@ -39,6 +39,7 @@ pub(crate) enum Block {
     Surface,
     Lamps,
     Kinds,
+    Globes,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

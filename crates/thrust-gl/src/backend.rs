@@ -8,8 +8,8 @@ use thrust_core::math::Mat4;
 use thrust_core::{Error, HostLayer, Result};
 use thrust_platform::GlContext;
 use thrust_raster::backend::{
-    Aim, Backend, Batch, BufferKind, BufferUse, Filter, Frame, FrameData, INDEX, INFLUENCE, LampData, Limits,
-    Look, Paint, Part, Pixels, Step, Target as Pass, TextureLayout,
+    Aim, Backend, Batch, BufferKind, BufferUse, Filter, Frame, FrameData, GlobeData, INDEX, INFLUENCE,
+    LampData, Limits, Look, Paint, Part, Pixels, Step, Target as Pass, TextureLayout,
 };
 use thrust_raster::{Quality, RendererConfig};
 
@@ -157,6 +157,7 @@ impl Backend for OpenGl {
     fn begin_drawing(&mut self, frame: &Frame<Self>) {
         let device = &self.device;
         device.bind_block(Block::Frame, frame.frame(), 0, size_of::<FrameData>());
+        device.bind_block(Block::Globes, frame.globes(), 0, size_of::<GlobeData>());
         device.bind_block(Block::Lamps, frame.lamps(), 0, size_of::<LampData>());
         device.bind_texture(Unit::Sky, frame.sky());
         device.bind_texture(Unit::Cells, frame.cells());
@@ -168,6 +169,7 @@ impl Backend for OpenGl {
         device.bind_indices(frame.indices());
         device.bind_texture(Unit::Probe, &self.extras.nothing);
         device.bind_texture(Unit::LampShadow, &self.extras.lamps.map);
+        device.bind_texture(Unit::Shadow, &self.shadows.map);
         if let Some(mirror) = &self.targets.mirror {
             device.bind_texture(Unit::Mirror, &mirror.picture);
         }
@@ -303,6 +305,27 @@ impl Backend for OpenGl {
 
     fn draw_painted(&mut self, frame: &Frame<Self>, part: &Part, instance: u32) {
         self.paint_part(frame, part, instance);
+    }
+
+    fn has_ground(&self) -> bool {
+        true
+    }
+
+    fn begin_ground(&mut self, indices: &Buffer, lens: Mat4) {
+        self.start_ground(indices, lens);
+    }
+
+    fn draw_patch(&mut self, vertices: &Buffer, start: usize, rows: [[f32; 4]; 3], count: u32) {
+        self.put_patch(vertices, start, rows, count);
+    }
+
+    fn end_ground(&mut self, frame: &Frame<Self>) {
+        self.device.without_attributes(0..6);
+        self.device.bind_indices(frame.indices());
+    }
+
+    fn forget_depth(&mut self) {
+        self.device.clear_depth();
     }
 
     fn draw_particles(&mut self, specks: &Buffer, kinds: &Buffer, count: u32) {

@@ -19,7 +19,8 @@ A program picks one: `MetalContext::for_window(window, MetalConfig::default())` 
 - At most two earlier frames are in flight. `begin_frame` waits for the third.
 - Buffers written every frame are shared and have one copy per frame in flight. All others are private and change through blits from staging chunks, which are used again when their frame is done. A blit has to be a multiple of 4 bytes, so 16 bit indices are filled up to whole words.
 - The depth pass before the lit pass is skipped on Apple GPUs, which hide covered pixels themselves. On Intel and AMD both draws need the same depth to the last bit: the position is `invariant` and the library is compiled with `preserveInvariance`.
-- Reversed depth in the lit pass, ordinary depth in the shadows.
+- Reversed depth in the lit pass, ordinary depth in the shadows. The lens of the far ground is turned round on the CPU, the near one in the shader like all meshes.
+- Metal cannot clear depth inside a pass. Between far ground and scene a triangle over the whole picture writes the farthest depth and no colour.
 - Vertices are pulled by index from buffers. Base vertex and base instance replace the attribute offsets of OpenGL.
 - On iOS the layer lies above that of the view and is always in step with the screen. BC textures are not used there.
 - On Apple GPUs multisampled colour and depth are memoryless. On Intel and AMD they are private textures.
@@ -53,7 +54,7 @@ MacBook Pro 16 (i7-9750H, Radeon Pro 5300M), 1280x720, desktop quality, 4 sample
 
 On the built-in Intel UHD 630 the street takes 16.1 ms of GPU time, 21.1 ms with fresh shadows and 30.3 ms without the depth pass as well.
 
-The Radeon changes its clock with load and heat: the same street took 2.9 ms of GPU time in one session and 5.3 ms in another. Compare two versions only in turns within one run. The OpenGL timer query on macOS can report more than the whole frame takes. With a locked screen macOS gives OpenGL without a window to the built-in GPU, which makes the comparison worthless.
+The Radeon changes its clock with load and heat: the same street took 2.9 ms of GPU time in one session and 5.3 ms in another. Compare two versions only in turns within one run. The OpenGL timer query on macOS can report more than the whole frame takes. With a locked screen macOS gives OpenGL without a window to the built-in GPU, which makes the comparison of times worthless. `metal_compare` prints both GPUs and gives Metal the built-in one too when OpenGL got it.
 
 ## Not tested
 Apple GPUs, 120 Hz on iOS, a screen with another refresh rate than 60 Hz, moving a window between screens. What `thrust-gl` leaves out of a scene is left out here too (`022-opengl.md`).
@@ -65,7 +66,7 @@ Apple GPUs, 120 Hz on iOS, a screen with another refresh rate than 60 Hz, moving
 Run with `MTL_DEBUG_LAYER=1`, which turns on Metal's own validation.
 - `cargo tree -p thrust-metal -e normal` contains neither `glow` nor `ash`.
 - `metal_village` renders with both GPUs (`--low-power`) and both qualities (`--phone`) without a problem.
-- `metal_compare` finds a mean difference below 1 of 255 to `thrust-gl`, over tiles of 16 pixels. Measured: 0.3 to 0.5.
+- `metal_compare` finds a mean difference below 1 of 255 to `thrust-gl`, over tiles of 16 pixels. Measured: 0.0 to 0.5. On the Intel UHD 630 planets and near ground miss it (up to 7.4): `hash21` takes the fraction of large numbers, so its pattern depends on how a compiler rounds. With a hash of whole numbers in `solidNoise` the planets were at most 0.2 apart.
 - The painters of both APIs differ by at most 1 of 255 in any pixel. Measured: 0. `metal_compare` checks this too.
 - `metal_moving` passes the checks of `moving`: memory is constant and frames allocate nothing.
 - `metal_window 3300` runs for a minute with constant memory.

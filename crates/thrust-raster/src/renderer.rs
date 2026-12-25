@@ -5,18 +5,21 @@ use crate::backend::{Backend, Limits};
 use crate::boards::Boards;
 use crate::cascades::Shadows;
 use crate::frame::FrameCopy;
+use crate::globes::Globes;
 use crate::lamp_shadows::LampShadows;
 use crate::materials::Layer;
 use crate::probe::Probe;
 use crate::quality::Quality;
 use crate::scene::{COPIES, Scene};
 use crate::sky::SkyLight;
+use crate::soil::Soil;
 use thrust_asset::{AssetStore, TextureCoding, Vertex};
-use thrust_core::math::Affine3A;
+use thrust_core::math::{Affine3A, Vec3};
+use thrust_core::world::{Origin, Shift};
 use thrust_core::{Error, HostLayer, Result, ScaleController, ScaleLimits, bytemuck};
 use thrust_scene::{
-    Board, Burst, Canvas, Decal, Instance, Lamp, Material, ParticleKind, SceneDesc, SceneMesh, SceneStats,
-    Studio,
+    Board, Burst, Canvas, Decal, Ground, Instance, Lamp, Material, ParticleKind, SceneDesc, SceneMesh,
+    SceneStats, Space, Studio,
 };
 
 pub struct RendererConfig {
@@ -57,6 +60,9 @@ pub struct Renderer<B: Backend> {
     stats: FrameStats,
     studio: Studio,
     boards: Boards<B>,
+    origin: Origin,
+    globes: Globes<B>,
+    soil: Option<Soil<B>>,
 }
 
 const SMALLEST_SCALE: f32 = 0.5;
@@ -100,6 +106,9 @@ impl<B: Backend> Renderer<B> {
             stats: FrameStats::default(),
             studio: Studio::default(),
             boards: Boards::new(),
+            origin: Origin::default(),
+            globes: Globes::new(&device)?,
+            soil: None,
             scale: controller(&limits, &quality),
             shadows: Shadows::new(),
             lamp_shadows: LampShadows::new(0),
@@ -117,6 +126,7 @@ impl<B: Backend> Renderer<B> {
         let scene = Scene::new(&self.device, desc, store, &self.quality)?;
         self.device.check("load scene")?;
         let limits = self.device.limits();
+        self.origin = Origin::default();
         self.shadows.forget();
         self.lamp_shadows = LampShadows::new(if limits.effects {
             self.quality.lamp_shadows
@@ -177,6 +187,64 @@ impl<B: Backend> Renderer<B> {
         }
         self.stats.gpu_milliseconds = time.or(self.stats.gpu_milliseconds);
         Ok(())
+    }
+
+    pub fn origin(&self) -> Origin {
+        self.origin
+    }
+
+    pub fn set_origin(&mut self, origin: Origin) {
+        self.origin = origin;
+    }
+
+    pub fn shift(&mut self, shift: Shift) {
+        let way = shift.meters();
+        self.origin = self.origin.moved(shift);
+        if let Some(scene) = &mut self.scene {
+            scene.shift(way);
+        }
+        self.shadows.shift(way);
+        self.lamp_shadows.shift(way);
+        self.probe.shift(way);
+        self.boards.shift(way);
+    }
+
+    pub fn set_space(&mut self, space: Option<&Space>) -> Result<()> {
+        self.globes.set(space)
+    }
+
+    pub fn set_ground(&mut self, ground: Option<&Ground>) -> Result<()> {
+        self.device.make_current()?;
+        if let Some(soil) = self.soil.take() {
+            soil.delete(&self.device);
+        }
+        let Some(ground) = ground else {
+            return Ok(());
+        };
+        let space = self.globes.space();
+        let globe = space.and_then(|space| space.globes.get(ground.globe));
+        let missing = || Error::new("raster.ground", "a ground needs the globe it lies on");
+        self.soil = Some(Soil::new(&self.device, ground, globe.ok_or_else(missing)?)?);
+        self.device.check("set ground")
+    }
+
+    pub fn finish_ground(&mut self, eye: Vec3) -> Result<()> {
+        self.device.make_current()?;
+        self.follow_ground(eye, true)
+    }
+
+    pub fn is_ground_behind(&self) -> bool {
+        self.soil.as_ref().is_some_and(Soil::is_behind)
+    }
+
+    fn follow_ground(&mut self, eye: Vec3, whole: bool) -> Result<()> {
+        let (Some(soil), Some(space)) = (&mut self.soil, self.globes.space()) else {
+            return Ok(());
+        };
+        let Some(globe) = space.globes.get(soil.globe()) else {
+            return Ok(());
+        };
+        soil.follow(&self.device, globe, self.origin.place(eye), eye, whole)
     }
 
     pub fn set_studio(&mut self, studio: Studio) {
@@ -293,7 +361,9 @@ impl<B: Backend> Renderer<B> {
             textures: scene.map_or(0, |scene| scene.materials.texture_bytes)
                 + self.sky.bytes()
                 + self.boards.bytes(),
-            geometry: scene.map_or(0, Scene::buffer_bytes) + copies,
+            geometry: scene.map_or(0, Scene::buffer_bytes)
+                + copies
+                + self.soil.as_ref().map_or(0, Soil::bytes),
             targets: self.device.target_bytes(),
         }
     }

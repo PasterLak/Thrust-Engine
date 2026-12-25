@@ -46,4 +46,5 @@ It lowers only the cost of pixels. A scene that is limited by its vertices needs
 - `metal_compare`: mean difference below 1 of 255 between both renderers, also for balls with material layers, which must differ from plain ones, and for the effects, boards, the overlay, roofs and the studio.
 - `every_shader_is_valid_for_desktop_and_embedded` passes with `glslangValidator`.
 - `far_cascades_rest_until_the_view_leaves_them`, and the tests of `ScaleController`.
+- `metal_worlds` ends without a problem: sizes of planets, landing, shifts of the origin.
 - `moving`, `metal_moving`, `effects` and `metal_effects`: no heap allocation in 300 frames.

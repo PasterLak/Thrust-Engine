@@ -1,7 +1,7 @@
-use super::effects;
 use super::layers::balls;
 use super::scene::{ball, placed};
 use super::{Stage, cache};
+use super::{effects, landing, planets};
 use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_platform::system_font;
@@ -10,7 +10,24 @@ use thrust_raster::{
     Studio,
 };
 
-pub const NAMES: [&str; 4] = ["effects", "overlay", "roofs", "studio"];
+pub const NAMES: [&str; 16] = [
+    "effects",
+    "overlay",
+    "roofs",
+    "studio",
+    "moon in the sky",
+    "earth from orbit",
+    "moon",
+    "earth",
+    "jupiter",
+    "saturn",
+    "neptune",
+    "sun",
+    "ground from orbit",
+    "ground from the clouds",
+    "ground at 150 m",
+    "ground at 1.8 m",
+];
 
 fn canvas(size: [u32; 2]) -> Result<Overlay> {
     let font = system_font().ok_or_else(|| Error::new("compare.font", "this system has no font"))?;
@@ -114,5 +131,8 @@ pub fn pictures<B: Backend>(stage: &mut Stage<B>, name: &str) -> Result<Vec<Vec<
         stage.draw(None)?;
     }
     output.push(stage.picture(&format!("studio-{name}"))?);
+    stage.renderer.change_quality(Quality::desktop())?;
+    output.extend(planets::pictures(stage, name)?);
+    output.extend(landing::pictures(stage, name)?);
     Ok(output)
 }

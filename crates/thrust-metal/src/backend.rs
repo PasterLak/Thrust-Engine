@@ -8,13 +8,13 @@ use crate::pass::{
 };
 use crate::pipelines::{Pipelines, Shaders};
 use crate::recorder::{RawBuffer, Recorder, fill, memory, shared_buffer};
+use crate::soil::Laying;
 use crate::targets::{PassPlan, RawTexture, Shadows, Targets};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::ProtocolObject;
 use objc2_metal::{
-    MTLBlitCommandEncoder, MTLCommandBuffer, MTLCommandEncoder, MTLDevice, MTLDrawable, MTLOrigin,
-    MTLRenderCommandEncoder, MTLResourceOptions, MTLSize, MTLStorageMode, MTLTextureDescriptor,
-    MTLTextureUsage,
+    MTLBlitCommandEncoder, MTLCommandBuffer, MTLCommandEncoder, MTLDevice, MTLDrawable,
+    MTLRenderCommandEncoder, MTLResourceOptions, MTLStorageMode, MTLTextureDescriptor, MTLTextureUsage,
 };
 use objc2_quartz_core::CAMetalDrawable;
 use std::cell::RefCell;
@@ -58,23 +58,12 @@ pub struct Metal {
     pub(crate) overlay: Option<Texture>,
     pub(crate) open: Option<Encoder>,
     pub(crate) lens: Mat4,
+    pub(crate) laying: Laying,
     pub(crate) area: [u32; 2],
     pub(crate) window: Option<[i32; 4]>,
     pub(crate) hidden: bool,
     pass: Target,
     drawable: Option<Retained<ProtocolObject<dyn CAMetalDrawable>>>,
-}
-
-pub(crate) fn size(width: usize, height: usize) -> MTLSize {
-    MTLSize {
-        width,
-        height,
-        depth: 1,
-    }
-}
-
-pub(crate) fn origin(x: usize, y: usize) -> MTLOrigin {
-    MTLOrigin { x, y, z: 0 }
 }
 
 fn possible(gpu: &Gpu, quality: &Quality) -> Quality {
@@ -148,6 +137,7 @@ impl Backend for Metal {
                 overlay: None,
                 open: None,
                 lens: Mat4::IDENTITY,
+                laying: Laying::default(),
                 area: [1; 2],
                 window: None,
                 hidden: false,
@@ -342,6 +332,7 @@ impl Backend for Metal {
                 self.extras.bind(&encoder, target, self.targets.mirror_picture());
             }
             self.area = area;
+            self.laying.scene_lens = frame.matrix();
             self.pass = target;
             self.window = frame.window().filter(|_| target == Target::Mirror);
             self.open = Some(encoder);
@@ -406,6 +397,22 @@ impl Backend for Metal {
 
     fn draw_painted(&mut self, frame: &Frame<Self>, part: &Part, instance: u32) {
         self.paint_part(frame, part, instance);
+    }
+
+    fn has_ground(&self) -> bool {
+        true
+    }
+
+    fn begin_ground(&mut self, indices: &Buffer, lens: Mat4) {
+        self.start_ground(indices, lens);
+    }
+
+    fn draw_patch(&mut self, vertices: &Buffer, start: usize, rows: [[f32; 4]; 3], count: u32) {
+        self.put_patch(vertices, start, rows, count);
+    }
+
+    fn forget_depth(&mut self) {
+        self.empty_depth();
     }
 
     fn draw_particles(&mut self, specks: &Buffer, kinds: &Buffer, count: u32) {

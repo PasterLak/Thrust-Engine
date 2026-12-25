@@ -27,6 +27,7 @@ const SURFACE_MAPS: &str = include_str!("../shaders/surface.maps.metal");
 const COPY_MAPS: &str = include_str!("../shaders/copy.maps.metal");
 const REFLECT_MAPS: &str = include_str!("../shaders/reflect.maps.metal");
 const FLIGHT_MAPS: &str = include_str!("../shaders/flight.maps.metal");
+const GLOBES_MAPS: &str = include_str!("../shaders/globes.maps.metal");
 const MAIN: &str = include_str!("../shaders/main.metal");
 
 pub(crate) type Pipeline = Retained<ProtocolObject<dyn MTLRenderPipelineState>>;
@@ -40,6 +41,7 @@ pub(crate) struct Shaders {
     pub shadow_depth: DepthState,
     pub solid_depth: DepthState,
     pub behind_depth: DepthState,
+    pub empty_depth: DepthState,
 }
 
 pub(crate) struct Pipelines {
@@ -55,6 +57,8 @@ pub(crate) struct Pipelines {
     pub speck: Pipeline,
     pub board: Pipeline,
     pub overlay: Pipeline,
+    pub soil: Pipeline,
+    pub empty: Pipeline,
     pub sky: Pipeline,
     pub copy: Pipeline,
     pub sampler: Sampler,
@@ -101,10 +105,10 @@ impl Blend {
 
 fn library_source() -> String {
     use shaders::{
-        BLOCKS, BOARD, COPY, CUTOUT, FLIGHT, GLASS, LAYERS, LIGHT, NOISE, PAINT, PLACE, REFLECT, SHADE, SKY,
-        SPECK, STUDIO, SURFACE, SWARM, VEIL, WATER,
+        BLOCKS, BOARD, COPY, CUTOUT, FLIGHT, GLASS, GLOBES, GROUND, LAYERS, LIGHT, NOISE, PAINT, PATCH,
+        PLACE, REFLECT, SHADE, SKY, SPACE, SPECK, STUDIO, SURFACE, SWARM, VEIL, WATER,
     };
-    let mut text = [DIALECT, BLOCKS, SWARM].concat();
+    let mut text = [DIALECT, BLOCKS, SWARM, SPACE].concat();
     let lit = [
         SKY_MAPS,
         LIGHT_MAPS,
@@ -119,10 +123,24 @@ fn library_source() -> String {
         REFLECT,
     ]
     .concat();
-    let groups: [(&str, &[&str]); 11] = [
-        ("Place", &[PLACE_MAPS, NOISE, PLACE]),
+    let groups: [(&str, &[&str]); 12] = [
+        ("Place", &[PLACE_MAPS, NOISE, PLACE, PATCH]),
         ("Holes", &[HOLE_MAPS, CUTOUT]),
-        ("Sky", &[SKY_MAPS, NOISE, SHADE, STUDIO, SKY]),
+        ("Sky", &[SKY_MAPS, GLOBES_MAPS, NOISE, SHADE, STUDIO, GLOBES, SKY]),
+        (
+            "Soil",
+            &[
+                SKY_MAPS,
+                LIGHT_MAPS,
+                GLOBES_MAPS,
+                NOISE,
+                SHADE,
+                STUDIO,
+                LIGHT,
+                GLOBES,
+                GROUND,
+            ],
+        ),
         ("Water", &[SKY_MAPS, LIGHT_MAPS, NOISE, SHADE, LIGHT, WATER]),
         ("Shading", &[&lit, SURFACE, PAINT]),
         ("Glass", &[&lit, GLASS]),
@@ -167,6 +185,7 @@ impl Shaders {
             shadow_depth: depth(MTLCompareFunction::LessEqual, true)?,
             solid_depth: depth(MTLCompareFunction::GreaterEqual, true)?,
             behind_depth: depth(MTLCompareFunction::GreaterEqual, false)?,
+            empty_depth: depth(MTLCompareFunction::Always, true)?,
         })
     }
 
@@ -221,7 +240,7 @@ impl Shaders {
         if let Some(format) = plan.color {
             let color = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
             color.setPixelFormat(format);
-            if plan.vertex == "early_vertex" {
+            if plan.fragment.is_none() {
                 color.setWriteMask(MTLColorWriteMask::None);
             }
             let [source, below, source_alpha, below_alpha] = plan.blend.factors();
@@ -330,6 +349,16 @@ impl Pipelines {
                 depth: None,
                 samples: 1,
                 blend: Blend::Alpha,
+                ..lit
+            })?,
+            soil: build(Plan {
+                vertex: "soil_vertex",
+                fragment: Some("soil_fragment"),
+                ..lit
+            })?,
+            empty: build(Plan {
+                vertex: "screen_vertex",
+                fragment: None,
                 ..lit
             })?,
             sky: build(Plan {

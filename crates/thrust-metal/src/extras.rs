@@ -1,12 +1,13 @@
 #![allow(unsafe_code)]
 
-use crate::backend::{Buffer, Metal, Texture, origin, size};
+use crate::backend::{Buffer, Metal, Texture};
 use crate::context::Gpu;
 use crate::pass::{
     Encoder, Slot, Unit, bind_material, draw_part, draw_quads, fragment_bytes, fragment_texture, screen,
     vertex_bytes,
 };
 use crate::targets::{Image, PassPlan, Probe, RawTexture, Shadows, image, shadow_format};
+use crate::transfer::{origin, size};
 use objc2_metal::{
     MTLBlitCommandEncoder, MTLCommandEncoder, MTLRenderCommandEncoder, MTLScissorRect, MTLTexture,
 };
@@ -30,7 +31,7 @@ pub(crate) struct Extras {
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
-struct LensData {
+pub(crate) struct LensData {
     matrix: Mat4,
     cascade: i32,
     padding: [i32; 3],
@@ -41,6 +42,16 @@ struct LensData {
 struct PaintData {
     rows: [[f32; 4]; 3],
     opacity: [f32; 4],
+}
+
+impl LensData {
+    pub fn new(matrix: Mat4, cascade: i32) -> Self {
+        Self {
+            matrix,
+            cascade,
+            padding: [0; 3],
+        }
+    }
 }
 
 fn overlap(one: [i32; 4], other: [i32; 4]) -> [i32; 4] {
@@ -103,12 +114,7 @@ impl Metal {
             Step::Shadow(layer) => (Mat4::IDENTITY, layer as i32),
             _ => (self.lens, -1),
         };
-        let lens = LensData {
-            matrix,
-            cascade,
-            padding: [0; 3],
-        };
-        vertex_bytes(encoder, Slot::Lens, &lens);
+        vertex_bytes(encoder, Slot::Lens, &LensData::new(matrix, cascade));
     }
 
     pub(crate) fn cut(&mut self, window: Option<[i32; 4]>) {

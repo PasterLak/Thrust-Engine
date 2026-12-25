@@ -2,7 +2,7 @@ use thrust_core::math::Vec3;
 
 const EARTH: f32 = 6_360_000.0;
 const ATMOSPHERE: f32 = 6_420_000.0;
-const SUN_STRENGTH: f32 = 28.0;
+pub(crate) const SUN_STRENGTH: f32 = 28.0;
 const MOON_STRENGTH: f32 = 0.05;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -34,6 +34,10 @@ impl Environment {
     pub fn sky(&self) -> Sky {
         let angle = (self.hour - 6.0) / 24.0 * std::f32::consts::TAU;
         let sun = Vec3::new(angle.cos(), angle.sin() * 0.82, angle.sin() * 0.42 + 0.22).normalize();
+        self.sky_toward(sun)
+    }
+
+    pub fn sky_toward(&self, sun: Vec3) -> Sky {
         let moon = Vec3::new(-0.48, 0.62, 0.42).normalize();
         let night = smooth(0.06, -0.09, sun.y);
         let overcast = (1.0 - 0.96 * self.rain) * (1.0 - 0.8 * self.snowfall);

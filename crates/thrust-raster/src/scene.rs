@@ -12,7 +12,7 @@ use crate::ranges::Slots;
 use crate::shelter::Shelter;
 use crate::world::World;
 use thrust_asset::{AssetStore, Vertex};
-use thrust_core::math::Affine3A;
+use thrust_core::math::{Affine3A, Vec3};
 use thrust_core::{Error, Result};
 use thrust_scene::{Decal, Instance, Material, ParticleRoom, SceneDesc, SceneMesh, SceneStats};
 
@@ -127,6 +127,15 @@ impl<B: Backend> Scene<B> {
             });
         }
         Ok(scene)
+    }
+
+    pub fn shift(&mut self, way: Vec3) {
+        self.world.shift(way);
+        self.lamps.shift(way);
+        self.shelter.shift(way);
+        self.floors.shift(way);
+        self.decals.shift(way);
+        self.particles.shift(way);
     }
 
     pub fn batches(&self, view: usize, layer: Layer) -> impl Iterator<Item = Batch<'_>> {

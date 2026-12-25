@@ -28,6 +28,7 @@ pub(crate) enum Slot {
     Kinds,
     Board,
     Specks,
+    Globes,
 }
 
 #[derive(Clone, Copy)]
@@ -99,6 +100,7 @@ pub(crate) fn bind_frame(encoder: &Encoder, frame: &Frame<Metal>, sampler: &Samp
     unsafe { encoder.setFragmentSamplerState_atIndex(Some(sampler), 0) };
     fragment(Slot::Frame, frame.frame());
     fragment(Slot::Lamps, frame.lamps());
+    fragment(Slot::Globes, frame.globes());
     fragment(Slot::Surface, frame.surface(0).0);
     fragment_texture(encoder, Unit::Sky, &frame.sky().raw);
     fragment_texture(encoder, Unit::Cells, &frame.cells().raw);
