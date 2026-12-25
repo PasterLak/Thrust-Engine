@@ -85,7 +85,7 @@ Performance and hardware reach:
 - [x] X.25 | 004 | Frame generation | Frame pacing and added latency measured
 - [x] X.26 | 002 | Low-latency mode such as Reflex | Input latency measured before and after
 - [x] X.28 | 018 | `load_scene` frees the memory of the scene before it | Loading a scene 20 times keeps memory constant
-- [ ] X.29 | 002 | Keep compiled pipelines in a cache file of the engine (done: `pipelines.bin`, without a proof that a start with an empty driver cache compiles nothing), because the driver drops its own when it is full | The second start of ThrustVillage compiles nothing, whatever the state of the driver cache
+- [x] X.29 | 002 | Keep compiled pipelines in a cache file of the engine (`pipelines.bin`), because the driver drops its own when it is full | The second start of ThrustVillage compiles nothing, whatever the state of the driver cache
 - [x] X.30 | 004 | Bloom without square edges around very bright small sources | The night picture of the `particles` example shows round halos
 - [x] X.31 | 022 | `thrust-gl`: lamps, decals, glass and particles of `SceneDesc` | A scene with each of them is recognizable next to the Vulkan picture
 - [ ] X.32 | 022 | Run `thrust-gl` on an Android phone and an old PC | The village street runs on both, with measured frame times. The Android package is ready: `040-android.md`

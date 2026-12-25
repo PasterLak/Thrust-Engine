@@ -227,6 +227,9 @@ impl Gpu {
             .topology(vk::PrimitiveTopology::TRIANGLE_LIST);
         let dynamic = vk::PipelineDynamicStateCreateInfo::default()
             .dynamic_states(&[vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR]);
+        let mut feedback = vk::PipelineCreationFeedback::default();
+        let mut report =
+            vk::PipelineCreationFeedbackCreateInfo::default().pipeline_creation_feedback(&mut feedback);
         let info = [vk::GraphicsPipelineCreateInfo::default()
             .stages(&stages)
             .vertex_input_state(&points)
@@ -238,11 +241,13 @@ impl Gpu {
             .color_blend_state(&blend)
             .dynamic_state(&dynamic)
             .layout(self.layout)
-            .push_next(&mut targets)];
+            .push_next(&mut targets)
+            .push_next(&mut report)];
         let created = unsafe { device.create_graphics_pipelines(self.pipeline_cache, &info, None) };
         for module in modules {
             unsafe { device.destroy_shader_module(module, None) };
         }
+        self.progress.note(feedback);
         self.progress.finish_one();
         Ok(created.map_err(|(_, error)| failed("create drawing pipeline")(error))?[0])
     }

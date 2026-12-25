@@ -55,11 +55,16 @@ impl Compiler {
             .module(module)
             .name(c"main")
             .specialization_info(&special);
+        let mut feedback = vk::PipelineCreationFeedback::default();
+        let mut report =
+            vk::PipelineCreationFeedbackCreateInfo::default().pipeline_creation_feedback(&mut feedback);
         let info = [vk::ComputePipelineCreateInfo::default()
             .stage(stage)
-            .layout(self.layout)];
+            .layout(self.layout)
+            .push_next(&mut report)];
         let result = unsafe { self.device.create_compute_pipelines(self.cache, &info, None) };
         unsafe { self.device.destroy_shader_module(module, None) };
+        self.progress.note(feedback);
         self.progress.finish_one();
         Ok(result.map_err(|(_, error)| failed("create pipeline")(error))?[0])
     }

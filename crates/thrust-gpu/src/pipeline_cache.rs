@@ -53,7 +53,11 @@ impl Gpu {
         }
         let data = unsafe { self.context.device.get_pipeline_cache_data(self.pipeline_cache) }
             .map_err(failed("read pipeline cache"))?;
-        if data.len() == self.saved_cache || data.len() > LARGEST {
+        if data.len() == self.saved_cache {
+            return Ok(());
+        }
+        if data.len() > LARGEST {
+            let _ = fs::remove_file(file);
             return Ok(());
         }
         let partial = file.with_extension(format!("{}.partial", std::process::id()));

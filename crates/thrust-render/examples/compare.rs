@@ -203,7 +203,13 @@ fn main() -> Result<()> {
     )?;
     renderer.load_scene(&mut gpu, &scene(count, moving), &store)?;
     renderer.shadow_range([1.0, 420.0]);
-    println!("ready after {:.2} s", born.elapsed().as_secs_f32());
+    let pipelines = gpu.pipeline_progress();
+    println!(
+        "ready after {:.2} s, {} of {} pipelines compiled",
+        born.elapsed().as_secs_f32(),
+        pipelines.compiled(),
+        pipelines.counts()[1]
+    );
     let environment = Environment {
         hour: 12.0,
         cloud_cover: 0.0,
