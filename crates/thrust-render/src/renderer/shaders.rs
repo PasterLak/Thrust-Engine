@@ -44,9 +44,11 @@ pub(super) enum Shader {
     Panes,
     Share,
     Ripples,
+    Bloom,
+    Dilate,
 }
 
-const COMPUTE: [&str; 36] = [
+const COMPUTE: [&str; 38] = [
     "sky_map",
     "gbuffer",
     "lighting",
@@ -83,6 +85,8 @@ const COMPUTE: [&str; 36] = [
     "view_panes",
     "share",
     "ripples",
+    "bloom",
+    "dilate",
 ];
 const DRAWING: [(&str, Stage); 8] = [
     ("cluster_mesh", Stage::Mesh),

@@ -72,7 +72,7 @@ Surfaces too rough for a reflection ray take the sky in the mirror direction. Wh
 `Renderer::trace_paths(true)` adds one path a pixel each frame at output resolution, up to seven segments, with the real lens blur. A moved camera starts over. The sum (16 bytes a pixel: colour and squared brightness) is freed when it stops. `path_filter.slang` averages neighbours whose 3x3 surroundings differ by no more than the measured noise, so detail stays and the filter fades out as samples add up. It reuses surface shading, room light and fog from the real-time path.
 
 ## Lens and display
-- Bloom adds five mips of the finished light, each enlarged with a cubic B-spline (four bilinear samples), so the halo of a small bright source is round.
+- Bloom adds five mips of the finished light, each enlarged with a cubic B-spline (four bilinear samples), so the halo of a small bright source is round. A pass of a quarter of the output size gathers them, so the last pass reads only one image. That saves 0.35 ms at 9.4 million pixels and changes the picture by at most 1 of 255.
 - `Settings::motion_blur` and `depth_of_field` share one gather pass after upscaling, steered by the fastest motion and widest blur of 16 pixel tiles. Focus follows the image centre, or `Renderer::focus_at`. Off costs nothing.
 - `Settings::paper_white` selects scRGB output at that many nits. `apply` returns an error and stays in SDR when the surface has no such format.
 
@@ -87,6 +87,8 @@ Surfaces too rough for a reflection ray take the sky in the mirror direction. Wh
 | FSR, XeSS | Later, same interface |
 | DLSS 5 neural rendering | Later, separate pass after lighting, see below |
 | Frame generation | Later, needs ownership of presentation and pacing |
+
+The native upscaler takes the motion of the nearest of nine pixels. The pass `dilate` finds it once for each traced pixel, together with places a moving thing has just left. With 0.9 million traced and 4.7 million shown pixels for each eye both passes take 0.93 ms in place of 1.27 ms.
 
 Vendor SDK libraries are loaded at run time, are optional, and are never committed. A missing library selects the native upscaler. NGX is used directly (D28).
 

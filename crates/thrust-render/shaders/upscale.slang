@@ -41,17 +41,6 @@ float4 sampleHistory(Frame* frame, float2 uv) {
     return max(sum / total, 0.0);
 }
 
-bool leftBehind(Frame* frame, float2 uv) {
-    int2 center = int2(uv * float2(frame->previousSize));
-    for (int y = -1; y <= 1; y++) {
-        for (int x = -1; x <= 1; x++) {
-            int2 pixel = clamp(center + int2(x, y), int2(0), int2(frame->previousSize) - 1);
-            if (isMoving(textures[frame->previousDepth][pixel].r)) return true;
-        }
-    }
-    return false;
-}
-
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void main(uint3 id: SV_DispatchThreadID) {
@@ -72,10 +61,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float nearestWeight = 0.0;
     float3 mean = float3(0.0);
     float3 squares = float3(0.0);
-    float closest = 1e9;
-    int2 closestPixel = center;
     float steady = 1.0;
-    bool moving = false;
     for (int y = -1; y <= 1; y++) {
         for (int x = -1; x <= 1; x++) {
             int2 pixel = clamp(center + int2(x, y), int2(0), int2(frame->size) - 1);
@@ -89,18 +75,13 @@ void main(uint3 id: SV_DispatchThreadID) {
             nearestWeight = max(nearestWeight, weight);
             mean += color;
             squares += color * color;
-            float depth = images[frame->depth][pixel].r;
-            moving |= isMoving(depth);
-            if (depth < closest) {
-                closest = depth;
-                closestPixel = pixel;
-            }
         }
     }
     float3 current = sum / max(weightSum, 1e-5);
     mean /= 9.0;
     float3 deviation = sqrt(max(squares / 9.0 - mean * mean, 0.0));
-    float2 motion = images[frame->motion][closestPixel].rg;
+    float4 near = images[push.source][clamp(center, int2(0), int2(frame->size) - 1)];
+    float2 motion = near.xy;
     float2 previousUv = uv + motion;
     float3 result = weightSum > 1e-4 ? current : mean;
     float samples = 1.0;
@@ -112,7 +93,7 @@ void main(uint3 id: SV_DispatchThreadID) {
         float width = lerp(1.7, 1.0, saturate(speed * 0.1));
         float3 clipped = clamp(history, mean - deviation * width, mean + deviation * width);
         float rejected = saturate(length(history - clipped) * 6.0);
-        if (!moving && leftBehind(frame, previousUv)) {
+        if (near.z > 0.0) {
             stored.a = 0.0;
             clipped = current;
         }

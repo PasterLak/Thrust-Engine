@@ -42,31 +42,6 @@ impl Renderer {
         gpu.retire_image(picture);
     }
 
-    pub(super) fn declare_neural(&self, declaring: &mut Declaring<'_>, data: &FrameData, push: PushData) {
-        let screen = image(self.screen());
-        let [color, motion, output] = images(self.targets.frame.neural);
-        let groups = |size: [u32; 2]| size.map(|side| side.div_ceil(8));
-        declaring
-            .compute(
-                "neural_inputs",
-                Shader::NeuralInputs,
-                push,
-                groups(data.neural_size),
-            )
-            .reads(Usage::Compute, &[screen, image(self.targets.frame.motion)])
-            .writes(Usage::Compute, &[color, motion]);
-        declaring
-            .graph
-            .pass("neural", Work::Neural)
-            .reads(Usage::Compute, &[color, motion])
-            .writes(Usage::Compute, &[output])
-            .writes(Usage::Transfer, &[output]);
-        declaring
-            .compute("neural_resolve", Shader::NeuralResolve, push, groups(self.output))
-            .reads(Usage::Compute, &[color, output])
-            .writes(Usage::Compute, &[screen]);
-    }
-
     pub(super) fn kept_light(&self) -> Option<Resource> {
         let scene = self.scene.as_ref()?;
         scene.kept_light.map(Resource::Buffer)
