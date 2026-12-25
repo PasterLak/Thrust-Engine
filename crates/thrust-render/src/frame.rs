@@ -144,6 +144,14 @@ pub(crate) struct FrameData {
     pub pane: u32,
     pub parallel: u32,
     pub pane_spare: [u32; 2],
+    pub ripples: [u32; 2],
+    pub ripple_center: Vec2,
+    pub ripple_before: Vec2,
+    pub stirrers: u64,
+    pub stirrer_count: u32,
+    pub plume_count: u32,
+    pub rainbow: f32,
+    pub autumn: f32,
     pub studio: StudioData,
 }
 

@@ -100,6 +100,9 @@ void washShore(Frame* frame, inout Surface surface, float cone, bool detailed) {
     surface.roughness = lerp(surface.roughness, 0.42, damp);
     if (!detailed || height > 0.3) return;
     float above = swashLevel(frame, p) - height;
+    float left = swashFilm(frame, p, height, 0.05) * smoothstep(-0.3, -0.1, height);
+    surface.roughness = lerp(surface.roughness, 0.14, left);
+    surface.albedo *= lerp(1.0, 0.8, left);
     float film = smoothstep(-0.004, 0.03, above) * smoothstep(-0.3, -0.1, height);
     float2 ripple = float2(valueNoise(p * 7.0 + frame->time * 1.1), valueNoise(p * 7.0 + 30.0 - frame->time)) - 0.5;
     surface.shading = normalize(lerp(surface.shading, normalize(float3(ripple.x * 0.12, 1.0, ripple.y * 0.12)), film * 0.8));
@@ -125,7 +128,7 @@ void shadeTerrain(Frame* frame, uint index, inout Surface surface, float cone, b
     float scree = smoothstep(0.9, 0.82, exposure) * (1.0 - steep) * smoothstep(12.0, 45.0, p.y);
     float beach = smoothstep(1.5, 0.5, p.y + (fine - 0.4) * 1.4);
     float twigs = smoothstep(0.5, 0.6, fbm(q * 0.13 + 31.0, 3) + (fine - 0.4) * 0.25);
-    float leaves = smoothstep(0.55, 0.64, fbm(q * 0.17 + 77.0, 3) + (fine - 0.4) * 0.25);
+    float leaves = smoothstep(0.55, 0.64, fbm(q * 0.17 + 77.0, 3) + frame->autumn * 0.05 + (fine - 0.4) * 0.25);
     float bare = barePatch(q);
     uint layer = steep > 0.5 ? LAYER_ROCK : beach > 0.5 ? LAYER_PEBBLES : bare > 0.5 ? LAYER_GRAVEL : leaves > 0.5 ? LAYER_LEAVES : twigs > 0.5 ? LAYER_TWIGS : 0;
     if (detailed && (frame->features & USE_RELIEF) != 0 && range < 14.0 && layer != LAYER_ROCK) {
@@ -134,7 +137,7 @@ void shadeTerrain(Frame* frame, uint index, inout Surface surface, float cone, b
         float2 shift = reliefOffset(frame, frame->materials[index + layer], q / meters, direction, float3(meters, 0.0, 0.0), float3(0.0, 0.0, meters), surface.smooth, lod);
         q += shift * meters * smoothstep(14.0, 8.0, range);
     }
-    float3 tint = meadowTint(q);
+    float3 tint = meadowTint(frame, q);
     float close = smoothstep(110.0, 25.0, range);
     float ground = saturate(luminance(worldTexture(frame->materials[index].albedo, q, 3.5, cone)) * 5.0);
     float2 bump = float2(0.0);

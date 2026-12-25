@@ -15,6 +15,8 @@ struct Corner {
     nointerpolation float distance: TEXCOORD3;
     nointerpolation float depth: TEXCOORD4;
     nointerpolation uint shape: TEXCOORD5;
+    nointerpolation float3 center: TEXCOORD6;
+    nointerpolation float size: TEXCOORD7;
 };
 
 #endif

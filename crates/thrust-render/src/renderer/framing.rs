@@ -3,6 +3,7 @@ use super::eyes::{Camera, Moment};
 use super::projection::halton;
 use crate::backdrops::NO_BACKDROP;
 use crate::frame::FrameData;
+use crate::ripples::NO_RIPPLES;
 use crate::studio::StudioData;
 use crate::sun::Environment;
 use thrust_core::bytemuck::Zeroable;
@@ -49,6 +50,14 @@ impl Renderer {
             watchers: self.watchers,
             pane: camera.pane,
             pane_spare: [0; 2],
+            ripples: [NO_RIPPLES; 2],
+            ripple_center: Vec2::ZERO,
+            ripple_before: Vec2::ZERO,
+            stirrers: 0,
+            stirrer_count: 0,
+            plume_count: 0,
+            rainbow: environment.rainbow,
+            autumn: environment.autumn,
             view_projection,
             previous_view_projection: view_projection,
             eye: camera.eye,
@@ -124,7 +133,9 @@ impl Renderer {
             mist: environment.mist * self.settings.fog + (self.settings.fog - 1.0).max(0.0) * 0.5,
             features: self.settings.features()
                 | u32::from(reconstructing) << 8
-                | u32::from(reservoirs[0] != 0) << 9,
+                | u32::from(reservoirs[0] != 0) << 9
+                | u32::from(self.settings.kept_bounce && reservoirs[0] == 0) << 10
+                | u32::from(scene.textures.glassy()) << 11,
             brightness: self.settings.brightness,
             overlay_size: overlay
                 .filter(|_| !self.composed)
@@ -207,6 +218,9 @@ impl Renderer {
         };
         if self.pipelines.particles.is_some() {
             scene.particles.fill(gpu, &mut data)?;
+        }
+        if let Some(ripples) = &self.ripples {
+            ripples.apply(gpu, &mut data)?;
         }
         if let Some(studio) = &self.studio {
             studio.apply(&mut data);

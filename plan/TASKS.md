@@ -66,7 +66,7 @@ Widens the range of projects:
 - [x] X.13 | 004 | Subsurface scattering for skin | Matches the path tracer within the error threshold
 - [x] X.38 | 004 | Anisotropic highlights for brushed metal and hair | Matches the path tracer within the error threshold
 - [x] X.39 | 004 | Rough metal reflects the ground below it, now it shows a dark horizon | The blue ball of the `layers` example matches the path tracer
-- [ ] X.14 | 004 | Hair and fur | A character with hair within a measured budget
+- [x] X.14 | 030 | Hair and fur of real strands | The `fur` example stays near the path tracer, a flock in ThrustVillage has a measured cost
 - [ ] X.15 | 002, 004 | Project-defined material shaders in place of scene-specific flags such as `TARMAC` and `BIRCH` | A sample adds a material without an engine change
 - [x] X.16 | 029 | GPU sprites, 2D shapes, sharp text and UI drawing | 10 000 sprites in one benchmark, text sharp at any scale
 - [x] X.17 | 006 | Debug lines and shapes | Costs nothing when unused
@@ -75,9 +75,9 @@ Widens the range of projects:
 - [ ] X.20 | 004 | Large worlds by origin shifting per view, open question Q5 | No jitter 100 km from the origin
 
 Performance and hardware reach:
-- [ ] X.21 | 002, 004 | Opacity micromaps for leaves and other cutouts | Measured in ThrustVillage, kept only if faster
+- [x] X.21 | 002, 004 | Opacity micromaps for leaves and other cutouts (measured and not built, D88) | Measured in ThrustVillage, kept only if faster
 - [ ] X.22 | 002, 003 | Async compute, first for acceleration structure builds | Measured in ThrustVillage, kept only if faster
-- [ ] X.23 | 004 | Radiance cache as the cheap tier of global illumination | Faster than resampled tracing, error recorded against the path tracer
+- [x] X.23 | 004 | Radiance cache as the cheap tier of global illumination | Faster than resampled tracing, error recorded against the path tracer
 - [ ] X.24 | 004 | FSR and XeSS upscaler providers | Switch at run time, missing library falls back
 - [ ] X.25 | 004 | Frame generation | Frame pacing and added latency measured
 - [ ] X.26 | 002 | Low-latency mode such as Reflex | Input latency measured before and after

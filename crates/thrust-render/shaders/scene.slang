@@ -269,7 +269,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
             }
         }
         if ((flags & FLAG_GRASS) != 0) {
-            float3 tint = meadowTint(surface.position.xz);
+            float3 tint = meadowTint(frame, surface.position.xz);
             float dry = smoothstep(0.78, 1.0, rawUv.x);
             float3 blade = lerp(tint * float3(0.85, 1.0, 0.75), float3(0.2, 0.155, 0.07), dry * 0.8);
             blade = lerp(blade, blade * float3(1.35, 1.2, 0.8), rawUv.y * rawUv.y * 0.7);
@@ -286,6 +286,13 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
         if ((flags & FLAG_TINTED) != 0) {
             uint seed = uint(hit.toWorld[0][3] * 13.0) ^ (uint(hit.toWorld[2][3] * 29.0) << 3);
             surface.albedo *= lerp(0.8, 1.2, float(seed & 15) / 15.0);
+        }
+        if ((flags & FLAG_TURNS) != 0 && frame->autumn > 0.0) {
+            float tree = hash21(floor(hit.toWorld._m03_m23 * 7.0));
+            float leaf = material.albedo == NO_TEXTURE ? rawUv.x : valueNoise(surface.position.xz * 23.0 + surface.position.y * 17.0);
+            float3 dry = fallenGold(saturate(tree * 0.45 + leaf * 0.4)) * (material.albedo == NO_TEXTURE ? lerp(0.75, 1.25, leaf) : clamp(luminance(surface.albedo) * 9.0, 0.2, 1.4));
+            float late = saturate(frame->autumn * 1.6 - 0.6 * hash21(float2(tree, leaf)));
+            surface.albedo = lerp(surface.albedo, dry, late);
         }
         if ((flags & (FLAG_WEATHERED | FLAG_PAINT)) != 0) applyWear(frame, surface, material.color, hit.toWorld[1][3]);
         if ((flags & FLAG_MOSS) != 0) applyMoss(frame, surface);
@@ -324,10 +331,13 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     if (detailed) applyTracks(frame, surface, cone);
     if (frame->wetness > 0.0 && (flags & (FLAG_LAMP | FLAG_DRIP)) == 0) applyRain(frame, surface);
     if (terrain) return surface;
-    if (!STUDIO && frame->sea[0] != 0 && surface.position.y < 0.45 && (flags & FLAG_LAMP) == 0) {
+    if (!STUDIO && frame->sea[0] != 0 && surface.position.y < 0.7 && surface.position.y > -0.5 && (flags & FLAG_LAMP) == 0) {
         float soaked = smoothstep(0.4, 0.1, surface.position.y + (valueNoise(surface.position.xz * 3.0 + surface.position.y) - 0.5) * 0.18) * smoothstep(-0.5, -0.1, surface.position.y);
         surface.albedo *= lerp(1.0, 0.45, soaked);
         surface.roughness = lerp(surface.roughness, 0.3, soaked);
+        float film = swashFilm(frame, surface.position.xz, surface.position.y, 0.42);
+        surface.albedo *= lerp(1.0, 0.72, film);
+        surface.roughness = lerp(surface.roughness, 0.09, film);
     }
     if (!wintry && (flags & FLAG_WET) != 0) applyWater(frame, surface, puddled, rawUv);
     if (STUDIO && (flags & FLAG_PORTAL) != 0) {

@@ -22,7 +22,8 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - The primary ray that meets water in less than 7 m of depth continues as one refracted ray and shades the real bed.
 - Colour is absorbed over the path. Caustics, algae and foam are procedural.
 - Waves come from an inverse FFT of a wind spectrum: three tiles of 256x256 with 93, 17.3 and 3.1 m sides, turned against each other so nothing repeats. Sideways motion sharpens crests, foam grows where the surface folds and fades after. Slopes lost to filtering become roughness.
-- Where the refracted path is shorter than 0.3 m the water surface fades into the wet bed. A thin film of water with foam runs up the beach, so the shoreline has no hard edge.
+- Where the refracted path is shorter than 0.3 m the water surface fades into the wet bed. A thin film of water with foam runs up the beach, so the shoreline has no hard edge. Stones and beach it has touched keep a shining film for some seconds.
+- `Renderer::stir_water` takes the `Stirrer`s of the moment, balls with a place and a radius: hulls, piles, buoys, feet. The water they push away runs as rings and wakes through a height field of 512x512 cells of 0.1 m around the view (`ripples.slang`), fast ones leave foam. At most 256 are watched and the 64 nearest count. The field sleeps 12 s after the last one and then costs nothing.
 
 ## Ground transitions
 - `MaterialFlags::BLENDED` marks strips such as roads and trails. `uv.x` is the distance in metres beyond the paved edge, negative inside, `uv.y` runs along the strip. Textures use world coordinates.
@@ -35,6 +36,8 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - Clouds sample a tiling 64x64x64 noise stored as a 528x528 atlas (1 MB). `cloud_noise.slang` fills it on reset.
 - Low clouds vary in cover and height. Light uses four scattering orders with a forward and a backward lobe. Thin edges near the sun show iridescence, high ice clouds a 22 degree halo.
 
+- `Environment::rainbow` (0 to 1) shows a bow at 42 degrees and a faint one at 52 opposite the sun, laid into fog, so near things stay in front of it and water mirrors it.
+
 ## Northern lights
 - `Environment::aurora` is the brightness of curtains marched in the sky map, seen only when the sun is below the horizon. Water, bounce light and clouds receive them from the map.
 
@@ -46,12 +49,15 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - Snow drifts in under an edge: ground counts as covered only where the shelter map is closed all around, up to a meter away.
 - `Motion::Blanket` shows a mesh of piled snow and raises it with the cover, `Motion::Wilt` shrinks plants under it, `Motion::Shed` drops leaves tree by tree.
 
+## Autumn
+- `Environment::autumn` (0 to 1) turns leaves of `MaterialFlags::TURNS` yellow to red, each tree and leaf in its own time, and dries the grass. `Motion::Litter` shows a mesh of fallen leaves once autumn passes its share and hides it under snow. `Motion::Bloom` drops flowers in autumn and under snow.
+
 ## Volumes
 - `Renderer::set_volumes` takes the `VolumeEmitter`s of the moment: smoke, steam, dust, fire. A kind is only numbers, never engine code: where it starts, direction, reach, radius, spread, speed, how far the wind carries it (`drift`) and a `VolumeMedium` with colour, density, glow and `flame`. `puffs` from 0 to 1 breaks a steady plume into single clouds. `seed` also varies how a plume leans and swings, so neighbours never move alike. The default is chimney smoke.
 - `volumes.slang` marches each plume near the ray, lit by sun and sky. Glow fades towards the end of the reach and lights only the plume itself: a fire also needs a `LightSource`. `flame` above 0 replaces smoke with tongues that thin out upwards and shift from yellow to red, over a bed of coals. It scales their light, so a fire can die down.
 - Rain and snowfall haze has a height of 320 m and covers the sky too, so far mountains fade into it without an outline.
 - The CPU drops emitters outside the view or further than 200 radii and sorts the rest, nearest first. The GPU gets at most 64 (14 KB for both frame copies) and stops once nothing behind shows through. A frame allocates nothing, an empty list costs nothing. ThrustVillage at 1920x1080 on an RTX 3060 Ti: the compose pass fell from 1.90 to 1.52 ms against the earlier loop over every chimney of the scene, with the same picture.
-- Plumes are seen by primary rays only, not in reflections, and cast no shadows on the scene.
+- Plumes show in traced reflections and dim the sun on what lies behind them. For this the GPU also gets emitters outside the view, after the visible ones.
 - Liquids and particles are other kinds of matter and are not built. They get their own renderer when a project needs one.
 
 ## Conifers

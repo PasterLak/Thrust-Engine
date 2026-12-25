@@ -41,6 +41,7 @@ impl MaterialFlags {
     pub const PORTAL: Self = Self(1 << 27);
     pub const SHELL: Self = Self(1 << 28);
     pub const VEIL: Self = Self(1 << 29);
+    pub const TURNS: Self = Self(1 << 31);
 
     pub fn sieved(self) -> bool {
         self.0 & (Self::PORTAL.0 | Self::SHELL.0 | Self::VEIL.0) != 0
@@ -79,6 +80,7 @@ pub struct Material {
     pub coat: f32,
     pub sheen: f32,
     pub brushed: f32,
+    pub hair: bool,
     pub rooms: Range<usize>,
 }
 
@@ -103,6 +105,7 @@ impl Default for Material {
             coat: 0.0,
             sheen: 0.0,
             brushed: 0.0,
+            hair: false,
             rooms: 0..0,
         }
     }
@@ -136,8 +139,14 @@ pub enum Motion {
     Shed {
         strength: f32,
     },
+    Bloom {
+        strength: f32,
+    },
     Blanket {
         depth: f32,
+    },
+    Litter {
+        share: f32,
     },
     Float {
         roll: f32,
@@ -177,8 +186,10 @@ impl Motion {
             Self::Sway { strength } => (1, [strength, 0.0, 0.0, 0.0]),
             Self::Grass { strength } => (1, [strength, 1.0, 0.88, 0.0]),
             Self::Wilt { strength, loss } => (1, [strength, 0.0, loss, 0.0]),
+            Self::Bloom { strength } => (1, [strength, 0.0, 1.0, -1.0]),
             Self::Shed { strength } => (1, [strength, 0.0, 0.0, 1.0]),
             Self::Blanket { depth } => (7, [depth, 0.0, 0.0, 0.0]),
+            Self::Litter { share } => (8, [share, 0.0, 0.0, 0.0]),
             Self::Float { roll } => (2, [roll, 0.0, 0.0, 0.0]),
             Self::Detail {
                 size,
@@ -203,6 +214,7 @@ pub enum Visibility {
     RainOnly,
     Interior,
     Veil,
+    Glass,
 }
 
 impl Visibility {
@@ -213,6 +225,7 @@ impl Visibility {
             Self::RainOnly => 4,
             Self::Interior => 8,
             Self::Veil => 16,
+            Self::Glass => 2 | 32,
         }
     }
 }

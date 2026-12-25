@@ -1,5 +1,6 @@
 use super::Renderer;
 use crate::canvas::Canvas;
+use crate::ripples::Stirrer;
 use crate::scene::Board;
 use crate::tracks::{Footprint, Presser, Splash};
 use thrust_core::math::{Vec2, Vec3};
@@ -30,6 +31,12 @@ impl Renderer {
     pub fn press(&mut self, objects: impl Iterator<Item = Presser>) {
         if let Some(tracks) = self.scene.as_mut().and_then(|scene| scene.tracks.as_mut()) {
             tracks.press(objects);
+        }
+    }
+
+    pub fn stir_water(&mut self, stirrers: impl Iterator<Item = Stirrer>) {
+        if let Some(ripples) = &mut self.ripples {
+            ripples.set(stirrers);
         }
     }
 

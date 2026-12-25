@@ -51,6 +51,7 @@ All pictures are 1080p captures of ThrustVillage, the engine's demo scene. The o
 ### 💡 Light
 - Ray-traced sun and lamp shadows, reflections, contact occlusion and global illumination
 - **ReSTIR**-style reservoir resampling for bounce and lamp light
+- A **radiance cache** as a cheaper tier of bounced light for weaker GPUs
 - Baked light volumes for interiors, combined with live sun, lamps and mirrors
 - Volumetric light and fog, and light that shines through leaves, cloth and wax
 - Progressive **path-traced photo mode** with a noise filter that fades out as samples add up
@@ -58,7 +59,9 @@ All pictures are 1080p captures of ThrustVillage, the engine's demo scene. The o
 ### 🌊 Water and weather
 - **FFT ocean** in three wave tiles, with foam, caustics and depth-based absorption
 - Refraction down to the real sea bed, and soft wet shorelines
-- Snow that covers the scene, glitters in the sun and keeps footprints, snowfall and northern lights
+- Wakes and rings from hulls, piles, buoys and feet
+- Smoke, fire and sparks that show in the water, smoke that casts shadows, and a rainbow opposite the sun
+- Snow that covers the scene, glitters in the sun and keeps footprints, snowfall and northern lights, and an autumn that turns leaves and drops them
 - Lit smoke, steam, dust and fire from one kind of **volume emitter**, described only by numbers
 - Rain, puddles with rings, drops running down windows, splashes from steps and falling objects
 - Ray-marched clouds with multiple scattering, a sun halo and iridescent edges
@@ -93,8 +96,9 @@ NVIDIA libraries are not part of this repository. Without them the engine uses i
 | **Jobs** | Work stealing, parallel loops and job graphs that do not allocate while they run |
 | **Lamps** | Point, spot with cookies, rectangle and IES profile lamps, by day and by night, and glowing meshes that light the scene. 1000 lamps cost 1.6 times the frame time of 10 |
 | **Particles** | Sparks, debris, magic and tracers on the GPU from a fixed pool. They bounce off the real scene, and an empty pool costs nothing |
-| **Glass** | Clear, tinted, frosted and solid glass that bends light, checked against the path tracer |
+| **Glass** | Clear, tinted, frosted and solid glass that bends light, checked against the path tracer. It throws coloured shadows and gathers the sun into bright spots |
 | **Skin** | Light that spreads under the skin and shines red through thin parts, pores, lines and folds that bend with the body, checked against the path tracer |
+| **Hair and fur** | Real strands grown on any mesh, with highlights that follow the strand and light that passes through, checked against the path tracer |
 | **Material layers** | Lacquer over paint, wood or metal, the soft edge of velvet and the stretched highlights of brushed metal, checked against the path tracer |
 | **Environment maps** | A Radiance HDR panorama in place of the sky lights the scene and shows in reflections. Its sun is found by itself and casts sharp shadows |
 | **Panes** | Split screen, a map with an orthographic lens and camera pictures on materials: up to four views in one frame, each with its own size |

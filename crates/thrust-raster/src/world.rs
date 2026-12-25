@@ -75,9 +75,10 @@ fn smooth(from: f32, to: f32, value: f32) -> f32 {
 
 fn first_state(visibility: Visibility, motion: Motion) -> u8 {
     let own = match (visibility, motion) {
-        (_, Motion::Blanket { .. }) | (Visibility::Interior | Visibility::Veil, _) => 0,
+        (_, Motion::Blanket { .. } | Motion::Litter { .. })
+        | (Visibility::Interior | Visibility::Veil, _) => 0,
         (Visibility::Solid, _) => SEEN | CASTS,
-        (Visibility::Shadowless, _) => SEEN,
+        (Visibility::Shadowless | Visibility::Glass, _) => SEEN,
         (Visibility::RainOnly, _) => return SEEN | SEEN << OWN | RAINY,
     };
     own | own << OWN

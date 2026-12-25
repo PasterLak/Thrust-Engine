@@ -24,6 +24,8 @@ void main(uint3 group: SV_GroupID, uint thread: SV_GroupIndex, OutputVertices<Co
     float3 away = particle.position - frame->eye;
     float ahead = dot(away, frame->forward);
     bool seen = particle.age < particle.life && ahead > NEAREST;
+    bool mirrored = push.source != 0;
+    if (mirrored) seen = seen && kind.glow > 0.0 && particle.position.y > 0.05;
     float share = saturate(particle.age / particle.life);
     float radius = lerp(kind.size, kind.lastSize, share) * (0.7 + 0.6 * seed) * 0.5;
     float pixel = ahead * pixelCone(frame, ahead, frame->size.y);
@@ -52,9 +54,18 @@ void main(uint3 group: SV_GroupID, uint thread: SV_GroupIndex, OutputVertices<Co
     float3 tint = lerp(kind.color, kind.lastColor, share);
     float3 center = particle.position - along * tail;
     float distance = seenFrom(frame, frame->eye, particle.position);
+    float spread = 0.0;
+    float3 real = particle.position;
+    if (mirrored) {
+        center = float3(real.x, -real.y, real.z);
+        spread = min(real.y * 0.35, length(away) * 0.08) + tail;
+        tail = 0.0;
+        side = frame->right;
+        along = frame->up;
+    }
     for (uint i = 0; i < 4; i++) {
         float2 place = float2(float(i & 1), float(i >> 1)) * 2.0 - 1.0;
-        float3 world = center + side * (place.x * shown) + along * (place.y * (tail + shown));
+        float3 world = center + side * (place.x * (shown + spread * 0.5)) + along * (place.y * (tail + shown + spread * 2.0));
         float4 clip = transform(frame->viewProjection, world);
         float2 shift = frame->jitter * -2.0 / float2(frame->size);
         Corner corner;
@@ -65,6 +76,8 @@ void main(uint3 group: SV_GroupID, uint thread: SV_GroupIndex, OutputVertices<Co
         corner.distance = distance;
         corner.depth = max(shown, 0.02);
         corner.shape = kind.shape;
+        corner.center = real;
+        corner.size = shown;
         corners[thread * 4 + i] = corner;
     }
     uint base = thread * 4;

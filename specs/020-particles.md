@@ -16,7 +16,7 @@ Sparks, debris, magic, dust and tracers in large numbers, simulated and drawn on
 
 ## Limits
 - Not sorted. Glowing particles do not need it, overlapping opaque ones may show in the wrong order.
-- Not visible in reflections or in the path tracer, no shadows, no light of their own. Use a lamp (019) for a flash.
+- Only glowing particles are mirrored, and only in water. Not visible in the path tracer, no shadows, no light of their own. Use a lamp (019) for a flash.
 - A resting particle does not follow the object it lies on.
 - Needs mesh shaders. Without them bursts are accepted and nothing is drawn.
 

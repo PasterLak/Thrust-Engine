@@ -57,7 +57,7 @@ struct VolumeRecord {
 
 pub(crate) struct Volumes {
     emitters: Vec<VolumeEmitter>,
-    nearest: Vec<(f32, u32)>,
+    nearest: Vec<(bool, f32, u32)>,
     records: Vec<VolumeRecord>,
     pub buffers: [BufferId; COPIES],
 }
@@ -123,7 +123,7 @@ fn record(emitter: &VolumeEmitter, wind: f32, heading: Vec2) -> VolumeRecord {
     }
 }
 
-fn distance_in_view(record: &VolumeRecord, data: &FrameData) -> Option<f32> {
+fn distance_seen(record: &VolumeRecord, data: &FrameData) -> Option<(bool, f32)> {
     let center = (record.low + record.high) * 0.5 - data.eye;
     let radius = record.low.distance(record.high) * 0.5;
     let ahead = center.dot(data.forward);
@@ -136,30 +136,33 @@ fn distance_in_view(record: &VolumeRecord, data: &FrameData) -> Option<f32> {
         (center.dot(side) - ahead * shift).abs() > ahead * tan + radius * (1.0 + widest * widest).sqrt()
     };
     let widest = record.radius.max(record.radius + record.spread * record.reach);
-    let hidden = record.reach <= 0.0
-        || record.density <= 0.0
-        || ahead < -radius
-        || outside(data.right, data.tan_x)
-        || outside(data.up, data.tan_y)
-        || center.length() - radius > widest * FARTHEST_RADII;
-    (!hidden).then(|| (record.position + record.axis * record.reach * 0.5).distance(data.eye))
+    let aside = ahead < -radius || outside(data.right, data.tan_x) || outside(data.up, data.tan_y);
+    let missing =
+        record.reach <= 0.0 || record.density <= 0.0 || center.length() - radius > widest * FARTHEST_RADII;
+    let middle = record.position + record.axis * record.reach * 0.5;
+    (!missing).then(|| (aside, middle.distance(data.eye)))
 }
 
 fn choose(
     emitters: &[VolumeEmitter],
     data: &FrameData,
-    nearest: &mut Vec<(f32, u32)>,
+    nearest: &mut Vec<(bool, f32, u32)>,
     records: &mut Vec<VolumeRecord>,
-) {
+) -> usize {
     let build = |emitter| record(emitter, data.wind, data.wind_heading.into());
     nearest.clear();
     nearest.extend(emitters.iter().enumerate().filter_map(|(index, emitter)| {
-        distance_in_view(&build(emitter), data).map(|distance| (distance, index as u32))
+        distance_seen(&build(emitter), data).map(|(aside, distance)| (aside, distance, index as u32))
     }));
-    nearest.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    nearest.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)).then(a.2.cmp(&b.2)));
     nearest.truncate(MOST_VISIBLE);
     records.clear();
-    records.extend(nearest.iter().map(|(_, index)| build(&emitters[*index as usize])));
+    records.extend(
+        nearest
+            .iter()
+            .map(|(.., index)| build(&emitters[*index as usize])),
+    );
+    nearest.iter().filter(|(aside, ..)| !aside).count()
 }
 
 impl Volumes {
@@ -188,10 +191,11 @@ impl Volumes {
     }
 
     pub fn apply(&mut self, gpu: &mut Gpu, data: &mut FrameData) -> Result<()> {
-        choose(&self.emitters, data, &mut self.nearest, &mut self.records);
+        let visible = choose(&self.emitters, data, &mut self.nearest, &mut self.records);
         let buffer = self.buffers[gpu.frame_slot()];
         data.volumes = gpu.address(buffer)?;
-        data.volume_count = self.records.len() as u32;
+        data.volume_count = visible as u32;
+        data.plume_count = self.records.len() as u32;
         if self.records.is_empty() {
             return Ok(());
         }
@@ -225,8 +229,8 @@ mod tests {
 
     fn chosen(emitters: &[VolumeEmitter]) -> Vec<f32> {
         let (mut nearest, mut records) = (Vec::new(), Vec::new());
-        choose(emitters, &looking_ahead(), &mut nearest, &mut records);
-        records.iter().map(|record| record.seed).collect()
+        let visible = choose(emitters, &looking_ahead(), &mut nearest, &mut records);
+        records[..visible].iter().map(|record| record.seed).collect()
     }
 
     #[test]
@@ -239,6 +243,15 @@ mod tests {
             at(0.0, 5000.0),
         ];
         assert_eq!(chosen(&emitters), [40.0, 90.0]);
+    }
+
+    #[test]
+    fn emitters_out_of_view_follow_the_visible_ones() {
+        let emitters = [at(0.0, -20.0), at(0.0, 90.0)];
+        let (mut nearest, mut records) = (Vec::new(), Vec::new());
+        let visible = choose(&emitters, &looking_ahead(), &mut nearest, &mut records);
+        assert_eq!((visible, records.len()), (1, 2));
+        assert_eq!((records[0].seed, records[1].seed), (90.0, -20.0));
     }
 
     #[test]

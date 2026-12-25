@@ -4,6 +4,7 @@
 #include "sampling.slang"
 #include "sea_common.slang"
 #include "tracks.slang"
+#include "ripples_common.slang"
 #include "snow.slang"
 
 struct Surface {
@@ -163,14 +164,20 @@ void birchBark(inout Surface surface, float3 p) {
     surface.albedo = lerp(paper, float3(0.045, 0.038, 0.033), max(max(dark, scars), foot * 0.8));
 }
 
-float3 meadowTint(float2 p) {
+float3 fallenGold(float seed) {
+    float3 gold = lerp(float3(0.5, 0.3, 0.018), float3(0.42, 0.18, 0.012), saturate(seed * 2.0));
+    return lerp(gold, float3(0.17, 0.065, 0.018), saturate(seed * 3.0 - 2.0));
+}
+
+float3 meadowTint(Frame* frame, float2 p) {
     float wide = fbm(p * 0.035 + 9.0, 3);
     float fine = valueNoise(p * 0.45);
     float3 green = lerp(float3(0.042, 0.066, 0.013), float3(0.085, 0.1, 0.021), fine);
     float3 straw = float3(0.16, 0.12, 0.045);
     float3 heather = float3(0.13, 0.045, 0.03);
     float3 color = lerp(green, straw, smoothstep(0.52, 0.72, wide + fine * 0.12) * 0.75);
-    return lerp(color, heather, smoothstep(0.6, 0.75, fbm(p * 0.06 + 40.0, 3)) * 0.6);
+    color = lerp(color, heather, smoothstep(0.6, 0.75, fbm(p * 0.06 + 40.0, 3)) * 0.6);
+    return lerp(color, lerp(float3(0.15, 0.105, 0.032), float3(0.115, 0.058, 0.022), smoothstep(0.35, 0.65, wide)) * lerp(0.75, 1.2, fine), frame->autumn * 0.6);
 }
 
 float2 reliefOffset(Frame* frame, Material material, float2 uv, float3 view, float3 alongU, float3 alongV, float3 normal, float lod) {
@@ -254,6 +261,13 @@ float swashLevel(Frame* frame, float2 p) {
     return 0.02 + (0.03 + 0.04 * frame->wind) * surge * surge + ragged;
 }
 
+float swashFilm(Frame* frame, float2 p, float height, float splash) {
+    float phase = (frame->time * 0.75 + valueNoise(p * 0.21) * 7.0) / (2.0 * PI) - 0.25;
+    float dried = exp(-frac(phase) * 8.38 * 0.3);
+    float reach = 0.05 + 0.04 * frame->wind + splash * (0.35 + 0.65 * frame->wind) * (0.45 + 1.1 * valueNoise(p * 5.0));
+    return smoothstep(0.0, 0.07, reach * lerp(0.6, 1.0, dried) - height) * lerp(0.35, 1.0, dried);
+}
+
 float seaFoam(Frame* frame, float2 p, float depth, float cone) {
     if (depth > 1.3) return 0.0;
     float time = frame->time;
@@ -294,13 +308,15 @@ void shadeSea(Frame* frame, uint index, inout Surface surface, float depth, floa
     float2 slope = waveSlope(frame, p, direction, cone, shelter, lost, crest);
     if (frame->rain > 0.0 && cone < 0.05) slope += rainRings(frame, p);
     if (cone < 0.05) slope += splashRings(frame, p);
+    float churned;
+    slope += rippleSlope(frame, p, cone, churned);
     surface.normal = float3(0.0, 1.0, 0.0);
     surface.shading = normalize(float3(-slope.x, 1.0, -slope.y));
     if (dot(surface.shading, direction) > -0.02) surface.shading = normalize(surface.shading - direction * (dot(surface.shading, direction) + 0.02));
     surface.roughness = 0.03 + sqrt(lost) * 1.25 + frame->rain * 0.05;
     surface.depth = max(depth, 0.0);
     surface.albedo = depth < 7.0 ? seaBed(frame, index, p, surface.depth, direction, slope, cone) : seaBody(depth, 0.0);
-    surface.foam = max(seaFoam(frame, p, surface.depth, cone), crestFoam(frame, p, crest, cone));
+    surface.foam = max(seaFoam(frame, p, surface.depth, cone), crestFoam(frame, p, max(crest, churned * 1.1), cone));
     if (cone < 0.05) surface.foam = max(surface.foam, splashFoam(frame, p));
     surface.roughness = lerp(surface.roughness, 0.7, surface.foam * 0.8);
     surface.occlusion = 1.0;
