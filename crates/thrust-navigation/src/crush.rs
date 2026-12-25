@@ -100,7 +100,7 @@ impl Crowded {
                     me.goal.distance_squared(other.goal) < 4.0 || (me.group != 0 && me.group == other.group);
                 let gap = here.distance(flat(other.place)) - body - other.gait.radius;
                 let settled = matches!(other.state, State::Arrived) && me.state == State::Walking;
-                if settled && touched.is_none() && gap < 0.25 && me.waited > BLOCKED_AFTER {
+                if settled && touched.is_none() && gap < me.trading() && me.waited > BLOCKED_AFTER {
                     let there = flat(me.goal);
                     if me.goal.distance_squared(other.goal) < 0.01 {
                         let patient = me.waited > BLOCKED_AFTER && me.left < other.left + body * 4.0;

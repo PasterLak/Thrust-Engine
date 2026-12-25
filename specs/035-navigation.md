@@ -31,6 +31,7 @@ A crate of its own, because `thrust-spatial` knows no walkers, and games with th
   3. The change is eased and limited, so bodies do not shake.
 - Who is stuck behind a stuck first one steps back. Who is blocked by strangers or standing walkers turns more and more to one side.
 - Standing walkers are not pushed. In a group, someone blocked by one that has arrived trades goals with it. Who has the same goal as others arrives next to them, in a circle that grows with their number.
+- Who made no progress for 2 s counts as arrived within one body width of its place, and trades goals over a gap of 0.5 m instead of 0.25 m. Before, one walker could stand wedged between settled ones for ever: 10 of 46 crowds of 110 to 200 walkers behind a door never finished, now 2 of 46 (Linux, 2026-12-25). Those two are open.
 - `Obstacle` is anything else that moves.
 - Searches of all walkers share one budget per step, in the order they were asked.
 - `State::Jumping` tells the game to do the jump, `land` ends it.
@@ -66,4 +67,4 @@ Measured 2026-12-25 on an i7-12700K, one run, one thread except for the whole bu
 | `Crowd::step`, 100, 1000 and 4000 walkers with searches | 0.05, 0.97 and 4.4 ms, 99 % 0.22, 1.24 and 5.8 ms |
 | Memory of a crowd of 1000 with 8192 nodes | 2.1 MB |
 | Length of ways in mazes against the shortest | 0.5 % longer on average, 0.9 % at worst |
-| 200 walkers through a door of 1 m | all gathered behind it after 149 s, with a shared field 182 s |
+| 200 walkers through a door of 1 m | all gathered behind it after 147 s, with a shared field 190 s |
