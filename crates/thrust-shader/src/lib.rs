@@ -1,3 +1,4 @@
+mod frozen;
 mod watch;
 
 use std::path::{Path, PathBuf};
@@ -6,6 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{env, fs, thread};
 use thrust_core::{Error, Fnv, Result};
 
+pub use frozen::Frozen;
 pub use watch::{ChangedShader, ShaderWatcher};
 
 pub struct Compiler {
@@ -13,6 +15,7 @@ pub struct Compiler {
     sources: PathBuf,
     cache: PathBuf,
     addition: Option<Addition>,
+    frozen: Frozen,
 }
 
 struct Addition {
@@ -66,6 +69,7 @@ fn find_compiler(sdk: &Path) -> Option<PathBuf> {
 }
 
 const MOST_COMPILERS: usize = 8;
+const MOST_KEPT: usize = 24;
 
 impl Compiler {
     pub fn new(root: &Path, sources: &Path) -> Result<Self> {
@@ -82,7 +86,14 @@ impl Compiler {
             sources: sources.to_owned(),
             cache,
             addition: None,
+            frozen: Frozen::default(),
         })
+    }
+
+    #[must_use]
+    pub fn with_frozen(mut self, frozen: Frozen) -> Self {
+        self.frozen = frozen;
+        self
     }
 
     pub fn with_addition(mut self, define: &'static str, file: &str, text: &str) -> Result<Self> {
@@ -107,16 +118,35 @@ impl Compiler {
     pub fn compile(&self, name: &str, stage: Stage) -> Result<Vec<u32>> {
         let hash = hash_sources(&self.sources, self.added(), name, stage)?;
         let output = self.cache.join(format!("{name}-{hash:016x}.spv"));
-        if !output.is_file() {
-            self.invoke(name, stage, &output)?;
+        if self.frozen.is_empty() {
+            return self.whole(name, stage, &output);
         }
-        let bytes = fs::read(&output).map_err(Error::wrap("shader.read", output.display()))?;
-        Ok(bytes
-            .as_chunks()
-            .0
-            .iter()
-            .map(|word| u32::from_le_bytes(*word))
-            .collect())
+        let short = self
+            .cache
+            .join(format!("{name}-{hash:016x}-{:016x}.spv", self.frozen.mark()));
+        if short.is_file() {
+            return read(&short);
+        }
+        let code = self.frozen.apply(&self.whole(name, stage, &output)?);
+        let own = |part: &str| short.with_extension(format!("{}.{part}.spv", std::process::id()));
+        let (fixed, partial) = (own("fixed"), own("partial"));
+        let bytes: Vec<u8> = code.iter().flat_map(|word| word.to_le_bytes()).collect();
+        fs::write(&fixed, bytes).map_err(Error::wrap("shader.cache", fixed.display()))?;
+        let is_cut = frozen::cut(&self.slangc, &fixed, &partial);
+        let _ = fs::remove_file(&fixed);
+        if !is_cut {
+            return Ok(code);
+        }
+        settle(&partial, &short)?;
+        read(&short)
+    }
+
+    fn whole(&self, name: &str, stage: Stage, output: &Path) -> Result<Vec<u32>> {
+        if !output.is_file() {
+            self.invoke(name, stage, output)?;
+            forget_old(&self.cache, name);
+        }
+        read(output)
     }
 
     pub fn compile_all(&self, shaders: &[(&str, Stage)]) -> Result<Vec<Vec<u32>>> {
@@ -174,13 +204,48 @@ impl Compiler {
                 String::from_utf8_lossy(&result.stderr),
             ));
         }
-        let moved = fs::rename(&partial, output);
-        if moved.is_err() && output.is_file() {
-            let _ = fs::remove_file(&partial);
-            return Ok(());
-        }
-        moved.map_err(Error::wrap("shader.cache", output.display()))
+        settle(&partial, output)
     }
+}
+
+fn read(path: &Path) -> Result<Vec<u32>> {
+    let bytes = fs::read(path).map_err(Error::wrap("shader.read", path.display()))?;
+    let (words, _) = bytes.as_chunks();
+    Ok(words.iter().map(|word| u32::from_le_bytes(*word)).collect())
+}
+
+fn settle(partial: &Path, output: &Path) -> Result<()> {
+    let moved = fs::rename(partial, output);
+    if moved.is_err() && output.is_file() {
+        let _ = fs::remove_file(partial);
+        return Ok(());
+    }
+    moved.map_err(Error::wrap("shader.cache", output.display()))
+}
+
+fn forget_old(cache: &Path, name: &str) {
+    let Ok(files) = fs::read_dir(cache) else {
+        return;
+    };
+    let is_own = |file: &str| {
+        let rest = file.strip_prefix(name).and_then(|rest| rest.strip_prefix('-'));
+        rest.is_some_and(|rest| {
+            rest.ends_with(".spv") && rest.as_bytes()[..rest.len() - 4].iter().all(is_mark)
+        })
+    };
+    let mut kept: Vec<_> = files
+        .flatten()
+        .filter(|file| file.file_name().to_str().is_some_and(is_own))
+        .filter_map(|file| Some((file.metadata().ok()?.modified().ok()?, file.path())))
+        .collect();
+    kept.sort_unstable();
+    for (_, path) in kept.iter().rev().skip(MOST_KEPT) {
+        let _ = fs::remove_file(path);
+    }
+}
+
+fn is_mark(letter: &u8) -> bool {
+    letter.is_ascii_hexdigit() || *letter == b'-'
 }
 
 fn includes(text: &str) -> impl Iterator<Item = &str> {
@@ -233,6 +298,20 @@ mod tests {
             assert_eq!(find_compiler(&sdk), Some(folder.join(COMPILER)));
             fs::remove_dir_all(&sdk).unwrap();
         }
+    }
+
+    #[test]
+    fn only_the_newest_results_of_a_shader_are_kept() {
+        let cache = env::temp_dir().join(format!("thrust-kept-{}", std::process::id()));
+        fs::create_dir_all(&cache).unwrap();
+        for index in 0..MOST_KEPT + 6 {
+            fs::write(cache.join(format!("sky-{index:016x}.spv")), "").unwrap();
+        }
+        fs::write(cache.join("sky_map-0000000000000001.spv"), "").unwrap();
+        forget_old(&cache, "sky");
+        assert_eq!(fs::read_dir(&cache).unwrap().count(), MOST_KEPT + 1);
+        assert!(cache.join("sky_map-0000000000000001.spv").is_file());
+        fs::remove_dir_all(&cache).unwrap();
     }
 
     #[test]

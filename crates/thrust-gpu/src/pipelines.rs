@@ -1,7 +1,9 @@
 use crate::device::{Gpu, PipelineId};
 use crate::failed;
+use crate::pipeline_cache::KeptPipelines;
 use crate::progress::PipelineProgress;
 use ash::vk;
+use std::cmp::Reverse;
 use std::sync::Arc;
 use std::thread::{Builder, JoinHandle};
 use thrust_core::{Error, Result, bytemuck, parallel};
@@ -10,7 +12,7 @@ use thrust_core::{Error, Result, bytemuck, parallel};
 struct Compiler {
     device: ash::Device,
     layout: vk::PipelineLayout,
-    cache: vk::PipelineCache,
+    kept: Arc<KeptPipelines>,
     progress: Arc<PipelineProgress>,
 }
 
@@ -62,16 +64,24 @@ impl Compiler {
             .stage(stage)
             .layout(self.layout)
             .push_next(&mut report)];
-        let result = unsafe { self.device.create_compute_pipelines(self.cache, &info, None) };
+        let result = unsafe { self.device.create_compute_pipelines(self.kept.raw, &info, None) };
         unsafe { self.device.destroy_shader_module(module, None) };
         self.progress.note(feedback);
         self.progress.finish_one();
+        self.kept.save_now_and_then();
         Ok(result.map_err(|(_, error)| failed("create pipeline")(error))?[0])
     }
 }
 
 fn compile_all(compiler: &Compiler, shaders: &[Vec<u32>], constants: &[u32]) -> Result<Vec<vk::Pipeline>> {
-    parallel::map(shaders, |code| compiler.compile(code, constants))
+    let mut order: Vec<usize> = (0..shaders.len()).collect();
+    order.sort_by_key(|index| Reverse(shaders[*index].len()));
+    let made = parallel::map(&order, |index| compiler.compile(&shaders[*index], constants))?;
+    let mut created = vec![vk::Pipeline::null(); shaders.len()];
+    for (index, pipeline) in order.into_iter().zip(made) {
+        created[index] = pipeline;
+    }
+    Ok(created)
 }
 
 impl Gpu {
@@ -80,7 +90,7 @@ impl Gpu {
         Compiler {
             device: self.context.device.clone(),
             layout: self.layout,
-            cache: self.pipeline_cache,
+            kept: Arc::clone(&self.kept),
             progress: Arc::clone(&self.progress),
         }
     }

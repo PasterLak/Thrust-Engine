@@ -292,7 +292,7 @@ impl Net<'_> {
         let word = |counts: &[u32]| {
             let shares = counts.iter().enumerate();
             shares.fold(0, |word, (place, count)| {
-                word | (count * MOST + sum / 2) / sum << (place * 6)
+                word | (((count * MOST + sum / 2) / sum) << (place * 6))
             }) as f32
         };
         [word(&counts[..4]), word(&counts[4..])]

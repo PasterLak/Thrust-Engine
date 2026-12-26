@@ -6,7 +6,7 @@ use thrust_asset::AssetStore;
 use thrust_core::{Error, Fnv, Result, bytemuck};
 use thrust_gpu::Gpu;
 use thrust_scene::{ScreenEffect, SurfaceShader};
-use thrust_shader::{Compiler, ShaderWatcher, Stage};
+use thrust_shader::{Compiler, Frozen, ShaderWatcher, Stage};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
@@ -173,8 +173,12 @@ impl Renderer {
 
     pub fn watch_shaders(&mut self, folder: &Path) -> Result<()> {
         let own = self.pipelines.own.as_deref();
-        let drawing = shader_compiler(own)?.compile_all(&DRAWING)?;
-        let watcher = compiler_for(folder, own)?.watch(&Self::shader_folder(), all().collect())?;
+        let frozen = frozen(&self.pipelines.constants());
+        let drawing = shader_compiler(own)?
+            .with_frozen(frozen.clone())
+            .compile_all(&DRAWING)?;
+        let compiler = compiler_for(folder, own)?.with_frozen(frozen);
+        let watcher = compiler.watch(&Self::shader_folder(), all().collect())?;
         self.live = Some(LiveShaders { watcher, drawing });
         Ok(())
     }
@@ -252,19 +256,30 @@ pub(super) fn screen_effect(store: &AssetStore, effect: &ScreenEffect) -> Result
     Ok(code)
 }
 
-pub(super) fn load(store: &AssetStore, own: Option<&str>) -> Result<Vec<Vec<u32>>> {
-    let name = |pass: &str| format!("shaders/{pass}");
+fn frozen(constants: &[u32; 6]) -> Frozen {
+    Frozen::new([0, 3, 4, 5].map(|id| (id, constants[id as usize])))
+}
+
+pub(super) fn load(store: &AssetStore, own: Option<&str>, constants: &[u32; 6]) -> Result<Vec<Vec<u32>>> {
+    let frozen = frozen(constants);
+    let mark = frozen.mark();
+    let name = |pass: &str| format!("shaders/{mark:016x}/{pass}");
     let jobs: Vec<_> = all().collect();
     if store.is_pack() {
         if own.is_some_and(|own| store.embedded(OWN).ok().as_deref() != Some(own.as_bytes())) {
             let text = "the pack was made with other surface shaders";
             return Err(Error::new("render.shader", text));
         }
-        let load =
-            |(pass, _): &(&str, Stage)| Ok(bytemuck::pod_collect_to_vec(&store.embedded(&name(pass))?));
+        let load = |(pass, _): &(&str, Stage)| {
+            let found = store.embedded(&name(pass));
+            let found = found.or_else(|_| store.embedded(&format!("shaders/{pass}")));
+            let missing = |_| Error::new("render.shader", "the pack was made for other material flags");
+            Ok(bytemuck::pod_collect_to_vec(&found.map_err(missing)?))
+        };
         return jobs.iter().map(load).collect();
     }
-    let shaders = shader_compiler(own)?.compile_all(&jobs)?;
+    let compiler = shader_compiler(own)?.with_frozen(frozen);
+    let shaders = compiler.compile_all(&jobs)?;
     if let Some(own) = own {
         store.embed(OWN, own.as_bytes().to_vec());
     }

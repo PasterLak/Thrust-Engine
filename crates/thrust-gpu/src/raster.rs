@@ -230,12 +230,13 @@ impl Gpu {
             .layout(self.layout)
             .push_next(&mut targets)
             .push_next(&mut report)];
-        let created = unsafe { device.create_graphics_pipelines(self.pipeline_cache, &info, None) };
+        let created = unsafe { device.create_graphics_pipelines(self.kept.raw, &info, None) };
         for module in modules {
             unsafe { device.destroy_shader_module(module, None) };
         }
         self.progress.note(feedback);
         self.progress.finish_one();
+        self.kept.save_now_and_then();
         Ok(created.map_err(|(_, error)| failed("create drawing pipeline")(error))?[0])
     }
 

@@ -131,7 +131,7 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.97 | 069 | Reports of crashes with the cause, the last lines and the stack | Child programs that panic, touch forbidden memory and fill the stack leave a readable report
 - [x] X.98 | 061 | Choosing, copying and pasting in text fields, long texts follow the caret | Headless tests with words, accents and the mouse
 - [x] X.99 | 029, 020, 006 | Sheets, particles and debug lines without mesh shaders | The same pictures from vertex shaders, no slower on the RTX 3060 Ti
-- [ ] X.116 | 002, 004 | Faster first start: work kept while compiling, longest shaders first, unused branches cut before the driver, playing before all is ready | Time to the first picture and to all effects without any cache, before and after
+- [x] X.116 | 002, 004 | Faster first start: work kept while compiling, longest shaders first, unused branches cut before the driver, playing before all is ready | Time to the first picture and to all effects without any cache, before and after
 - [ ] X.100 | 070 | One command packs a game for Windows, Linux and Android, with its assets, icon and version | A packed example starts from a clean folder
 - [ ] X.101 | 071 | Steam behind a feature: achievements, saves in the cloud, invitations | The test application of Valve answers, a game without Steam runs unchanged
 - [ ] X.102 | 072 | Small updates and mods: signed patches of packs, sandboxed code | A patch carries only changed parts, a hostile mod can neither read files nor hang the game

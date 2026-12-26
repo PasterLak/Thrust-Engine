@@ -199,10 +199,6 @@ impl Pipelines {
             _ => features | MaterialFlags::TEXTURED | MaterialFlags::GILDED,
         };
         let own = own_surfaces(looks);
-        let mut shaders = load(store, own.as_deref())?;
-        let mut codes = shaders.split_off(COMPUTE.len());
-        let sheet = codes.split_off(FLAT_CODES + 2);
-        let flat = [codes.split_off(FLAT_CODES), sheet].map(|codes| FlatPipeline { codes, made: None });
         let constants = [
             u32::from(place != Place::World),
             u32::from(cfg!(not(windows))),
@@ -211,6 +207,10 @@ impl Pipelines {
             (features.0 >> 32) as u32,
             u32::from(place == Place::Rooms),
         ];
+        let mut shaders = load(store, own.as_deref(), &constants)?;
+        let mut codes = shaders.split_off(COMPUTE.len());
+        let sheet = codes.split_off(FLAT_CODES + 2);
+        let flat = [codes.split_off(FLAT_CODES), sheet].map(|codes| FlatPipeline { codes, made: None });
         let unused = if place == Place::Rooms {
             &OUTDOORS[..]
         } else {

@@ -2,6 +2,7 @@ use crate::accel::{Accel, Refit};
 use crate::context::{Context, SharedWindow, Wish, validation_messages};
 use crate::failed;
 use crate::memory::{Memory, Slice};
+use crate::pipeline_cache::KeptPipelines;
 use crate::pipelines::PipelineWork;
 use crate::pool::Pool;
 use crate::present::Pacer;
@@ -12,7 +13,6 @@ use crate::streaming::StreamPool;
 use crate::swapchain::Swapchain;
 use ash::vk;
 use std::cell::RefCell;
-use std::path::PathBuf;
 use std::sync::Arc;
 use thrust_core::{Error, Result};
 
@@ -78,9 +78,7 @@ pub struct Gpu {
     pub(crate) stream: StreamPool,
     pub(crate) pool: Option<Pool>,
     pub(crate) heaps: Vec<Option<Slice>>,
-    pub(crate) pipeline_cache: vk::PipelineCache,
-    pub(crate) saved_cache: usize,
-    pub(crate) cache_file: Option<PathBuf>,
+    pub(crate) kept: Arc<KeptPipelines>,
     pub(crate) progress: Arc<PipelineProgress>,
     pub(crate) context: Context,
 }
@@ -169,9 +167,7 @@ impl Gpu {
             stream: StreamPool::default(),
             pool: None,
             heaps: Vec::new(),
-            pipeline_cache: vk::PipelineCache::null(),
-            saved_cache: 0,
-            cache_file: None,
+            kept: Arc::new(KeptPipelines::none(&context.device)),
             progress: Arc::default(),
             context,
         })
@@ -382,7 +378,7 @@ impl Drop for Gpu {
                 device.destroy_query_pool(frame.queries, None);
             }
             device.destroy_command_pool(self.transfer_pool, None);
-            device.destroy_pipeline_cache(self.pipeline_cache, None);
+            device.destroy_pipeline_cache(self.kept.raw, None);
             device.destroy_pipeline_layout(self.layout, None);
             device.destroy_descriptor_pool(self.descriptor_pool, None);
             device.destroy_descriptor_set_layout(self.set_layout, None);

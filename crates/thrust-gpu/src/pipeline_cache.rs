@@ -2,11 +2,14 @@ use crate::device::Gpu;
 use crate::failed;
 use ash::vk;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 use thrust_core::{Error, Fnv, Result};
 
 const SUM_BYTES: usize = 8;
 const LARGEST: usize = 64 << 20;
+const PAUSE: Duration = Duration::from_secs(3);
 
 fn seal(data: &[u8]) -> Vec<u8> {
     let mut sealed = Fnv::default().write(data).finish().to_le_bytes().to_vec();
@@ -20,40 +23,44 @@ fn unseal(bytes: &[u8]) -> Option<&[u8]> {
     (whole && data.len() <= LARGEST).then_some(data)
 }
 
-impl Gpu {
-    pub fn load_pipeline_cache(&mut self, file: &Path) -> Result<()> {
-        self.finish_pipelines()?;
-        let bytes = fs::read(file).unwrap_or_default();
-        let data = unseal(&bytes).unwrap_or_default();
-        let info = vk::PipelineCacheCreateInfo::default().initial_data(data);
-        let device = &self.context.device;
-        let cache =
-            unsafe { device.create_pipeline_cache(&info, None) }.map_err(failed("create pipeline cache"))?;
-        let old = std::mem::replace(&mut self.pipeline_cache, cache);
-        unsafe { device.destroy_pipeline_cache(old, None) };
-        self.saved_cache = data.len();
-        self.cache_file = Some(file.to_path_buf());
-        Ok(())
-    }
+pub(crate) struct KeptPipelines {
+    device: ash::Device,
+    pub raw: vk::PipelineCache,
+    file: Option<PathBuf>,
+    saved: Mutex<(usize, Instant)>,
+}
 
-    pub fn has_pipeline_cache(&self) -> bool {
-        self.cache_file.is_some()
-    }
-
-    pub fn keep_pipelines(&mut self) -> Result<()> {
-        match self.cache_file.clone() {
-            Some(file) => self.save_pipeline_cache(&file),
-            None => Ok(()),
+impl KeptPipelines {
+    pub fn none(device: &ash::Device) -> Self {
+        Self {
+            device: device.clone(),
+            raw: vk::PipelineCache::null(),
+            file: None,
+            saved: Mutex::new((0, Instant::now())),
         }
     }
 
-    pub fn save_pipeline_cache(&mut self, file: &Path) -> Result<()> {
-        if self.pipeline_cache == vk::PipelineCache::null() {
+    pub fn save_now_and_then(&self) {
+        if let (Some(file), Ok(mut saved)) = (&self.file, self.saved.try_lock())
+            && saved.1.elapsed() > PAUSE
+        {
+            let _ = self.write(file, &mut saved);
+        }
+    }
+
+    fn save(&self, file: &Path) -> Result<()> {
+        let mut saved = self.saved.lock().unwrap_or_else(PoisonError::into_inner);
+        self.write(file, &mut saved)
+    }
+
+    fn write(&self, file: &Path, saved: &mut (usize, Instant)) -> Result<()> {
+        if self.raw == vk::PipelineCache::null() {
             return Ok(());
         }
-        let data = unsafe { self.context.device.get_pipeline_cache_data(self.pipeline_cache) }
+        let data = unsafe { self.device.get_pipeline_cache_data(self.raw) }
             .map_err(failed("read pipeline cache"))?;
-        if data.len() == self.saved_cache {
+        saved.1 = Instant::now();
+        if data.len() == saved.0 {
             return Ok(());
         }
         if data.len() > LARGEST {
@@ -67,8 +74,44 @@ impl Gpu {
         }
         fs::write(&partial, seal(&data)).map_err(wrap())?;
         fs::rename(&partial, file).map_err(wrap())?;
-        self.saved_cache = data.len();
+        saved.0 = data.len();
         Ok(())
+    }
+}
+
+impl Gpu {
+    pub fn load_pipeline_cache(&mut self, file: &Path) -> Result<()> {
+        self.finish_pipelines()?;
+        let bytes = fs::read(file).unwrap_or_default();
+        let data = unseal(&bytes).unwrap_or_default();
+        let info = vk::PipelineCacheCreateInfo::default().initial_data(data);
+        let device = &self.context.device;
+        let raw =
+            unsafe { device.create_pipeline_cache(&info, None) }.map_err(failed("create pipeline cache"))?;
+        let kept = Arc::new(KeptPipelines {
+            device: device.clone(),
+            raw,
+            file: Some(file.to_path_buf()),
+            saved: Mutex::new((data.len(), Instant::now())),
+        });
+        let old = std::mem::replace(&mut self.kept, kept);
+        unsafe { device.destroy_pipeline_cache(old.raw, None) };
+        Ok(())
+    }
+
+    pub fn has_pipeline_cache(&self) -> bool {
+        self.kept.file.is_some()
+    }
+
+    pub fn keep_pipelines(&mut self) -> Result<()> {
+        match &self.kept.file {
+            Some(file) => self.kept.save(file),
+            None => Ok(()),
+        }
+    }
+
+    pub fn save_pipeline_cache(&mut self, file: &Path) -> Result<()> {
+        self.kept.save(file)
     }
 }
 

@@ -135,6 +135,9 @@ Instanced quads in the world for shots, fire, smoke and marks on the ground. `se
 ## Start and change of scenes
 - `Renderer::prepare` compiles on a thread and returns at once. `Gpu::pipelines_ready` tells when the renderer may draw a scene, `render_interface` draws only quads until then. `Renderer::new` waits.
 - Its `MaterialFlags` name everything the program will ever use (`TEXTURED` for materials without a special surface). The rest is cut out of the shaders by a specialization constant. `load_scene` refuses a scene that needs more. Empire at first start without any cache: 83 s with all features, 15 s with its own.
+- `thrust_shader::Frozen` fixes these constants in the SPIR-V, and `spirv-opt` from the Vulkan SDK removes the branches they close before the driver sees them. Without the tool the whole shader is used. First start of `compare` (57 pipelines, features `TEXTURED`, RTX 3060 Ti, no cache): 20.6 s before, 7.6 s after, same pictures. All shaders in a pack: 1.6 MB, from about 8 MB.
+- A pack holds the shaders for the flags the program ran with when it was made. A program that uses several sets runs once with each before it exports. Other flags are refused with `render.shader` (example `packed`), packs made before this still load.
+- `.cache/shaders` keeps the newest 24 results of each shader.
 - A prepared renderer compiles the window and path tracing passes when a scene or setting first needs them.
 - `Gpu::load_pipeline_cache` and `keep_pipelines` keep the compiled pipelines in one file, 4 MB for Empire. A damaged file or one of another driver is ignored.
 - `load_scene` frees the scene before it. Everything made inside `Gpu::scoped` belongs to one `Scope` and is released together (018).
