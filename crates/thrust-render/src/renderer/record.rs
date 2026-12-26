@@ -1,5 +1,4 @@
 use super::Renderer;
-use super::drawn::QUAD;
 #[cfg(all(feature = "dlss", windows))]
 use super::projection::view_matrices;
 use super::shaders::Shader;
@@ -45,8 +44,10 @@ pub(super) enum Work {
     SpawnParticles {
         push: PushData,
     },
+    ParticleBoxes,
     DrawParticles {
         push: PushData,
+        vertices: u32,
     },
     DrawLines {
         push: PushData,
@@ -165,7 +166,7 @@ impl Renderer {
                 commands.dispatch_each(name, self.pipelines.compute(Shader::ParticleSpawn)?, jobs);
                 Ok(())
             }
-            Work::DrawParticles { push } => {
+            Work::DrawParticles { push, vertices } => {
                 commands.draw(&Drawing {
                     name,
                     pipeline: self.pipelines.particles,
@@ -173,7 +174,7 @@ impl Renderer {
                     size: data.size,
                     clear: false,
                     push: bytes_of(push),
-                    vertices: data.particle_count * QUAD,
+                    vertices: *vertices,
                     instances: 1,
                 });
                 Ok(())
@@ -194,6 +195,14 @@ impl Renderer {
                     vertices: *vertices,
                     instances: 1,
                 });
+                Ok(())
+            }
+            Work::ParticleBoxes => {
+                if let Some(scene) = &self.scene
+                    && let Some(shape) = scene.particles.extras.traced
+                {
+                    commands.build_boxes(name, shape, data.particle_count);
+                }
                 Ok(())
             }
             Work::Mips(image) => {

@@ -139,6 +139,10 @@ impl Renderer {
         if floating && self.steps_plainly() {
             self.pipelines.ensure(gpu, Shader::ParticleStepPlain)?;
         }
+        if self.scene.as_ref().is_some_and(|scene| scene.particles.gathers()) {
+            self.pipelines.ensure(gpu, Shader::ParticleGather)?;
+            self.pipelines.ensure(gpu, Shader::ParticleLamps)?;
+        }
         if self.paths.wanted {
             self.pipelines.ensure(gpu, Shader::Path)?;
             self.pipelines.ensure(gpu, Shader::PathFilter)?;

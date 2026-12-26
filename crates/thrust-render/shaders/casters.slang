@@ -22,7 +22,7 @@ void offer(Frame* frame, uint id) {
     static const float FINE_TEXELS = 6.0;
     AnimatedInstance instance = frame->animated[id];
     if (((instance.packed >> 24) & 1) == 0) return;
-    MeshRecord mesh = frame->raster->meshes[frame->instances[id].kind == 5 ? instance.packed & 0xffffff : frame->instances[id].packed & 0xffffff];
+    MeshRecord mesh = frame->raster->meshes[frame->instances[id].kind == 5 || frame->instances[id].kind == 9 ? instance.packed & 0xffffff : frame->instances[id].packed & 0xffffff];
     if (mesh.clusterCount == 0) return;
     float grown = stretch(instance.rows);
     float3 center = place(instance.rows, mesh.center);

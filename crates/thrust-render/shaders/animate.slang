@@ -1,4 +1,5 @@
 #include "expansion.slang"
+#include "floating.slang"
 
 void brush(Frame* frame, InstanceRecord record, float time, bool earlier, inout float4 rows[3]) {
     static const float TREE = 0.03;
@@ -219,6 +220,19 @@ void animate(Frame* frame, uint3 id) {
         park(output, id.x);
         frame->animated[id.x] = output;
         for (int row = 0; row < 3; row++) frame->previousTransforms[id.x * 3 + row] = guide.before[row];
+        return;
+    }
+    if (record.kind == 10) {
+        frame->animated[id.x] = particleBoxes(frame, record);
+        return;
+    }
+    if (record.kind == 9) {
+        float4 earlier[3];
+        output = particleModel(frame, record, earlier);
+        choosePath(frame, id.x, output, meshOf(frame, output.packed), false);
+        park(output, id.x);
+        frame->animated[id.x] = output;
+        for (int row = 0; row < 3; row++) frame->previousTransforms[id.x * 3 + row] = earlier[row];
         return;
     }
     if (record.kind == 6) {

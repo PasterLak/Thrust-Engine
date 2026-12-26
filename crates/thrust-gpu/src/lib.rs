@@ -2,6 +2,7 @@
 
 mod accel;
 mod accel_batch;
+mod boxes;
 mod commands;
 mod context;
 mod device;
@@ -41,6 +42,7 @@ mod watch;
 mod xess;
 
 pub use accel::{BlasGeometry, BlasId};
+pub use boxes::BOX_BYTES;
 pub use commands::{Commands, Dispatch, Groups, PassTiming, Resource};
 pub use context::SharedWindow;
 pub use device::{Gpu, GpuCaps, GpuConfig, PipelineId};

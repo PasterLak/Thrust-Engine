@@ -194,7 +194,8 @@ void main(uint3 id: SV_DispatchThreadID) {
         } else {
             traced = rainbowOver(frame, celestial(frame, mirror, false), mirror, FAR);
         }
-        traced = clear * addVolumes(frame, traced, position, mirror, hit.valid ? reach : FAR, dither, frame->plumeCount);
+        Drifting drifting = particlesAlong(frame, offsetOrigin(position, normal, distance), mirror, hit.valid ? reach : 500.0, true);
+        traced = clear * drifting.open * addVolumes(frame, traced, position, mirror, hit.valid ? reach : FAR, dither, frame->plumeCount) + drifting.light;
         reflected = lerp(reflected, traced, sharp);
         coated = traced;
     }

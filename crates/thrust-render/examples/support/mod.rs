@@ -28,6 +28,8 @@ pub struct Stage {
     store: Arc<AssetStore>,
     readback: BufferId,
     frame: u32,
+    pub speed: f32,
+    clock: f32,
 }
 
 #[derive(Default)]
@@ -81,11 +83,14 @@ impl Stage {
             folder,
             store,
             frame: 0,
+            speed: 1.0,
+            clock: 0.0,
         })
     }
 
     pub fn load(&mut self, desc: &SceneDesc) -> Result<()> {
         self.frame = 0;
+        self.clock = 0.0;
         self.renderer.load_scene(&mut self.gpu, desc, &self.store)?;
         Ok(())
     }
@@ -96,6 +101,7 @@ impl Stage {
 
     pub fn rewind(&mut self) {
         self.frame = 0;
+        self.clock = 0.0;
     }
 
     pub fn draw(&mut self, timing: Option<&mut Timing>) -> Result<()> {
@@ -112,7 +118,7 @@ impl Stage {
     }
 
     pub fn time(&self) -> f32 {
-        self.frame as f32 / 60.0
+        self.clock
     }
 
     fn step(&mut self, keep: bool, timing: Option<&mut Timing>) -> Result<()> {
@@ -121,7 +127,7 @@ impl Stage {
             forward: (self.target - self.eye).normalize(),
             vertical_fov: FIELD,
             time: self.time(),
-            delta: 1.0 / 60.0,
+            delta: self.speed / 60.0,
             reset: self.frame == 0,
             debug: 0,
         };
@@ -132,6 +138,7 @@ impl Stage {
         }
         commands.submit()?;
         self.frame += 1;
+        self.clock += self.speed / 60.0;
         if let Some(timing) = timing {
             timing.add(start.elapsed().as_secs_f32() * 1000.0, &self.renderer.stats());
         }

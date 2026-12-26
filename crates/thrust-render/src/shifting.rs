@@ -25,7 +25,8 @@ pub(crate) struct ShiftPush {
     way: Vec3,
     instance_count: u32,
     particle_count: u32,
-    padding: u32,
+    trail_count: u32,
+    trails: u64,
 }
 
 impl ShiftPush {
@@ -36,12 +37,14 @@ impl ShiftPush {
             way,
             instance_count: scene.instance_count.max(scene.active_instances()),
             particle_count: scene.particles.ring.capacity,
-            padding: 0,
+            trail_count: scene.particles.extras.trails.capacity,
+            trails: scene.particles.extras.trail_address(),
         })
     }
 
     pub fn groups(&self) -> [u32; 2] {
-        [self.instance_count.max(self.particle_count).div_ceil(GROUP), 1]
+        let most = self.instance_count.max(self.particle_count).max(self.trail_count);
+        [most.div_ceil(GROUP), 1]
     }
 }
 
@@ -128,6 +131,7 @@ impl Decals {
 
 impl Particles {
     fn shift(&mut self, way: Vec3) {
+        self.extras.glows.shift(way);
         for burst in &mut self.queued {
             burst.position -= way;
         }

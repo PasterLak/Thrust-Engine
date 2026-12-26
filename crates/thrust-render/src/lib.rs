@@ -19,6 +19,7 @@ mod live;
 mod loading;
 mod materials;
 mod pages;
+mod particle_extras;
 mod particles;
 mod paths;
 mod pen;
@@ -64,10 +65,10 @@ pub use ripples::{MOST_STIRRERS, Stirrer};
 pub use ruts::{Rut, Ruts, RutsDesc};
 pub use scene::{
     Beam, Board, Burst, Canvas, Decal, EffectStage, Globe, Ground, GroundLook, GuiseRoom, Haze, Impact,
-    Instance, Interior, Lamp, LightSource, Material, MaterialFlags, Motion, Panel, ParticleKind,
-    ParticleRoom, ParticleShape, Picture, Planted, Relief, Ring, Road, Roads, Room, Rough, Rule, SceneDesc,
-    SceneMesh, SceneRoom, SceneStats, ScreenEffect, Skin, SkinPart, Space, Spot, Studio, SurfaceShader,
-    TileDesc, TileHost, TileSpot, Tiles, View, Visibility, rolling, turf,
+    Instance, Interior, Lamp, LightSource, Material, MaterialFlags, Motion, Panel, ParticleExtras,
+    ParticleKind, ParticleRoom, ParticleShape, Picture, Planted, Relief, Ring, Road, Roads, Room, Rough,
+    Rule, SceneDesc, SceneMesh, SceneRoom, SceneStats, ScreenEffect, Skin, SkinPart, Space, Spot, Studio,
+    SurfaceShader, TileDesc, TileHost, TileSpot, Tiles, View, Visibility, rolling, turf,
 };
 pub use settings::{Lighting, PictureFilter, Settings, Shadows, Upscaler};
 pub use sheet::{MAX_MARKS, Shape, Sheet, Sprite, Style};

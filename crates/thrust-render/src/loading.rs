@@ -7,6 +7,7 @@ use crate::guides::{GuideList, Guides, matrix_rows};
 use crate::lamps::Lamps;
 use crate::live::{Live, LiveBuffers};
 use crate::materials::NO_TEXTURE;
+use crate::particle_extras::{self, Extras};
 use crate::particles::Particles;
 use crate::place::Place;
 use crate::placement::Placement;
@@ -94,7 +95,7 @@ pub(crate) struct InstanceRecord {
     pub kind: u32,
     pub motion: [f32; 4],
     pub tint: [u8; 4],
-    padding: [u32; 3],
+    pub padding: [u32; 3],
 }
 
 impl InstanceRecord {
@@ -254,6 +255,7 @@ impl Scene {
                 ..InstanceRecord::new(instance, shape, guide)
             });
         }
+        let models = particle_extras::reserve(desc, &mut instances);
         let first_member = guides.len() + desc.room.instances;
         instances.extend(
             (0..desc.ground_patches + desc.crowd).map(|member| InstanceRecord {
@@ -278,6 +280,11 @@ impl Scene {
         let lamps = Lamps::new(gpu, desc, |instance| match actors.shape(instance) {
             Some((_, first)) => first,
             None => first_records[desc.instances[instance].mesh],
+        })?;
+        let extras = Extras::new(gpu, desc, &lamps)?;
+        let reaches = desc.meshes.iter().map(particle_extras::reach_of).collect();
+        let particles = Particles::new(gpu, &desc.particles, extras, reaches, |mesh| {
+            shapes.get(mesh).copied().flatten()
         })?;
         let mut rooms: Vec<_> = desc
             .rooms
@@ -345,7 +352,7 @@ impl Scene {
         });
         let places = places.chain(guises.iter().map(|own| own.1));
         let list = std::mem::take(&mut geometry.clusters);
-        let clusters = list.upload(gpu, geometry.records.len(), places, desc.crowd)?;
+        let clusters = list.upload(gpu, geometry.records.len(), places, desc.crowd + models)?;
         let geometries = gpu.create_buffer_with(bytemuck::cast_slice(&geometry.records))?;
         let records = gpu.create_buffer_with(bytemuck::cast_slice(&instances))?;
         instances.truncate(still);
@@ -382,7 +389,7 @@ impl Scene {
             rooms: gpu.create_buffer_with(bytemuck::cast_slice(&rooms))?,
             geometries,
             lamps,
-            particles: Particles::new(gpu, &desc.particles)?,
+            particles,
             decals: Decals::new(gpu, desc)?,
             snow: desc.snow.map_or(NO_TEXTURE, |material| material as u32),
             instances,

@@ -171,8 +171,13 @@ impl Renderer {
                 .writes(Usage::Transfer, &written[2..]);
         }
         let groups = data.instance_count.div_ceil(64);
+        self.declare_gathering(graph, data, push);
         graph
             .pass("animate", run(Shader::Animate, push, groups))
+            .reads(
+                Usage::Compute,
+                &[Resource::Buffer(scene.particles.pool), Resource::Vertices],
+            )
             .writes(Usage::Compute, &written);
         if !scene.stirred.is_empty() || !scene.reshaped.is_empty() {
             graph

@@ -167,6 +167,8 @@ float sunVisibility(Frame* frame, float3 origin, float3 direction, float limit, 
 
 #endif
 
+#include "particle_rays.slang"
+
 float3 offsetOrigin(float3 position, float3 normal, float distance) {
     return position + normal * (0.002 + distance * 0.0002);
 }

@@ -72,6 +72,7 @@ pub(crate) struct Lamps {
     pub shining: BufferId,
     bright_meshes: Vec<bool>,
     daylight: usize,
+    pub(crate) glows: usize,
     changed: bool,
     pub(crate) moved: bool,
 }
@@ -243,7 +244,7 @@ impl Lamps {
             sources.push(EmitterRecord::zeroed());
         }
         let first_live = records.len();
-        let capacity = first_live + desc.room.lamps;
+        let capacity = first_live + desc.room.lamps + desc.particle_extras.lamps;
         if capacity > MAX_LAMPS {
             return Err(limit(&format!("more than {MAX_LAMPS} lamps and lighting meshes")));
         }
@@ -276,6 +277,7 @@ impl Lamps {
                 .map(|mesh| shining_parts(mesh, &desc.materials).next().is_some())
                 .collect(),
             daylight: 0,
+            glows: 0,
             first_lamp,
             first_emitter,
             emitters,
@@ -284,7 +286,7 @@ impl Lamps {
             changed: true,
             moved: true,
         };
-        lamps.refresh();
+        lamps.prepare();
         Ok(lamps)
     }
 
@@ -301,7 +303,7 @@ impl Lamps {
     }
 
     pub fn active_nodes(&self, night: f32) -> u32 {
-        if night > 0.0 || self.daylight > 0 {
+        if night > 0.0 || self.daylight + self.glows > 0 {
             self.tree.nodes().len() as u32
         } else {
             0
@@ -387,7 +389,7 @@ impl Lamps {
         }
     }
 
-    fn refresh(&mut self) {
+    pub fn prepare(&mut self) {
         if !std::mem::take(&mut self.moved) {
             return;
         }
@@ -395,12 +397,8 @@ impl Lamps {
         self.tree.build(&self.bounds);
         let lit = self.records.iter().zip(&self.bounds);
         self.daylight = lit
-            .filter(|(record, bounds)| bounds.is_some() && record.flags & NIGHT == 0)
+            .filter(|(record, bounds)| bounds.is_some() && record.radius > 0.0 && record.flags & NIGHT == 0)
             .count();
-    }
-
-    pub fn prepare(&mut self) {
-        self.refresh();
     }
 
     pub fn upload(&mut self, commands: &mut Commands<'_>) -> Result<()> {

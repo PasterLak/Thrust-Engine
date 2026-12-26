@@ -1,4 +1,4 @@
-#include "common.slang"
+#include "particle_look.slang"
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
@@ -24,7 +24,20 @@ void main(uint3 id: SV_DispatchThreadID) {
     particle.age = 0.0;
     particle.look = burst.kind | (uint(random.next() * 16777215.0) << 8);
     particle.light = 0;
-    particle.resting = 0;
-    particle.spare = 0;
-    frame->particles[(burst.first + id.x) % burst.capacity] = particle;
+    ParticleHead* head = frame->particleHead;
+    uint place = (burst.first + id.x) % burst.capacity;
+    uint trail = NO_TRAIL;
+    uint model = NO_MODEL;
+    if (head != nullptr && burst.firstTrail != 0xffffffff) {
+        trail = (burst.firstTrail + id.x) % head->trailCount;
+        head->trailOwners[trail] = place + 1;
+        for (uint i = 0; i < TRAIL_POINTS; i++) head->trails[trail].points[i] = particle.position;
+    }
+    if (head != nullptr && burst.firstModel != 0xffffffff) {
+        model = (burst.firstModel + id.x) % head->modelCount;
+        head->modelOwners[model] = place + 1;
+    }
+    particle.resting = trail << 1;
+    particle.spare = (burst.lamp & 255) | model << 8;
+    frame->particles[place] = particle;
 }

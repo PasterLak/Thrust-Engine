@@ -101,7 +101,9 @@ impl Renderer {
     }
 
     pub fn set_particle_kind(&mut self, kind: usize, look: &ParticleKind) -> Result<()> {
-        self.inhabited()?.particles.set_kind(kind, look)
+        let scene = self.inhabited()?;
+        let guides = &scene.guides;
+        scene.particles.set_kind(kind, look, |mesh| guides.shape(mesh))
     }
 
     pub fn set_decal(&mut self, decal: usize, opacity: f32) -> Result<()> {

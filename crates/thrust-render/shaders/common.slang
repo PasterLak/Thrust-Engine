@@ -97,7 +97,11 @@ struct ParticleKind {
     float spin;
     float fade;
     uint shape;
-    uint padding[2];
+    float trail;
+    uint model;
+    uint2 blas;
+    float body;
+    uint padding;
 };
 
 struct Burst {
@@ -111,6 +115,54 @@ struct Burst {
     uint first;
     uint count;
     uint capacity;
+    uint firstTrail;
+    uint firstModel;
+    uint lamp;
+    uint padding;
+};
+
+struct ParticleBox {
+    float3 low;
+    float3 high;
+};
+
+struct GlowSpot {
+    float3 origin;
+    float reach;
+    float peak;
+    float radius;
+    uint padding[2];
+};
+
+struct GlowSum {
+    uint red;
+    uint green;
+    uint blue;
+    uint weight;
+    int x;
+    int y;
+    int z;
+    uint wide;
+};
+
+struct ParticleTrail {
+    float3 points[8];
+};
+
+struct ParticleHead {
+    ParticleBox* boxes;
+    GlowSum* sums;
+    ParticleTrail* trails;
+    uint* trailOwners;
+    uint* modelOwners;
+    uint trailCount;
+    uint modelCount;
+    uint lampCount;
+    uint firstLamp;
+    float unit;
+    uint padding;
+    uint2 shape;
+    GlowSpot spots[64];
 };
 
 struct Decal {
@@ -740,6 +792,9 @@ struct Frame {
     uint decalNodeCount;
     Decal* decals;
     LampNode* decalNodes;
+    ParticleHead* particleHead;
+    uint particleFlags;
+    uint particleSpare;
     Board* boards;
     LightCell* keptLight;
     uint backdrop;

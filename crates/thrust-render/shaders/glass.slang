@@ -100,7 +100,8 @@ void main(uint3 id: SV_DispatchThreadID) {
             }
             if (max(kept.r, max(kept.g, kept.b)) > 0.002 && !isGlass(frame, seen)) {
                 int needed = clamp(int(ceil(luminance(kept) * float(rays) * 1.2)), 1, rays);
-                color += kept * seenLight(frame, seen, start, direction, travelled, spread, needed, renews && branch == 1, random);
+                Drifting drifting = particlesAlong(frame, start, direction, seen.valid ? seen.distance : 500.0, true);
+                color += kept * (drifting.light + drifting.open * seenLight(frame, seen, start, direction, travelled, spread, needed, renews && branch == 1, random));
             }
         }
     }

@@ -65,12 +65,24 @@ pub(crate) fn create_structure(
 }
 
 pub(crate) struct Refit {
-    geometries: Vec<vk::AccelerationStructureGeometryKHR<'static>>,
-    ranges: Vec<vk::AccelerationStructureBuildRangeInfoKHR>,
-    scratch: Buffer,
+    pub(crate) geometries: Vec<vk::AccelerationStructureGeometryKHR<'static>>,
+    pub(crate) ranges: Vec<vk::AccelerationStructureBuildRangeInfoKHR>,
+    pub(crate) scratch: Buffer,
 }
 
 impl Refit {
+    pub fn new(
+        geometries: Vec<vk::AccelerationStructureGeometryKHR<'static>>,
+        ranges: Vec<vk::AccelerationStructureBuildRangeInfoKHR>,
+        scratch: Buffer,
+    ) -> Self {
+        Self {
+            geometries,
+            ranges,
+            scratch,
+        }
+    }
+
     pub fn destroy(&self, context: &Context, memory: &mut Memory) {
         self.scratch.destroy(context, memory);
     }
@@ -198,7 +210,7 @@ impl Gpu {
         id
     }
 
-    fn shape(&self, id: BlasId) -> Option<&(Accel, Option<Refit>)> {
+    pub(crate) fn shape(&self, id: BlasId) -> Option<&(Accel, Option<Refit>)> {
         self.accels.get(id.0 as usize)?.as_ref()
     }
 
@@ -264,7 +276,7 @@ impl Gpu {
         Ok((geometries, counts))
     }
 
-    fn reserve(
+    pub(crate) fn reserve(
         &mut self,
         kind: vk::AccelerationStructureTypeKHR,
         flags: vk::BuildAccelerationStructureFlagsKHR,
@@ -315,7 +327,7 @@ impl Gpu {
     }
 }
 
-unsafe fn build_one(
+pub(crate) unsafe fn build_one(
     accel: &ash::khr::acceleration_structure::Device,
     commands: vk::CommandBuffer,
     info: &vk::AccelerationStructureBuildGeometryInfoKHR<'_>,

@@ -60,7 +60,8 @@ float3 earlierPoint(Frame* frame, Hit hit, float3 position, out bool moving) {
     float4* rows = frame->previousTransforms + hit.instance * 3;
     float3 earlier = float3(dot(rows[0], local), dot(rows[1], local), dot(rows[2], local));
     float3 gap = position - earlier;
-    moving = frame->instances[hit.instance].kind == 5 && dot(gap, gap) > 1e-6;
+    uint kind = frame->instances[hit.instance].kind;
+    moving = (kind == 5 || kind == 9) && dot(gap, gap) > 1e-6;
     return earlier;
 }
 

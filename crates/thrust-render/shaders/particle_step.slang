@@ -1,4 +1,5 @@
 #include "resample.slang"
+#include "particle_look.slang"
 
 static const float GRAVITY = 9.81;
 
@@ -28,13 +29,24 @@ bool meets(Frame* frame, float3 from, float3 stride, out float travelled, out fl
     normal = float3(0.0);
     travelled = 0.0;
     float reach = length(stride);
-    Hit hit = traceClosest(frame, from, stride / reach, reach + 0.002, MASK_CASTERS, 0.002);
+    static const uint MODEL = 9;
+    static const int MOST_SKIPPED = 4;
+    float3 direction = stride / reach;
+    float skipped = 0.0;
+    Hit hit = {};
+    for (int i = 0; i < MOST_SKIPPED; i++) {
+        hit = traceClosest(frame, from + direction * skipped, direction, reach + 0.002 - skipped, MASK_CASTERS, 0.002);
+        if (!hit.valid || frame->instances[hit.instance].kind != MODEL) break;
+        skipped += hit.distance + 0.0005;
+        hit.valid = false;
+        if (skipped >= reach) break;
+    }
     if (!hit.valid) return false;
     Triangle triangle = Triangle(frame->geometries[hit.geometry], hit.primitive);
     float3 edge = mul(hit.toWorld, float4(triangle.b.position - triangle.a.position, 0.0));
     float3 other = mul(hit.toWorld, float4(triangle.c.position - triangle.a.position, 0.0));
     normal = normalize(cross(edge, other));
-    travelled = hit.distance;
+    travelled = hit.distance + skipped;
     return true;
 }
 
@@ -51,6 +63,16 @@ float3 lightOn(Frame* frame, float3 position, inout Random random) {
     return light + sampleLamps(frame, position, up, true, position, random);
 }
 
+void leaveTrail(Frame* frame, uint index, Particle particle, ParticleKind kind, float before, float3 from) {
+    ParticleHead* head = frame->particleHead;
+    if (head == nullptr || kind.trail <= 0.0) return;
+    uint trail = trailOf(particle);
+    if (trail >= head->trailCount || head->trailOwners[trail] != index + 1) return;
+    uint now = uint(trailClock(kind, particle.age));
+    uint earlier = uint(trailClock(kind, before));
+    for (uint i = max(earlier + 1, max(now, 7u) - 7); i <= now; i++) head->trails[trail].points[i % TRAIL_POINTS] = from;
+}
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void main(uint3 id: SV_DispatchThreadID) {
@@ -62,8 +84,14 @@ void main(uint3 id: SV_DispatchThreadID) {
     Random random = Random(uint2(id.x & 8191, id.x >> 13), frame->index, 7);
     float delta = min(frame->delta, 0.1);
     bool fresh = particle.age == 0.0;
+    float before = particle.age;
+    float3 from = particle.position;
+    bool model = kind.model != 0;
+    float body = model ? kind.body * lookOf(particle, kind).radius * 1.2 : 0.0;
+    amongParticles = true;
     particle.age += delta;
-    if (particle.resting == 0) {
+    if (model && !isResting(particle)) particle.light = asuint(particle.age);
+    if (!isResting(particle)) {
         float3 wind = float3(frame->windHeading.x, 0.0, frame->windHeading.y) * (frame->wind * 6.0 * kind.wind);
         particle.velocity.y -= GRAVITY * kind.gravity * delta;
         particle.velocity = wind + (particle.velocity - wind) * exp(-(kind.drag + kind.wind) * delta);
@@ -72,9 +100,9 @@ void main(uint3 id: SV_DispatchThreadID) {
         if (kind.impact > -1.5 && reach > 1e-6) {
             float travelled;
             float3 normal;
-            if (meets(frame, particle.position, stride, travelled, normal)) {
+            if (meets(frame, particle.position, stride * ((reach + body) / reach), travelled, normal)) {
                 if (dot(normal, stride) > 0.0) normal = -normal;
-                particle.position += stride / reach * travelled + normal * 0.004;
+                particle.position += stride / reach * max(travelled - body, 0.0) + normal * 0.004;
                 stride = float3(0.0);
                 if (kind.impact < 0.0) {
                     particle.age = particle.life;
@@ -84,14 +112,15 @@ void main(uint3 id: SV_DispatchThreadID) {
                     particle.velocity = (along * 0.7 - normal * into) * kind.impact;
                     if (kind.impact == 0.0 || length(particle.velocity) < 0.25) {
                         particle.velocity = float3(0.0);
-                        particle.resting = 1;
+                        particle.resting |= 1;
                     }
                 }
             }
         }
         particle.position += stride;
     }
-    if (kind.opacity > 0.0 && (fresh || ((id.x + frame->index) & 3) == 0)) {
+    leaveTrail(frame, id.x, particle, kind, before, from);
+    if (!model && kind.opacity > 0.0 && (fresh || ((id.x + frame->index) & 3) == 0)) {
         float3 light = lightOn(frame, particle.position, random);
         if (any(isnan(light)) || any(isinf(light))) light = float3(0.0);
         particle.light = packLight(fresh ? light : lerp(unpackLight(particle.light), light, 0.2));

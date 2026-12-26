@@ -38,7 +38,7 @@ pub use ground::{
 };
 pub use interior::Interior;
 pub use lamps::{Lamp, Panel, Spot};
-pub use particles::{Burst, Impact, ParticleKind, ParticleRoom, ParticleShape};
+pub use particles::{Burst, Impact, ParticleExtras, ParticleKind, ParticleRoom, ParticleShape};
 pub use planting::{Planted, Rule, rolling, turf};
 pub use roads::{Road, Roads};
 pub use scene::{

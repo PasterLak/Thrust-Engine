@@ -82,6 +82,8 @@ float4 composite(Frame* frame, uint2 pixel, float2 uv, float3 direction, Primary
         } else {
             traced = celestial(frame, mirror, false);
         }
+        Drifting drifting = particlesAlong(frame, origin, mirror, hit.valid ? hit.distance : 500.0, true);
+        traced = traced * drifting.open + drifting.light;
         reflected = lerp(reflected, traced, sharp);
     }
     color += reflected * scale;

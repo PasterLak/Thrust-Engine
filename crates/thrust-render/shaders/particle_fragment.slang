@@ -23,7 +23,7 @@ float4 main(Corner corner): SV_Target {
     Frame* frame = push.frame;
     float behind = textures[frame->depth][uint2(corner.position.xy)].r;
     float gap = behind - corner.distance;
-    if (push.source != 0) {
+    if (push.source == 1) {
         float share = mirroredCover(frame, corner, behind);
         if (share <= 0.0005) discard;
         return float4(min(corner.color * share, 60000.0), 0.0);
@@ -33,6 +33,9 @@ float4 main(Corner corner): SV_Target {
     float cover;
     if (corner.shape == SHAPE_CHIP) {
         cover = 1.0;
+    } else if (corner.shape == SHAPE_TRAIL) {
+        float across = saturate(1.0 - p.x * p.x);
+        cover = across * across * (1.0 - p.y) * (1.0 - p.y) * saturate(gap / corner.depth);
     } else if (corner.shape == SHAPE_STREAK) {
         float across = saturate(1.0 - p.x * p.x);
         cover = across * across * saturate(1.0 - p.y * p.y) * (0.35 + 0.65 * (p.y * 0.5 + 0.5));

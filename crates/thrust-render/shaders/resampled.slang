@@ -59,7 +59,7 @@ void resampledLight(Frame* frame, uint2 pixel, float distance, float3 position, 
     if (chosen.lampWeight > 0.0) {
         float3 value = lampSample(frame, chosen.lamp, position, origin, lit, foliage, random, toward, span);
         if (!chosen.lampKnown || shines(frame, chosen.lamp)) value *= traceVisibility(frame, INTERIOR && foliage ? throughCloth(position, toward) : origin, toward, max(span, 0.0));
-        lamps = value * chosen.lampWeight;
+        lamps = value * (chosen.lampWeight * particleShade(frame, origin, toward, max(span, 0.0)));
     }
 }
 

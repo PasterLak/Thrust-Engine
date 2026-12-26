@@ -31,6 +31,8 @@ pub struct ParticleKind {
     pub stretch: f32,
     pub spin: f32,
     pub fade: f32,
+    pub trail: f32,
+    pub model: Option<usize>,
 }
 
 impl Default for ParticleKind {
@@ -48,6 +50,8 @@ impl Default for ParticleKind {
             stretch: 0.0,
             spin: 0.0,
             fade: 0.3,
+            trail: 0.0,
+            model: None,
         }
     }
 }
@@ -83,4 +87,12 @@ impl Default for Burst {
 pub struct ParticleRoom {
     pub kinds: Vec<ParticleKind>,
     pub capacity: usize,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ParticleExtras {
+    pub traced: bool,
+    pub lamps: usize,
+    pub trails: usize,
+    pub models: usize,
 }

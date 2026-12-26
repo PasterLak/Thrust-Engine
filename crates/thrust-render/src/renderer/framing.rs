@@ -231,6 +231,9 @@ impl Renderer {
             decal_node_count: scene.decals.node_count(),
             decals: gpu.address(scene.decals.buffer)?,
             decal_nodes: gpu.address(scene.decals.nodes)?,
+            particle_head: 0,
+            particle_flags: 0,
+            particle_spare: 0,
             boards: 0,
             kept_light: match scene.kept_light {
                 Some(cells) => gpu.address(cells)?,

@@ -7,9 +7,15 @@ use crate::frame::{FrameData, PushData};
 use crate::ripples::SIDE;
 use crate::{Lines, Sheet};
 use thrust_core::{Error, Result};
-use thrust_gpu::{Format, Gpu, ImageDesc, ImageId, Resource, Usage};
+use thrust_gpu::{Format, Gpu, Groups, ImageDesc, ImageId, Resource, Usage};
+use thrust_graph::Graph;
 
 pub(super) const QUAD: u32 = 6;
+const TRAIL: u32 = 42;
+
+fn draw(push: PushData, vertices: u32) -> Work {
+    Work::DrawParticles { push, vertices }
+}
 
 impl Renderer {
     pub fn lines(&mut self) -> &mut Lines {
@@ -68,18 +74,46 @@ impl Renderer {
         }
     }
 
+    pub(super) fn declare_gathering(&self, graph: &mut Graph<Work>, data: &FrameData, push: PushData) {
+        let Some(scene) = self.scene.as_ref().filter(|scene| scene.particles.gathers()) else {
+            return;
+        };
+        let particles = &scene.particles;
+        let run = |shader, groups: u32| Work::Dispatch {
+            shader,
+            push,
+            groups: Groups::Count([groups, 1]),
+        };
+        graph
+            .pass("particle_gather", run(Shader::ParticleGather, particles.groups()))
+            .reads(Usage::Compute, &[Resource::Buffer(particles.pool)])
+            .writes(Usage::Compute, &[Resource::Vertices]);
+        if particles.extras.glows.len() > 0 {
+            graph
+                .pass("particle_lamps", run(Shader::ParticleLamps, 1))
+                .writes(Usage::Compute, &[Resource::Vertices]);
+        }
+        if data.particle_flags & 1 != 0 {
+            graph
+                .pass("particle_boxes", Work::ParticleBoxes)
+                .reads(Usage::Build, &[Resource::Vertices])
+                .writes(Usage::Build, &[Resource::Shapes]);
+        }
+    }
+
     pub(super) fn declare_particles(&self, declaring: &mut Declaring<'_>, data: &FrameData, push: PushData) {
         let Some(scene) = self.scene.as_ref().filter(|_| data.particle_count > 0) else {
             return;
         };
         let (t, now) = (&self.targets, self.history().0);
-        let pool = [Resource::Buffer(scene.particles.pool)];
+        let pool = [Resource::Buffer(scene.particles.pool), Resource::Vertices];
+        let pool = &pool[..1 + usize::from(scene.particles.extras.wanted())];
         if data.pane == 0 {
             if scene.particles.spawns().next().is_some() {
                 declaring
                     .graph
                     .pass("particle_spawn", Work::SpawnParticles { push })
-                    .writes(Usage::Compute, &pool);
+                    .writes(Usage::Compute, pool);
             }
             let groups = [scene.particles.groups(), 1];
             let step = if self.steps_plainly() {
@@ -90,24 +124,35 @@ impl Renderer {
             } else {
                 declaring.tracing("particle_step", Shader::ParticleStep, push, groups)
             };
-            step.writes(Usage::Compute, &pool);
+            step.writes(Usage::Compute, pool);
         }
         declaring
             .graph
-            .pass("particle_draw", Work::DrawParticles { push })
-            .reads(Usage::Shade, &pool)
+            .pass("particle_draw", draw(push, data.particle_count * QUAD))
+            .reads(Usage::Shade, pool)
             .reads(Usage::Shade, &images([t.depth[now], t.fog_sum]))
             .reads(Usage::Shade, &[Resource::Buffer(self.exposure)])
             .writes(Usage::Target, &[image(t.frame.hdr)]);
-        if t.sea.is_none() || !scene.particles.glowing() {
+        let extras = &scene.particles.extras;
+        if extras.trails.used > 0 {
+            let push = PushData { source: 2, ..push };
+            declaring
+                .graph
+                .pass("particle_trails", draw(push, extras.trails.used * TRAIL))
+                .reads(Usage::Shade, pool)
+                .reads(Usage::Shade, &images([t.depth[now], t.fog_sum]))
+                .reads(Usage::Shade, &[Resource::Buffer(self.exposure)])
+                .writes(Usage::Target, &[image(t.frame.hdr)]);
+        }
+        if t.sea.is_none() || !scene.particles.glowing() || extras.is_traced() {
             return;
         }
         let push = PushData { source: 1, ..push };
         let seen = images([t.depth[now], t.normals[now], t.frame.material, t.fog_sum]);
         declaring
             .graph
-            .pass("particle_mirror", Work::DrawParticles { push })
-            .reads(Usage::Shade, &pool)
+            .pass("particle_mirror", draw(push, data.particle_count * QUAD))
+            .reads(Usage::Shade, pool)
             .reads(Usage::Shade, &seen)
             .reads(Usage::Shade, &[Resource::Buffer(self.exposure)])
             .writes(Usage::Target, &[image(t.frame.hdr)]);

@@ -152,7 +152,7 @@ float3 sampleLamps(Frame* frame, float3 position, float3 normal, bool foliage, f
     if (chosenWeight <= 1e-6) return float3(0.0);
     float3 value = lampSample(frame, chosen, position, origin, normal, foliage, random, direction, distance);
     if (INTERIOR && foliage) origin = throughCloth(position, direction);
-    return value * (traceVisibility(frame, origin, direction, max(distance, 0.0)) * total / chosenWeight);
+    return value * (traceVisibility(frame, origin, direction, max(distance, 0.0)) * particleShade(frame, origin, direction, max(distance, 0.0)) * total / chosenWeight);
 }
 
 float3 secondLamps(Frame* frame, Surface surface, float3 normal, float open, inout Random random) {
@@ -180,7 +180,7 @@ float3 secondLamps(Frame* frame, Surface surface, float3 normal, float open, ino
     if (chosenWeight > 1e-6) {
         float3 origin = offsetOrigin(surface.position, surface.normal, 1.0);
         float3 value = lampSample(frame, chosen, surface.position, origin, normal, false, random, direction, distance);
-        sum += value * (traceVisibility(frame, origin, direction, max(distance, 0.0)) * total / chosenWeight);
+        sum += value * (traceVisibility(frame, origin, direction, max(distance, 0.0)) * particleShade(frame, origin, direction, max(distance, 0.0)) * total / chosenWeight);
     }
     return surface.albedo * sum;
 }

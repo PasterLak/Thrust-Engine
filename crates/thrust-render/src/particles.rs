@@ -1,6 +1,8 @@
 use crate::frame::FrameData;
+use crate::guides::Shape;
 use crate::live::{limit, unknown};
-use crate::scene::{Burst, Impact, ParticleKind, ParticleRoom};
+use crate::particle_extras::Extras;
+use crate::scene::{Burst, Impact, ParticleKind, ParticleRoom, Visibility};
 use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable, cast_slice};
 use thrust_core::math::Vec3;
@@ -9,6 +11,7 @@ use thrust_gpu::{BufferId, BufferKind, Gpu};
 const COPIES: usize = 2;
 const GROUP: u32 = 64;
 const PARTICLE_BYTES: u64 = 48;
+const NO_SHARE: u32 = u32::MAX;
 pub(crate) const MAX_PARTICLES: usize = 1 << 20;
 pub(crate) const MAX_KINDS: usize = 64;
 pub(crate) const MAX_BURSTS: usize = 256;
@@ -30,7 +33,11 @@ struct KindRecord {
     spin: f32,
     fade: f32,
     shape: u32,
-    padding: [u32; 2],
+    trail: f32,
+    model: u32,
+    blas: [u32; 2],
+    body: f32,
+    padding: u32,
 }
 
 #[derive(Clone, Copy, Pod, Zeroable, Debug, PartialEq)]
@@ -46,19 +53,30 @@ pub(crate) struct BurstRecord {
     first: u32,
     count: u32,
     capacity: u32,
+    first_trail: u32,
+    first_model: u32,
+    lamp: u32,
+    padding: u32,
 }
 
 #[derive(Default)]
 pub(crate) struct Ring {
     pub(crate) capacity: u32,
     next: u32,
-    used: u32,
+    pub(crate) used: u32,
     clock: f64,
     awake: f64,
 }
 
 impl Ring {
-    fn pass(&mut self, delta: f32) {
+    pub(crate) fn new(capacity: u32) -> Self {
+        Self {
+            capacity,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn pass(&mut self, delta: f32) {
         self.clock += f64::from(delta.max(0.0));
         if self.clock > self.awake {
             (self.next, self.used) = (0, 0);
@@ -72,10 +90,20 @@ impl Ring {
         self.awake = self.awake.max(self.clock + f64::from(life) + 0.1);
         first
     }
+
+    fn share(&mut self, wanted: bool, count: u32, life: f32) -> u32 {
+        if !wanted || self.capacity == 0 {
+            return NO_SHARE;
+        }
+        self.take(count.min(self.capacity), life)
+    }
 }
 
 pub(crate) struct Particles {
     pub(crate) ring: Ring,
+    pub(crate) extras: Extras,
+    looks: Vec<ParticleKind>,
+    reaches: Vec<f32>,
     kinds: Vec<KindRecord>,
     pub(crate) queued: Vec<BurstRecord>,
     spawning: Vec<BurstRecord>,
@@ -84,8 +112,22 @@ pub(crate) struct Particles {
     burst_buffers: [BufferId; COPIES],
 }
 
+fn model_of(
+    kind: &ParticleKind,
+    reaches: &[f32],
+    shape: impl Fn(usize) -> Option<Shape>,
+) -> Result<Option<(Shape, f32)>> {
+    let Some(mesh) = kind.model else {
+        return Ok(None);
+    };
+    let found = shape(mesh).zip(reaches.get(mesh).copied());
+    found.map(Some).ok_or_else(|| unknown("mesh for particles"))
+}
+
 impl KindRecord {
-    fn new(kind: &ParticleKind) -> Self {
+    fn new(kind: &ParticleKind, model: Option<(Shape, f32)>) -> Self {
+        let ((blas, geometry), body) = model.unwrap_or_default();
+        let mask = model.map_or(0, |_| Visibility::Solid.mask() << 24);
         Self {
             color: kind.color[0],
             size: kind.size[0],
@@ -106,13 +148,23 @@ impl KindRecord {
             spin: kind.spin,
             fade: kind.fade.clamp(0.001, 1.0),
             shape: kind.shape as u32,
-            padding: [0; 2],
+            trail: kind.trail.max(0.0),
+            model: geometry | mask,
+            blas: [blas as u32, (blas >> 32) as u32],
+            body,
+            padding: 0,
         }
     }
 }
 
 impl Particles {
-    pub fn new(gpu: &mut Gpu, room: &ParticleRoom) -> Result<Self> {
+    pub fn new(
+        gpu: &mut Gpu,
+        room: &ParticleRoom,
+        extras: Extras,
+        reaches: Vec<f32>,
+        shape: impl Fn(usize) -> Option<Shape>,
+    ) -> Result<Self> {
         if room.kinds.len() > MAX_KINDS {
             return Err(limit(&format!("more than {MAX_KINDS} kinds of particles")));
         }
@@ -120,6 +172,16 @@ impl Particles {
             return Err(limit(&format!("more than {MAX_PARTICLES} particles")));
         }
         let capacity = room.capacity as u32;
+        let pool = u64::from(capacity.max(1)) * PARTICLE_BYTES;
+        let pool = if extras.wanted() {
+            gpu.create_buffer_with(&vec![0; pool as usize])?
+        } else {
+            gpu.create_buffer(pool, BufferKind::Device)?
+        };
+        let mut records = Vec::with_capacity(room.kinds.len());
+        for kind in &room.kinds {
+            records.push(KindRecord::new(kind, model_of(kind, &reaches, &shape)?));
+        }
         let mut upload =
             |count: usize, size: usize| gpu.create_buffer((count.max(1) * size) as u64, BufferKind::Upload);
         let kinds = room.kinds.len();
@@ -133,8 +195,11 @@ impl Particles {
                 upload(bursts, size_of::<BurstRecord>())?,
                 upload(bursts, size_of::<BurstRecord>())?,
             ],
-            pool: gpu.create_buffer(u64::from(capacity.max(1)) * PARTICLE_BYTES, BufferKind::Device)?,
-            kinds: room.kinds.iter().map(KindRecord::new).collect(),
+            pool,
+            kinds: records,
+            looks: room.kinds.clone(),
+            reaches,
+            extras,
             queued: Vec::with_capacity(bursts),
             spawning: Vec::with_capacity(bursts),
             ring: Ring {
@@ -144,12 +209,19 @@ impl Particles {
         })
     }
 
-    pub fn set_kind(&mut self, index: usize, kind: &ParticleKind) -> Result<()> {
+    pub fn set_kind(
+        &mut self,
+        index: usize,
+        kind: &ParticleKind,
+        shape: impl Fn(usize) -> Option<Shape>,
+    ) -> Result<()> {
+        let model = model_of(kind, &self.reaches, shape)?;
         let record = self
             .kinds
             .get_mut(index)
             .ok_or_else(|| unknown("kind of particles"))?;
-        *record = KindRecord::new(kind);
+        *record = KindRecord::new(kind, model);
+        self.looks[index] = *kind;
         Ok(())
     }
 
@@ -181,6 +253,13 @@ impl Particles {
             first: 0,
             count,
             capacity: self.ring.capacity,
+            first_trail: 0,
+            first_model: 0,
+            lamp: self
+                .extras
+                .glows
+                .join(&self.looks[burst.kind], burst, self.ring.clock),
+            padding: 0,
         });
         Ok(())
     }
@@ -190,12 +269,22 @@ impl Particles {
         self.spawning.clear();
         std::mem::swap(&mut self.queued, &mut self.spawning);
         for burst in &mut self.spawning {
-            burst.first = self.ring.take(burst.count, burst.life[0].max(burst.life[1]));
+            let life = burst.life[0].max(burst.life[1]);
+            burst.first = self.ring.take(burst.count, life);
+            let look = &self.looks[burst.kind as usize];
+            let extras = &mut self.extras;
+            burst.first_trail = extras.trails.share(look.trail > 0.0, burst.count, life);
+            burst.first_model = extras.models.share(look.model.is_some(), burst.count, life);
+            if look.model.is_none() {
+                extras.wake(burst.kind as usize, self.ring.awake);
+            }
         }
+        self.extras.pass(delta, self.ring.clock, &self.looks);
         if self.ring.used > 0 {
             let slot = gpu.frame_slot();
             gpu.write(self.kind_buffers[slot], 0, cast_slice(&self.kinds))?;
             gpu.write(self.burst_buffers[slot], 0, cast_slice(&self.spawning))?;
+            self.extras.upload(gpu, self.ring.capacity)?;
         }
         Ok(())
     }
@@ -206,6 +295,8 @@ impl Particles {
         data.particle_kinds = gpu.address(self.kind_buffers[slot])?;
         data.particle_bursts = gpu.address(self.burst_buffers[slot])?;
         data.particle_count = self.ring.used;
+        data.particle_head = self.extras.head();
+        data.particle_flags = self.extras.flags();
         Ok(())
     }
 
@@ -213,6 +304,10 @@ impl Particles {
         (0..)
             .zip(&self.spawning)
             .map(|(index, burst)| (index, burst.count.div_ceil(GROUP)))
+    }
+
+    pub fn gathers(&self) -> bool {
+        self.ring.used > 0 && self.extras.flags() != 0
     }
 
     pub fn groups(&self) -> u32 {

@@ -31,8 +31,10 @@ float3 sunLight(Frame* frame, Surface surface, float3 direction, float away, boo
     bool below = dot(surface.normal, key) <= 0.0;
     if (below && !foliage) return float3(0.0);
     float3 origin = foliage ? leafOrigin(surface.position, surface.normal, surface.shading, key, away) : offsetOrigin(surface.position, surface.normal, away);
-    float visible = sunVisibility(frame, origin, coneDirection(key, frame->lightAngle, random.next2()), 900.0, random);
+    float3 aim = coneDirection(key, frame->lightAngle, random.next2());
+    float visible = sunVisibility(frame, origin, aim, 900.0, random);
     if (visible <= 0.0) return float3(0.0);
+    visible *= particleShade(frame, origin, aim, 900.0);
     visible *= cloudShadow(frame, surface.position) * volumeShadow(frame, surface.position, key, random.next());
     float facing = dot(surface.shading, key);
     float3 base = surface.albedo * (1.0 - surface.metal);
@@ -85,6 +87,9 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
     for (int bounce = 0; bounce < int(frame->paths.bounces); bounce++) {
         Hit hit = traceClosest(frame, origin, direction, FAR, bounce == 0 ? visibleMask(frame) : MASK_ALL & ~4u, spread);
         if (crossings < int(frame->paths.panes) && isGlass(frame, hit)) {
+            Drifting before = particlesAlong(frame, origin, direction, hit.distance, mirrored);
+            sum += kept * before.light;
+            kept *= before.open;
             if (bounce == 0 && crossings == 0) nearest = hit.distance;
             crossings++;
             Crossing crossing = crossingAt(frame, hit, origin, direction);
@@ -98,6 +103,11 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
             bounce--;
             continue;
         }
+        Drifting drifting = particlesAlong(frame, origin, direction, hit.valid ? hit.distance : 500.0, mirrored);
+        float3 drifted = kept * drifting.light;
+        if (bounce > 0) drifted *= min(1.0, limit / max(luminance(drifted), 1e-6));
+        sum += drifted;
+        kept *= drifting.open;
         if (hit.valid) away = max(away, hit.distance);
         float3 found = float3(0.0);
         Surface surface = {};

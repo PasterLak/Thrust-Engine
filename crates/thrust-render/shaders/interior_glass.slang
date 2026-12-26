@@ -30,13 +30,14 @@ LampLight lampsAt(Frame* frame, float3 position, float3 normal, float3 shading, 
 
 float3 mirroredRoom(Frame* frame, uint2 pixel, float3 origin, float3 mirror, float spread, inout float reached) {
     Hit hit = traceClosest(frame, origin, mirror, 500.0, visibleMask(frame), spread);
-    if (!hit.valid) return celestial(frame, mirror, false);
+    Drifting drifting = particlesAlong(frame, origin, mirror, hit.valid ? hit.distance : 500.0, true);
+    if (!hit.valid) return celestial(frame, mirror, false) * drifting.open + drifting.light;
     reached = hit.distance;
     Surface surface = resolveSurface(frame, hit, origin, mirror, spread, true);
     bool known;
     float3 found = cachedIndirect(frame, surface, known);
     if (!known) found = frame->studioAmbient + lampsAt(frame, surface.position, surface.normal, surface.shading, -mirror, float3(0.0), 1.0).diffuse;
-    return surface.albedo * found + surface.emission;
+    return (surface.albedo * found + surface.emission) * drifting.open + drifting.light;
 }
 
 float3 mirroredRoom(Frame* frame, uint2 pixel, float3 origin, float3 mirror, float spread) {
