@@ -8,17 +8,13 @@ float3 unpackShine(uint packed) {
     return float3(float(packed & 511), float((packed >> 9) & 511), float((packed >> 18) & 511)) * scale;
 }
 
-[shader("mesh")]
-[numthreads(64, 1, 1)]
-[outputtopology("triangle")]
-void main(uint3 group: SV_GroupID, uint thread: SV_GroupIndex, OutputVertices<Corner, 256> corners,
-          OutputIndices<uint3, 128> triangles) {
+[shader("vertex")]
+Corner main(uint vertex: SV_VulkanVertexID) {
+    static const uint PLACES[6] = { 0, 1, 2, 2, 1, 3 };
+    uint i = PLACES[vertex % 6];
+    uint item = vertex / 6;
     Frame* frame = push.frame;
-    uint first = (group.y * 256 + group.x) * PER_GROUP;
-    uint count = first < frame->particleCount ? min(frame->particleCount - first, PER_GROUP) : 0;
-    SetMeshOutputCounts(count * 4, count * 2);
-    if (thread >= count) return;
-    Particle particle = frame->particles[first + thread];
+    Particle particle = frame->particles[item];
     ParticleKind kind = frame->particleKinds[particle.look & 255];
     float seed = float(particle.look >> 8) / 16777215.0;
     float3 away = particle.position - frame->eye;
@@ -63,24 +59,19 @@ void main(uint3 group: SV_GroupID, uint thread: SV_GroupIndex, OutputVertices<Co
         side = frame->right;
         along = frame->up;
     }
-    for (uint i = 0; i < 4; i++) {
-        float2 place = float2(float(i & 1), float(i >> 1)) * 2.0 - 1.0;
-        float3 world = center + side * (place.x * (shown + spread * 0.5)) + along * (place.y * (tail + shown + spread * 2.0));
-        float4 clip = transform(frame->viewProjection, world);
-        float2 shift = frame->jitter * -2.0 / float2(frame->size);
-        Corner corner;
-        corner.position = seen ? float4(clip.x + shift.x * clip.w, -clip.y + shift.y * clip.w, clip.w * 0.5, clip.w) : float4(0.0, 0.0, 0.0, 1.0);
-        corner.place = place;
-        corner.color = tint * (kind.glow + unpackShine(particle.light) * kind.opacity) * strength;
-        corner.opacity = kind.opacity * strength;
-        corner.distance = distance;
-        corner.depth = max(shown, 0.02);
-        corner.shape = kind.shape;
-        corner.center = real;
-        corner.size = shown;
-        corners[thread * 4 + i] = corner;
-    }
-    uint base = thread * 4;
-    triangles[thread * 2] = uint3(base, base + 1, base + 2);
-    triangles[thread * 2 + 1] = uint3(base + 2, base + 1, base + 3);
+    float2 place = float2(float(i & 1), float(i >> 1)) * 2.0 - 1.0;
+    float3 world = center + side * (place.x * (shown + spread * 0.5)) + along * (place.y * (tail + shown + spread * 2.0));
+    float4 clip = transform(frame->viewProjection, world);
+    float2 shift = frame->jitter * -2.0 / float2(frame->size);
+    Corner corner;
+    corner.position = seen ? float4(clip.x + shift.x * clip.w, -clip.y + shift.y * clip.w, clip.w * 0.5, clip.w) : float4(0.0, 0.0, 0.0, 1.0);
+    corner.place = place;
+    corner.color = tint * (kind.glow + unpackShine(particle.light) * kind.opacity) * strength;
+    corner.opacity = kind.opacity * strength;
+    corner.distance = distance;
+    corner.depth = max(shown, 0.02);
+    corner.shape = kind.shape;
+    corner.center = real;
+    corner.size = shown;
+    return corner;
 }

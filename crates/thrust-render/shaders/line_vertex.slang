@@ -1,6 +1,5 @@
 #include "line_draw.slang"
 
-static const uint PER_GROUP = 64;
 static const float NEAREST = 0.03;
 
 struct Line {
@@ -10,18 +9,14 @@ struct Line {
     float width;
 };
 
-[shader("mesh")]
-[numthreads(64, 1, 1)]
-[outputtopology("triangle")]
-void main(uint3 group: SV_GroupID, uint thread: SV_GroupIndex, OutputVertices<Stroke, 256> corners,
-          OutputIndices<uint3, 128> triangles) {
+[shader("vertex")]
+Stroke main(uint vertex: SV_VulkanVertexID) {
+    static const uint PLACES[6] = { 0, 1, 2, 2, 1, 3 };
+    uint i = PLACES[vertex % 6];
+    uint item = vertex / 6;
     Frame* frame = push.frame;
     Line* lines = (Line*)(uint64_t(push.source) | (uint64_t(push.target) << 32));
-    uint first = (group.y * 256 + group.x) * PER_GROUP;
-    uint count = first < push.stepSize ? min(push.stepSize - first, PER_GROUP) : 0;
-    SetMeshOutputCounts(count * 4, count * 2);
-    if (thread >= count) return;
-    Line line = lines[first + thread];
+    Line line = lines[item];
     float2 ahead = float2(dot(line.from - frame->eye, frame->forward), dot(line.to - frame->eye, frame->forward));
     bool seen = max(ahead.x, ahead.y) > NEAREST;
     float3 from = line.from;
@@ -38,21 +33,16 @@ void main(uint3 group: SV_GroupID, uint thread: SV_GroupIndex, OutputVertices<St
     float reach = line.width * 0.5;
     float wide = reach + 1.0;
     float4 color = float4(line.color & 255, (line.color >> 8) & 255, (line.color >> 16) & 255, line.color >> 24) / 255.0;
-    for (uint i = 0; i < 4; i++) {
-        bool last = (i >> 1) != 0;
-        float across = (i & 1) != 0 ? wide : -wide;
-        float4 clip = last ? end : start;
-        float2 shift = (side * across + along * (last ? reach : -reach)) / middle;
-        clip.xy += shift * clip.w;
-        Stroke corner;
-        corner.position = seen ? float4(clip.x, -clip.y, clip.w * 0.5, clip.w) : float4(0.0, 0.0, 0.0, 1.0);
-        corner.across = across;
-        corner.place = last ? to : from;
-        corner.color = color;
-        corner.reach = reach;
-        corners[thread * 4 + i] = corner;
-    }
-    uint base = thread * 4;
-    triangles[thread * 2] = uint3(base, base + 1, base + 2);
-    triangles[thread * 2 + 1] = uint3(base + 2, base + 1, base + 3);
+    bool last = (i >> 1) != 0;
+    float across = (i & 1) != 0 ? wide : -wide;
+    float4 clip = last ? end : start;
+    float2 shift = (side * across + along * (last ? reach : -reach)) / middle;
+    clip.xy += shift * clip.w;
+    Stroke corner;
+    corner.position = seen ? float4(clip.x, -clip.y, clip.w * 0.5, clip.w) : float4(0.0, 0.0, 0.0, 1.0);
+    corner.across = across;
+    corner.place = last ? to : from;
+    corner.color = color;
+    corner.reach = reach;
+    return corner;
 }

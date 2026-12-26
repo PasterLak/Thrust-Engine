@@ -130,3 +130,21 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.96 | 068 | Voice chat: microphone, gate, Opus, a buffer for lost and late packets, quick messages | At 10 % loss and 60 ms jitter under 3 % of spoken time is silent, headless
 - [x] X.97 | 069 | Reports of crashes with the cause, the last lines and the stack | Child programs that panic, touch forbidden memory and fill the stack leave a readable report
 - [x] X.98 | 061 | Choosing, copying and pasting in text fields, long texts follow the caret | Headless tests with words, accents and the mouse
+- [x] X.99 | 029, 020, 006 | Sheets, particles and debug lines without mesh shaders | The same pictures from vertex shaders, no slower on the RTX 3060 Ti
+- [ ] X.116 | 002, 004 | Faster first start: work kept while compiling, longest shaders first, unused branches cut before the driver, playing before all is ready | Time to the first picture and to all effects without any cache, before and after
+- [ ] X.100 | 070 | One command packs a game for Windows, Linux and Android, with its assets, icon and version | A packed example starts from a clean folder
+- [ ] X.101 | 071 | Steam behind a feature: achievements, saves in the cloud, invitations | The test application of Valve answers, a game without Steam runs unchanged
+- [ ] X.102 | 072 | Small updates and mods: signed patches of packs, sandboxed code | A patch carries only changed parts, a hostile mod can neither read files nor hang the game
+- [ ] X.103 | 067 | Digging: kinds that blend, coarser chunks far away, cut off pieces that fall | No hard edges and no gaps between levels, a cut pillar falls as a body
+- [ ] X.104 | 020 | Particles with shadows and light, mirrored everywhere, trails and models as particles | Pictures with and without each, measured cost
+- [ ] X.105 | 030 | Hair that moves and touches the body, highlights of lamps | A turning head swings its hair without hair in the skin
+- [ ] X.106 | 055 | Virtual geometry with several materials, copies that share memory, deforming models | Two copies take the memory of one
+- [ ] X.107 | 004 | Light from ReSTIR PT | Less error than today against the path tracer in the same time
+- [ ] X.108 | 038, 039 | FSR 4 and several generated frames | Measured on the cards at hand, other cards named as not tried
+- [ ] X.109 | 073 | Joints for games: hinge, slider, spring, ball, motors, limits, breaking | A door, a lever and a crane arm behave as computed by hand
+- [ ] X.110 | 008 | Large scenes: thousands of bodies on several cores | Measured with 1000, 5000 and 20000 bodies, the same result in each run
+- [ ] X.111 | 049 | Water that feels cloth and soft bodies, on several cores | Cloth floats and gets carried, faster than on one core
+- [ ] X.112 | 066 | Ropes that touch themselves and each other | A rope laid over another holds it
+- [ ] X.113 | 041 | WebGPU for browsers, WebGL 2 as fallback | The village street in Chrome beside WebGL 2, measured
+- [ ] X.115 | 004, 024 | Realism: what gives a picture away beside photographs and the path tracer, in light, materials, air and lens | Pairs of pictures before and after, each change smaller in error against the path tracer
+- [ ] X.114 | 009 | Search for errors and slow places in the whole engine, after X.99 to X.113 | Each finding fixed or written down, budgets measured again

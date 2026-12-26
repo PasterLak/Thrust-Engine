@@ -54,7 +54,7 @@ pub use neural::NeuralInputs;
 pub use pool::{PoolSize, PooledMesh, PooledPart};
 pub use progress::PipelineProgress;
 pub use ranges::Ranges;
-pub use raster::{Blend, DrawPipeline, Drawing, MeshDraw, MeshPipeline, Overlay, Raster, Tile, Tiles};
+pub use raster::{Blend, DrawPipeline, Drawing, MeshDraw, MeshPipeline, Raster, Tile, Tiles};
 pub use resources::{BufferId, BufferKind, Format, ImageDesc, ImageId};
 pub use scope::Scope;
 pub use sparse::{PAGE_BYTES, PageBind, PageCopy, PageMemory, PagedImage};

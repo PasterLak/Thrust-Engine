@@ -130,7 +130,13 @@ impl Commands<'_> {
         } else {
             vk::AccessFlags2::ACCELERATION_STRUCTURE_READ_KHR
         };
-        let (from, to, written) = (before.stages(), after.stages(), before.writes());
+        let absent = if self.gpu.context.mesh.is_some() {
+            vk::PipelineStageFlags2::NONE
+        } else {
+            vk::PipelineStageFlags2::MESH_SHADER_EXT
+        };
+        let (from, to) = (before.stages() & !absent, after.stages() & !absent);
+        let written = before.writes();
         let accesses = after.accesses() & !unknown;
         let memory = [vk::MemoryBarrier2::default()
             .src_stage_mask(from)

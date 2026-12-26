@@ -1,5 +1,5 @@
 use crate::accel::{Accel, Refit};
-use crate::context::{Context, SharedWindow, validation_messages};
+use crate::context::{Context, SharedWindow, Wish, validation_messages};
 use crate::failed;
 use crate::memory::{Memory, Slice};
 use crate::pipelines::PipelineWork;
@@ -28,9 +28,9 @@ pub struct GpuConfig {
     pub validation: bool,
 }
 
-#[derive(Clone, Debug)]
-pub struct GpuCaps {
-    pub name: String,
+#[derive(Clone, Copy, Debug)]
+pub struct GpuCaps<'a> {
+    pub name: &'a str,
     pub mesh_shaders: bool,
     pub rays: bool,
 }
@@ -89,11 +89,29 @@ unsafe impl Send for Gpu {}
 
 impl Gpu {
     pub fn new<W: SharedWindow>(config: GpuConfig, window: Option<&W>) -> Result<Self> {
-        Self::on(Context::new(window, config.validation, true)?)
+        Self::on(Context::new(window, config.validation, Wish::ALL)?)
     }
 
     pub fn without_rays<W: SharedWindow>(config: GpuConfig, window: Option<&W>) -> Result<Self> {
-        Self::on(Context::new(window, config.validation, false)?)
+        Self::on(Context::new(
+            window,
+            config.validation,
+            Wish {
+                rays: false,
+                ..Wish::ALL
+            },
+        )?)
+    }
+
+    pub fn without_mesh_shaders<W: SharedWindow>(config: GpuConfig, window: Option<&W>) -> Result<Self> {
+        Self::on(Context::new(
+            window,
+            config.validation,
+            Wish {
+                meshes: false,
+                ..Wish::ALL
+            },
+        )?)
     }
 
     pub(crate) fn on(context: Context) -> Result<Self> {
@@ -159,9 +177,9 @@ impl Gpu {
         })
     }
 
-    pub fn caps(&self) -> GpuCaps {
+    pub fn caps(&self) -> GpuCaps<'_> {
         GpuCaps {
-            name: self.context.name.clone(),
+            name: &self.context.name,
             mesh_shaders: self.context.mesh.is_some(),
             rays: self.context.rays,
         }

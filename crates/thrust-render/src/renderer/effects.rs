@@ -69,9 +69,6 @@ impl Renderer {
     pub(super) fn prepare_lines(&mut self, gpu: &mut Gpu) -> Result<()> {
         self.line_records = None;
         self.sheet_records = None;
-        if self.pipelines.clusters.is_none() {
-            return Ok(());
-        }
         let color = match self.settings.paper_white {
             Some(_) => Format::Rgba16Float,
             None => Format::Rgba8Unorm,

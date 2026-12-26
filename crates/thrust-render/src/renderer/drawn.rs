@@ -9,15 +9,7 @@ use crate::{Lines, Sheet};
 use thrust_core::{Error, Result};
 use thrust_gpu::{Format, Gpu, ImageDesc, ImageId, Resource, Usage};
 
-const LINES_PER_GROUP: usize = 64;
-
-pub(super) fn sheet(groups: u32) -> [u32; 2] {
-    if groups > 256 {
-        [256, groups.div_ceil(256)]
-    } else {
-        [groups, 1]
-    }
-}
+pub(super) const QUAD: u32 = 6;
 
 impl Renderer {
     pub fn lines(&mut self) -> &mut Lines {
@@ -65,7 +57,7 @@ impl Renderer {
                 },
                 pipeline,
                 screen,
-                groups: sheet(count.div_ceil(LINES_PER_GROUP) as u32),
+                vertices: count as u32 * QUAD,
             };
             let world = declaring.world;
             declaring
@@ -146,7 +138,7 @@ impl Renderer {
             },
             pipeline,
             screen: self.screen(),
-            groups: sheet(count.div_ceil(LINES_PER_GROUP) as u32),
+            vertices: count as u32 * QUAD,
         };
         declaring
             .graph
