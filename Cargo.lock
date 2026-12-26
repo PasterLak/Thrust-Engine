@@ -3507,6 +3507,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "thrust-rules"
+version = "0.1.0"
+dependencies = [
+ "thrust-core",
+]
+
+[[package]]
 name = "thrust-scene"
 version = "0.1.0"
 dependencies = [

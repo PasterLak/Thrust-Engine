@@ -71,6 +71,7 @@
 | 069 | 069-crash-reports.md | what a game leaves behind when it falls |
 | 073 | 073-joints.md | hinges, sliders, springs, motors, limits, breaking |
 | 074 | 074-stills.md | pictures rendered without a time limit: path settings, noise, linear light |
+| 075 | 075-rules.md | facts and rules as text for quests, dialogues and decisions |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |
