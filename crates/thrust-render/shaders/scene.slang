@@ -296,7 +296,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
             alongV = (edge2 * uv1.x - edge1 * uv2.x) * inverse;
         }
         lod = 10.0 + 0.5 * log2(max(abs(determinant), 1e-14) / area) + log2(max(cone / facing, 1e-7));
-        lod = clamp(lod + (detailed ? -0.5 : 1.5), FINEST, 9.0);
+        lod = clamp(lod + (detailed ? (closeUp ? -1.25 : -0.5) : (closeUp ? 0.5 : 1.5)), closeUp ? -4.0 : FINEST, 9.0);
         if (INTERIOR && finished(material.finish, FINISH_FILM)) {
             float2 grid = float2(material.base & 0xffff, material.base >> 16);
             uv = filmUv(frame, material, uv);
@@ -304,8 +304,8 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
             alongU *= grid.x;
             alongV *= grid.y;
         }
-        if (detailed && (frame->features & USE_RELIEF) != 0 && mapped && has(flags, FLAG_RELIEF) && material.height != NO_TEXTURE && hit.distance < 16.0) {
-            float fade = smoothstep(16.0, 9.0, hit.distance);
+        if (detailed && (frame->features & USE_RELIEF) != 0 && mapped && has(flags, FLAG_RELIEF) && material.height != NO_TEXTURE && hit.distance < (closeUp ? 60.0 : 16.0)) {
+            float fade = closeUp ? smoothstep(60.0, 40.0, hit.distance) : smoothstep(16.0, 9.0, hit.distance);
             uv += reliefOffset(frame, material, uv, direction, alongU, alongV, surface.smooth, lod) * fade;
         }
 

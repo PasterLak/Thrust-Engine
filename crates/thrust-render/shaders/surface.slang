@@ -189,7 +189,7 @@ float2 reliefOffset(Frame* frame, Material material, float2 uv, float3 view, flo
     float3 local = float3(dot(view, alongU) / max(dot(alongU, alongU), 1e-9), dot(view, alongV) / max(dot(alongV, alongV), 1e-9),
                           max(-dot(view, normal), 0.18));
     const float DEPTH = INTERIOR ? frame->interior.relief : 0.085;
-    const int STEPS = INTERIOR ? 14 : 22;
+    const int STEPS = closeUp ? 64 : INTERIOR ? 14 : 22;
     float2 stride = local.xy / local.z * DEPTH / STEPS;
     float level = 1.0;
     float2 current = uv;
@@ -208,7 +208,7 @@ float2 reliefOffset(Frame* frame, Material material, float2 uv, float3 view, flo
 }
 
 float3 worldTexture(uint slot, float2 p, float meters, float cone, int axis = 1) {
-    float lod = clamp(log2(max(cone, 1e-6) * 1024.0 / meters), 0.0, 9.0);
+    float lod = clamp(log2(max(cone, 1e-6) * 1024.0 / meters) - (closeUp ? 0.75 : 0.0), closeUp ? -4.0 : 0.0, 9.0);
     return samplePlanar(slot, p / meters, meters, lod, axis).rgb;
 }
 

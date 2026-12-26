@@ -38,6 +38,7 @@
 | | |
 |---|---|
 | **Light** | Ray-traced shadows, reflections and global illumination, ReSTIR-style resampling, a radiance cache for weaker GPUs, volumetric fog, path-traced photo mode |
+| **Offline rendering** | Path-traced stills from the same scenes, up to 64 bounces, to a sample count or a noise limit, saved as PNG and linear HDR |
 | **Lamps** | Point, spot, rectangle, IES profiles and glowing meshes. 1000 lamps cost 1.6 times the frame time of 10 |
 | **Materials** | Skin, hair and fur from real strands, lacquer, velvet, brushed metal, tinted and frosted glass with coloured shadows and caustics |
 | **Water** | FFT ocean with foam, caustics, refraction, wakes and wet shores |

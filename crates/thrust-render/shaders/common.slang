@@ -587,6 +587,20 @@ struct PageBook {
     uint spare;
 };
 
+struct Paths {
+    uint bounces;
+    uint panes;
+    uint detailedBounces;
+    uint roomBounces;
+    uint sureBounces;
+    float brightest;
+    float spread;
+    uint fine;
+    float denoise;
+    uint firstSample;
+    uint pathSpare[2];
+};
+
 struct Frame {
     float4 viewProjection[4];
     float4 previousViewProjection[4];
@@ -770,6 +784,7 @@ struct Frame {
     float shadowGlow;
     uint padding[3];
     Interior interior;
+    Paths paths;
 };
 
 struct Push {
@@ -834,6 +849,11 @@ static const uint FINISH_PAGED = 1u << 29;
 [vk::constant_id(0)] const bool STUDIO = false;
 [vk::constant_id(1)] const bool PARK_HIDDEN = false;
 [vk::constant_id(5)] const bool INTERIOR = false;
+#ifdef FINE_PATHS
+static bool closeUp = false;
+#else
+static const bool closeUp = false;
+#endif
 [vk::constant_id(3)] const uint FEATURES = 0xffffffff;
 [vk::constant_id(4)] const uint FINISHES = 0xffffffff;
 static const uint FINISH_PAINTED = 1;

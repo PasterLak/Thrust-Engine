@@ -266,6 +266,7 @@ impl Renderer {
             smoke_spare: 0,
             studio: StudioData::zeroed(),
             interior: InteriorData::zeroed(),
+            paths: self.paths.settings.data(),
         };
         scene.particles.fill(gpu, &mut data)?;
         if let Some(ripples) = &self.ripples {

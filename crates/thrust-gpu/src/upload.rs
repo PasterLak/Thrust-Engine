@@ -55,6 +55,28 @@ impl Gpu {
         Ok(target)
     }
 
+    pub fn copy_buffer(&mut self, source: BufferId, target: BufferId, bytes: u64) -> Result<()> {
+        let (from, to) = (self.buffer(source)?, self.buffer(target)?);
+        if bytes == 0 || bytes > from.size.min(to.size) {
+            return Err(Error::new("gpu.copy", "range is out of bounds"));
+        }
+        let (from, to) = (from.raw, to.raw);
+        self.wait_idle()?;
+        self.submit_once(|device, commands| {
+            let copy = [vk::BufferCopy::default().size(bytes)];
+            let host = [vk::MemoryBarrier2::default()
+                .src_stage_mask(vk::PipelineStageFlags2::ALL_TRANSFER)
+                .src_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
+                .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS | vk::PipelineStageFlags2::HOST)
+                .dst_access_mask(vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::HOST_READ)];
+            let info = vk::DependencyInfo::default().memory_barriers(&host);
+            unsafe {
+                device.cmd_copy_buffer(commands, from, to, &copy);
+                device.cmd_pipeline_barrier2(commands, &info);
+            }
+        })
+    }
+
     pub fn create_picture(&mut self, desc: ImageDesc, data: &[u8]) -> Result<ImageId> {
         if data.len() != desc.bytes() {
             return Err(Error::new(
