@@ -76,6 +76,9 @@ fn a_walk_never_shows_a_hole_or_two_tiles_at_once() -> Result<()> {
         for frame in 0..3000 {
             let eye = start + dvec3(f64::from(frame) * 2.0, 0.0, f64::from(frame) * -0.7);
             tiles.follow(Place::meters(eye), &mut shelf)?;
+            if frame % 100 == 0 {
+                tiles.finish(Place::meters(eye), &mut shelf)?;
+            }
             for index in 0..24 {
                 let way = DVec2::from_angle(f64::from(index) * 2.4) * f64::from(index) * 50.0;
                 let count = shelf.over(dvec2(eye.x, eye.z) + way);
