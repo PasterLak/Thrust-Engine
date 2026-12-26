@@ -5,7 +5,7 @@
 # Thrust Engine
 
 **A ray-traced engine in Rust and Vulkan, made for code and AI agents first.**
-*Games, apps and simulations. Prefer to click? There is an [editor](https://github.com/PasterLak/Thrust-Engine-Editor) too.*
+*For games, apps and simulations.*
 
 ![Rust](https://img.shields.io/badge/Rust-2024_edition-F0401F?style=for-the-badge&logo=rust&logoColor=white)
 ![Vulkan](https://img.shields.io/badge/Vulkan-ray_queries-AC162C?style=for-the-badge&logo=vulkan&logoColor=white)
@@ -24,61 +24,45 @@
 
 ## Why Thrust
 
-- 🔦 **Ray tracing first.** Shadows, reflections, bounce light and refraction are traced, and a built-in path tracer shows what the picture should look like.
+- 🔦 **Ray tracing first.** Shadows, reflections, bounce light and refraction are traced. A built-in path tracer shows what the picture should look like.
 - ⚡ **Built for speed.** GPU-driven, with fixed memory limits and a steady frame that aims for zero heap allocations.
 - 🧩 **Code first.** A project is a normal Rust crate: easy to diff, review and automate.
 - 🤖 **Made for AI agents.** An agent or a test can read, change, step and replay a running project through MCP.
-- 🎛️ **An editor if you want one.** [Thrust Editor](https://github.com/PasterLak/Thrust-Engine-Editor) is a separate program built on the engine, with scenes, blocks, Rust and C# scripts. The engine never needs it.
 - 🖥️ **Headless when needed.** Physics, animation and ECS run without a window, GPU or audio.
+- 🎛️ **An editor if you want one.** [Thrust Editor](https://github.com/PasterLak/Thrust-Engine-Editor) is a separate program built on the engine. The engine never needs it.
 
 ## Features
 
-### Rendering
+### Picture
 
-| | |
+- **Light:** ray-traced shadows, reflections and global illumination, volumetric fog, a thousand lamps, baked light for weaker devices
+- **Materials:** skin, strand hair that swings, fur, lacquer, velvet, metal, tinted and frosted glass with caustics
+- **Nature:** FFT ocean, ray-marched clouds, rain, snow, northern lights, seasons, grass and footprints
+- **Effects:** GPU particles that cast shadows, light the scene and show in mirrors, lit smoke, fire and explosions simulated as gas, decals
+- **Large scenes:** mesh shaders, occlusion culling, virtual textures and virtual geometry in fixed memory
+- **Output:** built-in upscaler, frame generation, low latency mode, HDR, motion blur, depth of field, path-traced stills
+- **2D and interface:** sprites, shapes, sharp text in the scripts of the world, widgets for mouse, keyboard and gamepad
+
+### Simulation and engine
+
+- **Physics:** rigid bodies on Rapier, joints and motors, vehicles, ropes, cloth, soft bodies, pouring water, things that break
+- **Animation:** glTF rigs, motion matching, inverse kinematics, ragdolls with muscles, faces that follow speech, crowds, cutscenes
+- **Worlds:** streamed open worlds, ground that can be dug, planets at true size with landings from orbit
+- **Navigation:** walkable ground rebuilt while the game runs, crowds, sight, patrol and search
+- **Multiplayer:** server with prediction, rollback, lockstep, encryption, room codes, voice chat
+- **Sound and video:** sound around the head with walls and echo, layered music, AV1 video
+- **VR:** OpenXR with controllers, haptics and optional foveation
+- **Core:** archetype ECS, work-stealing jobs, asset cache, hot reload, saves, translations, crash reports
+
+### Where it runs
+
+| Renderer | For |
 |---|---|
-| **Light** | Ray-traced shadows, reflections and global illumination, ReSTIR-style resampling, a radiance cache for weaker GPUs, volumetric fog, path-traced photo mode |
-| **Offline rendering** | Path-traced stills from the same scenes, up to 64 bounces, to a sample count or a noise limit, saved as PNG and linear HDR |
-| **Lamps** | Point, spot, rectangle, IES profiles and glowing meshes. 1000 lamps cost 1.6 times the frame time of 10 |
-| **Materials** | Skin, hair and fur from real strands that swing with the head and shine under lamps, lacquer, velvet, brushed metal, tinted and frosted glass with coloured shadows and caustics |
-| **Water** | FFT ocean with foam, caustics, refraction, wakes and wet shores |
-| **Sky and weather** | Ray-marched clouds, rain, snow, rainbow, northern lights, seasons, HDR environment maps |
-| **World** | GPU terrain detail, grass that bends underfoot, footprints, decals, objects added and removed at run time |
-| **Effects** | GPU particles that bounce off the scene, throw shadows, light it, show in mirrors, leave trails or are whole models, lit smoke and steam, fire and explosions simulated as gas that flows around things |
-| **Geometry** | Render graph, mesh shaders, two-phase occlusion culling, texture streaming within a fixed budget |
-| **Image** | Built-in temporal upscaler, dynamic resolution, HDR, motion blur, depth of field, picture filters, full-screen effects written by the game |
-| **Pacing** | Low latency mode (29 to 11 ms from input to screen when the GPU is the limit, 50 to 11 ms with vertical sync, RTX 3060 Ti), frame limit, and frame generation without a vendor library |
-| **NVIDIA** | Optional DLSS Super Resolution, DLAA and Ray Reconstruction, and an experimental neural pass (Windows only, libraries not included) |
-| **Any vendor** | Optional FSR 3.1 and XeSS upscaling, switched at run time (feature `upscalers`, Windows only, `tools/setup-upscalers.sh` fetches the libraries) |
-| **Views** | VR, split screen, orthographic maps and camera pictures on materials |
-| **2D** | Sprites, shapes and sharp text at any size, also in Arabic, Hindi and other joined scripts. 10 000 sprites take 0.14 ms on an RTX 3060 Ti |
-| **Interface** | Buttons, sliders, lists, text fields and questions for menus, the same with OpenGL and Vulkan, for mouse, keyboard and gamepad. A settings page takes less than 0.03 ms of CPU time |
+| **Vulkan** | Windows and Linux with ray tracing. Cards with mesh shaders but no ray tracing draw open worlds with shadow maps |
+| **OpenGL 3.3 / ES 3.0** | Older PCs, browsers through WebGL 2, and Android, so far tested only in the emulator |
+| **Metal** | Macs, tested on one Intel Mac |
 
-A card with mesh shaders but no ray tracing draws open worlds with the main renderer, with shadow maps in place of rays. For everything else without ray tracing, simpler raster renderers draw the same scenes on **OpenGL 3.3 / ES 3.0** and **Metal**. A game can give materials its own shaders, and one text serves OpenGL and ray tracing. The OpenGL renderer also runs in **browsers** as WebAssembly on WebGL 2. It also builds as an Android package, tested in the emulator only.
-
-### Engine
-
-| | |
-|---|---|
-| **ECS and jobs** | Archetype chunks, change detection, plain functions as systems, work stealing |
-| **Physics** | Rigid bodies on top of Rapier, thousands of them on several cores with the same result on each (5000 moving boxes in 3.8 ms on four), vehicles with springs and tyres, walls, glass and crates that break into pieces, soft bodies and metal that keeps its dents, water that pours, fills vessels and carries things, buoyancy, ropes that carry, touch each other, tear and are cut, hinges, sliders, springs and motors that hold, stop and break, a walking capsule, deterministic cloth |
-| **Animation** | glTF skeletons and morph targets on the GPU, smooth states, gaits that follow the speed without sliding feet, motion matching, layers, root motion, inverse kinematics for limbs, feet and gaze, spring bones, retargeting, ragdolls with muscles, compressed clips, cutscenes that can be scrubbed, lips that follow the sound of speech. Crowds of thousands that share poses and coarser bodies with distance |
-| **Navigation** | Walkable ground from collision meshes in tiles that can be rebuilt while the game runs, ways with jumps and costly areas, crowds that avoid each other and gather, sight, patrol, flight and search |
-| **Large worlds** | Exact places at any distance and an origin that moves without a visible jump, for physics, cloth, sound and the Vulkan and OpenGL renderers. Planets, moons, rings and suns at true size and distance, and landing from orbit to the ground without a loading screen, with shadows of mountains and the gravity of each body |
-| **Open worlds** | Ground, roads along curves and plants by rules come in tiles around the eye, made on threads within fixed memory. 10 km at 120 m/s through woods with 60 000 things: no frame above 10 ms on an RTX 3060 Ti |
-| **Virtual textures** | Of very large textures only the parts and the detail in view are in memory, paged by the graphics card itself. 383 MB of textures in a pool of 32 MB, of which four views need 16 MB |
-| **Virtual geometry** | Models of any size show as much detail as the picture can, from disk, in fixed memory, for rays and for OpenGL. 232 stones with 1 billion triangles, at most 4 million of them in memory: 5.3 ms a frame on an RTX 3060 Ti at 1280x720 |
-| **Baked light** | Bounced light for OpenGL and phones, prepared in seconds and kept to its room. It follows the hour, the clouds and the night without a new bake. A scene with two rooms goes from 0.31 to 0.47 ms a frame on an RTX 3060 Ti |
-| **Multiplayer** | A server decides, the own player reacts at once and is corrected. Two programs stay in step at 100 ms each way and 5 % loss. Snapshots send only what changed, 50 KB/s for 301 things. For duels, rollback without a server: both guess the other's keys and step again when wrong, 2.9 KB/s. Lockstep too. Packets can be encrypted, with the Noise protocol. Players meet by a room code or in the local network, and a small broker finds the direct way through their routers |
-| **Assets** | glTF import, texture compression, mesh simplification, disk cache |
-| **Input** | Keyboard, mouse, touch and up to four gamepads. Actions with keys and buttons that players choose themselves |
-| **Saves and languages** | Save slots that survive a power cut and old versions, also in browsers. Translations with the plural forms and numbers of each language |
-| **Crash reports** | When a game falls, it leaves a text with cause, stack, graphics card and the last lines of the log. The name of the user is taken out, nothing is sent by itself |
-| **Digging** | Ground with caves that is dug, filled and painted with balls, capsules and boxes, tells how much of what was moved, carries bodies, ropes and cloth, and saves only what changed. Kinds blend into each other, far ground gets coarser, and what is cut off falls as a body |
-| **Voice chat** | Players hear each other in the world, with walls and distance. Opus at 24 kbit/s only while somebody speaks, push to talk, lost packets are hidden from the ear |
-| **Audio and video** | Low-latency output, clips and procedural sound. AV1 video on screens in the world and in the interface. Up to hundreds of sounds around the head for headphones and VR, with Doppler shift, dull behind walls, heard from open doors, echo by size and material of the room |
-| **VR** | OpenXR with controllers and haptics. The second eye adds about 60 % to the frame, foveation is optional |
-| **Tools** | Hot reload of code and shaders, debug drawing, spatial queries, MCP server |
+The OpenGL and Metal renderers are simpler and draw the same scenes. On Windows, DLSS with Ray Reconstruction, FSR 3.1 and XeSS are optional, and their libraries are not included.
 
 ## Gallery
 
@@ -111,7 +95,7 @@ Both are demo projects that are not published yet. The faces run on a developmen
 
 ## Performance
 
-Demo scene with 64 000 instances and 1.5 billion instanced triangles on an **RTX 3060 Ti**, default settings, DLSS off:
+Demo scene with 64 000 instances and 1.5 billion instanced triangles on an **RTX 3060 Ti**. Output 1920x1080, traced at about 864x488 and upscaled by the engine, DLSS off, 1.8 GB of VRAM:
 
 | Time of day | Median frame | 99th percentile | Slowest frame |
 |---|---:|---:|---:|
@@ -120,9 +104,26 @@ Demo scene with 64 000 instances and 1.5 billion instanced triangles on an **RTX
 | Sunset | 10.8 ms | 12.7 ms | 13.3 ms |
 | Night | 12.8 ms | 14.5 ms | 14.8 ms |
 
-The output is 1920x1080, traced at about 864x488 and upscaled by the engine. The scene uses 1.8 GB of VRAM.
+<details>
+<summary><b>More measurements</b></summary>
 
-The Metal renderer takes 4 to 7 ms a frame at 1280x720 on a MacBook Pro 16 with a Radeon Pro 5300M, in its own `village` example.
+On the RTX 3060 Ti PC, unless a row says otherwise:
+
+| What | Result |
+|---|---|
+| 1000 lamps | 1.6 times the frame time of 10 lamps |
+| 232 stones with 1 billion triangles, at most 4 million in memory | 5.3 ms a frame at 1280x720 |
+| 383 MB of virtual textures | pool of 32 MB, four views need 16 MB |
+| Open world, 10 km at 120 m/s, 60 000 things | no frame above 10 ms |
+| Baked light in a scene with two rooms, OpenGL | 0.31 to 0.47 ms a frame |
+| 10 000 sprites | 0.14 ms |
+| Input to screen, low latency mode | 29 to 11 ms when the GPU is the limit, 50 to 11 ms with vertical sync |
+| 5000 moving boxes on four cores | 3.8 ms a step |
+| Second eye in VR | about 60 % more frame time |
+| Multiplayer snapshots for 301 things | 50 KB/s |
+| Metal `village` example, Radeon Pro 5300M, 1280x720 | 4 to 7 ms a frame |
+
+</details>
 
 ## Getting started
 
@@ -172,39 +173,14 @@ Small crates in layers. A crate depends only on the layers below it.
 <details>
 <summary><b>All crates</b></summary>
 
-| Crate | Role |
+| Area | Crates |
 |---|---|
-| `thrust-mcp` | Program that offers a running project as MCP tools |
-| `thrust-reload` | Reloads project code while it runs, development only |
-| `thrust-agent` | Observe, control, save and replay a project |
-| `thrust-render` | Ray-traced renderer, shaders, settings |
-| `thrust-xr` | Headsets through OpenXR: session, eyes, controllers and hands, for Vulkan and for the OpenGL renderer, and a simulated head for tests |
-| `thrust-gl` | Simple raster renderer for OpenGL 3.3 and ES 3.0, takes the same scenes. Particles, decals and glass, and by choice lamp shadows, mirrors and reflections of objects. `Painter` draws rectangles and text for ordinary programs |
-| `thrust-metal` | The same raster renderer and `Painter` for Macs on Metal |
-| `thrust-raster` | What both raster renderers share: culling, lamps, sky, meshes, order of the passes, shader formulas |
-| `thrust-gl-kit` | OpenGL 3.3 building blocks for games with their own shaders: buffers, bloom, vector text, automatic render scale |
-| `thrust-navigation` | Walkable ground, ways, crowds and simple behaviour for characters moved by the computer |
-| `thrust-net` | Multiplayer over UDP: snapshots, prediction, correction, rollback, lockstep, messages, and a simulated bad network for tests |
-| `thrust-graph` | Render graph: pass order, barriers and shared memory |
-| `thrust-physics` | Rigid bodies, ragdolls and cloth, headless |
-| `thrust-animation` | Skeleton poses: clips, players, inverse kinematics, spring bones, crowds, headless |
-| `thrust-character` | Third-person person: movement, camera, live animation, falling and getting up, gravity in any direction, a mannequin made by code |
-| `thrust-scene` | Scene description, camera and weather, shared by the renderers |
-| `thrust-asset` | Models, animated rigs, textures, simplification, cache |
-| `thrust-gpu` | The only crate that touches Vulkan |
-| `thrust-ngx-relay` | Small helper library for NVIDIA NGX |
-| `thrust-reflect` | Type data for reading, changing and saving components |
-| `thrust-shader` | Slang compilation and shader cache |
-| `thrust-platform` | Window, keyboard, mouse and gamepad input, OpenGL contexts, Metal layers, default icon and other OS calls |
-| `thrust-audio` | Sound output, clips and synthesis. Sound around the head, dull behind walls, heard from open doors, with the echo of the room, for hundreds of sounds. Music from Ogg, MP3 and FLAC with seamless loops, layers and changes on the bar |
-| `thrust-text` | Order, joining and fallback fonts for the scripts of the world. Translations with plural forms |
-| `thrust-ui` | Widgets for menus, without a renderer or a window |
-| `thrust-voxel` | Ground of voxels: digging, smooth meshes by chunk with levels, loose pieces, saving |
-| `thrust-video` | AV1 clips for screens and the interface, decoded on a thread of their own |
-| `thrust-ecs` | World, queries, commands and system schedule, headless |
-| `thrust-spatial` | Spatial data structures |
-| `thrust-jobs` | Work-stealing job system |
-| `thrust-core` | Errors, events, hashing, random numbers, parallel helpers |
+| **Pictures** | `thrust-render` ray-traced renderer · `thrust-gl` OpenGL · `thrust-metal` Metal · `thrust-raster` what those two share · `thrust-gl-kit` OpenGL building blocks · `thrust-graph` render graph · `thrust-gpu` Vulkan · `thrust-shader` Slang and shader cache · `thrust-ngx-relay` helper for NVIDIA NGX |
+| **Simulation** | `thrust-physics` bodies and cloth · `thrust-animation` skeletons · `thrust-character` third-person character · `thrust-navigation` ways and crowds · `thrust-voxel` ground that is dug |
+| **Content** | `thrust-scene` scene description · `thrust-asset` models and textures · `thrust-audio` sound and music · `thrust-video` AV1 clips · `thrust-text` scripts and translations · `thrust-ui` widgets |
+| **Devices and network** | `thrust-platform` windows and input · `thrust-xr` headsets · `thrust-net` multiplayer |
+| **Foundation** | `thrust-ecs` world and systems · `thrust-jobs` job system · `thrust-spatial` spatial structures · `thrust-reflect` type data · `thrust-core` errors, events, random numbers |
+| **Development** | `thrust-agent` observe, control, replay · `thrust-mcp` the same as MCP tools · `thrust-reload` hot reload |
 
 </details>
 
