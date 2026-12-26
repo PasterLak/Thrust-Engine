@@ -249,7 +249,12 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
         shares.add(triangle.c.uv, weights.z);
         float width = hit.distance * spread;
         setFootprint(frame, direction, surface.normal, width, detailed);
-        shadeLayers(frame, material, shares, surface, width / max(abs(dot(surface.normal, direction)), 0.15), hit.distance, detailed);
+        float3 rest = surface.smooth;
+        if (has(flags, FLAG_RELIEF)) {
+            rest = normalize(mul(rest, rotation));
+            surface.place = triangle.a.position * weights.x + triangle.b.position * weights.y + triangle.c.position * weights.z;
+        }
+        shadeLayers(frame, material, shares, rest, surface, width / max(abs(dot(surface.normal, direction)), 0.15), hit.distance, detailed);
         return surface;
     }
     if (has(flags, FLAG_WINDOW)) return surface;

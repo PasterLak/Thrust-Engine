@@ -66,12 +66,12 @@ float3 pressRuts(Ruts* ruts, float3 p, LayerWeights weights, float land, float s
     return float3(x, 0.0, z) * (1.4 * ruts->strength * land);
 }
 
-void shadeLayers(Frame* frame, Material ground, LayerWeights weights, inout Surface surface, float cone, float distance, bool detailed) {
+void shadeLayers(Frame* frame, Material ground, LayerWeights weights, float3 rest, inout Surface surface, float cone, float distance, bool detailed) {
     static const float NEAR_SHARE = 0.23;
     static const float BROAD_METERS = 420.0;
     float3 p = surface.place;
     float3 n = surface.smooth;
-    float3 sides = pow(abs(n), 4.0);
+    float3 sides = pow(abs(rest), 4.0);
     sides /= max(sides.x + sides.y + sides.z, 1e-4);
     float far = smoothstep(40.0, 220.0, distance);
 

@@ -135,7 +135,7 @@ What other large engines have and this one lacks, in the planned order:
 - [ ] X.100 | 070 | One command packs a game for Windows, Linux and Android, with its assets, icon and version | A packed example starts from a clean folder
 - [ ] X.101 | 071 | Steam behind a feature: achievements, saves in the cloud, invitations | The test application of Valve answers, a game without Steam runs unchanged
 - [ ] X.102 | 072 | Small updates and mods: signed patches of packs, sandboxed code | A patch carries only changed parts, a hostile mod can neither read files nor hang the game
-- [ ] X.103 | 067 | Digging: kinds that blend, coarser chunks far away, cut off pieces that fall | No hard edges and no gaps between levels, a cut pillar falls as a body
+- [x] X.103 | 067 | Digging: kinds that blend, coarser chunks far away, cut off pieces that fall | No hard edges and no gaps between levels, a cut pillar falls as a body
 - [ ] X.104 | 020 | Particles with shadows and light, mirrored everywhere, trails and models as particles | Pictures with and without each, measured cost
 - [ ] X.105 | 030 | Hair that moves and touches the body, highlights of lamps | A turning head swings its hair without hair in the skin
 - [ ] X.106 | 055 | Virtual geometry with several materials, copies that share memory, deforming models | Two copies take the memory of one

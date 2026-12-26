@@ -21,7 +21,7 @@ impl Soil {
         between(IVec3::ZERO, IVec3::ONE)
             .map(|corner| {
                 let weight = Vec3::ONE - (corner.as_vec3() - part).abs();
-                self.grain(low.as_ivec3() + corner) * weight.element_product()
+                self.grain(low.as_ivec3() + corner).voxels() * weight.element_product()
             })
             .sum()
     }
@@ -61,7 +61,7 @@ impl Soil {
             place,
             normal,
             distance: along,
-            kind: self.kind(inside.round().as_ivec3()),
+            kind: self.grain(inside.round().as_ivec3()).kind,
         })
     }
 }

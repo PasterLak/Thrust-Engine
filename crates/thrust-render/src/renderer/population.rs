@@ -4,6 +4,7 @@ use super::shaders::Shader;
 use crate::crowd::Crowd;
 use crate::dresses::Dresses;
 use crate::loading::{STALE_FRAMES, Scene};
+use crate::materials::check_layers;
 use crate::place::Place;
 use crate::ripples::Ripples;
 use crate::scene::{MaterialFlags, SceneDesc, SceneStats};
@@ -41,6 +42,7 @@ impl Renderer {
                 format!("the scene needs {needs:?}, more than the renderer was prepared for"),
             ));
         }
+        check_layers(&desc.materials)?;
         self.unload_scene(gpu)?;
         let place = if self.rooms.is_some() {
             Place::Rooms

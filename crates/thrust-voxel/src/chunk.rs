@@ -58,6 +58,27 @@ impl Grain {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Key {
+    pub level: u8,
+    pub at: IVec3,
+}
+
+impl Key {
+    pub fn scale(self) -> i32 {
+        1 << self.level
+    }
+
+    pub(crate) fn overlaps(self, other: Self) -> bool {
+        let (fine, coarse) = if self.level < other.level {
+            (self, other)
+        } else {
+            (other, self)
+        };
+        fine.at >> i32::from(coarse.level - fine.level) == coarse.at
+    }
+}
+
 pub(crate) type Chunk = Box<[Grain]>;
 
 pub(crate) fn home(voxel: IVec3) -> IVec3 {

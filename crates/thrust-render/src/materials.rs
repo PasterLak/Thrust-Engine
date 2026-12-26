@@ -1,7 +1,9 @@
 use crate::scene::{Material, MaterialFlags};
 use thrust_asset::{TextureJob, TextureKind};
 use thrust_core::bytemuck::{Pod, Zeroable};
+use thrust_core::{Error, Result};
 
+const LAYERS: usize = 8;
 pub(crate) const NO_TEXTURE: u32 = u32::MAX;
 const HAIR: f32 = 2.0;
 pub(crate) const SCREEN: u32 = MaterialFlags::SCREEN.0 as u32;
@@ -85,4 +87,50 @@ pub(crate) fn collect_jobs(materials: &[Material]) -> (Vec<TextureJob>, Vec<[Opt
         }));
     }
     (jobs, slots)
+}
+
+pub(crate) fn check_layers(materials: &[Material]) -> Result<()> {
+    let blended = materials
+        .iter()
+        .filter(|material| material.flags.contains(MaterialFlags::LAYERED));
+    for ground in blended {
+        let layers = materials.get(ground.base..ground.base + LAYERS);
+        let painted = |layers: &[Material]| layers.iter().all(|layer| layer.albedo.is_some());
+        if ground.normal.is_none() || ground.height.is_none() || !layers.is_some_and(painted) {
+            return Err(Error::new(
+                "render.layers",
+                "a layered material needs a normal map, a height map and eight materials with pictures",
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn layered_ground_without_pictures_is_refused() {
+        let layer = Material {
+            albedo: Some("grass.png".into()),
+            ..Material::default()
+        };
+        let mut ground = Material {
+            flags: MaterialFlags::LAYERED,
+            normal: Some("fine.png".into()),
+            height: Some("broad.png".into()),
+            ..Material::default()
+        };
+        let mut all = vec![layer; LAYERS];
+        assert!(check_layers(&all).is_ok());
+        all.push(ground.clone());
+        assert!(check_layers(&all).is_ok());
+        ground.base = 1;
+        all[LAYERS] = ground.clone();
+        assert!(check_layers(&all).is_err());
+        (ground.base, ground.height) = (0, None);
+        all[LAYERS] = ground;
+        assert!(check_layers(&all).is_err());
+    }
 }

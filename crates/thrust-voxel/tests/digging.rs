@@ -210,7 +210,7 @@ fn chunks_are_forgotten_behind_a_traveller() {
         held.extend(build_all(&mut soil).iter().map(|chunk| chunk.key));
         assert!(held.len() <= 200);
     }
-    assert!(held.iter().all(|key| key.x > 15), "{held:?}");
+    assert!(held.iter().all(|key| key.at.x > 15), "{held:?}");
     let task = {
         soil.follow(&[DVec3::ZERO], 16.0);
         soil.next_task().unwrap()

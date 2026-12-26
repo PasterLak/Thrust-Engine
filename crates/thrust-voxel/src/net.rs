@@ -1,9 +1,10 @@
-use crate::chunk::{CHUNK, Grain};
+use crate::chunk::Grain;
 use thrust_asset::{Mesh, Vertex, encode_normal};
 use thrust_core::math::{DVec3, IVec3, Vec3, ivec3};
 
-pub(crate) const SPAN: usize = CHUNK as usize + 2;
-const CELLS: usize = SPAN - 1;
+const DROP: f32 = 0.75;
+const LAYERS: u8 = 8;
+const MOST: u32 = 63;
 const NONE: u32 = u32::MAX;
 const EDGES: [[usize; 2]; 12] = [
     [0, 1],
@@ -20,9 +21,29 @@ const EDGES: [[usize; 2]; 12] = [
     [3, 7],
 ];
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Look {
+    #[default]
+    Separate,
+    Layered,
+}
+
+pub(crate) struct Grid<'a> {
+    pub grains: &'a [Grain],
+    pub span: IVec3,
+    pub margin: i32,
+    pub size: f32,
+    pub corner: DVec3,
+    pub look: Look,
+    pub finer: Option<&'a dyn Fn(Vec3, Vec3) -> u8>,
+}
+
+pub(crate) type Parts = (Vec<(u8, Mesh)>, Vec<usize>);
+
 struct Corner {
     place: Vec3,
     normal: Vec3,
+    at: IVec3,
     first: u32,
 }
 
@@ -34,8 +55,8 @@ struct Twin {
 }
 
 struct Net<'a> {
-    grains: &'a [Grain],
-    size: f32,
+    grid: &'a Grid<'a>,
+    room: IVec3,
     shift: Vec3,
     cells: Vec<u32>,
     corners: Vec<Corner>,
@@ -47,49 +68,62 @@ fn unit(axis: usize) -> IVec3 {
     IVec3::AXES[axis]
 }
 
-fn index(at: IVec3, side: usize) -> usize {
-    at.x as usize + side * (at.y as usize + side * at.z as usize)
+fn index(at: IVec3, span: IVec3) -> usize {
+    (at.x + span.x * (at.y + span.y * at.z)) as usize
 }
 
 fn corner(number: usize) -> IVec3 {
     ivec3(number as i32 & 1, number as i32 >> 1 & 1, number as i32 >> 2)
 }
 
-pub(crate) fn net(grains: &[Grain], size: f32, corner: DVec3) -> Vec<(u8, Mesh)> {
-    let solid = grains.iter().filter(|grain| grain.is_solid()).count();
-    if solid == 0 || solid == grains.len() {
-        return Vec::new();
+pub(crate) fn net(grid: &Grid<'_>) -> Parts {
+    let solid = grid.grains.iter().filter(|grain| grain.is_solid()).count();
+    if solid == 0 || solid == grid.grains.len() {
+        return Parts::default();
     }
+    let room = grid.span - 1;
     let mut net = Net {
-        grains,
-        size,
-        shift: corner.rem_euclid(DVec3::ONE).as_vec3(),
-        cells: vec![NONE; CELLS * CELLS * CELLS],
+        grid,
+        room,
+        shift: grid.corner.rem_euclid(DVec3::ONE).as_vec3(),
+        cells: vec![NONE; room.element_product() as usize],
         corners: Vec::new(),
         twins: Vec::new(),
         parts: Vec::new(),
     };
     net.find_corners();
-    net.join();
-    net.parts
+    net.join(false);
+    let mut cores: Vec<_> = net.parts.iter().map(|(_, mesh)| mesh.indices.len()).collect();
+    if grid.margin > 0 {
+        net.join(true);
+        cores.resize(net.parts.len(), 0);
+    }
+    (net.parts, cores)
 }
 
 impl Net<'_> {
     fn grain(&self, at: IVec3) -> Grain {
-        self.grains[index(at, SPAN)]
+        self.grid.grains[index(at, self.grid.span)]
+    }
+
+    fn is_inner(&self, at: IVec3, first: i32) -> bool {
+        let margin = self.grid.margin;
+        at.cmpge(IVec3::splat(margin + first)).all() && at.cmplt(self.room - margin).all()
     }
 
     fn find_corners(&mut self) {
-        let cells = 0..CELLS as i32;
-        for z in cells.clone() {
-            for y in cells.clone() {
-                for x in cells.clone() {
+        let room = self.room;
+        for z in 0..room.z {
+            for y in 0..room.y {
+                for x in 0..room.x {
                     let at = ivec3(x, y, z);
                     if let Some((place, normal)) = self.crossing(at) {
-                        self.cells[index(at, CELLS)] = self.corners.len() as u32;
+                        self.cells[index(at, room)] = self.corners.len() as u32;
+                        let drop = if self.is_inner(at, 0) { 0.0 } else { DROP };
                         self.corners.push(Corner {
-                            place,
+                            place: place - normal * drop * self.grid.size,
                             normal,
+                            at,
                             first: NONE,
                         });
                     }
@@ -119,24 +153,30 @@ impl Net<'_> {
             let sign = corner(number).as_vec3() * 2.0 - 1.0;
             slope += sign * *depth * Vec3::new(weight.y * weight.z, weight.x * weight.z, weight.x * weight.y);
         }
-        let place = ((at - IVec3::ONE).as_vec3() + inside) * self.size;
+        let place = ((at - 1 - self.grid.margin).as_vec3() + inside) * self.grid.size;
         Some((place, slope.normalize_or(Vec3::Y)))
     }
 
-    fn join(&mut self) {
-        let edges = 1..=CHUNK;
-        for z in edges.clone() {
-            for y in edges.clone() {
-                for x in edges.clone() {
+    fn join(&mut self, outer: bool) {
+        let room = self.room;
+        for z in 1..room.z {
+            for y in 1..room.y {
+                for x in 1..room.x {
                     let at = ivec3(x, y, z);
-                    let near = self.grain(at);
-                    for axis in 0..3 {
-                        let far = self.grain(at + unit(axis));
-                        if near.is_solid() != far.is_solid() {
-                            self.quad(at, axis, near, far);
-                        }
+                    if self.is_inner(at, 1) != outer {
+                        self.join_at(at);
                     }
                 }
+            }
+        }
+    }
+
+    fn join_at(&mut self, at: IVec3) {
+        let near = self.grain(at);
+        for axis in 0..3 {
+            let far = self.grain(at + unit(axis));
+            if near.is_solid() != far.is_solid() {
+                self.quad(at, axis, near, far);
             }
         }
     }
@@ -144,7 +184,7 @@ impl Net<'_> {
     fn quad(&mut self, at: IVec3, axis: usize, near: Grain, far: Grain) {
         let (u, v) = (unit((axis + 1) % 3), unit((axis + 2) % 3));
         let ring = [at - u - v, at - v, at, at - u];
-        let mut ring = ring.map(|cell| self.cells[index(cell, CELLS)] as usize);
+        let mut ring = ring.map(|cell| self.cells[index(cell, self.room)] as usize);
         let kind = if near.is_solid() {
             near.kind
         } else {
@@ -152,8 +192,21 @@ impl Net<'_> {
             far.kind
         };
         let normal: Vec3 = ring.iter().map(|corner| self.corners[*corner].normal).sum();
+        let kind = match self.grid.finer {
+            Some(finer) => {
+                let places: Vec3 = ring.iter().map(|corner| self.corners[*corner].place).sum();
+                finer(places * 0.25, normal.normalize_or(Vec3::Y))
+            }
+            None => kind,
+        };
+        let (kind, layered) = match self.grid.look {
+            Look::Separate => (kind, false),
+            Look::Layered => (kind / LAYERS, true),
+        };
         let flat = normal.abs();
-        let side = if flat.y >= flat.x && flat.y >= flat.z {
+        let side = if layered {
+            0
+        } else if flat.y >= flat.x && flat.y >= flat.z {
             1
         } else {
             u8::from(flat.z > flat.x) * 2
@@ -184,8 +237,8 @@ impl Net<'_> {
             })
     }
 
-    fn twin(&mut self, part: usize, corner: usize, kind: u8, axis: u8) -> u32 {
-        let corner = &mut self.corners[corner];
+    fn twin(&mut self, part: usize, number: usize, kind: u8, axis: u8) -> u32 {
+        let corner = &self.corners[number];
         let mut next = corner.first;
         while let Some(twin) = self.twins.get(next as usize) {
             if twin.kind == kind && twin.axis == axis {
@@ -193,25 +246,55 @@ impl Net<'_> {
             }
             next = twin.next;
         }
+        let across = corner.place + self.shift;
+        let (place, normal, at) = (corner.place, corner.normal, corner.at);
+        let uv = match (self.grid.look, axis) {
+            (Look::Layered, _) => self.shares(at, place, normal, kind),
+            (_, 0) => [across.z, across.y],
+            (_, 1) => [across.x, across.z],
+            _ => [across.x, across.y],
+        };
         let vertices = &mut self.parts[part].1.vertices;
         let index = vertices.len() as u32;
-        let across = corner.place + self.shift;
         vertices.push(Vertex {
-            position: corner.place.to_array(),
-            normal: encode_normal(corner.normal.to_array()),
-            uv: match axis {
-                0 => [across.z, across.y],
-                1 => [across.x, across.z],
-                _ => [across.x, across.y],
-            },
+            position: place.to_array(),
+            normal: encode_normal(normal.to_array()),
+            uv,
         });
         self.twins.push(Twin {
             kind,
             axis,
             index,
-            next: corner.first,
+            next: self.corners[number].first,
         });
-        corner.first = self.twins.len() as u32 - 1;
+        self.corners[number].first = self.twins.len() as u32 - 1;
         index
+    }
+
+    fn shares(&self, at: IVec3, place: Vec3, normal: Vec3, group: u8) -> [f32; 2] {
+        let mut counts = [0u32; LAYERS as usize];
+        if let Some(finer) = self.grid.finer {
+            let kind = finer(place, normal);
+            counts[usize::from(kind % LAYERS)] = 1;
+            return Self::words(&counts);
+        }
+        for number in 0..8 {
+            let grain = self.grain(at + corner(number));
+            if grain.is_solid() && grain.kind / LAYERS == group {
+                counts[usize::from(grain.kind % LAYERS)] += 1;
+            }
+        }
+        Self::words(&counts)
+    }
+
+    fn words(counts: &[u32; LAYERS as usize]) -> [f32; 2] {
+        let sum = counts.iter().sum::<u32>().max(1);
+        let word = |counts: &[u32]| {
+            let shares = counts.iter().enumerate();
+            shares.fold(0, |word, (place, count)| {
+                word | (count * MOST + sum / 2) / sum << (place * 6)
+            }) as f32
+        };
+        [word(&counts[..4]), word(&counts[4..])]
     }
 }
