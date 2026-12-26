@@ -233,6 +233,8 @@ impl<H: Host> Runner<'_, H> {
         let attributes = crate::web::attributes(attributes);
         #[cfg(not(any(target_os = "ios", target_family = "wasm")))]
         let attributes = attributes.with_inner_size(PhysicalSize::new(self.config.width, self.config.height));
+        #[cfg(target_os = "linux")]
+        let attributes = crate::entry_name::named(attributes);
         #[cfg(windows)]
         let attributes = with_icons(attributes).with_visible(false);
         #[cfg(target_os = "ios")]

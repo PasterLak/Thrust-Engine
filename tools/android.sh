@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/lib/common.sh"
 source "$ROOT/tools/lib/android_sdk.sh"
-usage="usage: android.sh build|run <package> <example or library> [--abi arm64|x86|all] [--assets FOLDER]"
+usage="usage: android.sh build|run <package> <example or library> [--abi arm64|x86|all] [--assets FOLDER] [--title TEXT] [--version 1.2.3] [--icon FILE.png] [--project FOLDER] [--output FILE]"
 [[ $# -ge 3 && ("$1" == build || "$1" == run) ]] || die "$usage"
 action="$1" package="$2" program="$3"
 shift 3
-abi=all assets=""
+abi=all assets="" title="" version=1.0.0 picture="" project="$ROOT" result=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
   --abi) abi="${2:-}" ;;
   --assets) assets="${2:-}" ;;
+  --title) title="${2:-}" ;;
+  --version) version="${2:-}" ;;
+  --icon) picture="${2:-}" ;;
+  --project) project="${2:-}" ;;
+  --output) result="${2:-}" ;;
   *) die "$usage" ;;
   esac
   shift 2 || die "$usage"
@@ -28,7 +33,18 @@ name="${program//_/-}"
 identity="${ANDROID_PACKAGE_PREFIX:-dev.thrust}.${program//-/_}"
 output=".cache/android"
 work="$output/build/$name"
+rm -rf "$work"
 mkdir -p "$work/res/values"
+result="${result:-$output/$name.apk}"
+title="$(python tools/lib/pack_files.py label "${title:-$name}" | tr -d '\r')"
+code="$(python tools/lib/pack_files.py code "$version" | tr -d '\r')"
+icon=""
+if [[ -n "$picture" ]]; then
+  python tools/lib/pack_files.py android "$picture" "$work/res"
+  icon='android:icon="@mipmap/icon" '
+fi
+debuggable='android:debuggable="true"'
+[[ -z "${ANDROID_KEY:-}" ]] || debuggable=""
 
 if [[ -z "$assets" && "$package/$program" == thrust-gl/phone ]]; then
   assets="$output/village"
@@ -38,7 +54,9 @@ if [[ -z "$assets" && "$package/$program" == thrust-gl/phone ]]; then
 fi
 
 kind=(--lib) folder=""
-if cargo metadata --no-deps --format-version 1 | python -c '
+builds="$(cargo metadata --no-deps --format-version 1 --manifest-path "$project/Cargo.toml" |
+  python -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])' | tr -d '\r')"
+if cargo metadata --no-deps --format-version 1 --manifest-path "$project/Cargo.toml" | python -c '
 import json, sys
 found = [t for p in json.load(sys.stdin)["packages"] if p["name"] == sys.argv[1] for t in p["targets"]]
 sys.exit(not any(t["name"] == sys.argv[2] and "example" in t["kind"] for t in found))' "$package" "$program"; then
@@ -55,13 +73,13 @@ for target in "${targets[@]}"; do
   export "CARGO_TARGET_${upper}_LINKER=$CLANG/clang$EXE"
   export "CARGO_TARGET_${upper}_RUSTFLAGS=-C link-arg=--target=$target$oldest -C link-arg=-Wl,-z,max-page-size=16384"
   CARGO_PROFILE_RELEASE_STRIP=symbols CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
-    run_step "android-$target" '^error' cargo build --release --target "$target" -p "$package" "${kind[@]}" ||
+    run_step "android-$target" '^error' cargo build --release --manifest-path "$project/Cargo.toml" --target "$target" -p "$package" "${kind[@]}" ||
     die "is the target installed? rustup target add $target"
   case "$target" in
   aarch64*) place=arm64-v8a ;;
   *) place=x86_64 ;;
   esac
-  libraries+=("$place=target/$target/release$folder/lib${program//-/_}.so")
+  libraries+=("$place=$builds/$target/release$folder/lib${program//-/_}.so")
 done
 
 level="${PLATFORM##*-}"
@@ -79,11 +97,11 @@ sed 's|</style>|<item name="android:windowLayoutInDisplayCutoutMode">shortEdges<
   "$work/res/values/styles.xml" >"$work/res/values-v28/styles.xml"
 cat >"$work/AndroidManifest.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$identity" android:versionCode="1" android:versionName="1.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$identity" android:versionCode="$code" android:versionName="$version">
 <uses-sdk android:minSdkVersion="$oldest" android:targetSdkVersion="$level"/>
 <uses-feature android:glEsVersion="0x00030000" android:required="true"/>
 <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
-<application android:label="$name" android:theme="@style/Game" android:hasCode="false" android:debuggable="true"
+<application android:label="$title" ${icon}android:theme="@style/Game" android:hasCode="false" $debuggable
  android:extractNativeLibs="false" android:allowBackup="false" android:appCategory="game" android:enableOnBackInvokedCallback="false">
 <activity android:name="android.app.NativeActivity" android:exported="true" android:launchMode="singleTask" android:resizeableActivity="true"
  android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode|fontScale|layoutDirection|locale|touchscreen|colorMode|mcc|mnc|fontWeightAdjustment|grammaticalGender|assetsPaths|resourcesUnused">
@@ -97,14 +115,19 @@ XML
 "$BUILD_TOOLS/aapt2$EXE" compile --dir "$work/res" -o "$work/res.zip"
 "$BUILD_TOOLS/aapt2$EXE" link -o "$work/base.apk" -I "$PLATFORM/android.jar" --manifest "$work/AndroidManifest.xml" "$work/res.zip"
 python tools/lib/android_pack.py "$work/base.apk" "$assets" "${libraries[@]}"
-"$BUILD_TOOLS/zipalign$EXE" -P 16 -f 4 "$work/base.apk" "$output/$name.apk"
+"$BUILD_TOOLS/zipalign$EXE" -P 16 -f 4 "$work/base.apk" "$result"
 
-key="$output/debug.keystore"
+key="${ANDROID_KEY:-$output/debug.keystore}"
+if [[ -z "${ANDROID_KEY:-}" ]]; then
+  export ANDROID_KEY_PASSWORD=android
+elif [[ ! -f "$key" || -z "${ANDROID_KEY_PASSWORD:-}" ]]; then
+  die "ANDROID_KEY must name a key file and ANDROID_KEY_PASSWORD hold its password"
+fi
 if [[ ! -f "$key" ]]; then
   keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias debug \
     -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Debug" 2>/dev/null
 fi
-java -jar "$BUILD_TOOLS/lib/apksigner.jar" sign --v4-signing-enabled false --ks "$key" --ks-pass pass:android "$output/$name.apk"
-echo "built $output/$name.apk, $(($(wc -c <"$output/$name.apk") / 1024)) KB"
+java -jar "$BUILD_TOOLS/lib/apksigner.jar" sign --v4-signing-enabled false --ks "$key" --ks-pass env:ANDROID_KEY_PASSWORD "$result"
+echo "built $result, $(($(wc -c <"$result") / 1024)) KB"
 [[ "$action" == run ]] || exit 0
-exec bash tools/gpu.sh share --limit "${ANDROID_LIMIT:-540}" bash "$ROOT/tools/lib/android_try.sh" "$ROOT/$output/$name.apk" "$identity"
+exec bash tools/gpu.sh share --limit "${ANDROID_LIMIT:-540}" bash "$ROOT/tools/lib/android_try.sh" "$(realpath "$result")" "$identity"

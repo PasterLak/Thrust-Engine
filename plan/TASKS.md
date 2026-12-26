@@ -133,7 +133,7 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.117 | 074 | Stills: path settings, rendering until a noise limit, linear light in and out | Noise halves with four times the samples, repeated runs agree, developed light gives the same picture
 - [x] X.99 | 029, 020, 006 | Sheets, particles and debug lines without mesh shaders | The same pictures from vertex shaders, no slower on the RTX 3060 Ti
 - [x] X.116 | 002, 004 | Faster first start: work kept while compiling, longest shaders first, unused branches cut before the driver, playing before all is ready | Time to the first picture and to all effects without any cache, before and after
-- [ ] X.100 | 070 | One command packs a game for Windows, Linux and Android, with its assets, icon and version | A packed example starts from a clean folder
+- [~] X.100 | 070 | One command packs a game for Windows, Linux and Android, with its assets, icon and version | A packed example starts from a clean folder
 - [ ] X.101 | 071 | Steam behind a feature: achievements, saves in the cloud, invitations | The test application of Valve answers, a game without Steam runs unchanged
 - [ ] X.102 | 072 | Small updates and mods: signed patches of packs, sandboxed code | A patch carries only changed parts, a hostile mod can neither read files nor hang the game
 - [x] X.103 | 067 | Digging: kinds that blend, coarser chunks far away, cut off pieces that fall | No hard edges and no gaps between levels, a cut pillar falls as a body

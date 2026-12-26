@@ -57,6 +57,11 @@ expect "gpu usage" 1 bash tools/gpu.sh play
 expect "gpu queue is empty" 0 test -z "$(bash tools/gpu.sh list)"
 
 expect "android usage" 1 bash tools/android.sh build thrust-gl
+expect "pack usage" 1 bash tools/pack.sh thrust-gl
+expect "pack for an unknown system" 1 bash tools/pack.sh thrust-gl stroll --for amiga
+expect "pack an unknown program" 1 bash tools/pack.sh thrust-gl nothing --for linux
+expect "pack icon and version" 0 python tools/lib/pack_files.py windows crates/thrust-platform/icon.ico Game 1.2.3 game "$work/game.res"
+expect "pack version code" 0 test "$(python tools/lib/pack_files.py code 1.2.3 | tr -d '\r')" = 1002003
 
 for script in tools/lib/*.sh; do
   expect "syntax of $script" 0 bash -n "$script"

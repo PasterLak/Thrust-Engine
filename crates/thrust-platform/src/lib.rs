@@ -11,6 +11,8 @@ mod crash;
 mod cursor;
 mod download;
 mod entry;
+#[cfg(target_os = "linux")]
+mod entry_name;
 mod font;
 mod gamepad;
 #[cfg(all(feature = "gl", not(target_family = "wasm")))]
@@ -64,6 +66,8 @@ pub use message::show_error;
 #[cfg(all(feature = "metal", any(target_os = "macos", target_os = "ios")))]
 pub use metal::MetalSurface;
 pub use packaged::PackagedFile;
+#[cfg(not(target_os = "android"))]
+pub use packaged::packaged_file;
 pub use saves::{Entry, Loaded, Save, Saves, Upgrade};
 pub use touch::Touch;
 pub use typing::{Modifiers, Stroke, Typed};

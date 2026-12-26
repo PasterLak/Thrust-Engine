@@ -1,7 +1,7 @@
 use crate::chimes::{Bell, Chimes};
 use crate::scene::{shots, village};
 use std::time::Instant;
-use thrust_asset::AssetStore;
+use thrust_asset::{AssetStore, TextureCoding};
 use thrust_audio::Output;
 use thrust_core::math::Vec3;
 use thrust_core::{Error, Result};
@@ -39,7 +39,6 @@ struct Report {
 }
 
 fn store() -> Result<AssetStore> {
-    #[cfg(target_os = "android")]
     if let Some(file) = thrust_platform::packaged_file(PACK) {
         return AssetStore::pack_within(&file.path, file.part);
     }
@@ -62,7 +61,7 @@ impl Host for Walk {
                 frame_budget: FRAME_BUDGET,
                 ..Quality::phone()
             },
-            coding: None,
+            coding: Some(TextureCoding::Etc2),
         };
         let mut renderer = Renderer::new(context, &config)?;
         let device = renderer.device_name()?;

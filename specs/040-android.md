@@ -42,7 +42,8 @@ On other systems the line only checks the type of `play`. A game keeps its code 
 - Rust builds with the clang of the NDK, `aapt2` writes manifest and resources, `zipalign` and `apksigner` finish. No `classes.dex`.
 - `--abi arm64|x86|all` chooses the processors, `all` is the default. `--assets FOLDER` puts files into the package.
 - Libraries and packs are stored uncompressed on 16 KB pages. Android maps them from the package and installs no second copy.
-- The debug key is made once in `.cache/android`. For a shop, sign with your own key and drop `debuggable`.
+- The debug key is made once in `.cache/android`. `ANDROID_KEY` and `ANDROID_KEY_PASSWORD` sign with your own key instead and drop `debuggable`.
+- `--title`, `--version` and `--icon` describe the game, `--project` names a workspace outside this one. `tools/pack.sh` passes them on (`070-packing.md`).
 
 ## Testing
 - `run` starts an own emulator with its own disk below `.cache/android`, installs the package, starts it, checks pause, screen off, rotation, back and a new start, takes pictures and searches the log for errors.

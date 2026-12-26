@@ -69,6 +69,7 @@
 | 067 | 067-digging.md | ground that can be dug, filled, painted and saved |
 | 068 | 068-voice.md | voice chat: microphone, gate, codec, lost packets |
 | 069 | 069-crash-reports.md | what a game leaves behind when it falls |
+| 070 | 070-packing.md | one command packs a game for Linux, Windows and Android |
 | 073 | 073-joints.md | hinges, sliders, springs, motors, limits, breaking |
 | 074 | 074-stills.md | pictures rendered without a time limit: path settings, noise, linear light |
 | 075 | 075-rules.md | facts and rules as text for quests, dialogues and decisions |

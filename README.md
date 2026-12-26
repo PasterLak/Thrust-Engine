@@ -158,6 +158,12 @@ For browsers, `web.sh` builds an example and serves it on `http://localhost:8080
 bash tools/web.sh browser
 ```
 
+`pack.sh` packs a game with its assets, icon and version into one file for players. Windows packages can also be built on Linux with MinGW ([packing](specs/070-packing.md)):
+
+```bash
+bash tools/pack.sh <package> <program> --assets <folder> --icon <file.png>
+```
+
 To let an AI agent control a running project, add the MCP server and ask the agent to start `cargo run -p thrust-mcp --example arena`:
 
 ```bash
@@ -194,6 +200,7 @@ Still open:
 - [ ] Linux on real GPUs. It builds, passes its tests and opens windows, but has only run on a software driver
 - [ ] Metal on Apple GPUs. Tested on one Intel Mac so far
 - [ ] OpenGL renderer on old PCs and phones. Android packages build with `bash tools/android.sh build thrust-gl phone` and run in the emulator, a real phone is still missing
+- [ ] Packed games on Windows and Android. The Linux package was started in a clean sandbox, the Windows one was only built, on Linux
 - [ ] More for browsers: WebGPU, phones and Safari
 - [ ] A longer VR test while worn. The session starts on a Quest 3 over Link
 - [ ] Multiplayer between real homes. So far tested on one PC and with simulated networks and routers
