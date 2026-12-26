@@ -266,6 +266,7 @@ impl Renderer {
             smoke_spare: 0,
             studio: StudioData::zeroed(),
             interior: InteriorData::zeroed(),
+            paths: self.paths.settings.data(),
         };
         if self.pipelines.particles.is_some() {
             scene.particles.fill(gpu, &mut data)?;

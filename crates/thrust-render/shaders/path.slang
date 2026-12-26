@@ -1,3 +1,4 @@
+#define FINE_PATHS
 #include "brushed.slang"
 #include "hair.slang"
 #include "lens_common.slang"
@@ -8,9 +9,6 @@
 #include "fogging.slang"
 #include "skin_light.slang"
 #include "skin_detail.slang"
-
-static const int LONGEST_PATH = 7;
-static const int MOST_PATH_PANES = 12;
 
 float3 lobeScale(float3 f0, float roughness, float facing) {
     float4 r = roughness * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
@@ -70,23 +68,23 @@ float3 layerSun(Frame* frame, Surface surface, float3 direction, float away, flo
 }
 
 float2 evenPoint(uint index, float2 seed) {
-    return frac(seed + float2(float(index & 4095u)) * float2(0.7548777, 0.5698403));
+    return frac(seed + float2(uint2(index * 3242174889u, index * 2447445414u)) / 4294967296.0);
 }
 
 float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float spread, float2 seed, inout Random random) {
     float3 origin = eye;
     float3 sum = float3(0.0);
     float3 kept = float3(1.0);
-    float limit = 14.0 / max(frame->exposure[0], 1e-3);
+    float limit = frame->paths.brightest / max(frame->exposure[0], 1e-3);
     bool mirrored = true;
     float distance = FOG_FAR;
     float nearest = -1.0;
     float3 first = direction;
     int crossings = 0;
     float away = 1.0;
-    for (int bounce = 0; bounce < LONGEST_PATH; bounce++) {
+    for (int bounce = 0; bounce < int(frame->paths.bounces); bounce++) {
         Hit hit = traceClosest(frame, origin, direction, FAR, bounce == 0 ? visibleMask(frame) : MASK_ALL & ~4u, spread);
-        if (crossings < MOST_PATH_PANES && isGlass(frame, hit)) {
+        if (crossings < int(frame->paths.panes) && isGlass(frame, hit)) {
             if (bounce == 0 && crossings == 0) nearest = hit.distance;
             crossings++;
             Crossing crossing = crossingAt(frame, hit, origin, direction);
@@ -107,11 +105,12 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
             found = mirrored ? celestial(frame, direction, bounce == 0) : skyRadiance(frame, direction, 3.0);
         } else {
             bool bed;
-            surface = resolveLayers(frame, hit, origin, direction, spread, bounce < 2, bed);
-            if (!bed && frame->decalNodeCount > 0) applyDecals(frame, hit.instance, surface, hit.distance * spread, bounce < 2);
+            bool detailed = bounce < int(frame->paths.detailedBounces);
+            surface = resolveLayers(frame, hit, origin, direction, spread, detailed, bed);
+            if (!bed && frame->decalNodeCount > 0) applyDecals(frame, hit.instance, surface, hit.distance * spread, detailed);
             if (has(surface.flags, FLAG_WINDOW)) {
                 Pane pane = paneAt(frame, hit);
-                if (pane.count > 0 && bounce < 3) {
+                if (pane.count > 0 && bounce < int(frame->paths.roomBounces)) {
                     shadeWindow(frame, surface, pane, direction, hit.distance, spread);
                 } else {
                     glimpseRoom(frame, surface, pane);
@@ -191,17 +190,17 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
         } else {
             if (foliage && random.next() < 0.35) side = -1.0;
             float2 u = random.next2();
-            if (bounce == 0) u = evenPoint(frame->samples, seed);
+            if (bounce == 0) u = evenPoint(frame->paths.firstSample + push.source, seed);
             if (skin) surface = leaving;
             float3 view = -direction;
             direction = cosineDirection(surface.shading * side, u);
             if (dot(direction, surface.normal) * side <= 0.0) direction = reflect(direction, surface.normal);
             if (fuzzShare > 0.0) base = base * (1.0 - fuzzShare) + fuzz * sheenShape(surface.shading, view, direction);
             kept *= (skin ? scattered : base) / (1.0 - chance);
-            spread = 0.02;
+            spread = frame->paths.spread;
         }
         origin = offsetOrigin(surface.position, surface.normal * side, away);
-        if (bounce > 2) {
+        if (bounce >= int(frame->paths.sureBounces)) {
             float alive = clamp(max(kept.r, max(kept.g, kept.b)), 0.05, 0.95);
             if (random.next() > alive) break;
             kept /= alive;
@@ -221,7 +220,8 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
 void main(uint3 id: SV_DispatchThreadID) {
     Frame* frame = push.frame;
     if (any(id.xy >= frame->outputSize)) return;
-    Random random = Random(id.xy, frame->samples, 23);
+    closeUp = frame->paths.fine != 0;
+    Random random = Random(id.xy, frame->paths.firstSample + push.source, 23);
     float2 offset = random.next2() + random.next2() - 0.5;
     float2 uv = (float2(id.xy) + offset) / float2(frame->outputSize);
     float3 direction = primaryDirection(frame, uv);
@@ -242,5 +242,5 @@ void main(uint3 id: SV_DispatchThreadID) {
     uint index = id.y * frame->outputSize.x + id.x;
     float bright = luminance(color);
     float4 found = float4(color, bright * bright);
-    frame->accumulated[index] = frame->samples > 1 ? frame->accumulated[index] + found : found;
+    frame->accumulated[index] = push.source > 1 ? frame->accumulated[index] + found : found;
 }

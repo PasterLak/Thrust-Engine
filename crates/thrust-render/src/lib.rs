@@ -20,6 +20,7 @@ mod loading;
 mod materials;
 mod pages;
 mod particles;
+mod paths;
 mod pen;
 mod place;
 mod placement;
@@ -52,9 +53,11 @@ use thrust_scene as sun;
 
 pub use crowd::{Crowd, NEUTRAL_TINT, layers, paint};
 pub use lines::{Lines, MAX_LINES};
+pub use paths::PathSettings;
 pub use quads::{NO_CLIP, Quad, QuadFill, Quads, QuadsDesc};
 pub use renderer::{
-    Eyes, FrameStats, Lens, MAX_PANES, Pane, Panes, Renderer, RendererConfig, UpscalerSupport,
+    Eyes, FrameStats, Lens, MAX_PANES, Pane, Panes, Renderer, RendererConfig, Still, StillDesc,
+    StillProgress, UpscalerSupport,
 };
 pub use ripples::{MOST_STIRRERS, Stirrer};
 pub use ruts::{Rut, Ruts, RutsDesc};

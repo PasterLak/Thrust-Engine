@@ -77,7 +77,7 @@ Surfaces too rough for a reflection ray take the sky in the mirror direction. Wh
 `Settings::resampling` reuses the bounce and lamp samples of the last frame and of three neighbours (24 bytes a pixel, two buffers, freed when off). Reservoirs are stored before the final visibility ray, storing them after it darkens the image.
 
 ## Reference path tracer
-`Renderer::trace_paths(true)` adds one path a pixel each frame at output resolution, up to seven segments, with the real lens blur. A moved camera starts over. The sum (16 bytes a pixel: colour and squared brightness) is freed when it stops. `path_filter.slang` averages neighbours whose 3x3 surroundings differ by no more than the measured noise, so detail stays and the filter fades out as samples add up. It reuses surface shading, room light and fog from the real-time path.
+`Renderer::trace_paths(true)` adds one path a pixel each frame at output resolution, up to seven segments, with the real lens blur. A moved camera starts over. The sum (16 bytes a pixel: colour and squared brightness) is freed when it stops. Lengths and limits are `PathSettings`, stills are in `070-stills.md`. `path_filter.slang` averages neighbours whose 3x3 surroundings differ by no more than the measured noise, so detail stays and the filter fades out as samples add up. It reuses surface shading, room light and fog from the real-time path.
 
 ## Lens and display
 - Bloom adds five mips of the finished light, each enlarged with a cubic B-spline (four bilinear samples), so the halo of a small bright source is round. A pass of a quarter of the output size gathers them, so the last pass reads only one image. That saves 0.35 ms at 9.4 million pixels and changes the picture by at most 1 of 255.

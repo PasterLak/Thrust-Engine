@@ -25,6 +25,7 @@ mod rooms;
 mod screen_effects;
 mod shaders;
 mod smoking;
+mod still;
 mod surface;
 mod upscaling;
 mod vendor;
@@ -78,6 +79,7 @@ pub(crate) use eyes::Camera;
 pub use panes::{Lens, MAX_PANES, Pane, Panes};
 #[cfg(test)]
 pub(crate) use projection::projection;
+pub use still::{Still, StillDesc, StillProgress};
 pub use thrust_scene::Eyes;
 pub use upscaling::UpscalerSupport;
 

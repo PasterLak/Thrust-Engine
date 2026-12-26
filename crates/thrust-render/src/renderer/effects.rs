@@ -4,6 +4,7 @@ use super::pipelines::Flat;
 use super::shaders::Shader;
 use crate::backdrops::Shown;
 use crate::frame::{FrameData, PushData};
+use crate::paths::PathSettings;
 use thrust_asset::Backdrop;
 use thrust_core::Result;
 use thrust_gpu::{BufferId, BufferKind, Format, Gpu, ImageId, Resource, Usage};
@@ -13,16 +14,61 @@ const SHUTTER_SECONDS: f32 = 1.0 / 60.0;
 const LONGEST_SHUTTER: f32 = 1.5;
 pub(super) const PATH_PASS: &str = "path";
 
-#[derive(Default)]
 pub(super) struct PathTracer {
     pub wanted: bool,
+    pub settings: PathSettings,
     pub samples: u32,
+    pub rounds: u32,
+    pub held: bool,
+    pub shown: Option<BufferId>,
+    first: u32,
     buffer: Option<BufferId>,
+}
+
+impl Default for PathTracer {
+    fn default() -> Self {
+        Self {
+            wanted: false,
+            settings: PathSettings::default(),
+            samples: 0,
+            rounds: 1,
+            held: false,
+            shown: None,
+            first: 1,
+            buffer: None,
+        }
+    }
+}
+
+impl PathTracer {
+    pub fn buffer(&self) -> Option<BufferId> {
+        self.buffer
+    }
+
+    fn gather(&mut self, still: bool) {
+        if self.held {
+            return;
+        }
+        let before = if still { self.samples } else { 0 };
+        self.first = before + 1;
+        self.samples = before + self.rounds.max(1);
+    }
 }
 
 impl Renderer {
     pub fn trace_paths(&mut self, wanted: bool) {
         self.paths.wanted = wanted;
+    }
+
+    pub fn set_paths(&mut self, settings: PathSettings) {
+        if settings != self.paths.settings {
+            self.paths.settings = settings;
+            self.paths.samples = 0;
+        }
+    }
+
+    pub fn paths(&self) -> PathSettings {
+        self.paths.settings
     }
 
     pub fn path_samples(&self) -> u32 {
@@ -120,18 +166,22 @@ impl Renderer {
         data.paper_white = self.settings.paper_white.unwrap_or(0.0);
         let exposed = SHUTTER_SECONDS / data.delta.max(1e-4);
         data.shutter = lens * self.settings.motion_blur * exposed.min(LONGEST_SHUTTER);
-        if let Some(buffer) = self.paths.buffer {
+        if let Some(light) = self.paths.shown {
+            data.samples = 1;
+            data.accumulated = gpu.address(light)?;
+            data.paths = PathSettings {
+                denoise: 0.0,
+                ..self.paths.settings
+            }
+            .data();
+        } else if let Some(buffer) = self.paths.buffer {
             let still = self.previous.is_some_and(|before| {
                 before.eye == data.eye
                     && before.forward == data.forward
                     && before.tan_y == data.tan_y
                     && before.up == data.up
             });
-            self.paths.samples = if still && data.reset == 0 {
-                self.paths.samples + 1
-            } else {
-                1
-            };
+            self.paths.gather(still && data.reset == 0);
             data.samples = self.paths.samples;
             data.accumulated = gpu.address(buffer)?;
         }
@@ -148,17 +198,26 @@ impl Renderer {
     }
 
     pub(super) fn declare_paths(&self, declaring: &mut Declaring<'_>, push: PushData, resolved: ImageId) {
-        let Some(sums) = self.paths.buffer.map(Resource::Buffer) else {
+        let Some(sums) = self.paths.shown.or(self.paths.buffer).map(Resource::Buffer) else {
             return;
         };
+        let resting = self.paths.held || self.paths.shown.is_some();
+        let turns = if resting {
+            0..0
+        } else {
+            self.paths.first..self.paths.samples + 1
+        };
         let groups = self.output.map(|side| side.div_ceil(8));
-        declaring
-            .tracing(PATH_PASS, Shader::Path, push, groups)
-            .reads(
-                Usage::Compute,
-                &[image(self.targets.fog_sum), Resource::Buffer(self.exposure)],
-            )
-            .writes(Usage::Compute, &[sums]);
+        for turn in turns {
+            let push = PushData { source: turn, ..push };
+            declaring
+                .tracing(PATH_PASS, Shader::Path, push, groups)
+                .reads(
+                    Usage::Compute,
+                    &[image(self.targets.fog_sum), Resource::Buffer(self.exposure)],
+                )
+                .writes(Usage::Compute, &[sums]);
+        }
         declaring
             .compute(PATH_PASS, Shader::PathFilter, push, groups)
             .reads(Usage::Compute, &[sums])

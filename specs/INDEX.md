@@ -69,6 +69,7 @@
 | 067 | 067-digging.md | ground that can be dug, filled, painted and saved |
 | 068 | 068-voice.md | voice chat: microphone, gate, codec, lost packets |
 | 069 | 069-crash-reports.md | what a game leaves behind when it falls |
+| 070 | 070-stills.md | pictures rendered without a time limit: path settings, noise, linear light |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

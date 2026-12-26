@@ -3,7 +3,6 @@
 static const int REACH = 4;
 static const int BORDER = REACH + 1;
 static const int SIDE = 8 + BORDER * 2;
-static const float STRICTNESS = 0.4;
 
 groupshared float4 means[SIDE * SIDE];
 
@@ -26,6 +25,10 @@ void main(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID, uint3 inner: S
     GroupMemoryBarrierWithGroupSync();
     if (any(id.xy >= frame->outputSize)) return;
 
+    if (frame->paths.denoise <= 0.0) {
+        images[frame->resolved][id.xy] = float4(estimate(frame, int2(id.xy)).rgb, 1.0);
+        return;
+    }
     int center = (int(inner.y) + BORDER) * SIDE + int(inner.x) + BORDER;
     float own[9];
     float doubt[9];
@@ -45,7 +48,7 @@ void main(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID, uint3 inner: S
             for (int i = 0; i < 9; i++) {
                 float4 value = means[there + (i / 3 - 1) * SIDE + i % 3 - 1];
                 float gap = own[i] - luminance(value.rgb);
-                apart += (gap * gap - doubt[i] - min(doubt[i], value.w)) / (floor + STRICTNESS * (doubt[i] + value.w));
+                apart += (gap * gap - doubt[i] - min(doubt[i], value.w)) / (floor + frame->paths.denoise * (doubt[i] + value.w));
             }
             float weight = exp(-max(apart / 9.0, 0.0));
             sum += means[there].rgb * weight;
