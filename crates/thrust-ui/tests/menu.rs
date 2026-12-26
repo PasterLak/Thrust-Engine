@@ -369,3 +369,57 @@ fn a_hint_comes_after_a_while_and_the_picture_settles() {
     game.run(1);
     assert!(!hint(&game) && !game.memory.takes_pointer());
 }
+
+fn written(show: impl Fn(&mut Ui<'_>), input: &UiInput, frames: usize) -> Notes {
+    let (mut memory, mut notes) = (Memory::default(), Notes::default());
+    for _ in 0..frames {
+        notes = Notes::default();
+        memory.frame(&mut notes, &Look::for_size(SIZE), input, SIZE, |ui| {
+            ui.panel("text", Place::Middle, 400.0, |ui| show(ui));
+        });
+    }
+    notes
+}
+
+fn joined(notes: &Notes) -> String {
+    notes.texts.iter().map(|(text, _)| text.as_str()).collect()
+}
+
+#[test]
+fn a_text_without_spaces_breaks_and_loses_nothing() {
+    let still = UiInput::default();
+    for text in ["你好世界".repeat(20), "x".repeat(90)] {
+        let notes = written(|ui| ui.text(&text), &still, 2);
+        assert!(notes.texts.len() > 1);
+        assert_eq!(joined(&notes), text);
+    }
+}
+
+#[test]
+fn arabic_starts_on_the_right_and_a_long_title_is_shortened() {
+    let still = UiInput::default();
+    let left = |text: &str| written(|ui| ui.text(text), &still, 2).texts[0].1[0];
+    assert!(left("سلام") > left("abcd") + 200.0);
+    let notes = written(|ui| ui.title(&"long ".repeat(40)), &still, 2);
+    let shown = &notes.texts[0].0;
+    assert!(shown.ends_with("long…") && shown.len() < 100, "{shown}");
+}
+
+#[test]
+fn a_long_hint_stays_on_the_screen() {
+    let show = |ui: &mut Ui<'_>| {
+        ui.button("Go");
+        ui.tip(&"a hint that goes on ".repeat(12));
+    };
+    let place = written(show, &UiInput::default(), 2).texts[0].1;
+    let input = UiInput {
+        pointer: Some(place),
+        delta: 0.1,
+        ..UiInput::default()
+    };
+    let notes = written(show, &input, 20);
+    assert!(notes.texts.len() > 3, "{:?}", notes.texts);
+    let tip = notes.tiles.last().expect("tip").place;
+    assert!(tip[0] >= 0.0 && tip[0] + tip[2] <= SIZE[0]);
+    assert!(tip[1] >= 0.0 && tip[1] + tip[3] <= SIZE[1]);
+}

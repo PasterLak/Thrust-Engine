@@ -3,6 +3,7 @@ use crate::ui::{Touch, Ui};
 use crate::{Color, Rect};
 use std::fmt::Write;
 use std::ops::RangeInclusive;
+use thrust_text::{Align, next_line, reads_from_right};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Slide<'a> {
@@ -21,6 +22,10 @@ impl Default for Slide<'_> {
             unit: " %",
         }
     }
+}
+
+fn side(text: &str) -> f32 {
+    Align::Start.share(reads_from_right(text))
 }
 
 impl Ui<'_> {
@@ -56,37 +61,31 @@ impl Ui<'_> {
     pub fn title(&mut self, text: &str) {
         let place = self.space(self.look.title * 1.4);
         let size = self.look.px(self.look.title);
-        self.write(text, place, 0.0, size, self.look.paint.text);
+        self.write(text, place, side(text), size, self.look.paint.text);
     }
 
     pub fn label(&mut self, text: &str) {
         let place = self.space(self.look.letters * 1.4);
-        self.write(text, place, 0.0, self.letters(), self.look.paint.faint);
+        self.write(text, place, side(text), self.letters(), self.look.paint.faint);
     }
 
     pub fn text(&mut self, text: &str) {
         let size = self.letters();
-        let space = self.pen.width(" ", size);
-        for paragraph in text.split('\n') {
-            let (mut start, mut end, mut width) = (0, 0, 0.0);
-            for word in paragraph.split_inclusive(' ') {
-                let own = self.pen.width(word.trim_end(), size);
-                if width > 0.0 && width + own > self.width() {
-                    self.line_of_text(&paragraph[start..end], size);
-                    (start, width) = (end, 0.0);
+        let room = self.width();
+        for mut rest in text.split('\n') {
+            let side = side(rest);
+            loop {
+                let (shown, next) = next_line(rest, room, |part| self.pen.width(part, size));
+                let place = self.space(self.look.letters * 1.4);
+                self.gap(-self.look.gap);
+                self.write(&rest[..shown], place, side, size, self.look.paint.text);
+                rest = &rest[next..];
+                if rest.is_empty() {
+                    break;
                 }
-                end += word.len();
-                width += own + space;
             }
-            self.line_of_text(&paragraph[start..end], size);
         }
         self.gap(self.look.gap);
-    }
-
-    fn line_of_text(&mut self, text: &str, size: f32) {
-        let place = self.space(self.look.letters * 1.4);
-        self.gap(-self.look.gap);
-        self.write(text.trim_end(), place, 0.0, size, self.look.paint.text);
     }
 
     pub fn line(&mut self) {

@@ -3555,6 +3555,7 @@ version = "0.1.0"
 dependencies = [
  "thrust-core",
  "thrust-platform",
+ "thrust-text",
 ]
 
 [[package]]

@@ -10,6 +10,7 @@ window = ["dep:thrust-platform"]
 
 [dependencies]
 thrust-core.workspace = true
+thrust-text.workspace = true
 thrust-platform = { workspace = true, optional = true }
 
 [lints]

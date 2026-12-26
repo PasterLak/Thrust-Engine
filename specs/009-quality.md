@@ -38,6 +38,7 @@ Reference machine: RTX 3060 Ti, Windows 11, release build. These are targets, no
 | Scenario | Whole project behaviour, spec 006 |
 | Replay | Determinism by state hash |
 | Fuzz | Parsers and protocol |
+- Development builds keep line numbers for traces, and dependencies have no debug symbols, because full symbols filled 60 GB. For a debugger set `CARGO_PROFILE_DEV_DEBUG=full`.
 
 ## Benchmarks
 CPU benchmarks are stored with machine details. A regression over 5% beyond noise blocks a change unless a decision accepts it. GPU numbers come from timestamps, with fixed resolution and camera.

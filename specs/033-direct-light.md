@@ -43,6 +43,8 @@ Loading reduces every opaque part of 160 triangles or more to an eighth, but not
 - `volumetric_light` may stay on. It reads the shadow maps, or casts rays with `Shadows::Traced`.
 
 ### Cards without rays
+Of several devices the engine takes one that can draw, with ray queries or mesh shaders, then a real card before a software driver, then one with rays, then a discrete one.
+
 A card with mesh shaders but without ray queries draws open worlds this way, and `Gpu::without_rays` tries it on any card. `Gpu::without_mesh_shaders` does the same for cards with rays alone, such as the GTX 10 series, where every primary ray is traced. `Renderer::apply` turns the wanted settings into the nearest possible ones (`Settings::without_rays`), and a wish for traced paths is ignored, so a game needs no second set of settings.
 - Characters: every one gets its own clusters, on the vertices the skinning writes. Their bounds are three times the resting radius, so a body that leaves its place further than that disappears.
 - Glass is sifted: 22 % of its pixels are drawn, others each frame.

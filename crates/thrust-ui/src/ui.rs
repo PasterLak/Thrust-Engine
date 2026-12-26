@@ -2,8 +2,10 @@ use crate::look::faded;
 use crate::memory::{Layer, Memory, Spot, mark};
 use crate::{Color, Look, Pen, Rect, Tile, UiInput};
 use std::hash::Hash;
+use thrust_text::{Align, cut, next_line, reads_from_right};
 
 const TIP_WAIT: f32 = 0.5;
+const TIP_WIDTH: f32 = 480.0;
 const SCROLL_ROWS: f32 = 1.5;
 const BAR: f32 = 6.0;
 
@@ -57,6 +59,25 @@ pub(crate) fn common(a: Rect, b: Rect) -> Rect {
     ]
 }
 
+fn tip_lines(
+    pen: &mut dyn Pen,
+    text: &str,
+    [room, letters]: [f32; 2],
+    mut each: impl FnMut(&mut dyn Pen, &str, f32),
+) {
+    for mut rest in text.split('\n') {
+        loop {
+            let (shown, next) = next_line(rest, room, |part| pen.width(part, letters));
+            let wide = pen.width(&rest[..shown], letters);
+            each(&mut *pen, &rest[..shown], wide);
+            rest = &rest[next..];
+            if rest.is_empty() {
+                break;
+            }
+        }
+    }
+}
+
 impl Memory {
     pub(crate) fn show_tip(&mut self, pen: &mut dyn Pen, look: &Look, size: [f32; 2]) {
         let Some((text, near)) = self.tip.take().filter(|_| self.hover_time > TIP_WAIT) else {
@@ -64,8 +85,13 @@ impl Memory {
         };
         let letters = look.px(look.letters * 0.85);
         let pad = look.px(8.0);
-        let width = pen.width(&text, letters) + pad * 2.0;
-        let height = letters * 1.3 + pad;
+        let room = look.px(TIP_WIDTH).min(size[0] - pad * 2.0);
+        let (mut width, mut count) = (0.0_f32, 0.0);
+        tip_lines(pen, &text, [room, letters], |_, _, wide| {
+            width = width.max(wide + pad * 2.0);
+            count += 1.0;
+        });
+        let height = letters * 1.3 * count + pad;
         let left = near[0].min(size[0] - width).max(0.0);
         let under = near[1] + near[3] + pad * 0.5;
         let top = if under + height > size[1] {
@@ -80,8 +106,13 @@ impl Memory {
             color: faded(look.paint.panel, 1.08),
             edge: look.paint.edge,
         });
-        let baseline = top + height * 0.5 + letters * 0.35;
-        pen.text(&text, [left + pad, baseline], letters, look.paint.text);
+        let mut baseline = top + pad * 0.5 + letters;
+        tip_lines(pen, &text, [room, letters], |pen, line, wide| {
+            let side = Align::Start.share(reads_from_right(line));
+            let start = left + pad + (width - pad * 2.0 - wide) * side;
+            pen.text(line, [start, baseline], letters, look.paint.text);
+            baseline += letters * 1.3;
+        });
     }
 }
 
@@ -162,14 +193,14 @@ impl<'a> Ui<'a> {
             return;
         }
         let mut buffer = std::mem::take(&mut self.memory.buffer);
-        let mut ends = text.char_indices().rev().map(|(end, _)| end);
-        let fits = ends.find(|end| {
+        let mut shorten = |part: &str| {
             buffer.clear();
-            buffer.push_str(text[..*end].trim_end());
+            buffer.push_str(part);
             buffer.push('…');
-            self.pen.width(&buffer, size) <= place[2]
-        });
-        if fits.is_some() {
+            self.pen.width(&buffer, size)
+        };
+        let end = cut(text, place[2], &mut shorten);
+        if shorten(&text[..end]) <= place[2] {
             self.pen.text(&buffer, [place[0], baseline], size, color);
         }
         self.memory.buffer = buffer;
