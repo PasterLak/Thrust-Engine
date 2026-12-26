@@ -145,7 +145,7 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.109 | 073 | Joints for games: hinge, slider, spring, ball, motors, limits, breaking | A door, a lever and a crane arm behave as computed by hand
 - [x] X.110 | 008 | Large scenes: thousands of bodies on several cores | Measured with 1000, 5000 and 20000 bodies, the same result in each run
 - [ ] X.111 | 049 | Water that feels cloth and soft bodies, on several cores | Cloth floats and gets carried, faster than on one core
-- [ ] X.112 | 066 | Ropes that touch themselves and each other | A rope laid over another holds it
+- [x] X.112 | 066 | Ropes that touch themselves and each other | A rope laid over another holds it
 - [ ] X.113 | 041 | WebGPU for browsers, WebGL 2 as fallback | The village street in Chrome beside WebGL 2, measured
 - [ ] X.115 | 004, 024 | Realism: what gives a picture away beside photographs and the path tracer, in light, materials, air and lens | Pairs of pictures before and after, each change smaller in error against the path tracer
 - [ ] X.114 | 009 | Search for errors and slow places in the whole engine, after X.99 to X.113 | Each finding fixed or written down, budgets measured again

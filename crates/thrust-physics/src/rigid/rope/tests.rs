@@ -2,11 +2,11 @@ use super::*;
 use crate::{BodyDesc, Shape};
 use thrust_core::math::{Quat, vec3};
 
-fn world() -> RigidBodies {
+pub fn world() -> RigidBodies {
     RigidBodies::new(0.3, 1.7)
 }
 
-fn crate_at(bodies: &mut RigidBodies, position: Vec3, half: f32, mass: f32) -> usize {
+pub fn crate_at(bodies: &mut RigidBodies, position: Vec3, half: f32, mass: f32) -> usize {
     let corners = (0..8).map(|index| {
         let side = |bit: usize| if index >> bit & 1 == 0 { -half } else { half };
         vec3(side(0), side(1), side(2))
@@ -24,13 +24,13 @@ fn crate_at(bodies: &mut RigidBodies, position: Vec3, half: f32, mass: f32) -> u
     bodies.add(&shape, desc)
 }
 
-fn run(bodies: &mut RigidBodies, seconds: f32) {
+pub fn run(bodies: &mut RigidBodies, seconds: f32) {
     for _ in 0..(seconds * 60.0) as usize {
         bodies.advance(1.0 / 60.0, None, |_, _| {});
     }
 }
 
-fn long(bodies: &RigidBodies, rope: usize) -> f32 {
+pub fn long(bodies: &RigidBodies, rope: usize) -> f32 {
     let points = bodies.rope_points(rope);
     points
         .clone()
@@ -39,7 +39,7 @@ fn long(bodies: &RigidBodies, rope: usize) -> f32 {
         .sum()
 }
 
-fn middle(bodies: &RigidBodies, body: usize) -> Vec3 {
+pub fn middle(bodies: &RigidBodies, body: usize) -> Vec3 {
     bodies.bodies[body].now.1
 }
 

@@ -1,21 +1,22 @@
 mod chain;
+mod crossings;
+mod echoes;
+mod stepping;
 mod tube;
 
 use super::soft::lattice::Bound;
-use super::soft::solve::{Node, SUBSTEPS};
-use super::soft::touch::{Partner, Touches, plain};
-use super::{RigidBodies, STEP, vector};
+use super::soft::solve::Node;
+use super::soft::touch::{Partner, Touches};
+use super::{RigidBodies, STEP};
 use chain::{Chain, End};
-use rapier3d::prelude::{Aabb, Collider, QueryFilter};
-use thrust_core::math::{Affine3A, Vec3};
+pub(super) use crossings::Crossings;
+use thrust_core::math::Vec3;
 
 const DROWSY: f32 = 0.04;
 const PATIENCE: f32 = 0.5;
-const STIRS: f32 = 0.1;
 const MARGIN: f32 = 0.08;
 const MOST_PIECES: usize = 512;
-const PULLS: f32 = 0.5;
-const GETS_USED: f32 = 0.1;
+const BENDS: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Hold {
@@ -49,6 +50,8 @@ pub(super) struct Rope {
     shown: [Vec<Vec3>; 2],
     touches: Touches,
     held: [Held; 2],
+    ends: [End; 2],
+    reels: bool,
     middle: Vec3,
     reach: f32,
     load: f32,
@@ -84,9 +87,10 @@ impl Default for RopeDesc {
 
 fn hung(desc: &RopeDesc, length: f32, pieces: usize) -> Vec<Vec3> {
     let [from, to] = desc.ends;
+    let parts = pieces.max(BENDS);
     let points = |sag: f32| {
-        (0..=pieces).map(move |index| {
-            let share = index as f32 / pieces as f32;
+        (0..=parts).map(move |index| {
+            let share = index as f32 / parts as f32;
             from.lerp(to, share) - Vec3::Y * (4.0 * sag * share * (1.0 - share))
         })
     };
@@ -103,7 +107,23 @@ fn hung(desc: &RopeDesc, length: f32, pieces: usize) -> Vec<Vec3> {
             high = middle;
         }
     }
-    points(low).collect()
+    evenly(&points(low).collect::<Vec<_>>(), pieces)
+}
+
+fn evenly(points: &[Vec3], pieces: usize) -> Vec<Vec3> {
+    let steps = || points.windows(2).map(|pair| pair[0].distance(pair[1]));
+    let piece = steps().sum::<f32>() / pieces as f32;
+    let (mut line, mut gone) = (Vec::with_capacity(pieces + 1), 0.0);
+    line.push(points[0]);
+    for (pair, step) in points.windows(2).zip(steps()) {
+        while line.len() < pieces && gone + step >= piece * line.len() as f32 {
+            let share = (piece * line.len() as f32 - gone) / step;
+            line.push(pair[0].lerp(pair[1], share));
+        }
+        gone += step;
+    }
+    line.resize(pieces + 1, points[points.len() - 1]);
+    line
 }
 
 fn feelers(pieces: usize) -> Vec<Bound> {
@@ -145,27 +165,43 @@ impl Rope {
         self.shown[1].extend(self.chain.nodes.iter().map(|node| node.place));
     }
 
-    fn step(&mut self, pull: Vec3, ends: &mut [End; 2]) {
-        let delta = STEP / SUBSTEPS as f32;
-        let reels = self.chain.reel(self.desc.reel * STEP);
-        for step in 0..SUBSTEPS {
-            self.touches.begin(delta);
-            self.chain.fall(pull, self.desc.damping, delta);
-            for end in &mut *ends {
-                end.go(pull, (step + 1) as f32 / SUBSTEPS as f32, delta);
-            }
-            self.chain.straighten(self.desc.stiffness);
-            self.chain.hold_together(ends, delta);
-            self.touches.keep_out(&self.feelers, &mut self.chain.nodes, delta);
-            self.chain.settle(delta);
-            self.chain.tear(self.desc.strength);
+    fn begin(&mut self, pull: Vec3, share: f32, delta: f32) {
+        self.touches.begin(delta);
+        self.chain.fall(pull, self.desc.damping, delta);
+        for end in &mut self.ends {
+            end.go(pull, share, delta);
         }
+        self.chain.straighten(self.desc.stiffness);
+        self.chain.loosen();
+    }
+
+    fn hold_together(&mut self, delta: f32) {
+        self.chain.hold_together(&mut self.ends, delta);
+    }
+
+    fn keep_out(&mut self, delta: f32) {
+        self.touches.keep_out(&self.feelers, &mut self.chain.nodes, delta);
+    }
+
+    fn settle(&mut self, delta: f32) {
+        self.chain.feel(delta);
+        self.chain.settle(delta);
+        self.chain.tear(self.desc.strength);
+    }
+
+    fn rest(&mut self) {
         let speeds = self.chain.nodes.iter().map(|node| node.velocity.length_squared());
-        if speeds.fold(0.0, f32::max) > DROWSY * DROWSY || self.touches.disturbed() || reels {
+        if speeds.fold(0.0, f32::max) > DROWSY * DROWSY || self.touches.disturbed() || self.reels {
             self.still = 0.0;
         } else {
             self.still += STEP;
         }
+    }
+
+    fn partners(&mut self) -> impl Iterator<Item = &mut Partner> {
+        let ends = self.ends.iter_mut().filter_map(End::partner);
+        ends.chain(&mut self.touches.partners)
+            .filter(|partner| partner.moves())
     }
 }
 
@@ -194,6 +230,8 @@ impl RigidBodies {
             shown: [points.clone(), points],
             touches: Touches::thick(desc.radius),
             held,
+            ends: [End::free(), End::free()],
+            reels: false,
             middle: Vec3::ZERO,
             reach: 0.0,
             load: 0.0,
@@ -278,6 +316,13 @@ impl RigidBodies {
         pairs.map(move |(before, now)| before.lerp(*now, blend))
     }
 
+    pub fn let_ropes_touch(&mut self, touch: bool) {
+        self.crossings.on = touch;
+        self.crossings.forget();
+        self.wake_ropes();
+        self.changed = true;
+    }
+
     pub(super) fn ropes_rest(&self, passes: impl Fn(Vec3, f32) -> bool) -> bool {
         let rests = |rope: &Rope| rope.asleep() && !rope.moving && !passes(rope.middle, rope.reach);
         self.ropes.iter().all(rests)
@@ -285,112 +330,6 @@ impl RigidBodies {
 
     pub(super) fn wake_ropes(&mut self) {
         self.ropes.iter_mut().for_each(|rope| rope.still = 0.0);
-    }
-
-    fn rope_ends(&self, rope: &Rope) -> [End; 2] {
-        let nodes = &rope.chain.nodes;
-        let first = [0, nodes.len() - 1].map(|index| nodes[index].place);
-        [0, 1].map(|end| {
-            let held = &rope.held[end];
-            match held.hold {
-                Hold::Free => End::free(),
-                Hold::Place => End::led([first[end], held.local]),
-                Hold::Body(body) => {
-                    let body = &self.bodies[body];
-                    let partner = Partner::of(Some(body.handle), &self.world.bodies);
-                    let place = |(turn, middle)| {
-                        Affine3A::from_rotation_translation(turn, middle).transform_point3(held.local)
-                    };
-                    if partner.moves() && body.held.is_none() {
-                        End::carried(partner, place(body.now))
-                    } else {
-                        End::bound(partner, [place(body.before), place(body.now)])
-                    }
-                }
-            }
-        })
-    }
-
-    fn rope_wakes(&self, rope: &Rope, [low, high]: [Vec3; 2]) -> bool {
-        let carried = rope.held.iter().any(|held| match held.hold {
-            Hold::Body(body) => {
-                let body = &self.bodies[body];
-                body.before != body.now || body.held.is_some()
-            }
-            _ => false,
-        });
-        let world = &self.world;
-        let seen = world.query_pipeline_with_filter(QueryFilter::default().exclude_sensors());
-        let stirs = |collider: &Collider| {
-            let body = collider.parent().and_then(|body| world.bodies.get(body));
-            body.is_some_and(|body| !body.is_sleeping() && plain(body.linvel()).length() > STIRS)
-        };
-        let mut around = seen.intersect_aabb_conservative(Aabb::new(vector(low), vector(high)));
-        carried || around.any(|(_, collider)| stirs(collider))
-    }
-
-    pub(super) fn step_ropes(&mut self) {
-        let mut ropes = std::mem::take(&mut self.ropes);
-        for rope in &mut ropes {
-            let bounds = rope.sense();
-            if rope.asleep() {
-                if !self.rope_wakes(rope, bounds) {
-                    if rope.moving {
-                        rope.show();
-                    }
-                    continue;
-                }
-                rope.still = 0.0;
-            }
-            rope.touches.clear();
-            let own = rope.held.map(|held| match held.hold {
-                Hold::Body(body) => Some(self.bodies[body].handle),
-                _ => None,
-            });
-            let mut ends = self.rope_ends(rope);
-            let world = &mut self.world;
-            let seen = world.query_pipeline_with_filter(QueryFilter::default().exclude_sensors());
-            let area = Aabb::new(vector(bounds[0]), vector(bounds[1]));
-            for (_, collider) in seen.intersect_aabb_conservative(area) {
-                if collider
-                    .parent()
-                    .is_none_or(|parent| !own.contains(&Some(parent)))
-                {
-                    let feel = [rope.desc.friction, 0.0];
-                    let (feelers, places) = (&rope.feelers, &rope.places);
-                    rope.touches.find(feelers, places, feel, collider, &world.bodies);
-                }
-            }
-            rope.step(self.pull, &mut ends);
-            let delta = STEP / SUBSTEPS as f32;
-            rope.touches
-                .hand_over(&mut world.bodies, delta, &mut self.changed);
-            let forces = rope.chain.end_forces();
-            for ((end, held), force) in ends.iter().zip(&mut rope.held).zip(forces) {
-                let stirs = end.asleep().is_some_and(|mass| {
-                    let calm = held.calm.unwrap_or(force);
-                    held.calm = Some(calm + (force - calm) * GETS_USED);
-                    (force - calm).abs() > mass * self.pull.length() * PULLS
-                });
-                if stirs || end.carries() {
-                    held.calm = None;
-                    rope.still = 0.0;
-                }
-                end.hand_over(&mut world.bodies, self.pull, stirs, &mut self.changed);
-                if let Hold::Body(body) = held.hold
-                    && end.carries()
-                    && !self.bodies[body].calm.is_calm()
-                    && let Some(state) = world.bodies.get_mut(self.bodies[body].handle)
-                {
-                    state.activation_mut().time_since_can_sleep = 0.0;
-                }
-            }
-            if ends.iter().all(|end| end.asleep().is_none()) {
-                rope.load = rope.chain.tension();
-            }
-            rope.show();
-        }
-        self.ropes = ropes;
     }
 
     pub(super) fn shift_ropes(&mut self, way: Vec3) {
@@ -414,3 +353,5 @@ impl RigidBodies {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod touching;

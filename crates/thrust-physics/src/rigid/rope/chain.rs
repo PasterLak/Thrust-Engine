@@ -68,6 +68,10 @@ impl End {
         }
     }
 
+    pub fn partner(&mut self) -> Option<&mut Partner> {
+        self.partner.as_mut().filter(|_| self.way.is_none())
+    }
+
     pub fn carries(&self) -> bool {
         self.partner.is_some() && self.way.is_none()
     }
@@ -139,6 +143,14 @@ impl Chain {
             stretch: desc.stretch.max(1e-8),
             forces: vec![0.0; pieces],
         }
+    }
+
+    pub fn lightness(&self) -> f32 {
+        self.lightness
+    }
+
+    pub fn piece(&self) -> f32 {
+        self.piece
     }
 
     pub fn length(&self) -> f32 {
@@ -215,8 +227,11 @@ impl Chain {
         }
     }
 
-    pub fn hold_together(&mut self, ends: &mut [End; 2], delta: f32) {
+    pub fn loosen(&mut self) {
         self.links.iter_mut().for_each(|link| link.whole = 0.0);
+    }
+
+    pub fn hold_together(&mut self, ends: &mut [End; 2], delta: f32) {
         for _ in 0..ROUNDS {
             self.meet(ends);
             if self.measure(delta) < self.piece * CLOSE {
@@ -226,6 +241,9 @@ impl Chain {
             self.pull(ends, delta);
         }
         self.meet(ends);
+    }
+
+    pub fn feel(&mut self, delta: f32) {
         for (force, link) in self.forces.iter_mut().zip(&self.links) {
             *force += (link.whole / (delta * delta) - *force) * EVENS;
         }
@@ -311,9 +329,18 @@ impl Chain {
             link.push = link.whole.max(0.0) - before;
         }
         let last = self.links.len() - 1;
-        for (end, (index, side)) in ends.iter_mut().zip([(0, 1.0), (last, -1.0)]) {
+        for (end, (index, side)) in [(0, 1.0), (last, -1.0)].into_iter().enumerate() {
             let link = &self.links[index];
-            end.shove(link.way * (link.push * side / delta), delta);
+            let stood = ends[end]
+                .partner()
+                .map(|partner| (partner.handle(), partner.stand()));
+            ends[end].shove(link.way * (link.push * side / delta), delta);
+            let now = ends[end].partner().map(|partner| partner.stand());
+            if let (Some((handle, stood)), Some(now), Some(twin)) = (stood, now, ends[1 - end].partner())
+                && twin.handle() == handle
+            {
+                twin.echo([0, 1, 2, 3].map(|part| now[part] - stood[part]));
+            }
         }
     }
 

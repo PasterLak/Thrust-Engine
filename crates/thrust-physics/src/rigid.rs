@@ -110,6 +110,7 @@ pub struct RigidBodies {
     vehicles: Vec<driving::Vehicle>,
     softs: Vec<soft::Soft>,
     ropes: Vec<rope::Rope>,
+    crossings: rope::Crossings,
     waters: Vec<water::Water>,
     joints: joints::Joints,
     crew: cores::Crew,
@@ -188,6 +189,7 @@ impl RigidBodies {
             vehicles: Vec::new(),
             softs: Vec::new(),
             ropes: Vec::new(),
+            crossings: rope::Crossings::default(),
             waters: Vec::new(),
             joints: joints::Joints::default(),
             crew: cores::Crew::default(),
@@ -334,11 +336,7 @@ impl RigidBodies {
                 };
                 body.before = body.now;
                 if !state.is_sleeping() && state.is_enabled() && !state.is_fixed() {
-                    let place = state.position();
-                    body.now = (
-                        Quat::from_array(place.rotation.to_array()),
-                        Vec3::from_array(place.translation.to_array()),
-                    );
+                    body.now = quiet::place(state);
                     body.moving = true;
                     body.calm.follow(body.now, body.reach, state);
                 }

@@ -12,6 +12,12 @@ pub(super) struct Calm {
     time: f32,
 }
 
+pub(super) fn place(state: &RigidBody) -> (Quat, Vec3) {
+    let place = state.position();
+    let turn = Quat::from_array(place.rotation.to_array());
+    (turn, Vec3::from_array(place.translation.to_array()))
+}
+
 impl Calm {
     pub fn at(anchor: (Quat, Vec3)) -> Self {
         Self { anchor, time: 0.0 }

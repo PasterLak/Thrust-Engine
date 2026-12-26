@@ -90,6 +90,21 @@ impl Partner {
         self.velocity += speed;
     }
 
+    pub fn stand(&self) -> [Vec3; 4] {
+        [self.velocity, self.spin, self.moved[0], self.moved[1]]
+    }
+
+    pub fn echo(&mut self, [velocity, spin, way, turn]: [Vec3; 4]) {
+        if self.moves() {
+            self.velocity += velocity;
+            self.spin += spin;
+            self.first[0] += velocity;
+            self.first[1] += spin;
+            self.moved[0] += way;
+            self.moved[1] += turn;
+        }
+    }
+
     pub fn handle(&self) -> Option<RigidBodyHandle> {
         self.handle
     }
