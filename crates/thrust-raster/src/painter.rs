@@ -1,7 +1,7 @@
 use crate::glyphs::{Glyph, Glyphs, SIDE, SOLID};
 use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable};
-use thrust_text::Line;
+use thrust_text::{Align, Line, next_line, reads_from_right};
 
 const ELLIPSIS: char = '…';
 
@@ -128,8 +128,68 @@ impl<C: Canvas> Painter<C> {
             .get(letter, size, |place, pixels| canvas.write_letters(place, pixels))
     }
 
+    pub fn line_height(&self, size: u16) -> f32 {
+        self.glyphs.line_height(size)
+    }
+
+    pub fn paragraph(
+        &mut self,
+        text: &str,
+        place: [f32; 3],
+        align: Align,
+        size: u16,
+        color: [u8; 4],
+    ) -> Result<f32> {
+        self.lines(text, place, size, Some((align, color)))
+    }
+
+    pub fn measure(&mut self, text: &str, width: f32, size: u16) -> Result<f32> {
+        self.lines(text, [0.0, 0.0, width], size, None)
+    }
+
+    fn lines(
+        &mut self,
+        text: &str,
+        [left, top, width]: [f32; 3],
+        size: u16,
+        look: Option<(Align, [u8; 4])>,
+    ) -> Result<f32> {
+        let step = self.line_height(size);
+        let (mut down, mut result) = (0.0, Ok(()));
+        for mut rest in text.split('\n') {
+            let from_right = reads_from_right(rest);
+            loop {
+                let (shown, next) = next_line(rest, width, |part| {
+                    let wide = self.reach(part, size, Some(from_right));
+                    wide.unwrap_or_else(|error| {
+                        result = Err(error);
+                        0.0
+                    })
+                });
+                std::mem::replace(&mut result, Ok(()))?;
+                let line = &rest[..shown];
+                if let Some((align, color)) = look {
+                    let wide = self.reach(line, size, Some(from_right))?;
+                    let start = left + (width - wide) * align.share(from_right);
+                    let place = [start, top + down];
+                    self.directed(line, place, size, color, f32::INFINITY, Some(from_right))?;
+                }
+                down += step;
+                rest = &rest[next..];
+                if rest.is_empty() {
+                    break;
+                }
+            }
+        }
+        Ok(down)
+    }
+
     pub fn width(&mut self, text: &str, size: u16) -> Result<f32> {
-        if let Some(line) = self.glyphs.line(text) {
+        self.reach(text, size, None)
+    }
+
+    fn reach(&mut self, text: &str, size: u16, from_right: Option<bool>) -> Result<f32> {
+        if let Some(line) = self.glyphs.line(text, from_right) {
             return Ok(line.width * f32::from(size) * self.glyphs.em());
         }
         let mut width = 0.0;
@@ -162,7 +222,19 @@ impl<C: Canvas> Painter<C> {
         color: [u8; 4],
         limit: f32,
     ) -> Result<f32> {
-        if let Some(line) = self.glyphs.line(text) {
+        self.directed(text, [x, y], size, color, limit, None)
+    }
+
+    fn directed(
+        &mut self,
+        text: &str,
+        [x, y]: [f32; 2],
+        size: u16,
+        color: [u8; 4],
+        limit: f32,
+        from_right: Option<bool>,
+    ) -> Result<f32> {
+        if let Some(line) = self.glyphs.line(text, from_right) {
             return self.shaped(text, line, [x, y], size, color, limit);
         }
         let cut = self.cut(text, size, limit)?;
@@ -214,7 +286,10 @@ impl<C: Canvas> Painter<C> {
                 end = ends
                     .find(|end| self.glyphs.until(whole, *end) <= room)
                     .unwrap_or(0);
-                line = self.glyphs.line(&text[..end]).unwrap_or_default();
+                line = self
+                    .glyphs
+                    .line(&text[..end], Some(whole.from_right))
+                    .unwrap_or_default();
                 if end == 0 || line.width <= room {
                     break;
                 }

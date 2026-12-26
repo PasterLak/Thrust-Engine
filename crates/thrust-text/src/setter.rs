@@ -1,10 +1,12 @@
 use crate::faces::Face;
+use crate::{TAB_SPACES, is_hidden};
 use harfrust::{Buffer, Direction, Script, ShapeOptions, shape, unicode};
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
 use std::ops::Range;
 use thrust_core::{Error, Result};
-use unicode_bidi::ParagraphBidiInfo;
+use unicode_bidi::{Level, ParagraphBidiInfo};
 
 const MOST_LINES: usize = 1024;
 const MOST_SIGNS: usize = 1 << 15;
@@ -32,14 +34,28 @@ pub struct Setter {
     faces: Vec<Face>,
     buffer: Buffer,
     hasher: RandomState,
-    known: HashMap<u64, (Box<str>, usize, Line)>,
+    known: HashMap<u64, Known>,
     signs: Vec<Sign>,
+}
+
+struct Known {
+    text: Box<str>,
+    font: usize,
+    from_right: Option<bool>,
+    line: Line,
 }
 
 struct Item {
     range: Range<usize>,
     face: usize,
     script: Script,
+}
+
+fn without_controls(text: &str) -> Cow<'_, str> {
+    if text.bytes().any(|byte| byte.is_ascii_control()) {
+        return text.replace(|letter: char| letter.is_ascii_control(), " ").into();
+    }
+    text.into()
 }
 
 fn is_shared(script: Script) -> bool {
@@ -68,12 +84,16 @@ impl Setter {
     }
 
     pub fn line(&mut self, font: usize, text: &str) -> Result<Line> {
-        let key = self.hasher.hash_one((font, text));
-        if let Some((known, own, line)) = self.known.get(&key)
-            && **known == *text
-            && *own == font
+        self.directed(font, text, None)
+    }
+
+    pub fn directed(&mut self, font: usize, text: &str, from_right: Option<bool>) -> Result<Line> {
+        let key = self.hasher.hash_one((font, text, from_right));
+        if let Some(known) = self.known.get(&key)
+            && *known.text == *text
+            && (known.font, known.from_right) == (font, from_right)
         {
-            return Ok(*line);
+            return Ok(known.line);
         }
         if text.is_empty() {
             return Ok(Line::default());
@@ -88,14 +108,24 @@ impl Setter {
             self.known.clear();
             self.signs.clear();
         }
-        let line = self.set(font.min(self.faces.len() - 1), text)?;
-        self.known.insert(key, (text.into(), font, line));
+        let line = self.set(font.min(self.faces.len() - 1), text, from_right)?;
+        let known = Known {
+            text: text.into(),
+            font,
+            from_right,
+            line,
+        };
+        self.known.insert(key, known);
         Ok(line)
     }
 
-    fn set(&mut self, font: usize, text: &str) -> Result<Line> {
+    fn set(&mut self, font: usize, source: &str, from_right: Option<bool>) -> Result<Line> {
+        let text = &*without_controls(source);
         let first = self.signs.len();
-        let order = ParagraphBidiInfo::new(text, None);
+        let order = ParagraphBidiInfo::new(
+            text,
+            from_right.map(|right| if right { Level::rtl() } else { Level::ltr() }),
+        );
         let (levels, runs) = order.visual_runs(0..text.len());
         let mut pen = 0.0;
         for run in runs {
@@ -105,7 +135,7 @@ impl Setter {
                 items.reverse();
             }
             for item in items {
-                pen = self.shape(text, &item, from_right, pen)?;
+                pen = self.shape([source, text], &item, from_right, pen)?;
             }
         }
         Ok(Line {
@@ -150,7 +180,13 @@ impl Setter {
         items
     }
 
-    fn shape(&mut self, text: &str, item: &Item, from_right: bool, mut pen: f32) -> Result<f32> {
+    fn shape(
+        &mut self,
+        [source, text]: [&str; 2],
+        item: &Item,
+        from_right: bool,
+        mut pen: f32,
+    ) -> Result<f32> {
         let face = &self.faces[item.face];
         let buffer = &mut self.buffer;
         buffer.reset();
@@ -166,11 +202,17 @@ impl Setter {
         shape(&face.shaper(), buffer, ShapeOptions::default())
             .map_err(|error| Error::new("text.shape", format!("{error:?}")))?;
         for (info, place) in buffer.glyph_infos().iter().zip(buffer.glyph_positions()) {
-            let advance = place.x_advance as f32 / face.em;
+            let mut advance = place.x_advance as f32 / face.em;
+            let letter = info.cluster as usize + item.range.start;
+            match source[letter..].chars().next() {
+                Some('\t') => advance *= TAB_SPACES,
+                Some(hidden) if is_hidden(hidden) => continue,
+                _ => {}
+            }
             self.signs.push(Sign {
                 font: item.face as u16,
                 glyph: info.glyph_id as u16,
-                letter: info.cluster + item.range.start as u32,
+                letter: letter as u32,
                 place: [
                     pen + place.x_offset as f32 / face.em,
                     -(place.y_offset as f32) / face.em,

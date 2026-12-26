@@ -37,6 +37,8 @@ mod ruts;
 mod settings;
 mod shadows;
 mod sheet;
+#[cfg(test)]
+mod sheet_pictures;
 mod shifting;
 mod shroud;
 mod skins;
@@ -80,5 +82,6 @@ pub use sun::Environment;
 #[cfg(not(target_family = "wasm"))]
 pub use thrust_scene::{BakeDesc, Detail, DetailDesc, DetailHost, DetailStats, DetailView, bake};
 pub use thrust_scene::{BakedLight, BakedMood};
+pub use thrust_text::Align;
 pub use tracks::{Footprint, Presser, Splash};
 pub use volumes::{VolumeEmitter, VolumeMedium};

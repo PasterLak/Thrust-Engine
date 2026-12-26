@@ -7,6 +7,10 @@ Interfaces and games in any language: Arabic letters join, Hindi ones stack and 
 Games call nothing new. `Sheet`, `Canvas` and `Painter` take the same strings as before and set joined scripts by themselves. `add_font` of each adds fonts, and a letter that the chosen font lacks is drawn from the first one that has it.
 
 `thrust-text` can be used alone:
+- `next_line(text, room, width)` tells where a line ends and the next one starts. The program measures the parts. Lines break after spaces and hyphens inside words, and between Chinese, Japanese and Korean letters but not before closing marks. A longer word is split, a joined one sticks out.
+- `cut(text, room, width)` finds the longest beginning that fits, and `Align` names the side of a line.
+- `Setter::directed` sets a line in the direction of its paragraph, which `reads_from_right` tells by the first letter with a direction.
+- `is_hidden(letter)` is true for control characters, soft hyphens and marks without width. All text calls draw nothing for them. A tab is as wide as four spaces.
 - `is_simple(text)` tells whether letters can stand one after another, as in Latin, Cyrillic, Greek, Chinese, Japanese and Korean. Such text does not touch the shaper and costs what it did before.
 - `Setter::line(font, text)` sets one line and returns a `Line`: its signs, width and whether it reads from the right. `Setter::sign(index)` gives a `Sign`: font, glyph, place and advance in parts of the em, and the byte of the text that it comes from, for cursors and selections.
 
@@ -20,8 +24,8 @@ Games call nothing new. `Sheet`, `Canvas` and `Painter` take the same strings as
 
 ## Limits
 - 1024 lines or 32 768 signs are kept, then the store is emptied. A line has at most 16 KB of text.
-- Text is written from the left end of the line. To align it to the right, use `width`.
-- No wrapping of lines, no vertical text, no coloured emoji. Variable fonts stand at their first form.
+- Text is written from the left end of the line. To align it to the right, use `width` or `Sheet::paragraph`.
+- `Canvas` does not wrap lines. Thai and other scripts without spaces do not wrap. No vertical text, no coloured emoji. Variable fonts stand at their first form.
 - Ligatures and pair distances of Latin fonts from `GSUB` and `GPOS` are used only in lines with joined scripts.
 - The vector text of `thrust-gl-kit` does not set joined scripts.
 

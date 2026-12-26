@@ -29,6 +29,11 @@ float roundedDistance(float2 at, float2 extent, float radius) {
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
 }
 
+float4 mixColors(float4 from, float4 to, float share) {
+    float alpha = lerp(from.a, to.a, share);
+    return float4(lerp(from.rgb * from.a, to.rgb * to.a, share) / max(alpha, 1e-5), alpha);
+}
+
 [shader("fragment")]
 float4 main(Point point): SV_Target {
     Quad quad = push.quads[point.index];
@@ -49,7 +54,7 @@ float4 main(Point point): SV_Target {
     float2 at = point.place * extent;
     if (quad.radius > 0.0) {
         float distance = roundedDistance(at, extent, min(quad.radius, min(extent.x, extent.y) * 0.5));
-        if (quad.borderWidth > 0.0) color = lerp(color, unpackColor(quad.border), saturate(distance + quad.borderWidth + 0.5));
+        if (quad.borderWidth > 0.0) color = mixColors(color, unpackColor(quad.border), saturate(distance + quad.borderWidth + 0.5));
         color.a *= saturate(0.5 - distance);
     } else if (quad.borderWidth > 0.0) {
         float2 inside = min(at, extent - at);

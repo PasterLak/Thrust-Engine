@@ -82,6 +82,7 @@ impl Memory {
         block_size: u64,
     ) -> Result<Slice> {
         let memory_type = self.find_type(needs.memory_type_bits, flags)?;
+        let written = flags.contains(vk::MemoryPropertyFlags::HOST_VISIBLE);
         if !dedicated {
             for block in &mut self.blocks {
                 let start = block.used.next_multiple_of(needs.alignment);
@@ -89,6 +90,7 @@ impl Memory {
                     && block.owner == self.owner
                     && block.memory_type == memory_type
                     && block.linear == linear
+                    && (!written || !block.mapped.is_null())
                     && start + needs.size <= block.size
                 {
                     block.used = start + needs.size;

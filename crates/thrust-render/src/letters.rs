@@ -1,15 +1,17 @@
 use ab_glyph::{Font, FontVec, GlyphId, OutlineCurve, Point};
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use thrust_core::bytemuck::cast_slice;
 use thrust_core::math::{Vec2, vec2};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Commands, Gpu};
-use thrust_text::{Line, Setter, Sign, is_simple};
+use thrust_text::{Line, Setter, Sign, TAB_SPACES, is_hidden, is_simple};
 
 type Curve = [[i16; 2]; 3];
 
 const SHAPED: u32 = 1 << 31;
 const STEPS: f32 = 8192.0;
+const MOST_PAIRS: usize = 1 << 12;
 const ROOM: usize = 1 << 20;
 const MOST: usize = ROOM / size_of::<Curve>();
 
@@ -25,9 +27,43 @@ pub(crate) struct Letter {
 }
 
 #[derive(Default)]
+pub(crate) struct Mixer(u64);
+
+impl Hasher for Mixer {
+    fn finish(&self) -> u64 {
+        self.0 ^ self.0 >> 32
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for byte in bytes {
+            self.write_u64(u64::from(*byte));
+        }
+    }
+
+    fn write_u16(&mut self, value: u16) {
+        self.write_u64(u64::from(value));
+    }
+
+    fn write_u32(&mut self, value: u32) {
+        self.write_u64(u64::from(value));
+    }
+
+    fn write_usize(&mut self, value: usize) {
+        self.write_u64(value as u64);
+    }
+
+    fn write_u64(&mut self, value: u64) {
+        self.0 = (self.0.rotate_left(5) ^ value).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    }
+}
+
+type Store<K, V> = HashMap<K, V, BuildHasherDefault<Mixer>>;
+
+#[derive(Default)]
 pub(crate) struct Letters {
     fonts: Vec<FontVec>,
-    known: HashMap<(usize, u32), Letter>,
+    known: Store<(usize, u32), Letter>,
+    pairs: Store<(usize, u32), f32>,
     setter: Setter,
     curves: Vec<Curve>,
     sent: usize,
@@ -40,6 +76,7 @@ impl Letters {
         let font = FontVec::try_from_vec(bytes.to_vec())
             .map_err(|error| Error::new("render.font", error.to_string()))?;
         self.fonts.push(font);
+        self.known.retain(|_, letter| letter.glyph.0 > 0);
         Ok(self.fonts.len() - 1)
     }
 
@@ -48,6 +85,14 @@ impl Letters {
         if let Some(known) = self.known.get(&key) {
             return Some(*known);
         }
+        if is_hidden(letter) {
+            let space = self.get(font, ' ')?;
+            let spaces = if letter == '\t' { TAB_SPACES } else { 0.0 };
+            return Some(Letter {
+                advance: space.advance * spaces,
+                ..space
+            });
+        }
         let glyph = |font: &usize| self.fonts.get(*font).map(|source| source.glyph_id(letter));
         let mut fonts = std::iter::once(font).chain(0..self.fonts.len());
         let holder = fonts.find(|font| glyph(font).is_some_and(|glyph| glyph.0 > 0));
@@ -55,14 +100,29 @@ impl Letters {
         self.outline(key, holder, glyph(&holder)?)
     }
 
-    pub fn line(&mut self, font: usize, text: &str) -> Option<Line> {
-        if is_simple(text) {
+    pub fn line(&mut self, font: usize, text: &str, from_right: Option<bool>) -> Option<Line> {
+        if is_simple(text) && from_right != Some(true) {
             return None;
         }
         for font in &self.fonts[self.setter.fonts()..] {
             self.setter.add_font(font.as_slice()).ok()?;
         }
-        self.setter.line(font, text).ok()
+        self.setter.directed(font, text, from_right).ok()
+    }
+
+    pub fn width(&mut self, font: usize, text: &str, from_right: Option<bool>) -> f32 {
+        if let Some(line) = self.line(font, text, from_right) {
+            return line.width;
+        }
+        let (mut width, mut before) = (0.0, None);
+        for letter in text.chars() {
+            let Some(found) = self.get(font, letter) else {
+                continue;
+            };
+            width += self.kern(before, found) + found.advance;
+            before = Some(found);
+        }
+        width
     }
 
     pub fn shaped(&mut self, index: usize) -> Option<(Letter, Sign)> {
@@ -90,7 +150,7 @@ impl Letters {
         if !shape.is_empty() {
             if self.curves.len() + shape.len() > MOST {
                 self.full = true;
-                return None;
+                return Some(made);
             }
             let points = || shape.iter().flatten().copied();
             let low = points().fold(Vec2::INFINITY, Vec2::min);
@@ -111,18 +171,34 @@ impl Letters {
         Some(made)
     }
 
-    pub fn kern(&self, before: Option<Letter>, letter: Letter) -> f32 {
-        let before = before.filter(|before| before.font == letter.font);
-        let pair = before.zip(self.fonts.get(letter.font));
-        pair.map_or(0.0, |(before, font)| {
+    pub fn kern(&mut self, before: Option<Letter>, letter: Letter) -> f32 {
+        let Some(before) = before.filter(|before| before.font == letter.font) else {
+            return 0.0;
+        };
+        let pair = u32::from(before.glyph.0) << 16 | u32::from(letter.glyph.0);
+        let key = (letter.font, pair);
+        if let Some(known) = self.pairs.get(&key) {
+            return *known;
+        }
+        let shift = self.fonts.get(letter.font).map_or(0.0, |font| {
             font.kern_unscaled(before.glyph, letter.glyph) / em(font)
-        })
+        });
+        if self.pairs.len() >= MOST_PAIRS {
+            self.pairs.clear();
+        }
+        self.pairs.insert(key, shift);
+        shift
     }
 
     pub fn line_height(&self, font: usize) -> f32 {
         self.fonts.get(font).map_or(1.2, |font| {
             (font.height_unscaled() + font.line_gap_unscaled()) / em(font)
         })
+    }
+
+    pub fn ascent(&self, font: usize) -> f32 {
+        let font = self.fonts.get(font);
+        font.map_or(1.0, |font| font.ascent_unscaled() / em(font))
     }
 
     pub fn begin(&mut self) {
@@ -196,6 +272,32 @@ mod tests {
     fn a_missing_font_gives_no_letter() {
         assert_eq!(Letters::default().get(0, 'a'), None);
         assert!(Letters::default().add_font(&[1, 2, 3]).is_err());
+    }
+
+    #[test]
+    fn a_later_font_gives_the_letters_that_were_missing() {
+        const ARABIC: &[u8] = include_bytes!("../../thrust-text/tests/fonts/arabic.ttf");
+        const DEVANAGARI: &[u8] = include_bytes!("../../thrust-text/tests/fonts/devanagari.ttf");
+        let mut letters = Letters::default();
+        letters.add_font(ARABIC).unwrap();
+        assert_eq!(letters.get(0, 'न').unwrap().glyph.0, 0);
+        letters.add_font(DEVANAGARI).unwrap();
+        assert_eq!(letters.get(0, 'न').unwrap().font, 1);
+    }
+
+    #[test]
+    fn a_full_store_keeps_the_width_of_a_line() {
+        let Some(bytes) = thrust_platform::system_font() else {
+            return;
+        };
+        let mut letters = Letters::default();
+        letters.add_font(&bytes).unwrap();
+        let wanted = letters.width(0, "Wide\tline\r", None);
+        assert_eq!(wanted, letters.width(0, "Wide    line", None));
+        letters.known.clear();
+        letters.curves.resize(MOST, [[0; 2]; 3]);
+        assert_eq!(letters.width(0, "Wide\tline\r", None), wanted);
+        assert!(letters.full);
     }
 
     #[test]

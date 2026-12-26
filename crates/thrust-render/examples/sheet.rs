@@ -9,7 +9,9 @@ use thrust_asset::save_png;
 use thrust_core::math::{Affine2, Affine3A, Vec2, vec2};
 use thrust_core::{Error, Result};
 use thrust_gpu::ImageId;
-use thrust_render::{Canvas, Instance, Motion, SceneDesc, Shape, Sheet, Sprite, Style, Visibility};
+use thrust_render::{
+    Align, Canvas, Instance, Motion, SceneDesc, Settings, Shape, Sheet, Sprite, Style, Visibility,
+};
 
 const SPRITES: usize = 10_000;
 const FRAMES: u32 = 120;
@@ -270,6 +272,85 @@ fn order(stage: &mut Stage) -> Result<()> {
     expect(clipped && outside, "a clip cuts at its edge")
 }
 
+fn boxes(stage: &mut Stage) -> Result<()> {
+    let sheet = stage.renderer.sheet();
+    sheet.rect(full(), [0, 0, 0, 255]);
+    for (left, width) in [(100.0, 0.0), (200.0, 0.25), (300.3, 0.25), (400.0, 1.0)] {
+        sheet.rect([left, 100.0, width, 100.0], [255; 4]);
+    }
+    let ink = [255, 0, 0, 255];
+    sheet.shape(&Shape {
+        place: [600.5, 100.5, 200.0, 100.0],
+        border: 3.0,
+        color: [255, 255, 255, 0],
+        edge: ink,
+        ..Shape::default()
+    });
+    let pixels = stage.picture("boxes")?;
+    let row = &pixels[(150 * SIZE[0] * 4) as usize..][..SIZE[0] as usize * 4];
+    let light = |from: usize| -> f32 {
+        let part = row[from * 4 - 40..from * 4 + 40].chunks(4);
+        part.map(|pixel| f32::from(pixel[0]) / 255.0).sum()
+    };
+    let found = [100, 200, 300, 400].map(light);
+    println!("bars of 0, 0.25, 0.25 and 1 pixel cover {found:.2?}");
+    let near = found.iter().zip([0.0, 0.25, 0.25, 1.0]);
+    expect(
+        near.into_iter()
+            .all(|(found, wanted)| (found - wanted).abs() < 0.02),
+        "a thin bar is as strong as it is wide",
+    )?;
+    let frame = row[590 * 4..810 * 4].chunks(4);
+    expect(
+        frame.into_iter().all(|pixel| pixel[1] == 0 && pixel[2] == 0),
+        "the color of an empty box does not reach its border",
+    )
+}
+
+fn paragraphs(stage: &mut Stage) -> Result<()> {
+    const STORY: &str = "The harbour wakes before the sun does: nets, ropes and a well-worn kettle.\n\nBy noon it sleeps again.";
+    const SPEECH: &str = "السلام عليكم नमस्ते السلام عليكم السلام عليكم नमस्ते السلام عليكم";
+    let style = Style {
+        size: 22.0,
+        ..Style::default()
+    };
+    let columns = [
+        (STORY, Align::Start),
+        (STORY, Align::Middle),
+        (STORY, Align::End),
+        (SPEECH, Align::Start),
+    ];
+    let mut before = 0;
+    for frame in 0..20 {
+        if frame == 10 {
+            before = ALLOCATIONS.load(Ordering::Relaxed);
+        }
+        let sheet = stage.renderer.sheet();
+        for (text, align) in columns {
+            sheet.paragraph(text, [20.0, 20.0, 260.0], align, &style);
+        }
+        stage.draw(None)?;
+    }
+    let made = ALLOCATIONS.load(Ordering::Relaxed) - before;
+    expect(made == 0, "a paragraph allocates nothing per frame")?;
+    let sheet = stage.renderer.sheet();
+    sheet.rect(full(), PAPER);
+    for (index, (text, align)) in columns.into_iter().enumerate() {
+        let left = 40.0 + index as f32 * 300.0;
+        let size = sheet.measure(text, 260.0, &style);
+        sheet.rect([left, 60.0, 260.0, size.y], [50, 60, 80, 255]);
+        let drawn = sheet.paragraph(text, [left, 60.0, 260.0], align, &style);
+        expect(drawn == size, "a paragraph is as large as it was measured")?;
+    }
+    let pixels = stage.picture("paragraphs")?;
+    let outside = pixels.chunks(4).enumerate().filter(|(index, pixel)| {
+        let x = index % SIZE[0] as usize;
+        let column = (0..4).any(|column| (38 + column * 300..302 + column * 300).contains(&x));
+        !column && pixel[..3] != PAPER[..3]
+    });
+    expect(outside.count() == 0, "a paragraph keeps to its column")
+}
+
 fn showcase(stage: &mut Stage, picture: ImageId) -> Result<()> {
     let sheet = stage.renderer.sheet();
     let title = Style {
@@ -325,6 +406,9 @@ fn showcase(stage: &mut Stage, picture: ImageId) -> Result<()> {
 
 fn main() -> Result<()> {
     let mut stage = Stage::new("sheet")?;
+    if std::env::args().any(|argument| argument == "--simple") {
+        stage.renderer.apply(&mut stage.gpu, Settings::simple())?;
+    }
     stage.load(&SceneDesc {
         materials: vec![colored([0.4; 3], 0.9)],
         meshes: vec![floor(0, 40.0)],
@@ -347,6 +431,8 @@ fn main() -> Result<()> {
     scripts(&mut stage, &font)?;
     outline(&mut stage)?;
     order(&mut stage)?;
+    boxes(&mut stage)?;
+    paragraphs(&mut stage)?;
     showcase(&mut stage, picture)?;
     stage.renderer.drop_picture(&mut stage.gpu, picture);
     stage.finish()

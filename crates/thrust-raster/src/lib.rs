@@ -52,3 +52,4 @@ pub use thrust_scene::{
     SceneRoom, SceneStats, Skin, SkinPart, Space, Studio, SurfaceShader, TileDesc, TileHost, TileSpot, Tiles,
     View, Visibility, rolling, turf,
 };
+pub use thrust_text::Align;

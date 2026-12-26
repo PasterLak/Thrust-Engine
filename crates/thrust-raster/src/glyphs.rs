@@ -1,7 +1,7 @@
 use ab_glyph::{Font, FontVec, GlyphId, PxScale, ScaleFont};
 use std::collections::HashMap;
 use thrust_core::{Error, Result};
-use thrust_text::{Line, Setter, Sign, is_simple};
+use thrust_text::{Line, Setter, Sign, TAB_SPACES, is_hidden, is_simple};
 
 pub(crate) const SIDE: usize = 1024;
 pub(crate) const SOLID: [u16; 4] = [1, 1, 0, 0];
@@ -56,14 +56,14 @@ impl Glyphs {
         Ok(())
     }
 
-    pub fn line(&mut self, text: &str) -> Option<Line> {
-        if is_simple(text) {
+    pub fn line(&mut self, text: &str, from_right: Option<bool>) -> Option<Line> {
+        if is_simple(text) && from_right != Some(true) {
             return None;
         }
         for font in &self.fonts[self.setter.fonts()..] {
             self.setter.add_font(font.as_slice()).ok()?;
         }
-        self.setter.line(0, text).ok()
+        self.setter.directed(0, text, from_right).ok()
     }
 
     pub fn sign(&self, index: usize) -> Sign {
@@ -74,6 +74,11 @@ impl Glyphs {
         let signs = (line.first..line.first + line.count).map(|index| self.sign(index));
         let shown = signs.filter(|sign| (sign.letter as usize) < end);
         shown.map(|sign| sign.advance).sum()
+    }
+
+    pub fn line_height(&self, size: u16) -> f32 {
+        let font = self.fonts[0].as_scaled(PxScale::from(f32::from(size)));
+        (font.height() + font.line_gap()).ceil()
     }
 
     pub fn full(&self) -> bool {
@@ -111,9 +116,17 @@ impl Glyphs {
         if let Some(glyph) = self.known.get(&key) {
             return Ok(*glyph);
         }
+        if is_hidden(letter) {
+            let mut glyph = Glyph::default();
+            if letter == '\t' {
+                glyph.advance = self.get(' ', size, write)?.advance * TAB_SPACES;
+            }
+            return Ok(glyph);
+        }
         let glyph = |font: &FontVec| font.glyph_id(letter);
         let font = self.fonts.iter().position(|font| glyph(font).0 > 0).unwrap_or(0);
-        self.draw(key, font, glyph(&self.fonts[font]), 1.0, write)
+        let grown = self.em() / em(&self.fonts[font]);
+        self.draw(key, font, glyph(&self.fonts[font]), grown, write)
     }
 
     pub fn shaped(
@@ -280,6 +293,29 @@ mod tests {
         glyphs.empty();
         assert!(glyphs.get('W', 100, |_, _| Ok(())).expect("letter").source[2] > 0);
         assert!(!glyphs.full());
+    }
+
+    #[test]
+    fn joined_letters_are_as_large_as_their_places() {
+        const ARABIC: &[u8] = include_bytes!("../../thrust-text/tests/fonts/arabic.ttf");
+        let Some(mut glyphs) = glyphs() else { return };
+        glyphs.add_font(ARABIC.to_vec()).expect("font");
+        let line = glyphs.line("السلام", None).expect("line");
+        for index in line.first..line.first + line.count {
+            let sign = glyphs.sign(index);
+            let drawn = glyphs.shaped(sign, 40, |_, _| Ok(())).expect("letter").advance;
+            let wanted = sign.advance * glyphs.em() * 40.0;
+            assert!((drawn - wanted).abs() < 0.01, "{drawn} {wanted}");
+        }
+    }
+
+    #[test]
+    fn control_characters_draw_nothing() {
+        let Some(mut glyphs) = glyphs() else { return };
+        let mut get = |letter| glyphs.get(letter, 16, |_, _| Ok(())).expect("letter");
+        let space = get(' ').advance;
+        assert_eq!(['\r', '\n', '\u{200b}'].map(&mut get), [Glyph::default(); 3]);
+        assert_eq!(get('\t').advance, space * TAB_SPACES);
     }
 
     #[test]

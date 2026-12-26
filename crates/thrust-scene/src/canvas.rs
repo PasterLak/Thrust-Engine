@@ -2,7 +2,7 @@ use fontdue::{Font, FontSettings, Metrics};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use thrust_core::{Error, Result};
-use thrust_text::{Line, Setter, is_simple};
+use thrust_text::{Line, Setter, TAB_SPACES, is_hidden, is_simple};
 
 const LETTER_BYTES: usize = 1 << 18;
 
@@ -23,7 +23,7 @@ impl Picture {
         let place = |index: u32| {
             let u = ((index % size[0]) as f32 + 0.5) / size[0] as f32;
             let v = ((index / size[0]) as f32 + 0.5) / size[1] as f32;
-            self.sample(u, v).map(|part| part as u8)
+            self.sample(u, v).map(|part| (part + 0.5) as u8)
         };
         Self {
             size,
@@ -39,6 +39,11 @@ impl Picture {
             .map_or([0.0; 4], |pixel| pixel.map(f32::from))
     }
 
+    fn weighted(&self, x: i32, y: i32) -> [f32; 4] {
+        let [red, green, blue, alpha] = self.pixel(x, y);
+        [red * alpha, green * alpha, blue * alpha, alpha]
+    }
+
     fn sample(&self, u: f32, v: f32) -> [f32; 4] {
         let (x, y) = (u * self.size[0] as f32 - 0.5, v * self.size[1] as f32 - 0.5);
         let (left, top) = (x.floor(), y.floor());
@@ -47,12 +52,14 @@ impl Picture {
         };
         let row = |y: i32| {
             mix(
-                self.pixel(left as i32, y),
-                self.pixel(left as i32 + 1, y),
+                self.weighted(left as i32, y),
+                self.weighted(left as i32 + 1, y),
                 x - left,
             )
         };
-        mix(row(top as i32), row(top as i32 + 1), y - top)
+        let [red, green, blue, alpha] = mix(row(top as i32), row(top as i32 + 1), y - top);
+        let share = 1.0 / alpha.max(1e-6);
+        [red * share, green * share, blue * share, alpha]
     }
 }
 
@@ -179,7 +186,7 @@ impl Canvas {
                 };
                 let alpha = color[3] / 255.0 * opacity;
                 if alpha > 0.002 {
-                    self.blend(column, row, color.map(|part| part as u8), alpha);
+                    self.blend(column, row, color.map(|part| (part + 0.5) as u8), alpha);
                 }
             }
         }
@@ -210,9 +217,15 @@ impl Canvas {
         if let Some(line) = self.line(text) {
             return line.width * size;
         }
-        text.chars()
-            .map(|letter| self.fonts[self.font(letter)].metrics(letter, size).advance_width)
-            .sum()
+        text.chars().map(|letter| self.advance(letter, size)).sum()
+    }
+
+    fn advance(&self, letter: char, size: f32) -> f32 {
+        match letter {
+            '\t' => self.advance(' ', size) * TAB_SPACES,
+            hidden if is_hidden(hidden) => 0.0,
+            _ => self.fonts[self.font(letter)].metrics(letter, size).advance_width,
+        }
     }
 
     fn line(&self, text: &str) -> Option<Line> {
@@ -233,6 +246,10 @@ impl Canvas {
             return;
         }
         for letter in text.chars() {
+            if is_hidden(letter) {
+                x += self.advance(letter, size);
+                continue;
+            }
             let font = self.font(letter);
             let glyph = self.fonts[font].lookup_glyph_index(letter);
             x += self.letter(font, glyph, [x, baseline], size, color);
@@ -322,6 +339,27 @@ mod tests {
         part.limit_rows(Some([40, 80]));
         draw(&mut part);
         assert!(whole.pixels == part.pixels);
+    }
+
+    #[test]
+    fn clear_pixels_lend_no_color_to_a_scaled_picture() {
+        let picture = Picture::new([2, 1], &[255, 0, 0, 255, 0, 255, 0, 0]);
+        let larger = picture.scaled([8, 1]);
+        let seen = larger.pixels.iter().filter(|pixel| pixel[3] > 0);
+        assert!(seen.clone().count() > 4);
+        assert!(
+            seen.into_iter().all(|pixel| pixel[..3] == [255, 0, 0]),
+            "{:?}",
+            larger.pixels
+        );
+    }
+
+    #[test]
+    fn control_characters_draw_nothing() {
+        let Some(mut canvas) = canvas() else { return };
+        canvas.text("\r\n\t", [20.0, 70.0], 24.0, [255; 4]);
+        assert!(canvas.pixels.iter().all(|pixel| *pixel == 0));
+        assert_eq!(canvas.width("\r\t", 24.0), canvas.width("    ", 24.0));
     }
 
     #[test]

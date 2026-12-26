@@ -119,6 +119,7 @@ impl Canvas for GlCanvas {
 mod tests {
     use crate::Painter;
     use thrust_platform::{GlConfig, GlContext, GlFlavor, system_font};
+    use thrust_raster::Align;
 
     fn painter(capacity: usize) -> Option<Painter> {
         let config = GlConfig {
@@ -194,6 +195,35 @@ mod tests {
             assert!(lit(0, 40) && !lit(43, 128), "{text}");
         }
         assert_eq!(painter.problems(), 0);
+    }
+
+    #[test]
+    fn paragraphs_keep_their_column_on_their_side() {
+        const ARABIC: &[u8] = include_bytes!("../../thrust-text/tests/fonts/arabic.ttf");
+        let Some(mut painter) = painter(256) else { return };
+        painter.add_font(ARABIC.to_vec()).expect("font");
+        let latin = "Several words that need more than one line";
+        let arabic = "السلام عليكم السلام عليكم السلام عليكم";
+        for (text, align, side) in [
+            (latin, Align::Start, 0),
+            (latin, Align::End, 1),
+            (arabic, Align::Start, 1),
+        ] {
+            painter.begin();
+            let place = [20.0, 4.0, 100.0];
+            let height = painter.paragraph(text, place, align, 16, [255; 4]).expect("text");
+            assert_eq!(height, painter.measure(text, 100.0, 16).expect("size"));
+            assert!(height >= painter.line_height(16) * 2.0);
+            let pixels = painter.picture([140, 100]).expect("picture");
+            let lit = |x: &usize| (0..100).any(|y| pixels[(y * 140 + x) * 4] > 60);
+            let (first, last) = ((0..140).find(lit).unwrap(), (0..140).rfind(lit).unwrap());
+            assert!(first >= 18 && last <= 121, "{first} {last}");
+            assert!(
+                [first.abs_diff(20), last.abs_diff(119)][side] < 4,
+                "{first} {last}"
+            );
+        }
+        assert_eq!((painter.lost(), painter.problems()), (0, 0));
     }
 
     #[test]

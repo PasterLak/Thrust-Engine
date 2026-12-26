@@ -157,3 +157,28 @@ fn cost_of_shaping() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn tabs_are_wide_and_other_controls_take_no_place() -> Result<()> {
+    let mut setter = setter()?;
+    let [plain, space, tab, end] = ["سلام", "سلام سلام", "سلام\tسلام", "سلام\r"].map(|text| setter.line(0, text));
+    let (plain, space) = (plain?.width, space?.width);
+    let gap = space - plain * 2.0;
+    assert!(gap > 0.05);
+    assert!((tab?.width - plain * 2.0 - gap * 4.0).abs() < 1e-4);
+    assert!((end?.width - plain).abs() < 1e-4);
+    Ok(())
+}
+
+#[test]
+fn a_line_can_take_the_direction_of_its_paragraph() -> Result<()> {
+    let mut setter = setter()?;
+    let text = "नमस्ते السلام";
+    let last = |setter: &Setter, line: thrust_text::Line| setter.sign(line.first + line.count - 1).font;
+    let own = setter.line(0, text)?;
+    assert_eq!((own.from_right, last(&setter, own)), (false, 0));
+    let turned = setter.directed(0, text, Some(true))?;
+    assert_eq!((turned.from_right, last(&setter, turned)), (true, 1));
+    assert_eq!(setter.line(0, text)?, own);
+    Ok(())
+}

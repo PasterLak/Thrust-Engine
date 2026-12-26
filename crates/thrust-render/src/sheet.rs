@@ -3,6 +3,7 @@ use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable, bytes_of, cast_slice};
 use thrust_core::math::{Affine2, Vec2, vec2};
 use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, ImageId};
+use thrust_text::{Align, cut, next_line, reads_from_right};
 
 pub const MAX_MARKS: usize = 1 << 16;
 const FIRST_ROOM: usize = 1 << 8;
@@ -10,6 +11,7 @@ const SHAPE: u32 = 0;
 const SMOOTH: u32 = 1;
 const CRISP: u32 = 2;
 const TEXT: u32 = 3;
+const ELLIPSIS: &str = "…";
 const EVERYWHERE: [u16; 4] = [0, 0, u16::MAX, u16::MAX];
 
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
@@ -202,48 +204,117 @@ impl Sheet {
     }
 
     pub fn width(&mut self, text: &str, style: &Style) -> f32 {
-        let widths = text.split('\n').map(|line| {
-            if let Some(line) = self.letters.line(style.font, line) {
-                return line.width;
-            }
-            let (mut width, mut before) = (0.0, None);
-            for letter in line.chars() {
-                let Some(found) = self.letters.get(style.font, letter) else {
-                    continue;
-                };
-                width += self.letters.kern(before, found) + found.advance;
-                before = Some(found);
-            }
-            width
-        });
+        let lines = text.split('\n');
+        let widths = lines.map(|line| self.letters.width(style.font, line, None));
         widths.fold(0.0, f32::max) * style.size
     }
 
     pub fn text(&mut self, text: &str, [left, baseline]: [f32; 2], style: &Style) -> &mut Self {
-        let size = style.size;
-        let mut start = vec2(left, baseline);
-        for line in text.split('\n') {
-            if let Some(line) = self.letters.line(style.font, line) {
-                for index in line.first..line.first + line.count {
-                    if let Some((letter, sign)) = self.letters.shaped(index) {
-                        self.letter(letter, start + Vec2::from(sign.place) * size, style);
-                    }
-                }
-            } else {
-                let (mut pen, mut before) = (start, None);
-                for letter in line.chars() {
-                    let Some(found) = self.letters.get(style.font, letter) else {
-                        continue;
-                    };
-                    pen.x += self.letters.kern(before, found) * size;
-                    before = Some(found);
-                    self.letter(found, pen, style);
-                    pen.x += found.advance * size;
-                }
-            }
-            start.y += self.letters.line_height(style.font) * size;
+        let step = self.letters.line_height(style.font) * style.size;
+        for (row, line) in text.split('\n').enumerate() {
+            self.write(line, vec2(left, baseline + row as f32 * step), style, None);
         }
         self
+    }
+
+    pub fn label(
+        &mut self,
+        text: &str,
+        [left, baseline, width]: [f32; 3],
+        align: Align,
+        style: &Style,
+    ) -> f32 {
+        let turned = Some(reads_from_right(text));
+        let (mut shown, mut dots) = (text, 0.0);
+        let mut wide = self.letters.width(style.font, text, turned) * style.size;
+        if wide > width {
+            dots = self.letters.width(style.font, ELLIPSIS, None) * style.size;
+            if dots > width {
+                return 0.0;
+            }
+            let measure = |part: &str| self.letters.width(style.font, part, turned) * style.size;
+            shown = &text[..cut(text, width - dots, measure)];
+            wide = self.letters.width(style.font, shown, turned) * style.size;
+        }
+        let from_right = turned == Some(true);
+        let start = left + (width - wide - dots) * align.share(from_right);
+        let [words, ending] = if from_right {
+            [start + dots, start]
+        } else {
+            [start, start + wide]
+        };
+        self.write(shown, vec2(words, baseline), style, turned);
+        if dots > 0.0 {
+            self.write(ELLIPSIS, vec2(ending, baseline), style, None);
+        }
+        wide + dots
+    }
+
+    pub fn paragraph(
+        &mut self,
+        text: &str,
+        [left, top, width]: [f32; 3],
+        align: Align,
+        style: &Style,
+    ) -> Vec2 {
+        let first = top + self.letters.ascent(style.font) * style.size;
+        self.lines(text, width, style, |sheet, line, [wide, down], from_right| {
+            let start = vec2(left + (width - wide) * align.share(from_right), first + down);
+            sheet.write(line, start, style, Some(from_right));
+        })
+    }
+
+    pub fn measure(&mut self, text: &str, width: f32, style: &Style) -> Vec2 {
+        self.lines(text, width, style, |_, _, _, _| {})
+    }
+
+    fn lines(
+        &mut self,
+        text: &str,
+        width: f32,
+        style: &Style,
+        mut each: impl FnMut(&mut Self, &str, [f32; 2], bool),
+    ) -> Vec2 {
+        let step = self.letters.line_height(style.font) * style.size;
+        let mut size = Vec2::ZERO;
+        for mut rest in text.split('\n') {
+            let from_right = reads_from_right(rest);
+            loop {
+                let (shown, next) = next_line(rest, width, |part| {
+                    self.letters.width(style.font, part, Some(from_right)) * style.size
+                });
+                let line = &rest[..shown];
+                let wide = self.letters.width(style.font, line, Some(from_right)) * style.size;
+                each(self, line, [wide, size.y], from_right);
+                size = vec2(size.x.max(wide), size.y + step);
+                rest = &rest[next..];
+                if rest.is_empty() {
+                    break;
+                }
+            }
+        }
+        size
+    }
+
+    fn write(&mut self, line: &str, start: Vec2, style: &Style, from_right: Option<bool>) {
+        if let Some(line) = self.letters.line(style.font, line, from_right) {
+            for index in line.first..line.first + line.count {
+                if let Some((letter, sign)) = self.letters.shaped(index) {
+                    self.letter(letter, start + Vec2::from(sign.place) * style.size, style);
+                }
+            }
+            return;
+        }
+        let (mut pen, mut before) = (start, None);
+        for letter in line.chars() {
+            let Some(found) = self.letters.get(style.font, letter) else {
+                continue;
+            };
+            pen.x += self.letters.kern(before, found) * style.size;
+            before = Some(found);
+            self.letter(found, pen, style);
+            pen.x += found.advance * style.size;
+        }
     }
 
     fn letter(&mut self, letter: Letter, pen: Vec2, style: &Style) {
@@ -356,6 +427,42 @@ mod tests {
         assert_eq!((mark.half, mark.clip), (vec2(6.0, 1.0), [10, 20, 40, 60]));
         assert!(mark.axis.distance(Vec2::Y) < 1e-6);
         assert_eq!(sheet.marks[1].clip, EVERYWHERE);
+    }
+
+    #[test]
+    fn a_paragraph_stays_in_its_width_on_its_side() {
+        const ARABIC: &[u8] = include_bytes!("../../thrust-text/tests/fonts/arabic.ttf");
+        let Some(font) = thrust_platform::system_font() else {
+            return;
+        };
+        let mut sheet = Sheet::default();
+        sheet.add_font(&font).unwrap();
+        sheet.add_font(ARABIC).unwrap();
+        let style = Style::default();
+        let latin = "Several words that need more than one line\n\nand an end";
+        let arabic = "السلام عليكم السلام عليكم السلام عليكم";
+        for (text, align, side) in [
+            (latin, Align::Start, 0),
+            (latin, Align::End, 1),
+            (arabic, Align::Start, 1),
+            (arabic, Align::End, 0),
+        ] {
+            sheet.clear();
+            let size = sheet.paragraph(text, [50.0, 20.0, 120.0], align, &style);
+            assert_eq!(size, sheet.measure(text, 120.0, &style));
+            assert!(size.x <= 120.0 && size.y > style.size * 2.0, "{size}");
+            let ends = sheet.marks.iter();
+            let ends = ends.map(|mark| [mark.center.x - mark.half.x, mark.center.x + mark.half.x]);
+            let [low, high] = ends.fold([f32::MAX, f32::MIN], |all, one| {
+                [all[0].min(one[0]), all[1].max(one[1])]
+            });
+            assert!(low > 46.0 && high < 174.0, "{low} {high}");
+            let near = [low - 50.0, 170.0 - high][side];
+            assert!(near.abs() < 4.0, "{text} {align:?} {near}");
+        }
+        let whole = sheet.width("A line To AV", &style);
+        let line = sheet.measure("A line", 1000.0, &style).y;
+        assert_eq!(sheet.measure("A line To AV", whole, &style), vec2(whole, line));
     }
 
     #[test]
