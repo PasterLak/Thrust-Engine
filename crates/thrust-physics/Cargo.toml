@@ -5,9 +5,13 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+cores = ["rapier3d/parallel", "dep:rayon"]
+
 [dependencies]
 thrust-core.workspace = true
 rapier3d.workspace = true
+rayon = { workspace = true, optional = true }
 
 [lints]
 workspace = true

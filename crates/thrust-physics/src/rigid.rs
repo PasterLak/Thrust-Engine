@@ -7,6 +7,7 @@ use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 
 mod barring;
 mod breaking;
+mod cores;
 mod doll;
 mod driving;
 mod feeling;
@@ -111,6 +112,7 @@ pub struct RigidBodies {
     ropes: Vec<rope::Rope>,
     waters: Vec<water::Water>,
     joints: joints::Joints,
+    crew: cores::Crew,
 }
 
 impl Shape {
@@ -188,6 +190,7 @@ impl RigidBodies {
             ropes: Vec::new(),
             waters: Vec::new(),
             joints: joints::Joints::default(),
+            crew: cores::Crew::default(),
         }
     }
 
@@ -272,7 +275,7 @@ impl RigidBodies {
     }
 
     pub fn rest(&mut self) {
-        self.world.step();
+        cores::step(&mut self.world, &self.crew);
         for body in &self.bodies {
             if let Some(state) = self.world.bodies.get_mut(body.handle) {
                 state.set_linvel(Vector::ZERO, false);
@@ -321,7 +324,7 @@ impl RigidBodies {
             self.step_ropes();
             self.step_waters();
             self.run_joints();
-            self.world.step();
+            cores::step(&mut self.world, &self.crew);
             self.strain_joints();
             self.feel_hits();
             self.sleep_on();

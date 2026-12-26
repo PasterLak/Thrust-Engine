@@ -21,7 +21,7 @@ ab_glyph.workspace = true
 thrust-animation.workspace = true
 thrust-audio.workspace = true
 thrust-video.workspace = true
-thrust-physics = { path = "../thrust-physics" }
+thrust-physics = { path = "../thrust-physics", features = ["cores"] }
 thrust-platform = { path = "../thrust-platform" }
 thrust-voxel = { path = "../thrust-voxel" }
 winit.workspace = true

@@ -58,6 +58,7 @@ openxr = { version = "0.23", default-features = false }
 harfrust = "0.16"
 unicode-bidi = { version = "0.3.18", default-features = false, features = ["hardcoded-data", "std"] }
 rav1d = { version = "1.1", default-features = false, features = ["bitdepth_8"] }
+rayon = { version = "1.11", default-features = false }
 rapier3d = { version = "0.36", default-features = false, features = ["dim3", "f32", "std"] }
 png = "0.18"
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIResponder", "UIView", "objc2-core-foundation", "objc2-quartz-core"] }

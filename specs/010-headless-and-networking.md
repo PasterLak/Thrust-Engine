@@ -45,3 +45,17 @@ Replication is the default and is built first, then prediction, lockstep and rol
 - The headless sample runs on a machine without a GPU.
 - The same input recording gives the same state hash in headless and windowed runs.
 - 100 small worlds in one process meet the budgets in spec 009.
+
+## Many bodies on several cores
+- `RigidBodies::use_cores(count)` steps bodies on that many threads, with the feature `cores` of `thrust-physics`. Without the feature more than one is refused with `physics.cores`. Browsers stay on one.
+- The result has the same bits for any number of cores, tested with 1, 2 and 5. A server and its players may choose differently.
+- Piles of ten moving boxes, one frame of two steps, Intel Core i7-12700K, `cargo test --release -p thrust-physics --features cores --lib cores::tests::cost -- --ignored --nocapture`:
+
+| Boxes | 1 core | 4 cores | 8 cores |
+|---|---|---|---|
+| 100 | 0.20 ms | 0.21 ms | 0.25 ms |
+| 1000 | 1.58 ms | 0.94 ms | 0.95 ms |
+| 5000 | 10.3 ms | 3.8 ms | 3.6 ms |
+| 20000 | 36.6 ms | 22.5 ms | 18.2 ms |
+
+Leave it at one core for some hundred bodies, use four from a thousand on.
