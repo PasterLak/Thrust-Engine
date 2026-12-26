@@ -1,6 +1,6 @@
 #define FINE_PATHS
 #include "brushed.slang"
-#include "hair.slang"
+#include "hair_lamps.slang"
 #include "lens_common.slang"
 #include "panes.slang"
 #include "lights.slang"
@@ -163,6 +163,7 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
             if (layers.coat + layers.sheen > 0.0) found += layerSun(frame, surface, direction, away, layers.coat, fuzz, random);
             float3 start = offsetOrigin(surface.position, surface.normal, away);
             found += surface.albedo * ((1.0 - surface.metal) * (1.0 - over) * (1.0 - fuzzShare)) * sampleLamps(frame, surface.position, surface.shading, foliage, start, random);
+            if (grooves.strength > HAIR_LAYER && lampsLit(frame)) found += seenHairGloss(frame, surface, grooves.along, -direction, start, random);
         }
         found *= kept;
         if (bounce > 0) found *= min(1.0, limit / max(luminance(found), 1e-6));

@@ -138,7 +138,7 @@ What other large engines have and this one lacks, in the planned order:
 - [ ] X.102 | 072 | Small updates and mods: signed patches of packs, sandboxed code | A patch carries only changed parts, a hostile mod can neither read files nor hang the game
 - [x] X.103 | 067 | Digging: kinds that blend, coarser chunks far away, cut off pieces that fall | No hard edges and no gaps between levels, a cut pillar falls as a body
 - [ ] X.104 | 020 | Particles with shadows and light, mirrored everywhere, trails and models as particles | Pictures with and without each, measured cost
-- [ ] X.105 | 030 | Hair that moves and touches the body, highlights of lamps | A turning head swings its hair without hair in the skin
+- [x] X.105 | 030 | Hair that moves and touches the body, highlights of lamps | A turning head swings its hair without hair in the skin
 - [ ] X.106 | 055 | Virtual geometry with several materials, copies that share memory, deforming models | Two copies take the memory of one
 - [ ] X.107 | 004 | Light from ReSTIR PT | Less error than today against the path tracer in the same time
 - [ ] X.108 | 038, 039 | FSR 4 and several generated frames | Measured on the cards at hand, other cards named as not tried

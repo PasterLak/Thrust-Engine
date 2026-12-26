@@ -171,10 +171,10 @@ void main(uint3 thread: SV_DispatchThreadID) {
     }
     if (frame->fill > 0.0) indirect += skyAmbient(frame, shading) * frame->fill;
     if ((frame->features & USE_OCCLUSION) != 0 && !isHair(material.z)) indirect *= contactOcclusion(frame, id.xy, position, shading, distance, random);
-    indirect += lamps;
-    if (isSkin(material.z)) indirect += throughSkin(frame, position, normal, shading, material.x, random);
+    if (isSkin(material.z)) lamps += throughSkin(frame, position, normal, shading, material.x, random);
     if (any(isnan(indirect)) || any(isinf(indirect))) indirect = skyAmbient(frame, shading) * 0.4;
     float limit = 5.0 / max(frame->exposure[0], 1e-3);
     indirect *= min(1.0, limit / max(luminance(indirect), 1e-6));
+    indirect += limitedLamps(lamps, limit);
     keepLight(frame, id.xy, float4(indirect + min(colored, limit * 6.0), visible));
 }

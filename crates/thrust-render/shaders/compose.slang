@@ -3,7 +3,7 @@
 #include "glass_common.slang"
 #include "skin_light.slang"
 #include "layers.slang"
-#include "hair.slang"
+#include "hair_lamps.slang"
 
 static const int GROOVE_TAPS = 6;
 
@@ -127,6 +127,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     }
     if (hair) {
         color += hairLight(strand, shading, view, key, albedo, roughness) * frame->lightColor * light.a;
+        if (lampsLit(frame)) color += hairGloss(frame, position, strand, shading, view, albedo, roughness, light.rgb);
     } else if (grooves.strength > 0.0) {
         float3 fresnel = f0 + (1.0 - f0) * pow(1.0 - saturate(dot(view, normalize(view + key))), 5.0);
         color += groovedShine(grooves, shading, view, key, roughness) * fresnel * frame->lightColor * light.a;

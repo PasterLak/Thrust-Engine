@@ -126,6 +126,12 @@ float3 lampSample(Frame* frame, uint index, float3 position, float3 origin, floa
     return found;
 }
 
+float3 limitedLamps(float3 lamps, float limit) {
+    static const float ROOM = 8.0;
+    if (any(isnan(lamps)) || any(isinf(lamps))) return float3(0.0);
+    return lamps * min(1.0, limit * ROOM / max(luminance(lamps), 1e-6));
+}
+
 float3 sampleLamps(Frame* frame, float3 position, float3 normal, bool foliage, float3 origin, inout Random random, bool beamless = false) {
     float total = 0.0;
     float chosenWeight = 0.0;

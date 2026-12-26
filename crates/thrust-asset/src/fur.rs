@@ -81,8 +81,12 @@ impl Fur {
         result
     }
 
+    pub(crate) fn joint_count(&self) -> usize {
+        self.joints.clamp(1, MOST_JOINTS) as usize
+    }
+
     fn strand(&self, result: &mut Mesh, root: &Root, share: f32, random: &mut Random) {
-        let joints = self.joints.clamp(1, MOST_JOINTS);
+        let joints = self.joint_count() as u32;
         let length = random.range(self.length[0], self.length[1]) * (0.4 + 0.6 * share);
         let stray = vec3(
             random.range(-1.0, 1.0),

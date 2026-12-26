@@ -89,9 +89,9 @@ void main(uint3 id: SV_DispatchThreadID) {
     else lamps = sampleLamps(frame, position, normal, thin, origin, random, true);
     if (rays == 0) indirect = frame->studioAmbient;
     if ((frame->features & USE_OCCLUSION) != 0) indirect *= contactOcclusion(frame, id.xy, position, shading, distance, random);
-    indirect += lamps;
     if (any(isnan(indirect)) || any(isinf(indirect))) indirect = frame->studioAmbient;
     float limit = 5.0 / max(frame->exposure[0], 1e-3);
     indirect *= min(1.0, limit / max(luminance(indirect), 1e-6));
+    indirect += limitedLamps(lamps, limit);
     images[frame->light][id.xy] = float4(indirect, visible);
 }

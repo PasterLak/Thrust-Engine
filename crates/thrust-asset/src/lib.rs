@@ -6,6 +6,7 @@ mod etc2;
 mod faces;
 mod fur;
 mod light_profile;
+mod locks;
 mod mesh;
 mod model;
 mod needles;
@@ -29,6 +30,7 @@ pub use cluster::{Cluster, Clusters, add_coarse, bounding_sphere, build_clusters
 pub use faces::morph_names;
 pub use fur::Fur;
 pub use light_profile::{LightProfile, PROFILE_COLUMNS, PROFILE_ROWS};
+pub use locks::Locks;
 pub use mesh::{Mesh, Vertex, decode_normal, encode_normal};
 pub use model::{Detail, MaterialSource, Model, ModelPart, load_model};
 pub use pages::{PAGE_BYTES, PageLayout, PagedTexture, open_pages};

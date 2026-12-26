@@ -17,6 +17,7 @@ const GROUP: u32 = 64;
 const SETTLING: u8 = 2;
 const FRESH: u32 = 1 << 31;
 const REBUILT_A_FRAME: u32 = 12_000;
+const HAIR_GOES_FIRST: u32 = 25;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -47,7 +48,7 @@ struct Member {
     offset: u64,
     blas: BlasId,
     geometry: u32,
-    triangles: u32,
+    rebuild_share: u32,
     stale: u8,
     fresh: bool,
 }
@@ -231,6 +232,13 @@ impl Cast {
         for (waiting, blas) in self.waiting.iter().zip(shapes) {
             let skin = &desc.skins[waiting.skin];
             let parts = skin.parts.len();
+            let hairy = |(material, _): &(usize, _)| {
+                desc.materials
+                    .get(*material)
+                    .is_some_and(|material| material.hair)
+            };
+            let hairy = desc.meshes[skin.mesh].parts.iter().any(hairy);
+            let triangles: u32 = waiting.shapes.iter().map(|shape| shape.index_count / 3).sum();
             members.push(Member {
                 instance: waiting.instance,
                 bones: bones..bones + skin.bones,
@@ -239,7 +247,11 @@ impl Cast {
                 offset,
                 blas,
                 geometry: waiting.first_geometry,
-                triangles: waiting.shapes.iter().map(|shape| shape.index_count / 3).sum(),
+                rebuild_share: if hairy {
+                    triangles / HAIR_GOES_FIRST
+                } else {
+                    triangles
+                },
                 stale: SETTLING,
                 fresh: false,
             });
@@ -357,7 +369,7 @@ impl Actors {
             }));
             if member.stale == SETTLING {
                 self.refits.push(member.blas);
-                self.sizes.push(member.triangles);
+                self.sizes.push(member.rebuild_share);
             }
             member.stale -= 1;
         }
