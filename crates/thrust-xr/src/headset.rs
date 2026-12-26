@@ -1,3 +1,4 @@
+use crate::profiles::ask_for_controllers;
 use crate::session::Session;
 use crate::{failed, runtime};
 use openxr as xr;
@@ -36,6 +37,7 @@ impl Headset {
         extensions.ext_hand_tracking = offered.ext_hand_tracking;
         extensions.ext_hand_tracking_data_source =
             offered.ext_hand_tracking && offered.ext_hand_tracking_data_source;
+        ask_for_controllers(&offered, &mut extensions);
         let info = xr::ApplicationInfo {
             application_name: application,
             application_version: 0,

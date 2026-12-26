@@ -1,5 +1,5 @@
 use crate::{Hand, Head};
-use thrust_core::math::vec3;
+use thrust_core::math::{Quat, vec3};
 use thrust_core::{Eye, Fov, Pose};
 
 const EYE_DISTANCE: f32 = 0.064;
@@ -14,15 +14,28 @@ const LEFT: Fov = Fov {
 pub struct SimulatedHead {
     rate: f32,
     frame: u32,
+    eye_size: [u32; 2],
+    left: Fov,
+    cant: f32,
 }
 
 impl SimulatedHead {
     pub fn new(rate: f32) -> Self {
-        Self { rate, frame: 0 }
+        Self::shaped(rate, [1440, 1360], LEFT, 0.0)
+    }
+
+    pub fn shaped(rate: f32, eye_size: [u32; 2], left: Fov, cant: f32) -> Self {
+        Self {
+            rate,
+            frame: 0,
+            eye_size,
+            left,
+            cant,
+        }
     }
 
     pub fn eye_size(&self) -> [u32; 2] {
-        [1440, 1360]
+        self.eye_size
     }
 
     pub fn wait(&mut self) -> Head {
@@ -42,10 +55,14 @@ impl SimulatedHead {
                 ..Hand::default()
             }
         };
+        let mut eyes = Eye::pair(head, EYE_DISTANCE, self.left);
+        for (eye, turn) in eyes.iter_mut().zip([self.cant, -self.cant]) {
+            eye.pose.rotation *= Quat::from_rotation_y(turn);
+        }
         Head {
             time,
             delta: 1.0 / self.rate,
-            eyes: Eye::pair(head, EYE_DISTANCE, LEFT),
+            eyes,
             hands: [hand(-1.0), hand(1.0)],
         }
     }
@@ -54,6 +71,16 @@ impl SimulatedHead {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_canted_headset_looks_outward_with_both_eyes() {
+        let mut head = SimulatedHead::shaped(120.0, [2880, 2720], LEFT, 0.17);
+        assert_eq!(head.eye_size(), [2880, 2720]);
+        let [left, right] = head.wait().eyes;
+        let between = right.pose.rotation.inverse() * left.pose.rotation;
+        let turned = between * vec3(0.0, 0.0, -1.0);
+        assert!((turned.x + 0.34f32.sin()).abs() < 1e-4, "{turned}");
+    }
 
     #[test]
     fn the_same_frames_come_every_time_and_the_views_are_not_symmetric() {

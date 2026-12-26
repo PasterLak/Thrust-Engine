@@ -6,6 +6,7 @@ mod headset;
 mod joints;
 #[cfg(feature = "gl")]
 mod opengl;
+mod profiles;
 mod runtime;
 mod session;
 mod simulated;

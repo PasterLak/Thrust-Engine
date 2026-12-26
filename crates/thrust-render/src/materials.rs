@@ -90,20 +90,23 @@ pub(crate) fn collect_jobs(materials: &[Material]) -> (Vec<TextureJob>, Vec<[Opt
 }
 
 pub(crate) fn check_layers(materials: &[Material]) -> Result<()> {
-    let blended = materials
+    let (_, slots) = collect_jobs(materials);
+    materials
         .iter()
-        .filter(|material| material.flags.contains(MaterialFlags::LAYERED));
-    for ground in blended {
-        let layers = materials.get(ground.base..ground.base + LAYERS);
-        let painted = |layers: &[Material]| layers.iter().all(|layer| layer.albedo.is_some());
-        if ground.normal.is_none() || ground.height.is_none() || !layers.is_some_and(painted) {
-            return Err(Error::new(
-                "render.layers",
-                "a layered material needs a normal map, a height map and eight materials with pictures",
-            ));
-        }
+        .try_for_each(|material| check_ground(material, &slots))
+}
+
+pub(crate) fn check_ground(material: &Material, slots: &[[Option<usize>; 4]]) -> Result<()> {
+    if !material.flags.contains(MaterialFlags::LAYERED) {
+        return Ok(());
     }
-    Ok(())
+    let layers = slots.get(material.base..material.base + LAYERS);
+    let painted = layers.is_some_and(|layers| layers.iter().all(|slots| slots[0].is_some()));
+    if painted && material.normal.is_some() && material.height.is_some() {
+        return Ok(());
+    }
+    let text = "a layered material needs a normal map, a height map and eight materials with pictures";
+    Err(Error::new("render.layers", text))
 }
 
 #[cfg(test)]

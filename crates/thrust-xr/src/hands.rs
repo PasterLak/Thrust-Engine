@@ -1,13 +1,10 @@
 use crate::joints::{Joints, bare_hand};
+use crate::profiles::{Input, PROFILES, PadButton, Profile, SIMPLE, pad_button};
 use crate::{Headset, failed, pose};
 use openxr as xr;
 use thrust_core::{Pose, Result};
 
 type Source = xr::HandTrackingDataSourceEXT;
-
-const TOUCH: &str = "/interaction_profiles/oculus/touch_controller";
-const INDEX: &str = "/interaction_profiles/valve/index_controller";
-const SIMPLE: &str = "/interaction_profiles/khr/simple_controller";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Side {
@@ -47,6 +44,8 @@ pub(crate) struct Hands {
     secondary: xr::Action<bool>,
     stick_pressed: xr::Action<bool>,
     menu: xr::Action<bool>,
+    pad: xr::Action<xr::Vector2f>,
+    pad_pressed: xr::Action<bool>,
     haptic: xr::Action<xr::Haptic>,
     simple: xr::Path,
     trackers: [Option<Tracker>; 2],
@@ -85,30 +84,20 @@ impl Hands {
             secondary: set.create_action("secondary", "Second button", &sides)?,
             stick_pressed: set.create_action("stick_pressed", "Press stick", &sides)?,
             menu: set.create_action("menu", "Menu", &sides)?,
+            pad: set.create_action("pad", "Trackpad", &sides)?,
+            pad_pressed: set.create_action("pad_pressed", "Press trackpad", &sides)?,
             haptic: set.create_action("haptic", "Vibration", &sides)?,
             simple: instance.string_to_path(SIMPLE)?,
             trackers,
             sides,
             set,
         };
-        let touch = [
-            "trigger/value",
-            "squeeze/value",
-            "x/click",
-            "y/click",
-            "a/click",
-            "b/click",
-        ];
-        let index = [
-            "trigger/value",
-            "squeeze/value",
-            "a/click",
-            "b/click",
-            "a/click",
-            "b/click",
-        ];
-        for (profile, names) in [(TOUCH, Some(touch)), (INDEX, Some(index)), (SIMPLE, None)] {
-            hands.suggest(instance, [&grip, &aim], profile, names)?;
+        for profile in &PROFILES {
+            if !hands.suggest(instance, [&grip, &aim], profile)?
+                && let Some(clicked) = profile.clicked()
+            {
+                hands.suggest(instance, [&grip, &aim], &clicked)?;
+            }
         }
         session.attach_action_sets(&[&hands.set])?;
         Ok(hands)
@@ -118,34 +107,30 @@ impl Hands {
         &self,
         instance: &xr::Instance,
         [grip, aim]: [&xr::Action<xr::Posef>; 2],
-        profile: &str,
-        names: Option<[&str; 6]>,
-    ) -> xr::Result<()> {
+        profile: &Profile,
+    ) -> xr::Result<bool> {
         let mut bindings = Vec::new();
-        for (side, user) in [xr::USER_HAND_LEFT, xr::USER_HAND_RIGHT].into_iter().enumerate() {
-            let input = |name: &str| instance.string_to_path(&format!("{user}/input/{name}"));
-            bindings.push(xr::Binding::new(grip, input("grip/pose")?));
-            bindings.push(xr::Binding::new(aim, input("aim/pose")?));
-            let haptic = instance.string_to_path(&format!("{user}/output/haptic"))?;
-            bindings.push(xr::Binding::new(&self.haptic, haptic));
-            let Some(names) = names else {
-                bindings.push(xr::Binding::new(&self.trigger, input("select/click")?));
-                bindings.push(xr::Binding::new(&self.menu, input("menu/click")?));
-                continue;
-            };
-            bindings.push(xr::Binding::new(&self.trigger, input(names[0])?));
-            bindings.push(xr::Binding::new(&self.squeeze, input(names[1])?));
-            bindings.push(xr::Binding::new(&self.stick, input("thumbstick")?));
-            bindings.push(xr::Binding::new(&self.stick_pressed, input("thumbstick/click")?));
-            bindings.push(xr::Binding::new(&self.primary, input(names[2 + side * 2])?));
-            bindings.push(xr::Binding::new(&self.secondary, input(names[3 + side * 2])?));
-            if profile == TOUCH && side == 0 {
-                bindings.push(xr::Binding::new(&self.menu, input("menu/click")?));
-            }
+        for (input, name) in (0..2).flat_map(|side| profile.inputs(side)) {
+            let path = instance.string_to_path(&name)?;
+            bindings.push(match input {
+                Input::Grip => xr::Binding::new(grip, path),
+                Input::Aim => xr::Binding::new(aim, path),
+                Input::Haptic => xr::Binding::new(&self.haptic, path),
+                Input::Trigger => xr::Binding::new(&self.trigger, path),
+                Input::Squeeze => xr::Binding::new(&self.squeeze, path),
+                Input::Stick => xr::Binding::new(&self.stick, path),
+                Input::StickPressed => xr::Binding::new(&self.stick_pressed, path),
+                Input::Pad => xr::Binding::new(&self.pad, path),
+                Input::PadPressed => xr::Binding::new(&self.pad_pressed, path),
+                Input::Primary => xr::Binding::new(&self.primary, path),
+                Input::Secondary => xr::Binding::new(&self.secondary, path),
+                Input::Menu => xr::Binding::new(&self.menu, path),
+            });
         }
-        match instance.suggest_interaction_profile_bindings(instance.string_to_path(profile)?, &bindings) {
-            Err(xr::sys::Result::ERROR_PATH_UNSUPPORTED) => Ok(()),
-            result => result,
+        let path = instance.string_to_path(profile.path)?;
+        match instance.suggest_interaction_profile_bindings(path, &bindings) {
+            Err(xr::sys::Result::ERROR_PATH_UNSUPPORTED) => Ok(false),
+            result => result.map(|()| true),
         }
     }
 
@@ -207,15 +192,17 @@ impl Hands {
         let pressed = |action: &xr::Action<bool>| Ok(action.state(session, path)?.current_state);
         let [grip, aim] = &self.spaces[side];
         let stick = self.stick.state(session, path)?.current_state;
+        let place = self.pad.state(session, path)?.current_state;
+        let pad = pressed(&self.pad_pressed)?.then(|| pad_button([place.x, place.y]));
         Ok(Hand {
             grip: locate(grip, base, time)?,
             aim: locate(aim, base, time)?,
             trigger: self.trigger.state(session, path)?.current_state,
             squeeze: self.squeeze.state(session, path)?.current_state,
             stick: [stick.x, stick.y],
-            primary: pressed(&self.primary)?,
-            secondary: pressed(&self.secondary)?,
-            stick_pressed: pressed(&self.stick_pressed)?,
+            primary: pressed(&self.primary)? || pad == Some(PadButton::Primary),
+            secondary: pressed(&self.secondary)? || pad == Some(PadButton::Secondary),
+            stick_pressed: pressed(&self.stick_pressed)? || pad == Some(PadButton::Stick),
             menu: pressed(&self.menu)?,
             joints: None,
             bare: false,

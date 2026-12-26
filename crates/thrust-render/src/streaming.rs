@@ -1,5 +1,5 @@
 use crate::live::{Slots, limit, unknown};
-use crate::materials::{MaterialRecord, NO_TEXTURE, SCREEN, collect_jobs};
+use crate::materials::{MaterialRecord, NO_TEXTURE, SCREEN, check_ground, collect_jobs};
 use crate::pages::{PAGED, Pages, wants_pages};
 use crate::residency::{Need, Residency};
 use crate::scene::{Material, MaterialFlags};
@@ -250,6 +250,7 @@ impl TextureStreamer {
                 )
             })?);
         }
+        check_ground(material, &self.slots)?;
         Ok(found)
     }
 
