@@ -362,6 +362,7 @@ impl<B: Backend> Renderer<B> {
 
     pub fn set_particle_kind(&mut self, kind: usize, look: &ParticleKind) -> Result<()> {
         let scene = self.scene.as_mut().ok_or_else(no_scene)?;
+        scene.check_model(look)?;
         scene.particles.set_kind(kind, look)
     }
 

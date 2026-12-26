@@ -61,6 +61,10 @@ pub(crate) fn shadows<B: Backend>(device: &mut B, frame: &Frame<B>) -> Result<()
             soil.cast(device, cascade);
             device.end_ground(frame);
         }
+        if let Some((specks, kinds, count)) = frame.casting_particles() {
+            device.set_step(Step::Shadow(layer));
+            device.cast_particles(layer, specks, kinds, count);
+        }
         device.end_target();
     }
     if let Some(soil) = frame.soil.filter(|soil| soil.is_shade_due())
@@ -96,6 +100,9 @@ pub(crate) fn probe<B: Backend>(device: &mut B, frame: &Frame<B>, face: usize) -
         device.draw_sky();
     }
     walk(device, frame, frame.view, Step::Water);
+    if frame.particles_around() {
+        particles(device, frame);
+    }
     device.end_target();
     Ok(())
 }
@@ -125,12 +132,19 @@ pub(crate) fn scene<B: Backend>(device: &mut B, frame: &Frame<B>, target: Target
     for (picture, place, opacity) in frame.boards() {
         device.draw_board(picture, place, opacity);
     }
+    particles(device, frame);
+    device.end_target();
+    Ok(())
+}
+
+fn particles<B: Backend>(device: &mut B, frame: &Frame<B>) {
     if let Some((specks, kinds, count)) = frame.particles() {
         device.set_step(Step::Particles);
         device.draw_particles(specks, kinds, count);
+        if let Some((specks, kinds, count)) = frame.trails() {
+            device.draw_trails(specks, kinds, count);
+        }
     }
-    device.end_target();
-    Ok(())
 }
 
 fn ground<B: Backend>(device: &mut B, frame: &Frame<B>, far: bool) -> bool {

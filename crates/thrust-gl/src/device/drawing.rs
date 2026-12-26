@@ -94,10 +94,10 @@ impl Device {
         unsafe { self.gl.vertex_attrib_4_u32(slot, instance, 0, 0, 0) };
     }
 
-    pub fn draw_quads(&self, count: u32) {
+    pub fn draw_strips(&self, corners: i32, count: u32) {
         unsafe {
             self.gl
-                .draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, count as i32);
+                .draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, corners, count as i32);
         }
     }
 

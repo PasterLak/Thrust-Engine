@@ -57,7 +57,12 @@ impl<B: Backend> Scene<B> {
         let materials = Materials::new(device, &desc.materials, desc.room.materials, store, quality)?;
         let meshes = Meshes::new(device, desc, &materials, &rest)?;
         let limit = desc.instances.len() + desc.room.instances;
-        let most = limit + desc.crowd;
+        let models = if desc.particles.capacity > 0 && device.limits().particles {
+            desc.particle_extras.models
+        } else {
+            0
+        };
+        let most = limit + desc.crowd + models;
         let mut visible = Vec::new();
         for _ in 0..COPIES {
             visible.push(device.buffer(BufferKind::Vertices, most * views * 4, BufferUse::PerFrame)?);
@@ -74,7 +79,13 @@ impl<B: Backend> Scene<B> {
         let pixels = shelter.pixels();
         let layout = TextureLayout::plain(Pixels::Rgba8, shelter.size(), Filter::Exact, Some(&pixels));
         let effects = device.limits().effects;
+        let thrown = device.limits().particles;
         let nothing = ParticleRoom::default();
+        let fires = if thrown && desc.particles.capacity > 0 {
+            desc.particle_extras.lamps
+        } else {
+            0
+        };
         let mut scene = Self {
             shelter_map: device.texture(layout)?,
             shelter,
@@ -86,7 +97,7 @@ impl<B: Backend> Scene<B> {
             },
             world: World::new(device, most, meshes.shapes.len(), views, quality.studio)?,
             actors: Actors::new(device, desc, &rest)?,
-            lamps: Lamps::new(&desc.lights, &desc.lamps, quality.lamps_per_cell),
+            lamps: Lamps::new(&desc.lights, &desc.lamps, fires, quality.lamps_per_cell),
             material_slots: Slots::new(desc.materials.len(), desc.room.materials),
             mesh_slots: Slots::new(desc.meshes.len(), desc.room.meshes),
             instance_slots: Slots::new(desc.instances.len(), desc.room.instances),
@@ -97,18 +108,22 @@ impl<B: Backend> Scene<B> {
             } else {
                 Mirrors::default()
             },
-            floors: if desc.particles.capacity > 0 && effects {
+            floors: if desc.particles.capacity > 0 && thrown {
                 let bounds = |mesh: usize| meshes.shapes.get(mesh).and_then(|shape| shape.bounds);
                 Floors::new(desc, |mesh| bounds(mesh).unwrap_or(Bounds::EMPTY))
             } else {
                 Floors::default()
             },
             decals: Decals::new(&[], 0, |_, _, _| ()),
-            particles: Particles::new(device, if effects { &desc.particles } else { &nothing })?,
+            particles: Particles::new(
+                device,
+                if thrown { &desc.particles } else { &nothing },
+                &desc.particle_extras,
+            )?,
             materials,
             meshes,
             visible,
-            members: Members::new(limit, desc.crowd),
+            members: Members::new(limit, desc.crowd, models),
             own_meshes: desc.meshes.len(),
         };
         for (index, instance) in desc.instances.iter().enumerate() {
@@ -116,6 +131,9 @@ impl<B: Backend> Scene<B> {
                 return Err(unknown("mesh of an instance"));
             }
             scene.put(index, instance);
+        }
+        for kind in &desc.particles.kinds {
+            scene.check_model(kind)?;
         }
         if effects {
             if desc

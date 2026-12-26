@@ -16,3 +16,6 @@ pub const DRESS: &str = include_str!("../shaders/dress.glsl");
 pub const GROUND: &str = include_str!("../shaders/ground.glsl");
 pub const GLOBES: &str = include_str!("../shaders/globes.glsl");
 pub const COPY: &str = include_str!("../shaders/copy.glsl");
+pub const KINDS: &str = include_str!("../shaders/kinds.glsl");
+pub const SPECK: &str = include_str!("../shaders/speck.glsl");
+pub const EMBER: &str = include_str!("../shaders/ember.glsl");

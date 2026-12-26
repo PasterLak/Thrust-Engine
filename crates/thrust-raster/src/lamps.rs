@@ -1,4 +1,5 @@
 use crate::cascades::{Eye, Volume};
+use crate::floating::Fire;
 use crate::lamp_shadows::LampShadows;
 use thrust_core::bytemuck::{Pod, Zeroable};
 use thrust_core::math::Vec3;
@@ -25,6 +26,7 @@ pub struct LampData {
 pub(crate) struct Lamps {
     sources: Vec<Lamp>,
     first: usize,
+    steady: usize,
     near: Vec<(f32, u32)>,
     counts: Vec<u8>,
     pub cells: Vec<u8>,
@@ -67,6 +69,17 @@ pub(crate) fn power(lamp: &Lamp, night: f32) -> f32 {
     lamp.color.dot(BRIGHTNESS) * beam(lamp).0 * shown
 }
 
+fn reached(lamps: &[Lamp], place: Vec3, night: f32) -> Vec3 {
+    let shares = lamps.iter().map(|lamp| {
+        let squared = lamp.position.distance_squared(place);
+        let ratio = squared / (lamp.radius * lamp.radius);
+        let window = (1.0 - ratio * ratio).max(0.0);
+        let shown = if lamp.night_only { night } else { 1.0 };
+        lamp.color * (beam(lamp).0 * shown * window * window / (squared + 1.5))
+    });
+    shares.sum()
+}
+
 impl Lamps {
     pub fn shift(&mut self, way: Vec3) {
         for lamp in &mut self.sources {
@@ -74,12 +87,18 @@ impl Lamps {
         }
     }
 
-    pub fn new(lights: &[LightSource], lamps: &[Lamp], per_cell: u32) -> Self {
+    pub fn new(lights: &[LightSource], lamps: &[Lamp], fires: usize, per_cell: u32) -> Self {
         let per_cell = per_cell as usize;
         let cells = CELLS.iter().product::<usize>();
+        let steady = lights.iter().map(by_night).chain(lamps.iter().copied());
+        let dark = Lamp {
+            color: Vec3::ZERO,
+            ..Lamp::default()
+        };
         Self {
-            near: Vec::with_capacity(lights.len() + lamps.len()),
-            sources: lights.iter().map(by_night).chain(lamps.iter().copied()).collect(),
+            near: Vec::with_capacity(lights.len() + lamps.len() + fires),
+            sources: steady.chain(std::iter::repeat_n(dark, fires)).collect(),
+            steady: lights.len() + lamps.len(),
             first: lights.len(),
             counts: vec![0; cells],
             cells: vec![EMPTY; cells * per_cell],
@@ -90,13 +109,19 @@ impl Lamps {
     }
 
     pub fn set(&mut self, lamp: usize, look: &Lamp) -> Result<()> {
-        let place = self.sources.get_mut(self.first + lamp);
+        let place = self.sources[..self.steady].get_mut(self.first + lamp);
         *place.ok_or_else(|| Error::new("render.unknown", "unknown lamp"))? = *look;
         Ok(())
     }
 
-    pub fn sources(&self) -> &[Lamp] {
-        &self.sources
+    pub fn burn(&mut self, fires: impl Iterator<Item = Fire>) {
+        for (lamp, fire) in self.sources[self.steady..].iter_mut().zip(fires) {
+            (lamp.position, lamp.radius, lamp.color) = (fire.place, fire.radius.max(0.01), fire.color);
+        }
+    }
+
+    pub fn steady(&self) -> &[Lamp] {
+        &self.sources[..self.steady]
     }
 
     pub fn source(&self, index: u32) -> &Lamp {
@@ -104,18 +129,11 @@ impl Lamps {
     }
 
     pub fn glow_at(&self, place: Vec3, night: f32) -> Vec3 {
-        let shares = self.sources.iter().map(|lamp| {
-            let squared = lamp.position.distance_squared(place);
-            let ratio = squared / (lamp.radius * lamp.radius);
-            let window = (1.0 - ratio * ratio).max(0.0);
-            let shown = if lamp.night_only { night } else { 1.0 };
-            lamp.color * (beam(lamp).0 * shown * window * window / (squared + 1.5))
-        });
-        shares.sum()
+        reached(&self.sources, place, night)
     }
 
     pub fn level(&self, place: Vec3, night: f32) -> f32 {
-        self.glow_at(place, night).dot(BRIGHTNESS) * LIT
+        reached(self.steady(), place, night).dot(BRIGHTNESS) * LIT
     }
 
     pub fn assign(&mut self, eye: &Eye, volume: &Volume, night: f32, shadows: &LampShadows) {
@@ -224,7 +242,7 @@ mod tests {
             radius,
             color: [1.0; 3],
         };
-        let mut lamps = Lamps::new(&[lamp], &[], 4);
+        let mut lamps = Lamps::new(&[lamp], &[], 0, 4);
         lamps.assign(&eye, &eye.volume(), 1.0, &LampShadows::new(0));
         let [scale, bias] = slices();
         let mut found = 0;

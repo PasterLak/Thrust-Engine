@@ -4,9 +4,9 @@ use crate::context::{Gpu, MetalContext, limits};
 use crate::formats::{format, pack_color, row_bytes, stored_bytes};
 use crate::pass::{
     Encoder, Slot, Unit, bind_frame, bind_material, draw_batch, fragment_bytes, fragment_texture, screen,
-    vertex_bytes,
+    throw_specks, vertex_bytes,
 };
-use crate::pipelines::{Pipelines, Shaders};
+use crate::pipelines::{Pipeline, Pipelines, Shaders};
 use crate::recorder::{RawBuffer, Recorder, fill, memory, shared_buffer};
 use crate::targets::{PassPlan, RawTexture, Shadows, Targets};
 use objc2::rc::{Retained, autoreleasepool};
@@ -30,6 +30,7 @@ use thrust_raster::{Quality, RendererConfig};
 const SHADOW_SLOPE: f32 = 1.6;
 const SHADOW_UNITS: f32 = 2.0;
 const SHARPENING: f32 = 0.35;
+const TRAIL_CORNERS: usize = 14;
 
 pub struct Buffer {
     pub(crate) raw: RawBuffer,
@@ -109,6 +110,12 @@ impl Metal {
             color.setTexture(None);
         }
         Ok(())
+    }
+
+    fn throw(&self, pipeline: &Pipeline, pool: [&Buffer; 2], sizes: [usize; 2]) {
+        if let Some(encoder) = &self.open {
+            throw_specks(encoder, pipeline, pool, sizes);
+        }
     }
 
     fn settle(&self) {
@@ -405,6 +412,22 @@ impl Backend for Metal {
         if let Some(encoder) = &self.open {
             screen(encoder, &self.pipelines.sky);
         }
+    }
+
+    fn draw_particles(&mut self, specks: &Buffer, kinds: &Buffer, count: u32) {
+        self.throw(&self.pipelines.speck, [specks, kinds], [4, count as usize]);
+    }
+
+    fn draw_trails(&mut self, specks: &Buffer, kinds: &Buffer, count: u32) {
+        self.throw(
+            &self.pipelines.trail,
+            [specks, kinds],
+            [TRAIL_CORNERS, count as usize],
+        );
+    }
+
+    fn cast_particles(&mut self, _: usize, specks: &Buffer, kinds: &Buffer, count: u32) {
+        self.throw(&self.pipelines.speck_shadow, [specks, kinds], [4, count as usize]);
     }
 
     fn end_target(&mut self) {

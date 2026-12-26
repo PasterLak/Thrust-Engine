@@ -2,6 +2,8 @@ use crate::backend::Backend;
 use crate::scene::Scene;
 use crate::world::Look;
 use thrust_core::math::Affine3A;
+use thrust_core::{Error, Result};
+use thrust_scene::ParticleKind;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Wear {
@@ -12,6 +14,7 @@ pub(crate) enum Wear {
 pub(crate) struct Members {
     pub worn: Vec<Option<Wear>>,
     pub first: usize,
+    pub own: usize,
 }
 
 pub struct Crowd<'a, B: Backend> {
@@ -19,10 +22,11 @@ pub struct Crowd<'a, B: Backend> {
 }
 
 impl Members {
-    pub fn new(first: usize, count: usize) -> Self {
+    pub fn new(first: usize, count: usize, models: usize) -> Self {
         Self {
-            worn: vec![None; count],
+            worn: vec![None; count + models],
             first,
+            own: count,
         }
     }
 }
@@ -33,23 +37,29 @@ impl<'a, B: Backend> Crowd<'a, B> {
     }
 
     pub fn len(&self) -> usize {
-        self.scene.members.worn.len()
+        self.scene.members.own
     }
 
     pub fn is_empty(&self) -> bool {
-        self.scene.members.worn.is_empty()
+        self.len() == 0
     }
 
     pub fn place(&mut self, member: usize, mesh: usize, transform: &Affine3A, _tint: [u8; 4]) {
-        self.scene.clothe(member, Wear::Mesh(mesh), transform);
+        if member < self.len() {
+            self.scene.clothe(member, Wear::Mesh(mesh), transform);
+        }
     }
 
     pub fn wear(&mut self, member: usize, guise: usize, transform: &Affine3A, _tint: [u8; 4]) {
-        self.scene.clothe(member, Wear::Guise(guise), transform);
+        if member < self.len() {
+            self.scene.clothe(member, Wear::Guise(guise), transform);
+        }
     }
 
     pub fn hide(&mut self, member: usize) {
-        self.scene.unclothe(member);
+        if member < self.len() {
+            self.scene.unclothe(member);
+        }
     }
 
     pub fn trim(&mut self, members: usize) {
@@ -101,6 +111,25 @@ impl<B: Backend> Scene<B> {
         if let Some(old) = self.members.worn.get_mut(member).and_then(Option::take) {
             self.release(Some(old));
             self.world.undress(self.members.first + member);
+        }
+    }
+
+    pub fn check_model(&self, kind: &ParticleKind) -> Result<()> {
+        let known = |mesh: usize| mesh < self.own_meshes && !self.actors.is_skinned(mesh);
+        if kind.model.is_none_or(known) {
+            return Ok(());
+        }
+        Err(Error::new("render.unknown", "unknown model of particles"))
+    }
+
+    pub fn float(&mut self) {
+        self.lamps.burn(self.particles.fires());
+        let first = self.members.own;
+        for slot in 0..self.particles.model_count() {
+            match self.particles.model(slot) {
+                Some((mesh, matrix)) => self.clothe(first + slot, Wear::Mesh(mesh), &matrix),
+                None => self.unclothe(first + slot),
+            }
         }
     }
 

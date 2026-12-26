@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub mod embers;
 pub mod layers;
 pub mod looks;
 pub mod moving;

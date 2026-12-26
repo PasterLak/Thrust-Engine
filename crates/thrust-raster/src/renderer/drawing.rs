@@ -119,6 +119,7 @@ impl<B: Backend> Renderer<B> {
         let scene = self.scene.as_mut().ok_or_else(no_scene)?;
         let ambient = self.sky.ambient;
         let (lamps, shelter, floors) = (&scene.lamps, &scene.shelter, &mut scene.floors);
+        let shapes = &scene.meshes.shapes;
         let [x, z] = environment.wind_heading;
         let around = Around {
             wind: Vec3::new(x, 0.0, z) * (environment.wind * WIND),
@@ -128,8 +129,11 @@ impl<B: Backend> Renderer<B> {
                 day * shelter.openness(place) + lamps.glow_at(place, sky.night) * 0.5
             },
             floor: &mut |place| floors.below(place),
+            body: &|mesh| shapes.get(mesh).map_or(0.0, |shape| shape.radius),
         };
-        scene.particles.advance(&self.device, self.index, around)
+        scene.particles.advance(&self.device, self.index, around)?;
+        scene.float();
+        Ok(())
     }
 
     fn draw(&mut self, shot: &Shot<'_>, environment: &Environment) -> Result<()> {

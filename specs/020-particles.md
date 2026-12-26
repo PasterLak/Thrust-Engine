@@ -18,6 +18,8 @@ Sparks, debris, magic, dust and tracers in large numbers, simulated and drawn on
 - `trails`: how many particles of kinds with `trail` leave a ribbon behind, that many seconds long, from 8 remembered places.
 - `models`: how many particles of kinds with `model` are drawn as that mesh. They are ordinary instances placed by the GPU, with light, shadows, reflections and motion vectors. `size` scales the mesh, `spin` turns it. They bounce off the scene, not off each other.
 
+Without rays, in `thrust-gl` and `thrust-metal`, the same fields give a simpler version of each (`022-opengl.md`). `thrust_scene::Glows` decides for all renderers which bursts share a lamp.
+
 ## Errors
 `render.room` for more kinds, capacity or bursts than allowed (256 bursts a frame), `render.unknown` for a kind that does not exist or a model that is no still mesh of the scene.
 
@@ -41,6 +43,15 @@ Extras, whole frame in the same place, measured alone:
 | 57 600 flames, 8 of 16 `lamps` | 4.37 ms | 5.32 ms |
 | 9 600 `trails` | | 0.46 ms |
 | 9 600 bricks as `models` | | 0.27 ms to build the scene for rays |
+
+The same in `thrust-gl`, `embers --measure`, 3 shadow cascades, GPU time and CPU time of the whole frame:
+
+| Particles | Without | With |
+|---|---|---|
+| 57 600 flames, `lamps` | 1.90 and 0.19 ms | 1.93 and 0.44 ms |
+| 57 600 chips, `traced` | 1.00 and 0.31 ms | 1.15 and 0.32 ms |
+| 9 600 `trails` | 0.44 and 0.14 ms | 0.95 and 0.15 ms |
+| 1 920 bricks as `models` | | 0.57 and 0.37 ms |
 
 ## Acceptance
 `cargo run --release -p thrust-render --example particles -- --validation`: particles appear and leave the picture as it was, an empty pool has no passes, the limits hold, no validation messages.

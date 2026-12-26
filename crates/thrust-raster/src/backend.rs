@@ -5,11 +5,12 @@ use thrust_core::math::Mat4;
 use thrust_core::{Error, HostLayer, Result};
 
 pub use crate::decals::Paint;
+pub use crate::flight::Speck;
 pub use crate::frame::{CASCADES, FAR, Frame, FrameData, NEAR};
 pub use crate::lamps::{CELLS, LampData};
 pub use crate::materials::{Layer, Look, SurfaceData};
 pub use crate::meshes::{Batch, INDEX, INFLUENCE, Part, VERTEX};
-pub use crate::particles::{KindData, Speck};
+pub use crate::particles::KindData;
 pub use crate::passes::{Step, Target};
 pub use crate::soil::FAR_SHADE_SIDE;
 pub use thrust_scene::GlobeData;
@@ -71,6 +72,7 @@ pub struct Limits {
     pub studio: bool,
     pub shelter: bool,
     pub effects: bool,
+    pub particles: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -135,6 +137,15 @@ pub trait Backend: Sized {
     fn set_paint(&mut self, _frame: &Frame<Self>, _paint: &Paint) {}
     fn draw_painted(&mut self, _frame: &Frame<Self>, _part: &Part, _instance: u32) {}
     fn draw_particles(&mut self, _specks: &Self::Buffer, _kinds: &Self::Buffer, _count: u32) {}
+    fn draw_trails(&mut self, _specks: &Self::Buffer, _kinds: &Self::Buffer, _count: u32) {}
+    fn cast_particles(
+        &mut self,
+        _cascade: usize,
+        _specks: &Self::Buffer,
+        _kinds: &Self::Buffer,
+        _count: u32,
+    ) {
+    }
     fn add_surface_shader(&mut self, _shader: &SurfaceShader) -> Result<()> {
         Err(Error::new("raster.shader", "this renderer takes no own shaders"))
     }

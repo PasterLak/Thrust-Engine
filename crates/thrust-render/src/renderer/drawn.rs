@@ -88,7 +88,7 @@ impl Renderer {
             .pass("particle_gather", run(Shader::ParticleGather, particles.groups()))
             .reads(Usage::Compute, &[Resource::Buffer(particles.pool)])
             .writes(Usage::Compute, &[Resource::Vertices]);
-        if particles.extras.glows.len() > 0 {
+        if !particles.extras.glows.slots().is_empty() {
             graph
                 .pass("particle_lamps", run(Shader::ParticleLamps, 1))
                 .writes(Usage::Compute, &[Resource::Vertices]);

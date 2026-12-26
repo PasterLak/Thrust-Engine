@@ -15,6 +15,7 @@ use thrust_raster::{Quality, RendererConfig, SurfaceShader};
 
 const SHADOW_OFFSET: [f32; 2] = [1.6, 2.0];
 const MOST_LAYERS: usize = 16;
+const TRAIL_CORNERS: i32 = 14;
 
 pub struct OpenGl {
     pub(crate) device: Device,
@@ -27,7 +28,7 @@ pub struct OpenGl {
     targets: Targets,
     shadows: Shadows,
     shadow_side: u32,
-    overlay: Option<Texture>,
+    pub(crate) overlay: Option<Texture>,
     aim: Aim,
     layers: Vec<(HostLayer, Target)>,
     stand_ins: Vec<Texture>,
@@ -80,6 +81,7 @@ impl Backend for OpenGl {
             studio: true,
             shelter: true,
             effects: true,
+            particles: true,
         }
     }
 
@@ -359,7 +361,18 @@ impl Backend for OpenGl {
     }
 
     fn draw_particles(&mut self, specks: &Buffer, kinds: &Buffer, count: u32) {
-        self.throw_specks(specks, kinds, count);
+        self.throw_specks(&self.programs.speck, specks, kinds, 4, count);
+    }
+
+    fn draw_trails(&mut self, specks: &Buffer, kinds: &Buffer, count: u32) {
+        self.throw_specks(&self.programs.trail, specks, kinds, TRAIL_CORNERS, count);
+    }
+
+    fn cast_particles(&mut self, cascade: usize, specks: &Buffer, kinds: &Buffer, count: u32) {
+        let program = &self.programs.speck_cast;
+        self.device.use_program(program);
+        self.device.set_cascade(program, cascade as i32);
+        self.throw_specks(program, specks, kinds, 4, count);
     }
 
     fn end_target(&mut self) {
@@ -438,22 +451,7 @@ impl Backend for OpenGl {
     }
 
     fn show_overlay(&mut self, picture: Option<([u32; 2], &[u8])>) -> Result<()> {
-        let Some((size, pixels)) = picture else {
-            if let Some(old) = self.overlay.take() {
-                self.device.delete_texture(old);
-            }
-            return Ok(());
-        };
-        if let Some(texture) = self.overlay.as_ref().filter(|texture| texture.size == size) {
-            let place = [0, 0, size[0] as usize, size[1] as usize];
-            return self.device.write_texture(texture, 0, place, pixels);
-        }
-        let layout = TextureLayout::plain(Pixels::Rgba8, size, Filter::Smooth, Some(pixels));
-        let texture = self.device.texture(layout)?;
-        if let Some(old) = self.overlay.replace(texture) {
-            self.device.delete_texture(old);
-        }
-        Ok(())
+        self.put_overlay(picture)
     }
 
     fn gpu_milliseconds(&self) -> Option<f32> {

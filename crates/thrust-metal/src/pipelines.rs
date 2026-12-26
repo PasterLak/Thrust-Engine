@@ -1,6 +1,7 @@
 #![allow(unsafe_code)]
 
 use crate::context::{Gpu, SCREEN};
+use crate::source::{flock_source, library_source};
 use crate::targets::{DEPTH, PICTURE, shadow_format};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
@@ -16,16 +17,6 @@ use std::ptr::NonNull;
 use thrust_core::{Error, Result};
 use thrust_raster::Quality;
 use thrust_raster::backend::{Look, Step};
-use thrust_raster::shaders;
-
-const DIALECT: &str = include_str!("../shaders/dialect.metal");
-const PLACE_MAPS: &str = include_str!("../shaders/place.maps.metal");
-const HOLE_MAPS: &str = include_str!("../shaders/hole.maps.metal");
-const SKY_MAPS: &str = include_str!("../shaders/sky.maps.metal");
-const LIGHT_MAPS: &str = include_str!("../shaders/light.maps.metal");
-const SURFACE_MAPS: &str = include_str!("../shaders/surface.maps.metal");
-const COPY_MAPS: &str = include_str!("../shaders/copy.maps.metal");
-const MAIN: &str = include_str!("../shaders/main.metal");
 
 pub(crate) type Pipeline = Retained<ProtocolObject<dyn MTLRenderPipelineState>>;
 pub(crate) type DepthState = Retained<ProtocolObject<dyn MTLDepthStencilState>>;
@@ -35,6 +26,7 @@ type Function = Retained<ProtocolObject<dyn MTLFunction>>;
 
 pub(crate) struct Shaders {
     library: Library,
+    flock: Library,
     pub shadow_depth: DepthState,
     pub solid_depth: DepthState,
     pub behind_depth: DepthState,
@@ -45,11 +37,15 @@ pub(crate) struct Pipelines {
     solid: Vec<Pipeline>,
     shadow: Vec<Pipeline>,
     water: Pipeline,
+    pub speck: Pipeline,
+    pub trail: Pipeline,
+    pub speck_shadow: Pipeline,
     pub sky: Pipeline,
     pub copy: Pipeline,
     pub sampler: Sampler,
 }
 
+#[derive(Clone, Copy)]
 struct Plan<'a> {
     vertex: &'a str,
     fragment: Option<&'a str>,
@@ -58,40 +54,7 @@ struct Plan<'a> {
     depth: Option<MTLPixelFormat>,
     samples: u32,
     blended: bool,
-}
-
-fn library_source() -> String {
-    use shaders::{
-        BLOCKS, COPY, CUTOUT, LAYERS, LIGHT, NOISE, PLACE, REFLECT, SHADE, SKY, STUDIO, SURFACE, WATER,
-    };
-    let mut text = [DIALECT, BLOCKS].concat();
-    let groups: [(&str, &[&str]); 6] = [
-        ("Place", &[PLACE_MAPS, NOISE, PLACE]),
-        ("Holes", &[HOLE_MAPS, CUTOUT]),
-        ("Sky", &[SKY_MAPS, NOISE, SHADE, STUDIO, SKY]),
-        ("Water", &[SKY_MAPS, LIGHT_MAPS, NOISE, SHADE, LIGHT, WATER]),
-        (
-            "Shading",
-            &[
-                SKY_MAPS,
-                LIGHT_MAPS,
-                HOLE_MAPS,
-                SURFACE_MAPS,
-                NOISE,
-                SHADE,
-                STUDIO,
-                LIGHT,
-                LAYERS,
-                REFLECT,
-                SURFACE,
-            ],
-        ),
-        ("Copy", &[COPY_MAPS, COPY]),
-    ];
-    for (name, parts) in groups {
-        text += &format!("struct {name} {{\n{}}};\n", parts.concat());
-    }
-    text + MAIN
+    glowing: bool,
 }
 
 pub(crate) fn failed(name: &str) -> impl FnOnce(Retained<NSError>) -> Error {
@@ -105,12 +68,12 @@ pub(crate) fn failed(name: &str) -> impl FnOnce(Retained<NSError>) -> Error {
 
 impl Shaders {
     pub fn new(gpu: &Gpu) -> Result<Self> {
-        let source = NSString::from_str(&library_source());
         let options = MTLCompileOptions::new();
         options.setPreserveInvariance(true);
-        let library = gpu
-            .newLibraryWithSource_options_error(&source, Some(&options))
-            .map_err(failed("library"))?;
+        let library = |name: &str, source: String| {
+            gpu.newLibraryWithSource_options_error(&NSString::from_str(&source), Some(&options))
+                .map_err(failed(name))
+        };
         let depth = |compare, write| {
             let descriptor = MTLDepthStencilDescriptor::new();
             descriptor.setDepthCompareFunction(compare);
@@ -119,7 +82,8 @@ impl Shaders {
                 .ok_or_else(|| Error::new("metal.shader", "no depth state"))
         };
         Ok(Self {
-            library,
+            library: library("library", library_source())?,
+            flock: library("flock", flock_source())?,
             shadow_depth: depth(MTLCompareFunction::LessEqual, true)?,
             solid_depth: depth(MTLCompareFunction::GreaterEqual, true)?,
             behind_depth: depth(MTLCompareFunction::GreaterEqual, false)?,
@@ -143,7 +107,12 @@ impl Shaders {
             let value = NonNull::from(number).cast();
             unsafe { values.setConstantValue_type_atIndex(value, MTLDataType::Int, index + 3) };
         }
-        self.library
+        let library = if name.starts_with("speck_") || name.starts_with("trail_") {
+            &self.flock
+        } else {
+            &self.library
+        };
+        library
             .newFunctionWithName_constantValues_error(&NSString::from_str(name), &values)
             .map_err(failed(name))
     }
@@ -169,7 +138,11 @@ impl Shaders {
                 color.setWriteMask(MTLColorWriteMask::None);
             }
             color.setBlendingEnabled(plan.blended);
-            color.setSourceRGBBlendFactor(MTLBlendFactor::SourceAlpha);
+            color.setSourceRGBBlendFactor(if plan.glowing {
+                MTLBlendFactor::One
+            } else {
+                MTLBlendFactor::SourceAlpha
+            });
             color.setDestinationRGBBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
             color.setSourceAlphaBlendFactor(MTLBlendFactor::One);
             color.setDestinationAlphaBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
@@ -189,6 +162,7 @@ impl Pipelines {
             depth: Some(DEPTH),
             samples: quality.samples,
             blended: false,
+            glowing: false,
         };
         let build = |plan: Plan| shaders.pipeline(gpu, &plan, quality);
         let holes = |look: Look| look.cutout.then_some("hole_fragment");
@@ -212,8 +186,16 @@ impl Pipelines {
                 depth: Some(shadow_format(quality)),
                 samples: 1,
                 blended: false,
+                glowing: false,
             })
         });
+        let flying = Plan {
+            vertex: "speck_vertex",
+            fragment: Some("speck_fragment"),
+            blended: true,
+            glowing: true,
+            ..lit
+        };
         Ok(Self {
             early: early.collect::<Result<_>>()?,
             solid: solid.collect::<Result<_>>()?,
@@ -222,6 +204,20 @@ impl Pipelines {
                 fragment: Some("water_fragment"),
                 blended: true,
                 ..lit
+            })?,
+            speck: build(flying)?,
+            trail: build(Plan {
+                vertex: "trail_vertex",
+                ..flying
+            })?,
+            speck_shadow: build(Plan {
+                vertex: "speck_shadow_vertex",
+                fragment: Some("speck_shadow_fragment"),
+                color: None,
+                depth: Some(shadow_format(quality)),
+                samples: 1,
+                blended: false,
+                ..flying
             })?,
             sky: build(Plan {
                 vertex: "screen_vertex",

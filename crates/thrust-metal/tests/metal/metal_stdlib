@@ -1,0 +1,129 @@
+#pragma once
+typedef unsigned int uint;
+typedef unsigned short ushort;
+
+#define VECTORS(kind)                                              \
+    typedef kind kind##2 __attribute__((ext_vector_type(2)));      \
+    typedef kind kind##3 __attribute__((ext_vector_type(3)));      \
+    typedef kind kind##4 __attribute__((ext_vector_type(4)));
+VECTORS(float)
+VECTORS(int)
+VECTORS(uint)
+VECTORS(short)
+VECTORS(ushort)
+typedef float packed_float3 __attribute__((ext_vector_type(3), aligned(4)));
+typedef float packed_float2 __attribute__((ext_vector_type(2), aligned(4)));
+typedef short packed_short2 __attribute__((ext_vector_type(2), aligned(2)));
+
+template <class T> struct Lanes { static constexpr int count = 1; };
+#define LANES(kind)                                                \
+    template <> struct Lanes<kind##2> { static constexpr int count = 2; }; \
+    template <> struct Lanes<kind##3> { static constexpr int count = 3; }; \
+    template <> struct Lanes<kind##4> { static constexpr int count = 4; };
+LANES(float)
+LANES(int)
+LANES(uint)
+LANES(short)
+LANES(ushort)
+
+template <class V, int N, class... Parts> V made(Parts... parts) {
+    constexpr int count = (Lanes<Parts>::count + ...);
+    static_assert(count == N || (sizeof...(Parts) == 1 && (count == 1)), "wrong number of components");
+    return V(0);
+}
+
+struct float4x4 {
+    float4 columns[4];
+    float4 operator*(float4 other) const;
+    float4 operator[](int) const;
+};
+
+#define FOR_FLOATS(use) use(float) use(float2) use(float3) use(float4)
+#define PLAIN(T)                                                   \
+    T sin(T); T cos(T); T exp(T); T exp2(T); T log(T); T log2(T); T sqrt(T); T rsqrt(T); T abs(T); \
+    T floor(T); T fract(T); T sign(T); T asin(T); T acos(T); T atan(T); T dfdx(T); T dfdy(T); T fwidth(T); \
+    T round(T); T ceil(T); T tan(T); T atan2(T, T); T pow(T, T); T min(T, T); T max(T, T); T clamp(T, T, T); \
+    T mix(T, T, T); T step(T, T); T saturate(T); T smoothstep(T, T, T); T fmod(T, T);
+FOR_FLOATS(PLAIN)
+#define WIDE(T)                                                    \
+    T min(T, float); T max(T, float); T clamp(T, float, float); T mix(T, T, float); T step(float, T); \
+    float dot(T, T); float length(T); float distance(T, T); T normalize(T); T reflect(T, T); T refract(T, T, float);
+WIDE(float2)
+WIDE(float3)
+WIDE(float4)
+float3 cross(float3, float3);
+int min(int, int);
+int max(int, int);
+int clamp(int, int, int);
+int abs(int);
+uint min(uint, uint);
+uint max(uint, uint);
+int2 min(int2, int2);
+int2 max(int2, int2);
+int2 clamp(int2, int2, int2);
+template <class T> bool any(T);
+template <class T> bool all(T);
+template <class To, class From> To as_type(From);
+void discard_fragment();
+
+namespace filter { enum Kind { linear, nearest }; }
+namespace mip_filter { enum Kind { linear, nearest, none }; }
+namespace address { enum Kind { clamp_to_edge, repeat }; }
+namespace compare_func { enum Kind { less_equal, greater_equal }; }
+namespace access { enum Kind { sample, read, write }; }
+struct sampler {
+    constexpr sampler() {}
+    template <class A, class... Rest> constexpr sampler(A, Rest...) {}
+};
+struct level { explicit level(float); };
+struct bias { explicit bias(float); };
+template <class T> struct FourOf;
+template <> struct FourOf<float> { typedef float4 type; };
+template <> struct FourOf<uint> { typedef uint4 type; };
+template <class T, access::Kind A = access::sample> struct texture2d {
+    typedef typename FourOf<T>::type Four;
+    Four sample(sampler, float2) const;
+    Four sample(sampler, float2, level) const;
+    Four sample(sampler, float2, bias) const;
+    Four read(uint2, uint = 0) const;
+    uint get_width(uint = 0) const;
+    uint get_height(uint = 0) const;
+};
+template <class T> struct texture2d_array {
+    typedef typename FourOf<T>::type Four;
+    Four sample(sampler, float2, uint) const;
+};
+template <class T> struct depth2d_array {
+    float sample_compare(sampler, float2, uint, float, level) const;
+    float sample(sampler, float2, uint) const;
+};
+template <class T> struct texturecube {
+    typedef typename FourOf<T>::type Four;
+    Four sample(sampler, float3) const;
+    Four sample(sampler, float3, level) const;
+};
+namespace metal {}
+
+#define float2(...) made<float2, 2>(__VA_ARGS__)
+#define float3(...) made<float3, 3>(__VA_ARGS__)
+#define float4(...) made<float4, 4>(__VA_ARGS__)
+#define int2(...) made<int2, 2>(__VA_ARGS__)
+#define int3(...) made<int3, 3>(__VA_ARGS__)
+#define int4(...) made<int4, 4>(__VA_ARGS__)
+#define uint2(...) made<uint2, 2>(__VA_ARGS__)
+#define uint3(...) made<uint3, 3>(__VA_ARGS__)
+#define uint4(...) made<uint4, 4>(__VA_ARGS__)
+#define short2(...) made<short2, 2>(__VA_ARGS__)
+#define vec2(...) made<float2, 2>(__VA_ARGS__)
+#define vec3(...) made<float3, 3>(__VA_ARGS__)
+#define vec4(...) made<float4, 4>(__VA_ARGS__)
+#define ivec2(...) made<int2, 2>(__VA_ARGS__)
+#define ivec3(...) made<int3, 3>(__VA_ARGS__)
+#define ivec4(...) made<int4, 4>(__VA_ARGS__)
+#define uvec3(...) made<uint3, 3>(__VA_ARGS__)
+#define uvec4(...) made<uint4, 4>(__VA_ARGS__)
+#define vertex
+#define fragment
+#define device
+#define thread
+#define constant const

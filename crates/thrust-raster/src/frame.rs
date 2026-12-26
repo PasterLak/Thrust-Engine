@@ -248,6 +248,18 @@ impl<'a, B: Backend> Frame<'a, B> {
         self.scene.particles.shown(self.index)
     }
 
+    pub(crate) fn trails(&self) -> Option<(&'a B::Buffer, &'a B::Buffer, u32)> {
+        self.scene.particles.trails(self.index)
+    }
+
+    pub(crate) fn casting_particles(&self) -> Option<(&'a B::Buffer, &'a B::Buffer, u32)> {
+        self.particles().filter(|_| self.scene.particles.casts())
+    }
+
+    pub(crate) fn particles_around(&self) -> bool {
+        self.scene.particles.is_seen_around()
+    }
+
     pub fn window(&self) -> Option<[i32; 4]> {
         self.window
     }

@@ -38,7 +38,7 @@
 - **Light:** ray-traced shadows, reflections and global illumination, volumetric fog, a thousand lamps, baked light for weaker devices
 - **Materials:** skin, strand hair that swings, fur, lacquer, velvet, metal, tinted and frosted glass with caustics
 - **Nature:** FFT ocean, ray-marched clouds, rain, snow, northern lights, seasons, grass and footprints
-- **Effects:** GPU particles that cast shadows, light the scene and show in mirrors, lit smoke, fire and explosions simulated as gas, decals
+- **Effects:** particles that cast shadows, light the scene and leave trails, lit smoke, fire and explosions simulated as gas, decals
 - **Large scenes:** mesh shaders, occlusion culling, virtual textures and virtual geometry in fixed memory
 - **Output:** built-in upscaler, frame generation, low latency mode, HDR, motion blur, depth of field, path-traced stills
 - **2D and interface:** sprites, shapes, sharp text in the scripts of the world, widgets for mouse, keyboard and gamepad

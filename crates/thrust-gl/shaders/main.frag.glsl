@@ -24,11 +24,6 @@ out vec4 picture;
 #ifdef PAINT
 uniform vec4 paint[4];
 #endif
-#ifdef SPECK
-vec3 seen(vec3 color) {
-    return frame.passing.x > 0.0 ? packLight(color) : agx(color * frame.exposure);
-}
-#endif
 
 void main() {
 #if defined(BARE)
@@ -53,16 +48,10 @@ void main() {
         vec3 light = pow(picture.rgb, vec3(2.2)) * 0.9;
         picture.rgb = sqrt(light / (1.0 + light));
     }
+#elif defined(SPECK) && defined(DEPTH_ONLY)
+    castSpeck(corner, opacity, form);
 #elif defined(SPECK)
-    float cover = 1.0;
-    if (form == 1) {
-        float across = saturate(1.0 - corner.x * corner.x);
-        cover = across * across * saturate(1.0 - corner.y * corner.y) * (0.675 + 0.325 * corner.y);
-    } else if (form == 0) {
-        cover = saturate(1.0 - dot(corner, corner));
-        cover *= cover;
-    }
-    picture = vec4(seen(glowing * cover) + seen(lighted) * (opacity * cover), opacity * cover);
+    picture = shadeSpeck(corner, glowing, lighted, opacity, form);
 #elif defined(PAINT)
     vec4 place = vec4(worldPosition, 1.0);
     vec3 local = vec3(dot(paint[0], place), dot(paint[1], place), dot(paint[2], place));

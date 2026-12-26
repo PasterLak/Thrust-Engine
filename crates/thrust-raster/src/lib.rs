@@ -6,6 +6,8 @@ mod cook;
 mod crowd;
 mod daylight;
 mod decals;
+mod flight;
+mod floating;
 mod floors;
 mod frame;
 mod globes;
@@ -45,8 +47,8 @@ pub use thrust_scene::{BakeDesc, Detail, DetailDesc, DetailHost, DetailStats, De
 pub use thrust_scene::{BakedLight, BakedMood};
 pub use thrust_scene::{
     Beam, Board, Burst, Canvas as Overlay, Decal, Environment, Eyes, Globe, Ground, GroundLook, GuiseRoom,
-    Haze, Impact, Instance, Lamp, LightSource, Material, MaterialFlags, Motion, ParticleKind, ParticleRoom,
-    ParticleShape, Planted, Relief, Ring, Road, Roads, Room, Rough, Rule, SceneDesc, SceneMesh, SceneRoom,
-    SceneStats, Skin, SkinPart, Space, Studio, SurfaceShader, TileDesc, TileHost, TileSpot, Tiles, View,
-    Visibility, rolling, turf,
+    Haze, Impact, Instance, Lamp, LightSource, Material, MaterialFlags, Motion, ParticleExtras, ParticleKind,
+    ParticleRoom, ParticleShape, Planted, Relief, Ring, Road, Roads, Room, Rough, Rule, SceneDesc, SceneMesh,
+    SceneRoom, SceneStats, Skin, SkinPart, Space, Studio, SurfaceShader, TileDesc, TileHost, TileSpot, Tiles,
+    View, Visibility, rolling, turf,
 };

@@ -46,6 +46,8 @@ pub(crate) struct Programs {
     clear: Program,
     pub paint: Program,
     pub speck: Program,
+    pub trail: Program,
+    pub speck_cast: Program,
     pub ground: Program,
     pub ground_cast: Program,
     pub overlay: Program,
@@ -160,7 +162,7 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
         shaders::REFLECT,
         shaders::GLASS,
     ]);
-    let speck = painted(&[shaders::SHADE]);
+    let speck = painted(&[shaders::SHADE, shaders::EMBER]);
     let veil = painted(&[shaders::VEIL]);
     let overlay = painted(&[]);
     let depth = painted(&[shaders::CUTOUT]);
@@ -227,13 +229,20 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
     output.push(source("tint".into(), embedded, &plain("TINT"), &mesh, &glass));
     output.push(source("glass".into(), embedded, &plain("CLEAR"), &mesh, &glass));
     output.push(source("paint".into(), embedded, &plain("PAINT"), &mesh, &solid));
-    output.push(source(
-        "speck".into(),
-        embedded,
-        &plain("SPECK"),
-        &[DIALECT, shaders::BLOCKS, SPECK_VERTEX],
-        &speck,
-    ));
+    let flying = [
+        DIALECT,
+        shaders::BLOCKS,
+        shaders::KINDS,
+        shaders::SPECK,
+        SPECK_VERTEX,
+    ];
+    for (name, kind) in [
+        ("speck", "SPECK"),
+        ("trail", "SPECK\n#define TRAIL"),
+        ("speckcast", "SPECK\n#define DEPTH_ONLY"),
+    ] {
+        output.push(source(name.into(), embedded, &plain(kind), &flying, &speck));
+    }
     let soil = [
         DIALECT,
         shaders::BLOCKS,
@@ -323,6 +332,8 @@ impl Programs {
             clear: one()?,
             paint: one()?,
             speck: one()?,
+            trail: one()?,
+            speck_cast: one()?,
             ground: one()?,
             ground_cast: one()?,
         })
@@ -337,6 +348,8 @@ impl Programs {
             &self.clear,
             &self.paint,
             &self.speck,
+            &self.trail,
+            &self.speck_cast,
             &self.ground,
         ];
         let many = self.early.iter().chain(&self.solid).chain(&self.shadow);
@@ -363,6 +376,8 @@ impl Programs {
             self.clear,
             self.paint,
             self.speck,
+            self.trail,
+            self.speck_cast,
             self.ground,
             self.ground_cast,
         ];

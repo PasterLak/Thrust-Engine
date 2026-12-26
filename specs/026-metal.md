@@ -25,7 +25,9 @@ A program picks one: `MetalContext::for_window(window, MetalConfig::default())` 
 - On Apple GPUs multisampled colour and depth are memoryless. On Intel and AMD they are private textures.
 
 ## Shaders
-The formulas come from `thrust-raster`. `dialect.metal` gives the GLSL names to Metal types, `*.maps.metal` read the textures, `main.metal` holds the entry points. `pipelines.rs` puts each group of shared functions into a struct, whose members stand for the globals of GLSL. All of it is one library, compiled at start, because the offline compiler is part of Xcode and not of every Mac. Function constants make the variants. `metal_compare` compares the pictures of both renderers.
+The formulas come from `thrust-raster`. `dialect.metal` gives the GLSL names to Metal types, `*.maps.metal` read the textures, `main.metal` holds the entry points. `source.rs` puts each group of shared functions into a struct, whose members stand for the globals of GLSL. The particles are a library of their own. Both are compiled at start, because the offline compiler is part of Xcode and not of every Mac. Function constants make the variants. `metal_compare` compares the pictures of both renderers.
+
+Two checks work on any computer. `tools/apple.sh` checks the Rust types for macOS. The test `every_library_has_valid_names_and_types` reads the shaders as C++ with clang, found beside the Android NDK or in the path, against the small `tests/metal/metal_stdlib`. It finds unknown names, wrong types and wrong numbers of components, but neither address spaces nor wrong pictures.
 
 ## Colour
 The layer is marked as sRGB. Without a mark macOS sends the values to the panel as they are, and the wide panels of Macs show them too saturated. OpenGL windows on macOS still do that.
@@ -56,7 +58,7 @@ On the built-in Intel UHD 630 the street takes 16.1 ms of GPU time, 21.1 ms with
 The Radeon changes its clock with load and heat: the same street took 2.9 ms of GPU time in one session and 5.3 ms in another. Compare two versions only in turns within one run. The OpenGL timer query on macOS can report more than the whole frame takes. With a locked screen macOS gives OpenGL without a window to the built-in GPU, which makes the comparison worthless.
 
 ## Not tested
-Apple GPUs, 120 Hz on iOS, a screen with another refresh rate than 60 Hz, moving a window between screens. What `thrust-gl` leaves out of a scene is left out here too (`022-opengl.md`).
+Particles with their shadows, lamps, trails and models, and everything since the baked light: the library did not compile from then on, until the check above found it. It has not run on a Mac again. Apple GPUs, 120 Hz on iOS, a screen with another refresh rate than 60 Hz, moving a window between screens. What `thrust-gl` leaves out of a scene is left out here too (`022-opengl.md`).
 
 ## Errors
 `metal.context`, `metal.shader`, `metal.memory`, `metal.call`, `metal.limit` (a texture format was asked for that the GPU lacks), `metal.picture`, `metal.surface`, and the shared `raster.scene`, `raster.memory`, `raster.limit` and `render.room`.
@@ -68,4 +70,5 @@ Run with `MTL_DEBUG_LAYER=1`, which turns on Metal's own validation.
 - `metal_compare` finds a mean difference below 1 of 255 to `thrust-gl`, over tiles of 16 pixels. Measured: 0.3 to 0.5.
 - The painters of both APIs differ by at most 1 of 255 in any pixel. Measured: 0. `metal_compare` checks this too.
 - `metal_moving` passes the checks of `moving`: memory is constant and frames allocate nothing.
+- `metal_embers` draws particles with the checks of `embers`.
 - `metal_window 3300` runs for a minute with constant memory.

@@ -1,12 +1,13 @@
 use crate::backend::OpenGl;
-use crate::device::{Attribute, Block, Buffer, Device, Format, Target, Unit};
+use crate::device::{Attribute, Block, Buffer, Device, Format, Program, Target, Unit};
 use crate::targets::Shadows;
 use crate::texture::Texture;
 use thrust_core::Result;
 use thrust_core::math::Mat4;
 use thrust_raster::Quality;
 use thrust_raster::backend::{
-    Batch, FAR_SHADE_SIDE, Frame, GroundVertex, INFLUENCE, KindData, Paint, Part, Pixels, Speck, Step, VERTEX,
+    Batch, FAR_SHADE_SIDE, Filter, Frame, GroundVertex, INFLUENCE, KindData, Paint, Part, Pixels, Speck,
+    Step, TextureLayout, VERTEX,
 };
 
 const SMALL: u32 = 4;
@@ -113,9 +114,35 @@ impl OpenGl {
         device.attribute(frame.vertices(), &vertex(2, 2, Format::Float, 16));
     }
 
-    pub(crate) fn throw_specks(&self, specks: &Buffer, kinds: &Buffer, count: u32) {
+    pub(crate) fn put_overlay(&mut self, picture: Option<([u32; 2], &[u8])>) -> Result<()> {
+        let Some((size, pixels)) = picture else {
+            if let Some(old) = self.overlay.take() {
+                self.device.delete_texture(old);
+            }
+            return Ok(());
+        };
+        if let Some(texture) = self.overlay.as_ref().filter(|texture| texture.size == size) {
+            let place = [0, 0, size[0] as usize, size[1] as usize];
+            return self.device.write_texture(texture, 0, place, pixels);
+        }
+        let layout = TextureLayout::plain(Pixels::Rgba8, size, Filter::Smooth, Some(pixels));
+        let texture = self.device.texture(layout)?;
+        if let Some(old) = self.overlay.replace(texture) {
+            self.device.delete_texture(old);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn throw_specks(
+        &self,
+        program: &Program,
+        specks: &Buffer,
+        kinds: &Buffer,
+        corners: i32,
+        count: u32,
+    ) {
         let device = &self.device;
-        device.use_program(&self.programs.speck);
+        device.use_program(program);
         device.bind_block(Block::Kinds, kinds, 0, size_of::<KindData>());
         for slot in 0..4 {
             let attribute = Attribute {
@@ -128,7 +155,7 @@ impl OpenGl {
             };
             device.attribute(specks, &attribute);
         }
-        device.draw_quads(count);
+        device.draw_strips(corners, count);
         device.without_attributes(0..6);
     }
 

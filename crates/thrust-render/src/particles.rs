@@ -12,6 +12,7 @@ const COPIES: usize = 2;
 const GROUP: u32 = 64;
 const PARTICLE_BYTES: u64 = 48;
 const NO_SHARE: u32 = u32::MAX;
+const NOBODY: u32 = 255;
 pub(crate) const MAX_PARTICLES: usize = 1 << 20;
 pub(crate) const MAX_KINDS: usize = 64;
 pub(crate) const MAX_BURSTS: usize = 256;
@@ -242,6 +243,10 @@ impl Particles {
                 "more than {MAX_BURSTS} bursts of particles in a frame"
             )));
         }
+        let glow = self
+            .extras
+            .glows
+            .join(&self.looks[burst.kind], burst, self.ring.clock);
         self.queued.push(BurstRecord {
             position: burst.position,
             radius: burst.radius,
@@ -255,10 +260,7 @@ impl Particles {
             capacity: self.ring.capacity,
             first_trail: 0,
             first_model: 0,
-            lamp: self
-                .extras
-                .glows
-                .join(&self.looks[burst.kind], burst, self.ring.clock),
+            lamp: glow.map_or(NOBODY, |slot| slot as u32),
             padding: 0,
         });
         Ok(())

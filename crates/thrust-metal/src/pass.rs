@@ -96,6 +96,22 @@ pub(crate) fn bind_frame(encoder: &Encoder, frame: &Frame<Metal>, sampler: &Samp
     fragment_texture(encoder, Unit::Cells, &frame.cells().raw);
 }
 
+pub(crate) fn throw_specks(encoder: &Encoder, pipeline: &Pipeline, pool: [&Buffer; 2], sizes: [usize; 2]) {
+    let [corners, count] = sizes;
+    encoder.setRenderPipelineState(pipeline);
+    for (buffer, slot) in pool.into_iter().zip([Slot::Vertices, Slot::Visible]) {
+        unsafe { encoder.setVertexBuffer_offset_atIndex(Some(&buffer.raw), 0, slot as usize) };
+    }
+    unsafe {
+        encoder.drawPrimitives_vertexStart_vertexCount_instanceCount(
+            MTLPrimitiveType::TriangleStrip,
+            0,
+            corners,
+            count,
+        );
+    }
+}
+
 pub(crate) fn bind_material(encoder: &Encoder, frame: &Frame<Metal>, step: Step, material: u32) {
     let (_, offset, _) = frame.surface(material);
     unsafe { encoder.setFragmentBufferOffset_atIndex(offset, Slot::Surface as usize) };
