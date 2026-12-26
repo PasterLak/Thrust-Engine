@@ -11,6 +11,7 @@ mod doll;
 mod driving;
 mod feeling;
 mod holding;
+mod joints;
 mod muscles;
 mod quiet;
 mod ragdoll;
@@ -26,6 +27,7 @@ pub use breaking::{BreakDesc, Piece, Seam};
 pub use doll::{BoneState, Doll, Sets};
 pub use driving::{Controls, VehicleDesc, WheelDesc, WheelState};
 pub use holding::{Contact, Surroundings};
+pub use joints::{JointDesc, JointKind, JointState, Motor};
 pub use muscles::Bone;
 pub use ragdoll::Ragdoll;
 pub use rope::{Hold, RopeDesc};
@@ -108,6 +110,7 @@ pub struct RigidBodies {
     softs: Vec<soft::Soft>,
     ropes: Vec<rope::Rope>,
     waters: Vec<water::Water>,
+    joints: joints::Joints,
 }
 
 impl Shape {
@@ -184,6 +187,7 @@ impl RigidBodies {
             softs: Vec::new(),
             ropes: Vec::new(),
             waters: Vec::new(),
+            joints: joints::Joints::default(),
         }
     }
 
@@ -316,7 +320,9 @@ impl RigidBodies {
             self.step_softs();
             self.step_ropes();
             self.step_waters();
+            self.run_joints();
             self.world.step();
+            self.strain_joints();
             self.feel_hits();
             self.sleep_on();
             for body in &mut self.bodies {

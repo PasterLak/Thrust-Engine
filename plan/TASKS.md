@@ -142,7 +142,7 @@ What other large engines have and this one lacks, in the planned order:
 - [ ] X.106 | 055 | Virtual geometry with several materials, copies that share memory, deforming models | Two copies take the memory of one
 - [ ] X.107 | 004 | Light from ReSTIR PT | Less error than today against the path tracer in the same time
 - [ ] X.108 | 038, 039 | FSR 4 and several generated frames | Measured on the cards at hand, other cards named as not tried
-- [ ] X.109 | 073 | Joints for games: hinge, slider, spring, ball, motors, limits, breaking | A door, a lever and a crane arm behave as computed by hand
+- [x] X.109 | 073 | Joints for games: hinge, slider, spring, ball, motors, limits, breaking | A door, a lever and a crane arm behave as computed by hand
 - [ ] X.110 | 008 | Large scenes: thousands of bodies on several cores | Measured with 1000, 5000 and 20000 bodies, the same result in each run
 - [ ] X.111 | 049 | Water that feels cloth and soft bodies, on several cores | Cloth floats and gets carried, faster than on one core
 - [ ] X.112 | 066 | Ropes that touch themselves and each other | A rope laid over another holds it
