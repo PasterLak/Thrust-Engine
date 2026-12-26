@@ -2,7 +2,6 @@
 #define THRUST_PARTICLE_DRAW
 #include "common.slang"
 
-static const uint PER_GROUP = 64;
 static const uint SHAPE_SOFT = 0;
 static const uint SHAPE_STREAK = 1;
 static const uint SHAPE_CHIP = 2;

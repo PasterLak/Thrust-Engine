@@ -1,5 +1,5 @@
 use super::Renderer;
-use super::drawn::sheet;
+use super::drawn::QUAD;
 #[cfg(all(feature = "dlss", windows))]
 use super::projection::view_matrices;
 use super::shaders::Shader;
@@ -11,9 +11,7 @@ use crate::soil::{self, Soil};
 use crate::sprites::Layer;
 use thrust_core::Result;
 use thrust_core::bytemuck::bytes_of;
-use thrust_gpu::{
-    BlasId, Commands, Dispatch, Drawing, Groups, ImageId, MeshDraw, Overlay, PipelineId, Raster,
-};
+use thrust_gpu::{BlasId, Commands, Dispatch, Drawing, Groups, ImageId, MeshDraw, PipelineId, Raster};
 
 #[derive(Clone, Copy)]
 pub(super) enum Work {
@@ -54,7 +52,7 @@ pub(super) enum Work {
         push: PushData,
         pipeline: PipelineId,
         screen: ImageId,
-        groups: [u32; 2],
+        vertices: u32,
     },
     Mips(ImageId),
     SeaMips,
@@ -168,31 +166,36 @@ impl Renderer {
                 Ok(())
             }
             Work::DrawParticles { push } => {
-                let (Some(pipeline), Some(scene)) = (self.pipelines.particles, &self.scene) else {
-                    return Ok(());
-                };
-                commands.draw_over(&Overlay {
+                commands.draw(&Drawing {
                     name,
+                    pipeline: self.pipelines.particles,
                     color: self.targets.frame.hdr,
                     size: data.size,
+                    clear: false,
                     push: bytes_of(push),
-                    pipeline,
-                    groups: sheet(scene.particles.groups()),
-                })
+                    vertices: data.particle_count * QUAD,
+                    instances: 1,
+                });
+                Ok(())
             }
             Work::DrawLines {
                 push,
                 pipeline,
                 screen,
-                groups,
-            } => commands.draw_over(&Overlay {
-                name,
-                color: *screen,
-                size: self.output,
-                push: bytes_of(push),
-                pipeline: *pipeline,
-                groups: *groups,
-            }),
+                vertices,
+            } => {
+                commands.draw(&Drawing {
+                    name,
+                    pipeline: *pipeline,
+                    color: *screen,
+                    size: self.output,
+                    clear: false,
+                    push: bytes_of(push),
+                    vertices: *vertices,
+                    instances: 1,
+                });
+                Ok(())
+            }
             Work::Mips(image) => {
                 commands.generate_mips(name, *image);
                 Ok(())

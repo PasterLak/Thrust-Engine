@@ -148,13 +148,13 @@ pub(super) const DRAWING: [(&str, Stage); 18] = [
     ("rut_fragment", Stage::Fragment),
     ("shadow_mesh", Stage::Mesh),
     ("shadow_fragment", Stage::Fragment),
-    ("particle_mesh", Stage::Mesh),
+    ("particle_vertex", Stage::Vertex),
     ("particle_fragment", Stage::Fragment),
     ("lamp_mesh", Stage::Mesh),
     ("lamp_fragment", Stage::Fragment),
-    ("line_mesh", Stage::Mesh),
+    ("line_vertex", Stage::Vertex),
     ("line_fragment", Stage::Fragment),
-    ("sheet_mesh", Stage::Mesh),
+    ("sheet_vertex", Stage::Vertex),
     ("sheet_fragment", Stage::Fragment),
 ];
 

@@ -12,7 +12,7 @@ Flat drawing over the finished picture on the GPU: sprites, simple shapes and te
 - `clip` cuts the marks after it to a box of output pixels.
 - `Renderer::load_picture` takes RGBA pixels and makes the smaller versions, `drop_picture` gives them back. Both are for loading, not for every frame.
 
-One mesh shader turns each mark of 64 bytes into a quad, one fragment shader covers all kinds. Marks need no sorting by picture. Colors are blended as they are written in the picture, so tints look like in a paint program. HDR output lifts them to paper white.
+One vertex shader turns each mark of 64 bytes into a quad, without vertex or index buffers, one fragment shader covers all kinds. Marks need no sorting by picture. Colors are blended as they are written in the picture, so tints look like in a paint program. HDR output lifts them to paper white.
 
 ## Letters
 The curves of a letter are read from the font at its first use and sent to the GPU once. The fragment shader adds up the exact area that the outline covers in each pixel, so there is no atlas, no size to choose and no blur. Curves are split finer the larger they are drawn. An outline around text uses the distance to the same curves.
@@ -21,11 +21,11 @@ The curves of a letter are read from the font at its first use and sent to the G
 ## Limits
 - 65 536 marks in a frame, more are ignored. The two buffers grow in powers of two up to 4 MB each.
 - 1 MB of curves, about 2500 letters. A full store is emptied for the next frame, and letters without a place are left out of one frame.
-- Needs mesh shaders. Without them, and in a headset, nothing is drawn. Signs in a headset are boards (`specs/024-boards.md`).
+- In a headset nothing is drawn. Signs in a headset are boards (`specs/024-boards.md`).
 - An unused sheet makes no pass, no buffer and no pipeline.
 
 ## Measured
-RTX 3060 Ti, 1280x720, example `sheet`: 10 000 turning sprites take 0.14 ms of GPU time, a page of 10 000 letters of 14 pixels 0.44 ms. Handing either over costs under 0.06 ms of CPU time in `render`, without the calls that fill the sheet.
+RTX 3060 Ti, 1280x720, example `sheet`: 10 000 turning sprites take 0.13 ms of GPU time, a page of 10 000 letters of 14 pixels 0.46 ms. Handing either over costs under 0.06 ms of CPU time in `render`, without the calls that fill the sheet.
 
 ## Acceptance
 `cargo run --release -p thrust-render --example sheet -- --validation` fails when

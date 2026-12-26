@@ -70,9 +70,9 @@ struct Shown {
 }
 
 impl Context {
-    pub fn new<W: SharedWindow>(window: Option<&W>, validation: bool, rays: bool) -> Result<Self> {
+    pub fn new<W: SharedWindow>(window: Option<&W>, validation: bool, wish: Wish) -> Result<Self> {
         let Some(window) = window else {
-            return Self::create(None, validation, rays, None);
+            return Self::create(None, validation, wish, None);
         };
         let display = window
             .display_handle()
@@ -85,17 +85,17 @@ impl Context {
             window: handle.as_raw(),
             owner: Box::new(window.clone()),
         };
-        Self::create(Some(shown), validation, rays, None)
+        Self::create(Some(shown), validation, wish, None)
     }
 
     pub fn hosted(validation: bool, host: &mut dyn DeviceHost) -> Result<Self> {
-        Self::create(None, validation, true, Some(host))
+        Self::create(None, validation, Wish::ALL, Some(host))
     }
 
     fn create(
         shown: Option<Shown>,
         validation: bool,
-        rays: bool,
+        wish: Wish,
         mut host: Option<&mut dyn DeviceHost>,
     ) -> Result<Self> {
         let entry = unsafe { ash::Entry::load() }.map_err(Error::wrap("gpu.loader", "Vulkan loader"))?;
@@ -125,8 +125,8 @@ impl Context {
             Some(host) => named_device(&instance, &surface_loader, *host)?,
             None => select_device(&instance, &surface_loader, surface)?,
         };
-        let rays = rays && has_ray_query(&instance, physical)?;
-        let meshes = has_mesh_shaders(&instance, physical)?;
+        let rays = wish.rays && has_ray_query(&instance, physical)?;
+        let meshes = wish.meshes && has_mesh_shaders(&instance, physical)?;
         let pages = has_pages(&instance, physical, family);
         extras.examine(&instance, physical, vendor_extensions(&instance, physical)?)?;
         let shows = surface != vk::SurfaceKHR::null();
@@ -329,6 +329,19 @@ fn vendor_extensions(
 #[cfg(not(all(feature = "dlss", windows)))]
 fn vendor_extensions(_: &ash::Instance, _: vk::PhysicalDevice) -> Result<&'static [&'static CStr]> {
     Ok(&[])
+}
+
+#[derive(Clone, Copy)]
+pub struct Wish {
+    pub rays: bool,
+    pub meshes: bool,
+}
+
+impl Wish {
+    pub const ALL: Self = Self {
+        rays: true,
+        meshes: true,
+    };
 }
 
 #[derive(Clone, Copy)]

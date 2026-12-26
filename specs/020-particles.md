@@ -9,16 +9,16 @@ Sparks, debris, magic, dust and tracers in large numbers, simulated and drawn on
 - The pool is a ring. The CPU knows the place of every burst, so there is no counter to read back. When the ring is full the oldest particles are replaced. When the last one has died the ring starts over and all passes stop.
 - Impact is found with a short ray through the scene, so particles hit moving and added meshes too: `Pass`, `Vanish`, `Stick`, `Bounce(share of speed kept)`.
 - Particles with opacity take sun, sky and lamps where they are, refreshed every fourth frame. Glow is added on top and needs no light.
-- They are drawn by a mesh shader over the composed picture at internal resolution, before upscaling. Covered pixels tell the temporal filter to forget their history, so there are no trails.
+- They are drawn by a vertex shader over the composed picture at internal resolution, before upscaling. Covered pixels tell the temporal filter to forget their history, so there are no trails.
 
 ## Errors
 `render.room` for more kinds, capacity or bursts than allowed (256 bursts a frame), `render.unknown` for a kind that does not exist.
 
 ## Limits
+- One vertex shader for every card. 100 000 particles take 0.165 ms to draw on an RTX 3060 Ti, a mesh shader took 0.122 ms.
 - Not sorted. Glowing particles do not need it, overlapping opaque ones may show in the wrong order.
 - Only glowing particles are mirrored, and only in water. Not visible in the path tracer, no shadows, no light of their own. Use a lamp (019) for a flash.
 - A resting particle does not follow the object it lies on.
-- Needs mesh shaders. Without them bursts are accepted and nothing is drawn.
 
 ## Cost
 RTX 3060 Ti, 1280x720, 100 000 alive and 1000 new each frame: 0.14 ms of GPU time for sparks and 0.17 ms for lit chips, both bouncing. No passes and no cost with an empty pool.

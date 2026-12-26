@@ -268,9 +268,7 @@ impl Renderer {
             interior: InteriorData::zeroed(),
             paths: self.paths.settings.data(),
         };
-        if self.pipelines.particles.is_some() {
-            scene.particles.fill(gpu, &mut data)?;
-        }
+        scene.particles.fill(gpu, &mut data)?;
         if let Some(ripples) = &self.ripples {
             ripples.apply(gpu, &mut data)?;
         }

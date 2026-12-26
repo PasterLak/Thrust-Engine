@@ -62,7 +62,7 @@ pub(super) struct Pipelines {
     pub clusters: Option<[PipelineId; 2]>,
     pub shadows: Option<[PipelineId; 2]>,
     pub lamps: Option<[PipelineId; 2]>,
-    pub particles: Option<PipelineId>,
+    pub particles: PipelineId,
     flat: [FlatPipeline; 2],
     quads: [PipelineId; 2],
     pub sprites: [PipelineId; 2],
@@ -95,7 +95,6 @@ fn drawing<'a>(codes: &'a [Vec<u32>], constants: &'a [u32]) -> MeshPipeline<'a> 
         mesh: &codes[0],
         fragment: &codes[1],
         color: Some(Format::R32Uint),
-        keeps_alpha: false,
         depth: Some(Format::Depth32Float),
         constants,
     }
@@ -120,13 +119,10 @@ fn shining<'a>(codes: &'a [Vec<u32>], constants: &'a [u32]) -> MeshPipeline<'a> 
     }
 }
 
-fn floating<'a>(codes: &'a [Vec<u32>], constants: &'a [u32]) -> MeshPipeline<'a> {
-    MeshPipeline {
-        mesh: &codes[PARTICLES],
-        fragment: &codes[PARTICLES + 1],
-        color: Some(Format::Rgba16Float),
-        depth: None,
-        ..drawing(codes, constants)
+fn floating<'a>(codes: &'a [Vec<u32>], constants: &'a [u32]) -> DrawPipeline<'a> {
+    DrawPipeline {
+        constants,
+        ..covering(codes, PARTICLES, Format::Rgba16Float, Blend::Cover)
     }
 }
 
@@ -136,6 +132,7 @@ fn covering(codes: &[Vec<u32>], first: usize, color: Format, blend: Blend) -> Dr
         fragment: &codes[first + 1],
         color,
         blend,
+        constants: &[],
     }
 }
 
@@ -144,13 +141,12 @@ pub(super) fn keep_pipelines(gpu: &mut Gpu) {
 }
 
 impl FlatPipeline {
-    fn desc<'a>(&'a self, color: Format, constants: &'a [u32]) -> MeshPipeline<'a> {
-        MeshPipeline {
-            mesh: &self.codes[0],
+    fn desc<'a>(&'a self, color: Format, constants: &'a [u32]) -> DrawPipeline<'a> {
+        DrawPipeline {
+            vertex: &self.codes[0],
             fragment: &self.codes[1],
-            color: Some(color),
-            keeps_alpha: true,
-            depth: None,
+            color,
+            blend: Blend::Over,
             constants,
         }
     }
@@ -167,10 +163,10 @@ impl Pipelines {
         let id = match flat.made {
             Some((_, made)) if made == color => return Ok(()),
             Some((id, _)) => {
-                gpu.replace_mesh_pipeline(id, &desc)?;
+                gpu.replace_draw_pipeline(id, &desc)?;
                 id
             }
-            None => gpu.create_mesh_pipeline(&desc)?,
+            None => gpu.create_draw_pipeline(&desc)?,
         };
         flat.made = Some((id, color));
         keep_pipelines(gpu);
@@ -254,11 +250,7 @@ impl Pipelines {
         let clusters = pair(drawing, true)?;
         let shadows = pair(casting, place != Place::Rooms)?;
         let lamps = pair(shining, place == Place::Rooms)?;
-        let particles = if supported {
-            Some(gpu.create_mesh_pipeline(&floating(&codes, &constants[..2]))?)
-        } else {
-            None
-        };
+        let particles = gpu.create_draw_pipeline(&floating(&codes, &constants[..2]))?;
         let mut cover =
             |first, color, blend| gpu.create_draw_pipeline(&covering(&codes, first, color, blend));
         let mut quad = |color| cover(QUADS, color, Blend::Over);
@@ -348,12 +340,10 @@ impl Pipelines {
     fn replace_drawing(&self, gpu: &mut Gpu, codes: &[Vec<u32>]) -> Result<()> {
         for flat in &self.flat {
             if let Some((id, color)) = flat.made {
-                gpu.replace_mesh_pipeline(id, &flat.desc(color, &self.constants[..2]))?;
+                gpu.replace_draw_pipeline(id, &flat.desc(color, &self.constants[..2]))?;
             }
         }
-        if let Some(id) = self.particles {
-            gpu.replace_mesh_pipeline(id, &floating(codes, &self.constants[..2]))?;
-        }
+        gpu.replace_draw_pipeline(self.particles, &floating(codes, &self.constants[..2]))?;
         let pairs = [
             (self.clusters, drawing as Recipe),
             (self.shadows, casting),

@@ -1,4 +1,4 @@
-# 070 Stills
+# 074 Stills
 
 ## Goal
 Pictures and film frames where quality matters and time does not, from the same scenes, materials and cameras as the real-time picture. A game, a tool or a script asks for one call and gets a finished picture.

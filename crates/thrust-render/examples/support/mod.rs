@@ -49,7 +49,12 @@ impl Stage {
         std::fs::create_dir_all(&folder).map_err(Error::wrap("example.cache", folder.display()))?;
         let store = Arc::new(AssetStore::folder(&folder, &folder));
         let validation = std::env::args().any(|argument| argument == "--validation");
-        let mut gpu = Gpu::new(GpuConfig { validation }, None::<&thrust_platform::Window>)?;
+        let window = None::<&thrust_platform::Window>;
+        let mut gpu = if std::env::args().any(|argument| argument == "meshless") {
+            Gpu::without_mesh_shaders(GpuConfig { validation }, window)?
+        } else {
+            Gpu::new(GpuConfig { validation }, window)?
+        };
         let config = RendererConfig {
             output: SIZE,
             target_milliseconds: 100.0,
