@@ -102,18 +102,18 @@ impl Sprites {
             ));
         }
         let (mips, chain) = with_mips(side, desc.noise);
-        let mut uploader = gpu.uploader()?;
-        let noise = uploader.image(
-            gpu,
-            ImageDesc {
-                width: desc.noise_side,
-                height: desc.noise_side,
-                mips,
-                format: Format::Rgba8Unorm,
-            },
-            &chain,
-        )?;
-        uploader.finish(gpu)?;
+        let noise = gpu.upload(|gpu, uploader| {
+            uploader.image(
+                gpu,
+                ImageDesc {
+                    width: desc.noise_side,
+                    height: desc.noise_side,
+                    mips,
+                    format: Format::Rgba8Unorm,
+                },
+                &chain,
+            )
+        })?;
         let bytes = HEADER + (desc.limit * size_of::<WorldSprite>()) as u64;
         Ok(Self {
             scope: Scope::default(),

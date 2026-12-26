@@ -6,6 +6,7 @@ use crate::dresses::Dresses;
 use crate::loading::{STALE_FRAMES, Scene};
 use crate::materials::check_layers;
 use crate::place::Place;
+use crate::references::check_references;
 use crate::ripples::Ripples;
 use crate::scene::{MaterialFlags, SceneDesc, SceneStats};
 use crate::shroud::{Shroud, ShroudDesc};
@@ -42,6 +43,7 @@ impl Renderer {
                 format!("the scene needs {needs:?}, more than the renderer was prepared for"),
             ));
         }
+        check_references(desc)?;
         check_layers(&desc.materials)?;
         self.unload_scene(gpu)?;
         let place = if self.rooms.is_some() {

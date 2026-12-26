@@ -148,70 +148,64 @@ impl Scene {
         } else {
             vec![Vec::new(); desc.meshes.len()]
         };
-        let mut uploader = gpu.uploader()?;
-        let mut materials = desc.materials.clone();
-        if desc.ground_patches > 0 {
-            materials.push(Material {
-                flags: MaterialFlags::SOIL,
-                ..Material::default()
-            });
-        }
-        let textures = TextureStreamer::new(
-            gpu,
-            &mut uploader,
-            &materials,
-            store,
-            desc.room.materials,
-            STAGING_BYTES[usize::from(desc.fine_textures)],
-            desc.page_megabytes,
-        )?;
-        let mut geometry = Geometry::default();
-        geometry.clusters.sifts_glass = !gpu.caps().rays;
-        let mut first_records = Vec::with_capacity(desc.meshes.len());
-        for (index, (mesh, clusters)) in desc.meshes.iter().zip(&clusters).enumerate() {
-            let first = geometry.records.len() as u32;
-            first_records.push(first);
-            let reach = desc.reaches.get(index).copied().unwrap_or(0.0);
-            let bends = mesh.flexible.then_some(reach);
-            geometry
-                .clusters
-                .add(mesh, &desc.materials, clusters, first, bends);
-            geometry.upload(gpu, &mut uploader, index, mesh, &desc.materials, clusters)?;
-        }
-        drop(clusters);
-        let mut cast = Cast::default();
         let guises = desc
             .guises
             .iter()
             .flat_map(|room| repeat_n(room.mesh, room.count));
-        let worn = desc.instances.iter().map(|instance| instance.mesh);
-        for (index, mesh) in worn.chain(guises.clone()).enumerate() {
-            let Some(skin) = skins.get(&mesh) else {
-                if index < desc.instances.len() {
-                    continue;
-                }
-                return Err(Error::new(
-                    "render.skin",
-                    format!("a guise needs a skin for mesh {mesh}"),
-                ));
-            };
-            let source = (first_records[mesh], &geometry.parts[mesh][..]);
-            let first = cast.add(
-                gpu,
-                &mut uploader,
-                desc,
-                [index, *skin],
-                &mut geometry.records,
-                source,
-            )?;
-            let list = &mut geometry.clusters;
-            if gpu.caps().rays {
-                list.add(&desc.meshes[mesh], &desc.materials, &[], first, Some(0.0));
-            } else {
-                list.wear(first_records[mesh], first);
+        let (textures, mut geometry, first_records, cast) = gpu.upload(|gpu, uploader| {
+            let mut materials = desc.materials.clone();
+            if desc.ground_patches > 0 {
+                materials.push(Material {
+                    flags: MaterialFlags::SOIL,
+                    ..Material::default()
+                });
             }
-        }
-        uploader.finish(gpu)?;
+            let textures = TextureStreamer::new(
+                gpu,
+                uploader,
+                &materials,
+                store,
+                desc.room.materials,
+                STAGING_BYTES[usize::from(desc.fine_textures)],
+                desc.page_megabytes,
+            )?;
+            let mut geometry = Geometry::default();
+            geometry.clusters.sifts_glass = !gpu.caps().rays;
+            let mut first_records = Vec::with_capacity(desc.meshes.len());
+            for (index, (mesh, clusters)) in desc.meshes.iter().zip(&clusters).enumerate() {
+                let first = geometry.records.len() as u32;
+                first_records.push(first);
+                let reach = desc.reaches.get(index).copied().unwrap_or(0.0);
+                let bends = mesh.flexible.then_some(reach);
+                geometry
+                    .clusters
+                    .add(mesh, &desc.materials, clusters, first, bends);
+                geometry.upload(gpu, uploader, index, mesh, &desc.materials, clusters)?;
+            }
+            drop(clusters);
+            let mut cast = Cast::default();
+            let worn = desc.instances.iter().map(|instance| instance.mesh);
+            for (index, mesh) in worn.chain(guises.clone()).enumerate() {
+                let Some(skin) = skins.get(&mesh) else {
+                    if index < desc.instances.len() {
+                        continue;
+                    }
+                    return Err(Error::new(
+                        "render.skin",
+                        format!("a guise needs a skin for mesh {mesh}"),
+                    ));
+                };
+                let source = (first_records[mesh], &geometry.parts[mesh][..]);
+                let first = cast.add(gpu, uploader, desc, [index, *skin], &mut geometry.records, source)?;
+                let list = &mut geometry.clusters;
+                if gpu.caps().rays {
+                    list.add(&desc.meshes[mesh], &desc.materials, &[], first, Some(0.0));
+                } else {
+                    list.wear(first_records[mesh], first);
+                }
+            }
+            Ok((textures, geometry, first_records, cast))
+        })?;
         let blases = geometry.build(gpu, &desc.meshes, |mesh| skins.contains_key(&mesh))?;
         let actors = cast.finish(gpu, desc)?;
         let still = desc.instances.len();

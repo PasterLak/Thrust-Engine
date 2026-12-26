@@ -135,18 +135,18 @@ impl Quads {
             return Err(Error::new("render.quads", "the limit and the sheet need a size"));
         }
         let [width, height] = desc.atlas;
-        let mut uploader = gpu.uploader()?;
-        let atlas = uploader.image(
-            gpu,
-            ImageDesc {
-                width,
-                height,
-                mips: 1,
-                format: Format::Rgba8Unorm,
-            },
-            desc.pixels,
-        )?;
-        uploader.finish(gpu)?;
+        let atlas = gpu.upload(|gpu, uploader| {
+            uploader.image(
+                gpu,
+                ImageDesc {
+                    width,
+                    height,
+                    mips: 1,
+                    format: Format::Rgba8Unorm,
+                },
+                desc.pixels,
+            )
+        })?;
         let texels = desc.sheet[0] as usize * desc.sheet[1] as usize;
         let bytes = (desc.limit * size_of::<Quad>()) as u64;
         let mut upload = |bytes| gpu.create_buffer(bytes, BufferKind::Shared);

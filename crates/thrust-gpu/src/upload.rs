@@ -47,12 +47,12 @@ impl Gpu {
         let staging = Buffer::transient(&self.context, &mut self.memory, size, BufferKind::Upload)?;
         unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), staging.slice.mapped, bytes.len()) };
         let raw = self.buffer(target)?.raw;
-        self.submit_once(|device, commands| {
+        let copied = self.submit_once(|device, commands| {
             let copy = [vk::BufferCopy::default().size(size)];
             unsafe { device.cmd_copy_buffer(commands, staging.raw, raw, &copy) };
-        })?;
+        });
         staging.destroy(&self.context, &mut self.memory);
-        Ok(target)
+        copied.map(|()| target)
     }
 
     pub fn copy_buffer(&mut self, source: BufferId, target: BufferId, bytes: u64) -> Result<()> {
@@ -96,7 +96,21 @@ impl Gpu {
         let slot = self.stream.vacant_slot();
         self.add_image(image, slot)
     }
-    pub fn uploader(&mut self) -> Result<Uploader> {
+
+    pub fn upload<T>(&mut self, fill: impl FnOnce(&mut Self, &mut Uploader) -> Result<T>) -> Result<T> {
+        let mut uploader = self.uploader()?;
+        let filled = fill(self, &mut uploader);
+        let sent = match &filled {
+            Ok(_) => uploader.submit(self),
+            Err(_) => Ok(()),
+        };
+        let idle = self.wait_idle();
+        uploader.release(self);
+        let filled = filled?;
+        sent.and(idle).map(|()| filled)
+    }
+
+    fn uploader(&mut self) -> Result<Uploader> {
         let mut stage = || -> Result<Stage> {
             let size = STAGE_BYTES as u64;
             let buffer = Buffer::transient(&self.context, &mut self.memory, size, BufferKind::Upload)?;
@@ -277,9 +291,7 @@ impl Uploader {
         Ok(id)
     }
 
-    pub fn finish(mut self, gpu: &mut Gpu) -> Result<()> {
-        self.submit(gpu)?;
-        gpu.wait_idle()?;
+    fn release(self, gpu: &mut Gpu) {
         for stage in &self.stages {
             unsafe {
                 let device = &gpu.context.device;
@@ -288,7 +300,6 @@ impl Uploader {
             }
             stage.buffer.destroy(&gpu.context, &mut gpu.memory);
         }
-        Ok(())
     }
 
     fn write(&mut self, bytes: &[u8]) -> u64 {

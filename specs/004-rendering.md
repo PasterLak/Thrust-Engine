@@ -140,6 +140,7 @@ Instanced quads in the world for shots, fire, smoke and marks on the ground. `se
 - `.cache/shaders` keeps the newest 24 results of each shader.
 - A prepared renderer compiles the window and path tracing passes when a scene or setting first needs them.
 - `Gpu::load_pipeline_cache` and `keep_pipelines` keep the compiled pipelines in one file, 4 MB for Empire. A damaged file or one of another driver is ignored.
+- `load_scene` refuses wrong mesh, material and vertex numbers and places that are not finite with `render.scene`, before the card sees them. After any refusal nothing stays on the card and the next scene loads (example `refused`).
 - `load_scene` frees the scene before it. Everything made inside `Gpu::scoped` belongs to one `Scope` and is released together (018).
 - `Gpu::set_pacing`: `Latest` (default), `Steady` waits for the display, `Immediate` may tear.
 - `Renderer::roll` tilts the camera, `flash` brightens the picture for a moment.

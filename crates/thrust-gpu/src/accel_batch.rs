@@ -68,16 +68,27 @@ impl Gpu {
             queries: unsafe { context.device.create_query_pool(&info, None) }
                 .map_err(failed("create query pool"))?,
         };
-        let mut start = 0;
-        while start < jobs.len() {
-            let end = group_end(&jobs, start, storage);
-            self.build_group(&jobs[start..end], &arena)?;
-            start = end;
-        }
+        let built = self.build_groups(&jobs, &arena);
         unsafe { self.context.device.destroy_query_pool(arena.queries, None) };
         arena.storage.destroy(&self.context, &mut self.memory);
         arena.scratch.destroy(&self.context, &mut self.memory);
+        built?;
         Ok((first..self.accels.len() as u32).map(BlasId).collect())
+    }
+
+    fn build_groups(&mut self, jobs: &[Job], arena: &Arena) -> Result<()> {
+        let mut start = 0;
+        while start < jobs.len() {
+            let end = group_end(jobs, start, arena.storage.size);
+            let mut raws = Vec::with_capacity(end - start);
+            let built = self.build_group(&jobs[start..end], arena, &mut raws);
+            for raw in raws {
+                unsafe { self.context.accel.destroy_acceleration_structure(raw, None) };
+            }
+            built?;
+            start = end;
+        }
+        Ok(())
     }
 
     fn measure(&self, parts: &[BlasGeometry], alignment: u64) -> Result<Job> {
@@ -101,9 +112,13 @@ impl Gpu {
         })
     }
 
-    fn build_group(&mut self, jobs: &[Job], arena: &Arena) -> Result<()> {
+    fn build_group(
+        &mut self,
+        jobs: &[Job],
+        arena: &Arena,
+        raws: &mut Vec<vk::AccelerationStructureKHR>,
+    ) -> Result<()> {
         let mut offset = 0;
-        let mut raws = Vec::with_capacity(jobs.len());
         for job in jobs {
             let size = job.storage;
             raws.push(create_structure(
@@ -117,7 +132,7 @@ impl Gpu {
         }
         let count = jobs.len() as u32;
         unsafe { self.context.device.reset_query_pool(arena.queries, 0, count) };
-        self.submit_once(|device, commands| self.record_builds(device, commands, jobs, &raws, arena))?;
+        self.submit_once(|device, commands| self.record_builds(device, commands, jobs, raws, arena))?;
         let mut sizes = vec![0u64; jobs.len()];
         let wait = vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT;
         unsafe {
@@ -126,15 +141,17 @@ impl Gpu {
                 .get_query_pool_results(arena.queries, 0, &mut sizes, wait)
         }
         .map_err(failed("read compacted size"))?;
-        let compact = sizes
-            .iter()
-            .map(|size| Accel::new(&self.context, &mut self.memory, BLAS, *size))
-            .collect::<Result<Vec<_>>>()?;
+        let mut compact = Vec::with_capacity(sizes.len());
+        for size in sizes {
+            let accel = Accel::new(&self.context, &mut self.memory, BLAS, size)?;
+            compact.push(accel.raw);
+            self.add_shape(accel, None);
+        }
         self.submit_once(|_, commands| {
             for (source, target) in raws.iter().zip(&compact) {
                 let copy = vk::CopyAccelerationStructureInfoKHR::default()
                     .src(*source)
-                    .dst(target.raw)
+                    .dst(*target)
                     .mode(vk::CopyAccelerationStructureModeKHR::COMPACT);
                 unsafe {
                     self.context
@@ -142,14 +159,7 @@ impl Gpu {
                         .cmd_copy_acceleration_structure(commands, &copy);
                 }
             }
-        })?;
-        for raw in raws {
-            unsafe { self.context.accel.destroy_acceleration_structure(raw, None) };
-        }
-        for accel in compact {
-            self.add_shape(accel, None);
-        }
-        Ok(())
+        })
     }
 
     fn record_builds(

@@ -224,7 +224,7 @@ impl Gpu {
         unsafe {
             std::ptr::copy_nonoverlapping(source.data.as_ptr(), staging.slice.mapped, source.data.len())
         };
-        self.submit_once(|device, commands| {
+        let copied = self.submit_once(|device, commands| {
             prepare_images(device, commands, image);
             let mut offset = 0;
             for mip in source.kept..image.desc.mips {
@@ -241,9 +241,9 @@ impl Gpu {
                 unsafe { device.cmd_copy_buffer_to_image(commands, staging.raw, image.raw, general, &copy) };
                 offset += image.desc.format.mip_bytes(width, height) as u64;
             }
-        })?;
+        });
         staging.destroy(&self.context, &mut self.memory);
-        Ok(())
+        copied
     }
 
     pub(crate) fn take_bound(&mut self) -> Option<vk::Semaphore> {

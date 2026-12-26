@@ -25,6 +25,7 @@ mod pen;
 mod place;
 mod placement;
 mod quads;
+mod references;
 mod renderer;
 mod residency;
 mod resolution;
