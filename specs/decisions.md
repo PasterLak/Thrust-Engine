@@ -105,3 +105,4 @@ Format: choice, reason, cost, and what would reverse it. Versions were checked o
 | Q4 | Minimum GPU for shipped projects | M4 | Any Vulkan 1.3 GPU for raster, RTX class for ray tracing |
 | Q5 | Large worlds: 64-bit positions or origin shifting | Answered | Cells of whole numbers and a shifting origin, `031-large-worlds.md` |
 | Q7 | Official DLSS 5 path on RTX 50 hardware | Access to such a GPU | The signed library is prepared but untested |
+| Q8 | `thrust-render` on Metal. The branch `metal-traced` has a backend of `thrust-gpu` for the interface of 2026-12 without vertex pipelines, tiles, boxes, moving shapes and paged images | A Mac at hand while it is written | Stay with `thrust-metal`. `slangc` of the pinned SDK crashes on Metal output, 2026.24.2 translates 57 of 79 shaders |

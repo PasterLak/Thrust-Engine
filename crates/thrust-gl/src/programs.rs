@@ -200,12 +200,15 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
     let speck = painted(&[shaders::SHADE, shaders::EMBER]);
     let veil = painted(&[shaders::VEIL]);
     let overlay = painted(&[]);
+    let board = painted(&[shaders::BOARD]);
+    let paint = [&solid[..solid.len() - 1], &[shaders::PAINT, FRAGMENT]].concat();
     let depth = painted(&[shaders::CUTOUT]);
     let water = painted(&[shaders::SHADE, shaders::LIGHT, shaders::WATER]);
     let sky = painted(&[
         shaders::SHADE,
         shaders::STUDIO,
         GLOBES,
+        shaders::SPACE,
         shaders::GLOBES,
         shaders::SKY,
     ]);
@@ -214,6 +217,7 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
         shaders::STUDIO,
         shaders::LIGHT,
         GLOBES,
+        shaders::SPACE,
         shaders::GLOBES,
         shaders::GROUND,
     ]);
@@ -261,7 +265,7 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
         embedded,
         &plain("BOARD"),
         &[BOARD_VERTEX],
-        &overlay,
+        &board,
     ));
     let cloud = [DIALECT, shaders::BLOCKS, SPLAT_VERTEX];
     output.push(source(
@@ -273,7 +277,7 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
     ));
     output.push(source("tint".into(), embedded, &plain("TINT"), &mesh, &glass));
     output.push(source("glass".into(), embedded, &plain("CLEAR"), &mesh, &glass));
-    output.push(source("paint".into(), embedded, &plain("PAINT"), &mesh, &solid));
+    output.push(source("paint".into(), embedded, &plain("PAINT"), &mesh, &paint));
     let flying = [
         DIALECT,
         shaders::BLOCKS,
@@ -294,6 +298,7 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
         shaders::NOISE,
         PLACE_MAPS,
         shaders::PLACE,
+        shaders::PATCH,
         GROUND_VERTEX,
     ];
     output.push(source(

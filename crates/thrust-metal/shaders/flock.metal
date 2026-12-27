@@ -33,31 +33,23 @@ static FlockOut shownSpot(Flock::Spot spot, float4 position) {
     return out;
 }
 
-static float4 seenSpot(constant Frame& frame, float3 world) {
-    float4 position = frame.viewProjection * float4(world, 1.0);
-    position.z = NEAR * (FAR - position.w) / (FAR - NEAR);
-    return position;
-}
-
 vertex FlockOut speck_vertex(FlockIn in, uint vertexId [[vertex_id]], uint instanceId [[instance_id]]) {
     Flock flock = {in.frame, in.swarm};
     Flock::Spot spot = flock.speckSpot(thrownSpeck(in.specks, instanceId), int(vertexId), false);
-    return shownSpot(spot, seenSpot(in.frame, spot.world));
+    return shownSpot(spot, seen(in.frame, spot.world));
 }
 
 vertex FlockOut trail_vertex(FlockIn in, uint vertexId [[vertex_id]], uint instanceId [[instance_id]]) {
     Flock flock = {in.frame, in.swarm};
     Flock::Spot spot = flock.trailSpot(thrownSpeck(in.specks, instanceId), int(vertexId));
-    return shownSpot(spot, seenSpot(in.frame, spot.world));
+    return shownSpot(spot, seen(in.frame, spot.world));
 }
 
-vertex FlockOut speck_shadow_vertex(FlockIn in, constant uint& cascade [[buffer(5)]], uint vertexId [[vertex_id]],
+vertex FlockOut speck_shadow_vertex(FlockIn in, constant Lens& lens [[buffer(5)]], uint vertexId [[vertex_id]],
                                     uint instanceId [[instance_id]]) {
     Flock flock = {in.frame, in.swarm};
     Flock::Spot spot = flock.speckSpot(thrownSpeck(in.specks, instanceId), int(vertexId), true);
-    float4 position = in.frame.cascades[cascade] * float4(spot.world, 1.0);
-    position.z = (position.z + position.w) * 0.5;
-    return shownSpot(spot, position);
+    return shownSpot(spot, shadowed(in.frame, lens, spot.world));
 }
 
 fragment float4 speck_fragment(FlockOut in [[stage_in]], constant Frame& frame [[buffer(0)]], texture2d<float> sky [[texture(3)]]) {

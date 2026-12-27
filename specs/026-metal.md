@@ -19,7 +19,8 @@ A program picks one: `MetalContext::for_window(window, MetalConfig::default())` 
 - At most two earlier frames are in flight. `begin_frame` waits for the third.
 - Buffers written every frame are shared and have one copy per frame in flight. All others are private and change through blits from staging chunks, which are used again when their frame is done. A blit has to be a multiple of 4 bytes, so 16 bit indices are filled up to whole words.
 - The depth pass before the lit pass is skipped on Apple GPUs, which hide covered pixels themselves. On Intel and AMD both draws need the same depth to the last bit: the position is `invariant` and the library is compiled with `preserveInvariance`.
-- Reversed depth in the lit pass, ordinary depth in the shadows.
+- Reversed depth in the lit pass, ordinary depth in the shadows. The lens of the far ground is turned round on the CPU, the near one in the shader like all meshes.
+- Metal cannot clear depth inside a pass. Between far ground and scene a triangle over the whole picture writes the farthest depth and no colour.
 - Vertices are pulled by index from buffers. Base vertex and base instance replace the attribute offsets of OpenGL.
 - On iOS the layer lies above that of the view and is always in step with the screen. BC textures are not used there.
 - On Apple GPUs multisampled colour and depth are memoryless. On Intel and AMD they are private textures.
@@ -57,8 +58,11 @@ On the built-in Intel UHD 630 the street takes 16.1 ms of GPU time, 21.1 ms with
 
 The Radeon changes its clock with load and heat: the same street took 2.9 ms of GPU time in one session and 5.3 ms in another. Compare two versions only in turns within one run. The OpenGL timer query on macOS can report more than the whole frame takes. With a locked screen macOS gives OpenGL without a window to the built-in GPU, which makes the comparison worthless.
 
+## Not there
+Ambient occlusion, soft shadows, light shafts, motion blur, contrast and saturation, splats, films on boards, own surface shaders, both eyes of a headset, and shadows thrown by the ground of a planet. `Limits` says so where a call depends on it, the others draw nothing.
+
 ## Not tested
-Particles with their shadows, lamps, trails and models, and everything since the baked light: the library did not compile from then on, until the check above found it. It has not run on a Mac again. Apple GPUs, 120 Hz on iOS, a screen with another refresh rate than 60 Hz, moving a window between screens. What `thrust-gl` leaves out of a scene is left out here too (`022-opengl.md`).
+Decals, glass, lamp shadows, reflections, mirrors, roofs, the studio, boards, the overlay, planets and their ground come from the branch `metal-traced`, whose `metal_compare` measured 0.0 to 0.5, but up to 7.4 for planets and near ground on an Intel UHD 630, where `hash21` rounds differently. They were then joined with newer shared shaders, and since then only names and types were checked, never a picture. Particles with their shadows, lamps, trails and models, and baked light, have never run on a Mac. Apple GPUs, 120 Hz on iOS, a screen with another refresh rate than 60 Hz, moving a window between screens. What `thrust-gl` leaves out of a scene is left out here too (`022-opengl.md`).
 
 ## Errors
 `metal.context`, `metal.shader`, `metal.memory`, `metal.call`, `metal.limit` (a texture format was asked for that the GPU lacks), `metal.picture`, `metal.surface`, and the shared `raster.scene`, `raster.memory`, `raster.limit` and `render.room`.
@@ -71,4 +75,18 @@ Run with `MTL_DEBUG_LAYER=1`, which turns on Metal's own validation.
 - The painters of both APIs differ by at most 1 of 255 in any pixel. Measured: 0. `metal_compare` checks this too.
 - `metal_moving` passes the checks of `moving`: memory is constant and frames allocate nothing.
 - `metal_embers` draws particles with the checks of `embers`.
+- `metal_effects` passes the checks of `effects`: each effect changes the picture, 300 frames allocate nothing.
+- `metal_worlds` passes the checks of `solar_system`, `landing` and `shifting` (`--planets`, `--landing`, `--shifting` run one).
 - `metal_window 3300` runs for a minute with constant memory.
+
+## To run on a Mac
+None of this has run since the join. Each line starts with `MTL_DEBUG_LAYER=1 cargo run --release -p thrust-metal --example`.
+
+| Example | Shows |
+|---|---|
+| `metal_village` | Four pictures in `.cache/metal-village`, `errors and debug messages: 0` |
+| `metal_embers` | Its checks pass, no heap allocations, 0 messages |
+| `metal_effects` | Five lines `no-..: mean difference` of at least 0.05, `heap allocations in 300 frames: 0`, 0 messages |
+| `metal_worlds` | Sizes of planets within 1.5 pixels, `largest change between two frames` below 6, shifts below 0.15, 0 messages |
+| `metal_compare` | Every line below 1.00 of 255. It also compares effects, overlay, roofs, studio, planets and ground with OpenGL. The ground of `landing` may be above, because only OpenGL has its shadows: the example then prints all lines and ends with `compare.picture` |
+| `metal_window 3300` | A window for a minute, constant memory |

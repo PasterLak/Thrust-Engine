@@ -58,7 +58,7 @@ impl<B: Backend> Soil<B> {
         Ok(Self {
             forest: Forest::new(ground.clone(), globe.radius)?,
             radius: globe.radius,
-            vertices: device.buffer(BufferKind::Vertices, bytes, BufferUse::PerFrame)?,
+            vertices: device.buffer(BufferKind::Vertices, bytes, BufferUse::Patched)?,
             indices: list,
             patches: Vec::with_capacity(ground.patches),
             turn: globe.turn.to_array(),

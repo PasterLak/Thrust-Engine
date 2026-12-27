@@ -323,6 +323,10 @@ impl<'a, B: Backend> Frame<'a, B> {
         &self.scene.shelter_map
     }
 
+    pub fn matrix(&self) -> Mat4 {
+        self.matrix
+    }
+
     pub fn globes(&self) -> &'a B::Buffer {
         self.globes.buffer(self.index)
     }

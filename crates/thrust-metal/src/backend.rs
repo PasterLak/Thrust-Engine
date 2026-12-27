@@ -1,29 +1,30 @@
 #![allow(unsafe_code)]
 
 use crate::context::{Gpu, MetalContext, limits};
-use crate::formats::{format, pack_color, row_bytes, stored_bytes};
+use crate::extras::Extras;
 use crate::pass::{
     Encoder, Slot, Unit, bind_frame, bind_material, draw_batch, fragment_bytes, fragment_texture, screen,
-    throw_specks, vertex_bytes,
+    throw_specks,
 };
 use crate::pipelines::{Pipeline, Pipelines, Shaders};
 use crate::recorder::{RawBuffer, Recorder, fill, memory, shared_buffer};
+use crate::soil::Laying;
 use crate::targets::{PassPlan, RawTexture, Shadows, Targets};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::ProtocolObject;
 use objc2_metal::{
-    MTLBlitCommandEncoder, MTLBuffer, MTLCommandBuffer, MTLCommandEncoder, MTLDevice, MTLDrawable, MTLOrigin,
-    MTLRenderCommandEncoder, MTLResourceOptions, MTLSize, MTLStorageMode, MTLTextureDescriptor,
-    MTLTextureUsage,
+    MTLBlitCommandEncoder, MTLCommandBuffer, MTLCommandEncoder, MTLDevice, MTLDrawable,
+    MTLRenderCommandEncoder, MTLResourceOptions,
 };
 use objc2_quartz_core::CAMetalDrawable;
 use std::cell::RefCell;
-use std::ptr::NonNull;
 use thrust_asset::TextureCoding;
-use thrust_core::{Error, Result, bytemuck};
+use thrust_core::math::Mat4;
+use thrust_core::{Error, Result};
 use thrust_platform::MetalSurface;
 use thrust_raster::backend::{
-    Backend, Batch, BufferKind, BufferUse, Frame, Limits, Look, Pixels, Step, Target, TextureLayout,
+    Backend, Batch, BufferKind, BufferUse, Frame, Limits, Look, Paint, Part, Pixels, Step, Target,
+    TextureLayout,
 };
 use thrust_raster::{Quality, RendererConfig};
 
@@ -40,34 +41,30 @@ pub struct Buffer {
 
 pub struct Texture {
     pub(crate) raw: RawTexture,
-    pixels: Pixels,
-    size: [u32; 2],
-    bytes: usize,
+    pub(crate) pixels: Pixels,
+    pub(crate) size: [u32; 2],
+    pub(crate) bytes: usize,
 }
 
 pub struct Metal {
-    gpu: Gpu,
+    pub(crate) gpu: Gpu,
     surface: Option<MetalSurface>,
     limits: Limits,
-    recorder: RefCell<Recorder>,
-    shaders: Shaders,
-    pipelines: Pipelines,
-    targets: Targets,
-    shadows: Shadows,
-    open: Option<Encoder>,
+    pub(crate) recorder: RefCell<Recorder>,
+    pub(crate) shaders: Shaders,
+    pub(crate) pipelines: Pipelines,
+    pub(crate) targets: Targets,
+    pub(crate) shadows: Shadows,
+    pub(crate) extras: Extras,
+    pub(crate) overlay: Option<Texture>,
+    pub(crate) open: Option<Encoder>,
+    pub(crate) lens: Mat4,
+    pub(crate) laying: Laying,
+    pub(crate) area: [u32; 2],
+    pub(crate) window: Option<[i32; 4]>,
+    pub(crate) hidden: bool,
+    pass: Target,
     drawable: Option<Retained<ProtocolObject<dyn CAMetalDrawable>>>,
-}
-
-fn size(width: usize, height: usize) -> MTLSize {
-    MTLSize {
-        width,
-        height,
-        depth: 1,
-    }
-}
-
-fn origin(x: usize, y: usize) -> MTLOrigin {
-    MTLOrigin { x, y, z: 0 }
 }
 
 fn possible(gpu: &Gpu, quality: &Quality) -> Quality {
@@ -79,7 +76,7 @@ fn possible(gpu: &Gpu, quality: &Quality) -> Quality {
 }
 
 impl Metal {
-    fn encoder(&self, plan: &PassPlan) -> Result<Encoder> {
+    pub(crate) fn encoder(&self, plan: &PassPlan) -> Result<Encoder> {
         let mut recorder = self.recorder.borrow_mut();
         recorder.end_copies();
         recorder
@@ -96,7 +93,7 @@ impl Metal {
         match (&self.drawable, &self.targets.screen) {
             (Some(drawable), _) => color.setTexture(Some(&drawable.texture())),
             (None, Some(_)) => {}
-            (None, None) => return Ok(()),
+            (None, None) => return self.cover_picture(),
         }
         let encoder = self.encoder(&self.targets.copy)?;
         let [width, height] = self.targets.inner.map(|side| 1.0 / side as f32);
@@ -105,6 +102,7 @@ impl Metal {
         fragment_bytes(&encoder, Slot::Texel, &[width, height, sharpening, 0.0]);
         fragment_texture(&encoder, Unit::Source, &self.targets.picture);
         screen(&encoder, &self.pipelines.copy);
+        self.cover(&encoder);
         encoder.endEncoding();
         if self.drawable.is_some() {
             color.setTexture(None);
@@ -113,7 +111,7 @@ impl Metal {
     }
 
     fn throw(&self, pipeline: &Pipeline, pool: [&Buffer; 2], sizes: [usize; 2]) {
-        if let Some(encoder) = &self.open {
+        if let Some(encoder) = self.open.as_ref().filter(|_| !self.hidden) {
             throw_specks(encoder, pipeline, pool, sizes);
         }
     }
@@ -122,45 +120,6 @@ impl Metal {
         let mut recorder = self.recorder.borrow_mut();
         recorder.submit(false);
         recorder.finish(0);
-    }
-
-    fn upload(
-        &self,
-        texture: &Texture,
-        layer: usize,
-        level: u32,
-        place: [usize; 4],
-        bytes: &[u8],
-    ) -> Result<()> {
-        let [x, y, width, height] = place;
-        let stored = stored_bytes(texture.pixels, bytes.len());
-        let mut recorder = self.recorder.borrow_mut();
-        let (staging, offset) = recorder.stage(stored)?;
-        if texture.pixels == Pixels::Sky {
-            let start = unsafe { staging.contents().cast::<u8>().add(offset).cast::<u32>() };
-            for (index, color) in bytemuck::cast_slice::<u8, [f32; 3]>(bytes).iter().enumerate() {
-                unsafe { start.add(index).write(pack_color(*color)) };
-            }
-        } else {
-            fill(&staging, offset, bytes)?;
-        }
-        let row = row_bytes(texture.pixels, width as u32);
-        unsafe {
-            recorder
-                .copies()?
-                .copyFromBuffer_sourceOffset_sourceBytesPerRow_sourceBytesPerImage_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
-                    &staging,
-                    offset,
-                    row,
-                    stored,
-                    size(width, height),
-                    &texture.raw,
-                    layer,
-                    level as usize,
-                    origin(x, y),
-                );
-        }
-        Ok(())
     }
 }
 
@@ -181,7 +140,15 @@ impl Backend for Metal {
                 pipelines: Pipelines::new(&gpu, &shaders, &quality, surface.is_some())?,
                 targets: Targets::new(&gpu, config.output, &quality, surface.is_some())?,
                 shadows: Shadows::new(&gpu, &quality)?,
+                extras: Extras::new(&gpu, &quality)?,
+                overlay: None,
                 open: None,
+                lens: Mat4::IDENTITY,
+                laying: Laying::default(),
+                area: [1; 2],
+                window: None,
+                hidden: false,
+                pass: Target::Scene,
                 drawable: None,
                 shaders,
                 limits,
@@ -202,7 +169,9 @@ impl Backend for Metal {
             let quality = possible(gpu, quality);
             let pipelines = Pipelines::new(gpu, &self.shaders, &quality, windowed)?;
             let targets = Targets::new(gpu, self.targets.output, &quality, windowed)?;
+            let extras = Extras::new(gpu, &quality)?;
             self.shadows = Shadows::new(gpu, &quality)?;
+            self.extras = extras;
             self.pipelines = pipelines;
             self.targets = targets;
             Ok(())
@@ -229,7 +198,7 @@ impl Backend for Metal {
     }
 
     fn target_bytes(&self) -> usize {
-        self.targets.bytes + self.shadows.bytes
+        self.targets.bytes + self.shadows.bytes + self.extras.bytes
     }
 
     fn buffer(&self, _: BufferKind, size: usize, usage: BufferUse) -> Result<Buffer> {
@@ -281,37 +250,7 @@ impl Backend for Metal {
     }
 
     fn texture(&self, layout: TextureLayout) -> Result<Texture> {
-        autoreleasepool(|_| {
-            let descriptor = MTLTextureDescriptor::new();
-            descriptor.setPixelFormat(format(layout.pixels));
-            unsafe {
-                descriptor.setWidth(layout.size[0] as usize);
-                descriptor.setHeight(layout.size[1] as usize);
-                descriptor.setMipmapLevelCount(layout.levels as usize);
-            }
-            descriptor.setUsage(MTLTextureUsage::ShaderRead);
-            descriptor.setStorageMode(MTLStorageMode::Private);
-            let raw = self.gpu.newTextureWithDescriptor(&descriptor);
-            let bytes = layout.bytes();
-            let texture = Texture {
-                raw: raw.ok_or_else(|| memory("a texture"))?,
-                pixels: layout.pixels,
-                size: layout.size,
-                bytes: stored_bytes(layout.pixels, bytes),
-            };
-            if let Some(data) = layout.data {
-                for level in 0..layout.levels {
-                    let start = layout.pixels.bytes_before(layout.size, level);
-                    let length = layout.pixels.level_bytes(layout.size, level);
-                    let part = data
-                        .get(start..start + length)
-                        .ok_or_else(|| Error::new("metal.memory", "a texture is shorter than its size"))?;
-                    let [width, height] = layout.size.map(|side| (side >> level).max(1) as usize);
-                    self.upload(&texture, 0, level, [0, 0, width, height], part)?;
-                }
-            }
-            Ok(texture)
-        })
+        autoreleasepool(|_| self.make_texture(&layout))
     }
 
     fn write_texture(&self, texture: &Texture, level: u32, place: [usize; 4], bytes: &[u8]) -> Result<()> {
@@ -362,37 +301,44 @@ impl Backend for Metal {
 
     fn begin_target(&mut self, frame: &Frame<Self>, target: Target) -> Result<()> {
         autoreleasepool(|_| {
-            let plan = match target {
-                Target::Shadow(layer) => &self.shadows.layers[layer],
-                _ => &self.targets.scene,
-            };
+            let (plan, area) = self.plan_of(target);
             let encoder = self.encoder(plan)?;
             bind_frame(&encoder, frame, &self.pipelines.sampler);
-            if target == Target::Scene {
+            if !matches!(target, Target::Shadow(_) | Target::LampShadow(_)) {
                 fragment_texture(&encoder, Unit::Shadow, &self.shadows.map);
+                self.extras.bind(&encoder, target, self.targets.mirror_picture());
             }
+            self.area = area;
+            self.laying.scene_lens = frame.matrix();
+            self.pass = target;
+            self.window = frame.window().filter(|_| target == Target::Mirror);
             self.open = Some(encoder);
             Ok(())
         })
     }
 
     fn set_step(&mut self, step: Step) {
+        self.cut(self.window);
         let Some(encoder) = &self.open else { return };
         let state = match step {
-            Step::Shadow(_) => &self.shaders.shadow_depth,
+            Step::Shadow(_) | Step::LampShadow(_) => &self.shaders.shadow_depth,
             Step::Early | Step::Solid => &self.shaders.solid_depth,
             _ => &self.shaders.behind_depth,
         };
         encoder.setDepthStencilState(Some(state));
-        if let Step::Shadow(layer) = step {
+        if step.casts() {
             encoder.setDepthBias_slopeScale_clamp(SHADOW_UNITS, SHADOW_SLOPE, 0.0);
-            vertex_bytes(encoder, Slot::Cascade, &(layer as u32));
+            self.aim_lens(encoder, step);
         }
     }
 
     fn set_look(&mut self, step: Step, look: Look) {
         if let Some(encoder) = &self.open {
-            encoder.setRenderPipelineState(self.pipelines.of(step, look));
+            encoder.setRenderPipelineState(self.pipelines.of(
+                step,
+                look,
+                matches!(self.pass, Target::Probe(_)),
+            ));
         }
     }
 
@@ -403,13 +349,13 @@ impl Backend for Metal {
     }
 
     fn draw_batch(&mut self, frame: &Frame<Self>, _: Step, batch: &Batch) {
-        if let Some(encoder) = &self.open {
+        if let Some(encoder) = self.open.as_ref().filter(|_| !self.hidden) {
             draw_batch(encoder, frame, batch);
         }
     }
 
     fn draw_sky(&mut self) {
-        if let Some(encoder) = &self.open {
+        if let Some(encoder) = self.open.as_ref().filter(|_| !self.hidden) {
             screen(encoder, &self.pipelines.sky);
         }
     }
@@ -430,9 +376,56 @@ impl Backend for Metal {
         self.throw(&self.pipelines.speck_shadow, [specks, kinds], [4, count as usize]);
     }
 
+    fn mirror_size(&self) -> [u32; 2] {
+        self.targets.mirror_size()
+    }
+
+    fn set_lens(&mut self, lens: Mat4) {
+        self.lens = lens;
+    }
+
+    fn set_paint(&mut self, frame: &Frame<Self>, paint: &Paint) {
+        self.start_paint(frame, paint);
+    }
+
+    fn draw_painted(&mut self, frame: &Frame<Self>, part: &Part, instance: u32) {
+        self.paint_part(frame, part, instance);
+    }
+
+    fn has_ground(&self) -> bool {
+        true
+    }
+
+    fn begin_ground(&mut self, indices: &Buffer, lens: Mat4) {
+        self.start_ground(indices, lens);
+    }
+
+    fn begin_ground_cast(&mut self, _: &Buffer, _: Mat4) {
+        self.skip_ground();
+    }
+
+    fn draw_patch(&mut self, vertices: &Buffer, start: usize, rows: [[f32; 4]; 3], count: u32) {
+        self.put_patch(vertices, start, rows, count);
+    }
+
+    fn forget_depth(&mut self) {
+        self.empty_depth();
+    }
+
+    fn draw_board(&mut self, picture: &Texture, place: Mat4, opacity: f32) {
+        self.put_board(picture, place, opacity);
+    }
+
+    fn show_overlay(&mut self, picture: Option<([u32; 2], &[u8])>) -> Result<()> {
+        self.keep_overlay(picture)
+    }
+
     fn end_target(&mut self) {
         if let Some(encoder) = self.open.take() {
             encoder.endEncoding();
+        }
+        if let Target::Probe(face) = self.pass {
+            autoreleasepool(|_| self.keep_face(face));
         }
     }
 
@@ -474,37 +467,7 @@ impl Backend for Metal {
                 "a scaled picture is only kept without a window",
             ));
         }
-        autoreleasepool(|_| {
-            let [width, height] = self.targets.output.map(|side| side as usize);
-            let bytes = width * height * 4;
-            let buffer = self
-                .gpu
-                .newBufferWithLength_options(bytes, MTLResourceOptions::StorageModeShared)
-                .ok_or_else(|| memory("a picture"))?;
-            unsafe {
-                self.recorder
-                    .borrow_mut()
-                    .copies()?
-                    .copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toBuffer_destinationOffset_destinationBytesPerRow_destinationBytesPerImage(
-                        self.targets.finished(),
-                        0,
-                        0,
-                        origin(0, 0),
-                        size(width, height),
-                        &buffer,
-                        0,
-                        width * 4,
-                        bytes,
-                    );
-            }
-            self.check("read picture")?;
-            let start: NonNull<u8> = buffer.contents().cast();
-            let mut pixels = unsafe { std::slice::from_raw_parts(start.as_ptr(), bytes) }.to_vec();
-            for alpha in pixels.iter_mut().skip(3).step_by(4) {
-                *alpha = 255;
-            }
-            Ok(pixels)
-        })
+        autoreleasepool(|_| self.copy_out())
     }
 
     fn wait_idle(&self) -> Result<()> {

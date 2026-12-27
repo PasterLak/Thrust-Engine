@@ -106,9 +106,9 @@ pub(crate) fn limits(gpu: &Gpu, wanted: Option<TextureCoding>) -> Result<Limits>
         samples: samples.unwrap_or(1) as u32,
         hides_covered: gpu.supportsFamily(MTLGPUFamily::Apple1),
         exact_timer: true,
-        studio: false,
-        shelter: false,
-        effects: false,
+        studio: true,
+        shelter: true,
+        effects: true,
         films: false,
         particles: true,
     })

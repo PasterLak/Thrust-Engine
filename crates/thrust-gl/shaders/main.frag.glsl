@@ -44,20 +44,7 @@ void main() {
 #elif defined(OVERLAY)
     picture = overlayTexel(corner * 0.5 + 0.5);
 #elif defined(BOARD)
-    vec2 right = dFdx(corner) * 0.25;
-    vec2 up = dFdy(corner) * 0.25;
-    vec4 sum = vec4(0.0);
-    for (int i = 0; i < 4; i++) {
-        vec2 turn = vec2(i < 2 ? 1.0 : -1.0, (i & 1) == 0 ? 0.5 : -0.5);
-        vec2 spot = i < 2 ? turn : turn.yx * vec2(1.0, -1.0);
-        vec4 part = overlayTexel(corner + right * spot.x + up * spot.y);
-        sum += vec4(part.rgb * part.a, part.a);
-    }
-    picture = vec4(sum.rgb / max(sum.a, 1e-4), sum.a * 0.25 * texel.x);
-    if (frame.passing.x > 0.0) {
-        vec3 light = pow(picture.rgb, vec3(2.2)) * 0.9;
-        picture.rgb = sqrt(light / (1.0 + light));
-    }
+    picture = shadeBoard(corner, texel.x);
 #elif defined(SPLAT)
     float away = dot(corner, corner);
     if (away > 8.0) discard;
@@ -68,14 +55,7 @@ void main() {
 #elif defined(SPECK)
     picture = shadeSpeck(corner, glowing, lighted, opacity, form);
 #elif defined(PAINT)
-    vec4 place = vec4(worldPosition, 1.0);
-    vec3 local = vec3(dot(paint[0], place), dot(paint[1], place), dot(paint[2], place));
-    vec2 uv = vec2(local.x + 0.5, 0.5 - local.y);
-    float cover = albedoTexel(uv).a * paint[3].x;
-    cover *= ramp(0.15, 0.4, abs(dot(normalize(worldNormal), normalize(paint[2].xyz))));
-    picture = shadeSurface(uv / surface.uvScale, worldPosition, worldNormal, origin);
-    picture.a = cover;
-    if (max(max(abs(local.x), abs(local.y)), abs(local.z)) > 0.5) discard;
+    picture = shadePaint(paint[0], paint[1], paint[2], paint[3].x, worldPosition, worldNormal, origin);
 #elif defined(GROUND)
     picture = shadeGround(worldPosition, worldNormal, soil);
 #elif defined(TINT)

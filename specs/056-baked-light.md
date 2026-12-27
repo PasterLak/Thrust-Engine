@@ -19,7 +19,7 @@ Light that bounces, for renderers without rays: rooms are lit by what comes thro
 - The pixel reads eight probes and evaluates a narrow or wide lobe around the mean direction. Reflections that see no sky use the mean color. Outside of the box the light is that of the open sky, with a soft edge of one cell.
 - Exposure is the logarithmic mean of walls and visible sky in the direction of the view.
 - Direct light and its shadows stay live. Moving things are lit by the probes, but throw no bounced light. `set_lamp` does not change what is baked.
-- `thrust-metal` ignores baked light, as it does roofs. Rays ignore it too, they have the real thing.
+- `thrust-metal` shows baked light, not yet seen on a Mac. Rays ignore it, they have the real thing.
 
 ## Measured
 RTX 3060 Ti and i7-12700K, example `baked`: two rooms of 10 x 6 m, 7200 probes 0.4 m apart, five directions of the sun.

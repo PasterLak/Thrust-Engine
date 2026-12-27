@@ -1,11 +1,18 @@
 #![allow(dead_code)]
 
+pub mod effects;
 pub mod embers;
+pub mod gallery;
+pub mod landing;
 pub mod layers;
 pub mod looks;
 pub mod moving;
+pub mod planets;
 pub mod scene;
+pub mod shifting;
+pub mod solar;
 pub mod window;
+pub mod worlds;
 
 use scene::{shots, village, write_textures};
 use std::path::PathBuf;
@@ -15,6 +22,7 @@ use thrust_asset::{AssetStore, TextureCoding, save_png};
 use thrust_core::math::Vec3;
 use thrust_core::{Error, Result};
 use thrust_raster::{Backend, Environment, Quality, Renderer, RendererConfig, SceneDesc, View};
+use thrust_raster::{Globe, Relief, Ring, Rough, Space};
 
 pub const SIZE: [u32; 2] = [1280, 720];
 

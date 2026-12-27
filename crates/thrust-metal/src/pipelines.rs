@@ -30,6 +30,7 @@ pub(crate) struct Shaders {
     pub shadow_depth: DepthState,
     pub solid_depth: DepthState,
     pub behind_depth: DepthState,
+    pub empty_depth: DepthState,
 }
 
 pub(crate) struct Pipelines {
@@ -37,12 +38,30 @@ pub(crate) struct Pipelines {
     solid: Vec<Pipeline>,
     shadow: Vec<Pipeline>,
     water: Pipeline,
+    still_water: Pipeline,
+    veil: Pipeline,
+    tint: Pipeline,
+    glass: Pipeline,
+    pub paint: Pipeline,
     pub speck: Pipeline,
     pub trail: Pipeline,
     pub speck_shadow: Pipeline,
+    pub board: Pipeline,
+    pub overlay: Pipeline,
+    pub soil: Pipeline,
+    pub empty: Pipeline,
     pub sky: Pipeline,
     pub copy: Pipeline,
     pub sampler: Sampler,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Blend {
+    None,
+    Alpha,
+    Over,
+    Filter,
+    Add,
 }
 
 #[derive(Clone, Copy)]
@@ -53,8 +72,27 @@ struct Plan<'a> {
     color: Option<MTLPixelFormat>,
     depth: Option<MTLPixelFormat>,
     samples: u32,
-    blended: bool,
-    glowing: bool,
+    blend: Blend,
+    painted: bool,
+}
+
+impl Blend {
+    fn factors(self) -> [MTLBlendFactor; 4] {
+        use MTLBlendFactor as Factor;
+        let rest = Factor::OneMinusSourceAlpha;
+        match self {
+            Self::None => [Factor::One, Factor::Zero, Factor::One, Factor::Zero],
+            Self::Alpha => [Factor::SourceAlpha, rest, Factor::One, rest],
+            Self::Over => [Factor::One, rest, Factor::One, rest],
+            Self::Filter => [
+                Factor::Zero,
+                Factor::SourceColor,
+                Factor::Zero,
+                Factor::SourceAlpha,
+            ],
+            Self::Add => [Factor::One; 4],
+        }
+    }
 }
 
 pub(crate) fn failed(name: &str) -> impl FnOnce(Retained<NSError>) -> Error {
@@ -87,17 +125,30 @@ impl Shaders {
             shadow_depth: depth(MTLCompareFunction::LessEqual, true)?,
             solid_depth: depth(MTLCompareFunction::GreaterEqual, true)?,
             behind_depth: depth(MTLCompareFunction::GreaterEqual, false)?,
+            empty_depth: depth(MTLCompareFunction::Always, true)?,
         })
     }
 
-    fn function(&self, name: &str, look: Look, quality: &Quality) -> Result<Function> {
+    fn function(&self, name: &str, plan: &Plan, quality: &Quality) -> Result<Function> {
         let values = MTLFunctionConstantValues::new();
-        for (index, flag) in [look.skinned, look.cutout, look.bumpy].iter().enumerate() {
+        let look = plan.look;
+        let flags = [
+            (0, look.skinned),
+            (1, look.cutout),
+            (2, look.bumpy),
+            (6, look.layered),
+            (7, quality.studio),
+            (8, look.veil),
+            (9, quality.roofs && !quality.studio),
+            (10, quality.reflections > 0),
+            (11, quality.mirror_scale > 0.0),
+            (12, quality.lamp_shadows > 0),
+            (13, plan.painted),
+        ];
+        for (index, flag) in &flags {
             let value = NonNull::from(flag).cast();
-            unsafe { values.setConstantValue_type_atIndex(value, MTLDataType::Bool, index) };
+            unsafe { values.setConstantValue_type_atIndex(value, MTLDataType::Bool, *index) };
         }
-        let layered = NonNull::from(&look.layered).cast();
-        unsafe { values.setConstantValue_type_atIndex(layered, MTLDataType::Bool, 6) };
         let numbers = [
             quality.shadow_cascades as i32,
             quality.shadow_taps as i32,
@@ -119,11 +170,11 @@ impl Shaders {
 
     fn pipeline(&self, gpu: &Gpu, plan: &Plan, quality: &Quality) -> Result<Pipeline> {
         let descriptor = MTLRenderPipelineDescriptor::new();
-        let vertex = self.function(plan.vertex, plan.look, quality)?;
+        let vertex = self.function(plan.vertex, plan, quality)?;
         descriptor.setLabel(Some(&NSString::from_str(plan.fragment.unwrap_or(plan.vertex))));
         descriptor.setVertexFunction(Some(&vertex));
         if let Some(name) = plan.fragment {
-            let fragment = self.function(name, plan.look, quality)?;
+            let fragment = self.function(name, plan, quality)?;
             descriptor.setFragmentFunction(Some(&fragment));
         }
         descriptor.setRasterSampleCount(plan.samples as usize);
@@ -134,18 +185,15 @@ impl Shaders {
         if let Some(format) = plan.color {
             let color = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
             color.setPixelFormat(format);
-            if plan.vertex == "early_vertex" {
+            if plan.fragment.is_none() {
                 color.setWriteMask(MTLColorWriteMask::None);
             }
-            color.setBlendingEnabled(plan.blended);
-            color.setSourceRGBBlendFactor(if plan.glowing {
-                MTLBlendFactor::One
-            } else {
-                MTLBlendFactor::SourceAlpha
-            });
-            color.setDestinationRGBBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
-            color.setSourceAlphaBlendFactor(MTLBlendFactor::One);
-            color.setDestinationAlphaBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
+            let [source, below, source_alpha, below_alpha] = plan.blend.factors();
+            color.setBlendingEnabled(plan.blend != Blend::None);
+            color.setSourceRGBBlendFactor(source);
+            color.setDestinationRGBBlendFactor(below);
+            color.setSourceAlphaBlendFactor(source_alpha);
+            color.setDestinationAlphaBlendFactor(below_alpha);
         }
         gpu.newRenderPipelineStateWithDescriptor_error(&descriptor)
             .map_err(failed(plan.fragment.unwrap_or(plan.vertex)))
@@ -161,8 +209,8 @@ impl Pipelines {
             color: Some(PICTURE),
             depth: Some(DEPTH),
             samples: quality.samples,
-            blended: false,
-            glowing: false,
+            blend: Blend::None,
+            painted: false,
         };
         let build = |plan: Plan| shaders.pipeline(gpu, &plan, quality);
         let holes = |look: Look| look.cutout.then_some("hole_fragment");
@@ -185,15 +233,14 @@ impl Pipelines {
                 color: None,
                 depth: Some(shadow_format(quality)),
                 samples: 1,
-                blended: false,
-                glowing: false,
+                blend: Blend::None,
+                painted: false,
             })
         });
         let flying = Plan {
             vertex: "speck_vertex",
             fragment: Some("speck_fragment"),
-            blended: true,
-            glowing: true,
+            blend: Blend::Over,
             ..lit
         };
         Ok(Self {
@@ -202,7 +249,61 @@ impl Pipelines {
             shadow: shadow.collect::<Result<_>>()?,
             water: build(Plan {
                 fragment: Some("water_fragment"),
-                blended: true,
+                blend: Blend::Alpha,
+                ..lit
+            })?,
+            still_water: build(Plan {
+                fragment: Some("water_fragment"),
+                ..lit
+            })?,
+            veil: build(Plan {
+                fragment: Some("veil_fragment"),
+                look: Look {
+                    veil: true,
+                    ..lit.look
+                },
+                blend: Blend::Over,
+                ..lit
+            })?,
+            tint: build(Plan {
+                fragment: Some("tint_fragment"),
+                blend: Blend::Filter,
+                ..lit
+            })?,
+            glass: build(Plan {
+                fragment: Some("glass_fragment"),
+                blend: Blend::Add,
+                ..lit
+            })?,
+            paint: build(Plan {
+                fragment: Some("paint_fragment"),
+                blend: Blend::Alpha,
+                painted: true,
+                ..lit
+            })?,
+            board: build(Plan {
+                vertex: "board_vertex",
+                fragment: Some("board_fragment"),
+                blend: Blend::Alpha,
+                ..lit
+            })?,
+            overlay: build(Plan {
+                vertex: "screen_vertex",
+                fragment: Some("overlay_fragment"),
+                color: Some(if windowed { SCREEN } else { PICTURE }),
+                depth: None,
+                samples: 1,
+                blend: Blend::Alpha,
+                ..lit
+            })?,
+            soil: build(Plan {
+                vertex: "soil_vertex",
+                fragment: Some("soil_fragment"),
+                ..lit
+            })?,
+            empty: build(Plan {
+                vertex: "screen_vertex",
+                fragment: None,
                 ..lit
             })?,
             speck: build(flying)?,
@@ -216,7 +317,7 @@ impl Pipelines {
                 color: None,
                 depth: Some(shadow_format(quality)),
                 samples: 1,
-                blended: false,
+                blend: Blend::None,
                 ..flying
             })?,
             sky: build(Plan {
@@ -236,11 +337,15 @@ impl Pipelines {
         })
     }
 
-    pub fn of(&self, step: Step, look: Look) -> &Pipeline {
+    pub fn of(&self, step: Step, look: Look, probe: bool) -> &Pipeline {
         match step {
-            Step::Shadow(_) => &self.shadow[look.index() % Look::DEPTH_COUNT],
+            Step::Shadow(_) | Step::LampShadow(_) => &self.shadow[look.index() % Look::DEPTH_COUNT],
             Step::Early => &self.early[usize::from(look.skinned)],
+            Step::Tint => &self.tint,
+            Step::Glass => &self.glass,
+            _ if look.water && probe => &self.still_water,
             _ if look.water => &self.water,
+            _ if look.veil => &self.veil,
             _ => &self.solid[look.index()],
         }
     }

@@ -1,11 +1,11 @@
-const float AIR_SCALE = 8000.0;
+#define AIR_SCALE 8000.0
 
 vec2 rippled(vec2 place) {
     float middle = valueNoise(place);
     return vec2(valueNoise(place + vec2(0.35, 0.0)) - middle, valueNoise(place + vec2(0.0, 0.35)) - middle);
 }
 
-const int SWELLS = 12;
+#define SWELLS 12
 
 vec2 swell(vec2 place, float time, float away) {
     vec2 bent = place + (vec2(valueNoise(place * 0.043), valueNoise(place * 0.043 + 71.0)) - 0.5) * 9.0;

@@ -1,17 +1,3 @@
-const float SUNLIGHT = 8.9127;
-
-BLOCK(Globes) {
-    vec4 ways[16];
-    vec4 sizes[16];
-    vec4 grounds[16];
-    vec4 seconds[16];
-    vec4 glows[16];
-    vec4 airs[16];
-    vec4 turns[16];
-    vec4 suns[16];
-    vec4 rings[16];
-} NAMED(globes);
-
 vec3 turnBack(vec4 turn, vec3 value) {
     vec3 across = cross(turn.xyz, value);
     return value - 2.0 * turn.w * across + 2.0 * cross(turn.xyz, across);
@@ -90,21 +76,29 @@ float eclipse(int i, vec3 place) {
     return light;
 }
 
-vec4 ringColor(int i, vec3 direction, float fine, out float away) {
-    away = 1e30;
-    if (globes.seconds[i].w <= 0.0) return vec4(0.0);
+struct RingLight {
+    vec4 color;
+    float away;
+};
+
+RingLight ringLight(int i, vec3 direction, float fine) {
+    RingLight ring;
+    ring.color = vec4(0.0);
+    ring.away = 1e30;
+    if (globes.seconds[i].w <= 0.0) return ring;
     vec3 axis = turnAxis(globes.turns[i]);
     vec3 middle = globes.ways[i].xyz * globes.ways[i].w;
     float slope = dot(direction, axis);
     float meet = dot(middle, axis) / (abs(slope) < 1e-6 ? 1e-6 : slope);
-    if (meet <= 0.0) return vec4(0.0);
+    if (meet <= 0.0) return ring;
     vec3 place = direction * meet - middle;
     float cover = ringCover(i, length(place), fine);
-    if (cover <= 0.0) return vec4(0.0);
-    away = meet;
+    if (cover <= 0.0) return ring;
+    ring.away = meet;
     vec3 sun = globes.suns[i].xyz;
     float light = dot(place, sun) < 0.0 ? ramp(0.985, 1.015, length(cross(place, sun))) : 1.0;
-    return vec4(globes.rings[i].rgb * (SUNLIGHT * 0.6 * light), 1.0) * cover;
+    ring.color = vec4(globes.rings[i].rgb * (SUNLIGHT * 0.6 * light), 1.0) * cover;
+    return ring;
 }
 
 vec4 globeColor(int i, vec3 direction, float angle) {
@@ -120,8 +114,8 @@ vec4 globeColor(int i, vec3 direction, float angle) {
         vec3 ground = mix(globes.grounds[i].rgb, globes.seconds[i].rgb, 0.5) * (SUNLIGHT * 0.7 * phase * phase);
         return ahead > 0.0 ? vec4(ground + glow, 1.0) * cover : vec4(0.0);
     }
-    float ringAway;
-    vec4 ring = ringColor(i, direction, fine, ringAway);
+    RingLight around = ringLight(i, direction, fine);
+    vec4 ring = around.color;
     vec4 body = vec4(0.0);
     float height = globes.sizes[i].x;
     float over = height * aside - ahead * ahead / (1.0 + aside);
@@ -166,7 +160,7 @@ vec4 globeColor(int i, vec3 direction, float angle) {
         body.rgb += globes.airs[i].rgb * (SUNLIGHT * light);
         body.a += (1.0 - body.a) * column * 0.6 * air;
     }
-    return ringAway < away ? ring + body * (1.0 - ring.a) : body + ring * (1.0 - body.a);
+    return around.away < away ? ring + body * (1.0 - ring.a) : body + ring * (1.0 - body.a);
 }
 
 vec4 globesAlong(vec3 direction) {

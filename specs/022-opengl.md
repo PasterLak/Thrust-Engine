@@ -32,9 +32,9 @@ A draw is one mesh part with all its visible instances. Parts are sorted by prog
 ## Light
 - Sun or moon from `Environment::sky`, cascaded shadows with hardware filtering.
 - Sky: single scattering computed on the CPU into a 64 x 64 texture, two rows per frame when the hour changes. Its spherical harmonics light the ambient side.
-- `Renderer::set_lamp` and `set_material` change what is loaded. `paint_board` and `place_board` are those of `024-boards.md`: boards are quads in the scene pass, so edges and what stands before them are smoothed with the samples, and only changed rows are sent. `thrust-metal` does not draw them yet.
+- `Renderer::set_lamp` and `set_material` change what is loaded. `paint_board` and `place_board` are those of `024-boards.md`: boards are quads in the scene pass, so edges and what stands before them are smoothed with the samples, and only changed rows are sent.
 - Lamps: the 64 nearest in view go into 16 x 9 x 16 view cells. A cell keeps 4 or 8 lamps, nearest first.
-- `Quality::roofs`, off by default, is for scenes with rooms. When the scene is loaded, the CPU notes the height of the roof for every 0.75 m of ground, from its still, solid instances below 60 m of radius, without leaves, glass, water and terrain. The shader reads 3 x 3 cells of this map, smoothly weighted. Below a roof light and reflections of the sky give way to what lamps would bounce, and exposure follows the lamps when the eye is there. The map takes 4 bytes per cell, at most 1024 x 1024; a wider scene has none. Instances added later, things that move, poles and what is below 1.8 m are no roofs. `thrust-metal` ignores it.
+- `Quality::roofs`, off by default, is for scenes with rooms. When the scene is loaded, the CPU notes the height of the roof for every 0.75 m of ground, from its still, solid instances below 60 m of radius, without leaves, glass, water and terrain. The shader reads 3 x 3 cells of this map, smoothly weighted. Below a roof light and reflections of the sky give way to what lamps would bounce, and exposure follows the lamps when the eye is there. The map takes 4 bytes per cell, at most 1024 x 1024; a wider scene has none. Instances added later, things that move, poles and what is below 1.8 m are no roofs.
 - Fog and tone curve use the formulas of the ray traced renderer. Exposure follows an estimate from sun and sky, because reading the picture back stalls phones.
 
 ## What looks different from the ray traced renderer
@@ -46,7 +46,7 @@ A draw is one mesh part with all its visible instances. Parts are sorted by prog
 - `Blanket` motion and the tables `rooms` and `room_light` are ignored.
 
 ## Effects
-`Limits::effects` says that a backend has them. `thrust-metal` has none of them yet but the particles, which have their own `Limits::particles`.
+`Limits::effects` says that a backend has them. `thrust-gl` and `thrust-metal` do. Particles have their own `Limits::particles`.
 - Glass: `GLASS` materials are two blended steps after the water, one that tints what is behind and one that adds reflections and lamp light. Nothing is sorted, because both steps give the same result in any order. Flat clear glass does not bend light. Curved or frosted glass shows the surroundings from the probe instead, when there is one.
 - Particles: `burst` and `set_particle_kind` as in `thrust-render`. A particle is written once, when it is thrown, and the vertex shader computes its flight. It lands on the still, solid instance below it, taken as a box. Particles glow or take the light of their place.
 - `SceneDesc::particle_extras` (`020-particles.md`) works without rays. `traced` draws particles with opacity into the shadow maps of the sun as cards that face it, and all of them into the probe. Mirrors show them anyway. Lamps that cast shadows leave them out. `lamps` are computed on the CPU from 4 particles of each burst, at most 4096 in all, cast no shadows and do not count as indoor light. `trails` keep nothing: the vertex shader computes the flight again for 7 earlier moments. `models` are instances placed by the CPU, so they have light and shadows. They land on the box below them and rest on it at 0.6 of their radius. `embers` draws each of them.
@@ -71,7 +71,7 @@ A draw is one mesh part with all its visible instances. Parts are sorted by prog
 - `guide` with an unchanged transform sends nothing to the GPU, so still objects may be guided every frame.
 - Dots with `Motion::Drift` move in the vertex shader and are never culled, so thousands of them cost the CPU almost nothing. `guide` has no effect on them.
 - A `PIT` keeps its normals too. Seen almost along the ground, the normals of its near rim point away from the eye, and turning them around would leave a dark, jagged band.
-- Leaves keep the side they face, so those turned away from the light stay dark, and they mirror nothing. Metal mirrors the flat sky, never objects.
+- Leaves keep the side they face, so those turned away from the light stay dark, and they mirror nothing. Metal mirrors the flat sky, and objects only with the settings of "Effects".
 - A key light from straight above needs `shadow_distance` close to what is really seen: half of it sharpens shadows as much as twice the shadow size.
 - `Renderer::show_overlay` lays a `Canvas` over the picture at output size, with or without a studio. The Vulkan renderer darkens the picture around it unless its first pixel is fully clear, as in a speed display.
 

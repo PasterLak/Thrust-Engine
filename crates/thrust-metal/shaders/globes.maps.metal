@@ -1,0 +1,1 @@
+constant Globes& globes;
