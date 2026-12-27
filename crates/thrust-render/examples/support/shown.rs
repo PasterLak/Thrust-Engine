@@ -22,7 +22,8 @@ pub struct Shown {
     font: Option<usize>,
     folder: PathBuf,
     readback: Option<BufferId>,
-    time: f32,
+    pub time: f32,
+    pub field: f32,
 }
 
 pub fn asked(name: &str) -> bool {
@@ -55,7 +56,13 @@ impl Shown {
         let store = Arc::new(AssetStore::folder(&folder, &folder));
         let validation = asked("--validation");
         let mut gpu = Gpu::new(GpuConfig { validation }, window)?;
-        let size = window.map_or([1280, 720], Window::size);
+        let size = window.map_or_else(
+            || {
+                let wide = number("--wide=").unwrap_or(1280);
+                [wide, wide * 9 / 16]
+            },
+            Window::size,
+        );
         let config = RendererConfig {
             output: size,
             target_milliseconds: 9.0,
@@ -79,6 +86,7 @@ impl Shown {
             folder,
             readback,
             time: 0.0,
+            field: FIELD,
         })
     }
 
@@ -112,7 +120,7 @@ impl Shown {
         let view = View {
             eye,
             forward: facing * Vec3::NEG_Z,
-            vertical_fov: FIELD,
+            vertical_fov: self.field,
             time: self.time,
             delta: delta.max(1e-3),
             reset: std::mem::take(&mut self.reset),

@@ -480,7 +480,151 @@ fn check() -> Result<()> {
     shown.finish()
 }
 
+struct Photo {
+    name: String,
+    values: Vec<(String, f64)>,
+}
+
+impl Photo {
+    fn read(line: &str) -> Option<Self> {
+        let mut words = line.split_whitespace();
+        let name = words.next()?.to_owned();
+        let pair = |word: &str| {
+            let (key, value) = word.split_once('=')?;
+            Some((key.to_owned(), value.parse().ok()?))
+        };
+        Some(Self {
+            name,
+            values: words.filter_map(pair).collect(),
+        })
+    }
+
+    fn get(&self, key: &str, other: f64) -> f64 {
+        let found = self.values.iter().find(|(name, _)| name == key);
+        found.map_or(other, |(_, value)| *value)
+    }
+
+    fn take(&self, shown: &mut Shown) -> Result<()> {
+        let mut flight = Flight::new();
+        let near = self.get("globe", 3.0) as usize;
+        let anchor = self.get("anchor", 0.0) as usize;
+        if self.values.iter().any(|(name, _)| name == "moon") {
+            let turn = DQuat::from_rotation_y(self.get("moon", 0.0).to_radians());
+            let sunward = (flight.globes[SUN].place - flight.globes[EARTH].place).normalize();
+            let way = (turn * sunward + DVec3::Y * self.get("moonrise", 0.2)).normalize();
+            flight.globes[4].place = flight.globes[EARTH].place + way * 3.844e8;
+        }
+        flight.visit(near);
+        let middle = flight.globes[near].place;
+        let radius = flight.globes[near].radius;
+        let toward = (flight.globes[anchor].place - middle).normalize();
+        let side = toward.cross(DVec3::Y).normalize_or(DVec3::X);
+        let side = DQuat::from_axis_angle(toward, self.get("spin", 0.0).to_radians()) * side;
+        let rise = self.get("rise", 20.0).to_radians();
+        let up = toward * rise.sin() + side * rise.cos();
+        let height = self.get("height", 1000.0) + self.get("radii", 0.0) * radius;
+        flight.eye = middle + up * (radius + height);
+        flight.near = near;
+        let far_off = self.get("far", 0.0);
+        if far_off > 0.0 {
+            let turn = DQuat::from_rotation_y(self.get("angle", 0.0).to_radians());
+            let way = (turn * toward + DVec3::Y * self.get("tilt", 0.0)).normalize();
+            flight.eye = middle + way * (radius * far_off);
+        } else {
+            flight.turn_space();
+        }
+        if let Some(ground) = &flight.grounds[near]
+            && height < LOW
+            && far_off == 0.0
+        {
+            for _ in 0..4 {
+                let above = -ground.above(&flight.globes[near], flight.eye);
+                flight.eye += DVec3::Y * (height - above);
+            }
+        }
+        flight.look_around();
+        let aim = self.get("aim", if far_off > 0.0 { near } else { anchor } as f64) as usize;
+        let ahead = (flight.globes[aim].place - flight.eye).normalize().as_vec3();
+        let flat = vec3(ahead.x, 0.0, ahead.z).normalize_or(Vec3::NEG_Z);
+        let yaw = -self.get("yaw", 0.0).to_radians() as f32;
+        let own = f64::from(ahead.y.asin()).to_degrees();
+        let pitch = self.get("pitch", own) + self.get("lift", 0.0);
+        let pitch = pitch.to_radians() as f32;
+        let forward = Quat::from_rotation_y(yaw) * flat * pitch.cos() + Vec3::Y * pitch.sin();
+        let forward = if far_off > 0.0 {
+            let level = facing(ahead, Vec3::Y);
+            let lift = self.get("lift", 0.0).to_radians() as f32;
+            level * Quat::from_rotation_y(yaw) * Quat::from_rotation_x(lift) * Vec3::NEG_Z
+        } else {
+            forward
+        };
+        let roll = Quat::from_axis_angle(forward, self.get("roll", 0.0).to_radians() as f32);
+        flight.facing = (roll * facing(forward, Vec3::Y)).normalize();
+        shown.field = self.get("fov", 40.0).to_radians() as f32;
+        shown.time = self.get("time", 0.0) as f32;
+        shown.renderer.apply(
+            &mut shown.gpu,
+            thrust_render::Settings {
+                scale: Some(1.0),
+                global_illumination: 2,
+                volumetric_light: self.get("fog", 1.0) > 0.0,
+                lens_flare: self.get("flare", 1.0) > 0.0,
+                brightness: self.get("bright", 1.0) as f32,
+                sharpness: self.get("sharp", 0.6) as f32,
+                ..thrust_render::Settings::default()
+            },
+        )?;
+        let environment = Environment {
+            cloud_cover: self.get("clouds", 0.35) as f32,
+            ..Environment::default()
+        };
+        let sun = (flight.globes[SUN].place - flight.eye).normalize().y;
+        println!(
+            "{}: near {} height {:.1} sun {:.1} degrees up",
+            self.name,
+            NAMES[flight.near],
+            flight.height,
+            sun.asin().to_degrees()
+        );
+        flight.cut = true;
+        let samples = number("--samples=").unwrap_or(64);
+        for (paths, frames) in [(false, 120), (true, samples)] {
+            if frames == 0 {
+                continue;
+            }
+            shown.renderer.trace_paths(paths);
+            for frame in 0..frames {
+                let eye = flight.show(shown)?;
+                let delta = if frame < 90 && !paths { 1.0 / 60.0 } else { 0.0 };
+                shown.time -= delta;
+                shown.draw(None, (eye, flight.facing), &environment, delta)?;
+            }
+            let kind = if paths { "paths" } else { "live" };
+            shown.save(&format!("{}-{kind}", self.name))?;
+        }
+        println!("path samples {}", shown.renderer.path_samples());
+        shown.renderer.trace_paths(false);
+        Ok(())
+    }
+}
+
+fn photos(list: &str) -> Result<()> {
+    let text = std::fs::read_to_string(list).map_err(Error::wrap("photo.list", list))?;
+    let only = std::env::args().find_map(|word| word.strip_prefix("--only=").map(str::to_owned));
+    let mut shown = Shown::new(None, "photos", &scene())?;
+    shown.renderer.guide(0, None);
+    for photo in text.lines().filter_map(Photo::read) {
+        if only.as_ref().is_none_or(|only| photo.name.contains(only.as_str())) {
+            photo.take(&mut shown)?;
+        }
+    }
+    shown.finish()
+}
+
 fn main() -> Result<()> {
+    if let Some(list) = std::env::args().find_map(|word| word.strip_prefix("--photos=").map(str::to_owned)) {
+        return photos(&list);
+    }
     if asked("--check") {
         return check();
     }
