@@ -6,7 +6,10 @@ Hair, fur and wool made of real strands, for animals and people, inside the same
 ## Design
 - `Fur` in `thrust-asset` grows strands on any mesh: `density` per square metre, `length`, `thickness`, `joints`, `comb` (how far a strand leans over its length, in parts of the length), `curl` with `turns`, and `clump`. `grow(skin, cover)` takes a function that thins or shortens the coat from place to place. The same seed gives the same coat.
 - A strand is a flat ribbon that narrows to a point, opaque, without an alpha test. `uv.x` runs from root to tip, the normal is that of the skin, turned towards the strand. The result is an ordinary mesh: it is instanced, moved and simplified like any other.
+- `Strands` in `thrust-asset` turns given paths into hair, for hairstyles, brows and lashes: a ribbon with 1 side or a tube with 3 to 8. `corners(joints)` tells how many vertices a path adds, for influences and morph targets.
+- `Tresses` in `thrust-physics` moves a few hundred guide strands. It is headless and deterministic: fixed steps of 1/120 s, kept lengths, a pull to the combed shape that weakens towards the tip, wind, and capsules (`Bead`) that hair stays out of. Points that start inside a bead keep their depth. `pose` writes one bone per joint, so the hair is an ordinary skinned actor.
 - `Material::hair` shades it by the direction of the strand (`hair.slang`): soft light that wraps around the body of hair, a white highlight shifted to the root, a wide coloured one shifted to the tip, and light from behind that passes through. Contact occlusion is left out, the strands shade themselves. `roughness` sets the width of both.
+- The direction is the gradient of `uv.x` over the triangle, so it follows curled strands.
 - The direction takes the 8 bits of the metal channel, dithered over frames, no image is added. Rays that pass shadows, bounces and lamps treat hair like leaves: light reaches both sides.
 - Put a mesh in a darker tone of the hair under it, so gaps look deep.
 

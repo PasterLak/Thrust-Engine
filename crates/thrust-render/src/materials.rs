@@ -7,6 +7,7 @@ const LAYERS: usize = 8;
 pub(crate) const NO_TEXTURE: u32 = u32::MAX;
 const HAIR: f32 = 2.0;
 pub(crate) const SCREEN: u32 = MaterialFlags::SCREEN.0 as u32;
+const EYE: f32 = 3.0;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -46,9 +47,19 @@ impl MaterialRecord {
             },
             ior: material.ior.max(1.0),
             scatter: material.scatter,
-            coat: material.coat.clamp(0.0, 1.0),
-            sheen: material.sheen.clamp(0.0, 1.0),
-            brushed: if material.hair {
+            coat: if material.flags.contains(MaterialFlags::SKIN) {
+                material.sweat.clamp(0.0, 1.0)
+            } else {
+                material
+                    .eye
+                    .map_or(material.coat.clamp(0.0, 1.0), |eye| eye.depth)
+            },
+            sheen: material
+                .eye
+                .map_or(material.sheen.clamp(0.0, 1.0), |eye| eye.pupil.clamp(0.05, 0.95)),
+            brushed: if material.eye.is_some() {
+                EYE
+            } else if material.hair {
                 HAIR
             } else {
                 material.brushed.clamp(-1.0, 1.0)

@@ -76,6 +76,7 @@
 | 076 | 076-app.md | optional main loop: fixed steps, commands, orderly end, loops of your own |
 | 077 | 077-splats.md | scanned places made of Gaussian splats |
 | 078 | 078-reordering.md | sorting the rays of path-traced pictures by material on cards that can |
+| 079 | 079-eyes.md | eyeballs with a bent view through the cornea, a pupil and lamp reflections |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

@@ -45,7 +45,7 @@ float3 arriving(Frame* frame, uint lit, uint2 pixel, float3 shading) {
     return frame->lightColor * (saturate(dot(shading, frame->lightDirection)) * light.a) + light.rgb;
 }
 
-float3 scatteredLight(Frame* frame, uint lit, uint2 pixel, float3 position, float3 normal, float distance, float packed, float3 own, inout Random random) {
+float3 scatteredLight(Frame* frame, uint lit, uint2 pixel, float3 position, float3 normal, float distance, float packed, float kind, float3 own, inout Random random) {
     float3 span = scatterSpan(packed);
     float pixels = span.r * float(frame->size.y) / (2.0 * frame->tanY * (frame->parallel != 0 ? 1.0 : distance));
     if (pixels < 0.2) return own;
@@ -62,7 +62,7 @@ float3 scatteredLight(Frame* frame, uint lit, uint2 pixel, float3 position, floa
         float3 aside = position + (t * cos(angle) + b * sin(angle)) * radius;
         int2 tap = int2(round(pixelAt(frame, aside)));
         if (any(tap < 0) || any(tap >= int2(frame->size))) continue;
-        if (!isSkin(images[frame->material][tap].z)) continue;
+        if (abs(images[frame->material][tap].z - kind) > 0.01) continue;
         float3 place = worldPosition(frame, uint2(tap), images[frame->depth][tap].r);
         float3 shading = decodeOct(images[frame->normals][tap].xy);
         float3 weight = scatterAt(max(length(place - position), radius), span) / scatterAt(radius, span).r;

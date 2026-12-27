@@ -4,6 +4,7 @@
 #include "skin_light.slang"
 #include "layers.slang"
 #include "hair_lamps.slang"
+#include "eye.slang"
 
 static const int GROOVE_TAPS = 6;
 
@@ -65,7 +66,10 @@ void main(uint3 id: SV_DispatchThreadID) {
         metal = 0.0;
         strand = unpackStrand(shading, material.x);
     }
-    float glow = material.y * material.y * 16.0;
+    bool eyeball = isEye(material.z);
+    if (eyeball) metal = 0.0;
+    float mirrored = skin ? material.y : 1.0;
+    float glow = skin ? 0.0 : material.y * material.y * 16.0;
     bool water = material.z > 0.75;
     bool foliage = material.z > 0.25 && !water;
     float3 position = eye + direction * distance;
@@ -112,11 +116,12 @@ void main(uint3 id: SV_DispatchThreadID) {
     }
     if (hair) direct = float3(0.0);
     float3 arrived = direct + light.rgb;
-    if (skin) arrived = scatteredLight(frame, push.source, id.xy, position, normal, distance, material.x, arrived, grain);
-    float3 color = skin ? albedo * arrived * material.w : albedo * (1.0 - metal) * (direct + light.rgb * material.w);
+    if (skin || eyeball) arrived = scatteredLight(frame, push.source, id.xy, position, normal, distance, material.x, material.z, arrived, grain);
+    if (eyeball) shading = normal;
+    float3 color = skin || eyeball ? albedo * arrived * material.w : albedo * (1.0 - metal) * (direct + light.rgb * material.w);
 
-    if (skin && lampsLit(frame)) color += lampGloss(frame, position, shading, view, roughness, light.rgb);
-    float3 f0 = lerp(float3(water ? 0.022 : skin ? SKIN_MIRROR : 0.04), albedo, metal);
+    if (skin && lampsLit(frame)) color += lampGloss(frame, position, shading, view, roughness, light.rgb) * mirrored;
+    float3 f0 = lerp(float3(water ? 0.022 : skin ? SKIN_MIRROR * mirrored : eyeball ? EYE_MIRROR : 0.04), albedo, metal);
     float nv = saturate(dot(shading, view));
     float over = coatShare(layers.coat, nv);
     if (layers.sheen > 0.0) {
@@ -199,6 +204,7 @@ void main(uint3 id: SV_DispatchThreadID) {
         reflected = lerp(reflected, traced, sharp);
         coated = traced;
     }
+    if (eyeball && lampsLit(frame)) reflected += panelsSeen(frame, position, position, mirror, min(reach, FAR)) * (material.x > 0.0 ? 0.014 : 1.0);
     color += reflected * scale + coated * over;
     writeGuides(frame, id.xy, seen, scale + over, shading, roughness, reach);
     if (STUDIO) color = finishStudio(frame, addHaze(frame, color, position.y), direction, distance);

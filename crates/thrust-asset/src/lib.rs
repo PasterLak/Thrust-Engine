@@ -20,6 +20,7 @@ mod shatter;
 mod simplify;
 mod splats;
 mod store;
+mod strands;
 mod texture;
 #[cfg(target_family = "wasm")]
 mod without_meshopt;
@@ -47,6 +48,7 @@ pub use shatter::{Bond, Shard, seeds, shatter};
 pub use simplify::simplify_surface;
 pub use splats::{Splat, Splats};
 pub use store::AssetStore;
+pub use strands::Strands;
 pub use texture::{
     Texture, TextureCoding, TextureJob, TextureKind, decode_heights, decode_picture, load_texture,
     load_texture_as, load_textures, mean_color, texture_size,

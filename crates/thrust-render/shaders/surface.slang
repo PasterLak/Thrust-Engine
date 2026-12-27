@@ -18,6 +18,7 @@ struct Surface {
     float3 albedo;
     float roughness;
     float metal;
+    float mirror;
     float3 emission;
     float occlusion;
     uint flags;

@@ -9,6 +9,8 @@
 #include "fogging.slang"
 #include "skin_light.slang"
 #include "skin_detail.slang"
+#include "sweat.slang"
+#include "eye.slang"
 
 float3 lobeScale(float3 f0, float roughness, float facing) {
     float4 r = roughness * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
@@ -143,6 +145,29 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
         bool foliage = has(surface.flags, FLAG_LEAFY);
         float3 f0 = lerp(float3(surface.water ? 0.022 : has(surface.flags, FLAG_SKIN) ? SKIN_MIRROR : 0.04), surface.albedo, surface.metal);
         bool skin = hit.valid && has(surface.flags, FLAG_SKIN) && surface.snow < 0.5 && bounce < 3;
+        Material seen = frame->materials[frame->geometries[hit.geometry].material];
+        bool eyeball = hit.valid && bounce < 3 && isEye(seen);
+        if (skin) f0 *= surface.mirror;
+        if (eyeball) {
+            applyEye(surface, seen, hit, direction, hit.distance * spread);
+            float share = EYE_MIRROR + (1.0 - EYE_MIRROR) * pow(1.0 - saturate(-dot(surface.normal, direction)), 5.0);
+            float pick = clamp(share, 0.25, 0.75);
+            if (random.next() < pick) {
+                kept *= share / pick;
+                surface.shading = surface.normal;
+                surface.albedo = float3(1.0);
+                surface.metal = 1.0;
+                f0 = float3(1.0);
+                float3 glance = reflect(direction, surface.normal);
+                float3 start = offsetOrigin(surface.position, surface.normal, 1.0);
+                float3 panels = panelsSeen(frame, surface.position, start, glance, FAR);
+                if (any(panels > 0.0)) found += panels * traceVisibility(frame, start, glance, 100.0);
+            } else {
+                kept *= (1.0 - share) / (1.0 - pick);
+                surface.roughness = 1.0;
+                f0 = float3(0.0);
+            }
+        }
         Grooves grooves = {};
         float over = 0.0;
         float fuzzShare = 0.0;
@@ -150,22 +175,25 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
         Surface leaving = surface;
         float3 scattered = float3(1.0);
         if (skin) {
-            if (bounce == 0) applySkin(frame, surface, hit, hit.distance * spread, true);
+            if (bounce == 0) {
+                applySkin(frame, surface, hit, hit.distance * spread, true);
+                applySweat(frame, surface, hit, hit.distance * spread);
+            }
             leaving = surface;
             Material flesh = frame->materials[frame->geometries[hit.geometry].material];
             if (!skinWalk(frame, leaving, flesh.scatter * length(hit.toWorld[0].xyz), random, scattered)) scattered = float3(0.0);
             Surface shell = surface;
             shell.albedo = float3(0.0);
             found += sunLight(frame, shell, direction, away, false, f0, random);
-            found += seenGloss(frame, surface, -direction, random);
+            found += seenGloss(frame, surface, -direction, random) * surface.mirror;
             found += scattered * sunLight(frame, leaving, direction, 1.0, false, float3(0.0), random, 0.0);
             float3 start = offsetOrigin(leaving.position, leaving.normal, 1.0);
             found += scattered * sampleLamps(frame, leaving.position, leaving.shading, false, start, random);
         } else if (hit.valid) {
             Layers layers = {};
-            if (has(surface.flags, FLAG_LAYERED)) layers = layersOf(frame->materials[frame->geometries[hit.geometry].material]);
+            if (has(surface.flags, FLAG_LAYERED) && !isEye(seen)) layers = layersOf(seen);
             if (layers.brushed != 0.0 && layers.coat + layers.sheen <= 0.0) {
-                float3 along = groovesAt(frame, hit, surface.shading);
+                float3 along = isHair(layers) ? strandAt(frame, hit, surface.shading) : groovesAt(frame, hit, surface.shading);
                 if (layers.brushed < 0.0) along = cross(surface.shading, along);
                 grooves = { along, cross(surface.shading, along), round(abs(layers.brushed) * 7.0) / 7.0 * 0.95 };
                 if (isHair(layers)) {

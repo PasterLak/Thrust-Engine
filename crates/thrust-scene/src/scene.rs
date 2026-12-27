@@ -130,6 +130,13 @@ impl BitOr for MaterialFlags {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Eye {
+    pub iris: f32,
+    pub depth: f32,
+    pub pupil: f32,
+}
+
 #[derive(Clone, Debug)]
 pub struct Material {
     pub albedo: Option<String>,
@@ -148,9 +155,11 @@ pub struct Material {
     pub ior: f32,
     pub scatter: f32,
     pub coat: f32,
+    pub sweat: f32,
     pub sheen: f32,
     pub brushed: f32,
     pub hair: bool,
+    pub eye: Option<Eye>,
     pub rooms: Range<usize>,
 }
 
@@ -173,9 +182,11 @@ impl Default for Material {
             ior: 1.5,
             scatter: 0.0014,
             coat: 0.0,
+            sweat: 0.0,
             sheen: 0.0,
             brushed: 0.0,
             hair: false,
+            eye: None,
             rooms: 0..0,
         }
     }
@@ -194,7 +205,7 @@ impl Material {
     }
 
     pub fn traits(&self) -> MaterialFlags {
-        if self.coat > 0.0 || self.sheen > 0.0 || self.brushed != 0.0 || self.hair {
+        if self.coat > 0.0 || self.sheen > 0.0 || self.brushed != 0.0 || self.hair || self.eye.is_some() {
             self.flags | MaterialFlags::COATED
         } else {
             self.flags

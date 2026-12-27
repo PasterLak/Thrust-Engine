@@ -104,7 +104,9 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - Diffuse light is gathered from 16 points of the screen around a pixel, spread by the normalized diffusion profile and weighted by the real distance between the surfaces (`skin_light.slang`). Reflections stay sharp. Below a fifth of a pixel nothing is gathered.
 - Light from behind passes thin parts: one ray finds the way through the body to the sun and one to a lamp, picked by its strength.
 - The path tracer walks at random inside the body with coefficients that give the same colour and spread. The `skin` example compares both and fails when skin adds more than 1.5 to the mean difference of a plain surface.
+- The blue channel of `arm` scales the highlight of skin, because skin has no metal. Skin maps are read up to four mip levels sharper than the distance asks for, so 8K scans keep their pores.
 - `skin_detail.slang` adds uneven blood, freckles, fine lines and grooves in rest space, so they bend with the body. It runs only for directly seen skin.
+- `Material::sweat` (0 to 1) covers skin with a wet film and round beads of three sizes (`sweat.slang`). Beads are spheres scattered in rest space and cut by the surface, so they stay on moving skin. Their size follows `scatter`. It can change live with `set_material`.
 - `Material::verge` below 0 leaves the skin smooth, as a nail. Above 0 it says that `uv.x` holds the flush (0 to 1) and `uv.y` the signed distance to the nearest fold in metres.
 - Skin seen in mirrors and through glass has its plain colour. The studio, OpenGL and Metal renderers ignore the flag.
 

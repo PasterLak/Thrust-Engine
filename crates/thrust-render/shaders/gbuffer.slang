@@ -3,6 +3,8 @@
 #include "primary.slang"
 #include "skin_light.slang"
 #include "skin_detail.slang"
+#include "sweat.slang"
+#include "eye.slang"
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -42,10 +44,17 @@ void main(uint3 id: SV_DispatchThreadID) {
         GeometryRecord drawn = frame->geometries[hit.geometry];
         kind = SKIN_KIND;
         applySkin(frame, surface, hit, distance * spread / max(abs(dot(surface.normal, direction)), 0.15), true);
+        applySweat(frame, surface, hit, distance * spread);
         surface.metal = packScatter(frame->materials[drawn.material].scatter * length(hit.toWorld[0].xyz));
     }
-    if (has(surface.flags, FLAG_LAYERED) && kind == 0.0) {
-        Layers layers = layersOf(frame->materials[frame->geometries[hit.geometry].material]);
+    Material seen = frame->materials[frame->geometries[hit.geometry].material];
+    if (kind == 0.0 && isEye(seen)) {
+        kind = EYE_KIND;
+        surface.metal = packScatter(applyEye(surface, seen, hit, direction, distance * spread));
+        Random turned = Random(id.xy, frame->index, 67);
+        surface.occlusion = lidShade(frame, position, surface.normal, seen.verge * length(hit.toWorld[0].xyz) * 0.9, turned.next2());
+    } else if (has(surface.flags, FLAG_LAYERED) && kind == 0.0) {
+        Layers layers = layersOf(seen);
         if (layers.coat + layers.sheen > 0.0) {
             kind = layers.sheen > 0.0 ? SHEEN_KIND : COAT_KIND;
             surface.metal = packLayers(surface.metal, layers);
@@ -53,7 +62,7 @@ void main(uint3 id: SV_DispatchThreadID) {
             Random dither = Random(id.xy, frame->index, 61);
             kind = HAIR_KIND;
             surface.albedo *= strandTone(frame, hit);
-            surface.metal = packStrand(surface.shading, groovesAt(frame, hit, surface.shading), dither.next());
+            surface.metal = packStrand(surface.shading, strandAt(frame, hit, surface.shading), dither.next());
         } else {
             Random dither = Random(id.xy, frame->index, 61);
             float3 along = groovesAt(frame, hit, surface.shading);
@@ -69,5 +78,5 @@ void main(uint3 id: SV_DispatchThreadID) {
     }
     images[frame->normals][id.xy] = float4(encodeOct(surface.shading), encodeOct(surface.normal));
     images[frame->albedo][id.xy] = float4(sqrt(saturate(surface.albedo)), surface.roughness);
-    images[frame->material][id.xy] = float4(surface.metal, sqrt(saturate(glow / 16.0)), kind, surface.occlusion);
+    images[frame->material][id.xy] = float4(surface.metal, kind == SKIN_KIND ? surface.mirror : sqrt(saturate(glow / 16.0)), kind, surface.occlusion);
 }

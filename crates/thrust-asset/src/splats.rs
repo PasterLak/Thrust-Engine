@@ -195,7 +195,14 @@ impl Splats {
         if bytes.is_empty() || !bytes.len().is_multiple_of(PLAIN_BYTES) {
             return Err(broken(name, "neither a PLY nor a SPLAT file"));
         }
-        Self::collect(bytes.chunks_exact(PLAIN_BYTES).filter_map(plain), name)
+        Self::collect(
+            bytes
+                .as_chunks::<PLAIN_BYTES>()
+                .0
+                .iter()
+                .filter_map(|splat| plain(splat)),
+            name,
+        )
     }
 
     pub fn collect(splats: impl Iterator<Item = Splat>, name: &str) -> Result<Self> {

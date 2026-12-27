@@ -1,7 +1,7 @@
 #ifndef THRUST_HAIR
 #define THRUST_HAIR
 #include "layers.slang"
-#include "scene.slang"
+#include "lights.slang"
 
 static const float HAIR_KIND = 45.0 / 255.0;
 static const float HAIR_LAYER = 1.5;
@@ -26,6 +26,20 @@ float3 unpackStrand(float3 normal, float packed) {
     basis(normal, t, b);
     float turn = round(packed * 255.0) / 256.0 * 2.0 * PI;
     return t * cos(turn) + b * sin(turn);
+}
+
+float3 strandAt(Frame* frame, Hit hit, float3 normal) {
+    Triangle triangle = Triangle(frame->geometries[hit.geometry], hit.primitive);
+    float3 a = triangle.a.position;
+    float3 b = triangle.b.position;
+    float3 c = triangle.c.position;
+    float3 far = float3(triangle.a.uv.x, triangle.b.uv.x, triangle.c.uv.x);
+    float middle = (far.x + far.y + far.z) / 3.0;
+    float3 along = mul(float3x3(hit.toWorld), a * (far.x - middle) + b * (far.y - middle) + c * (far.z - middle));
+    float3 t, s;
+    basis(normal, t, s);
+    along -= normal * dot(normal, along);
+    return dot(along, along) > 1e-18 ? normalize(along) : t;
 }
 
 float3 strandTone(Frame* frame, Hit hit) {

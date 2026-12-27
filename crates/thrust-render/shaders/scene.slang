@@ -229,6 +229,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     surface.albedo = material.color;
     surface.roughness = material.roughness;
     surface.metal = material.metal;
+    surface.mirror = 1.0;
     surface.occlusion = 1.0;
 
     if (finished(material.finish, FINISH_SOIL)) {
@@ -331,6 +332,10 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
             surface.occlusion = arm.x;
             surface.roughness = clamp(arm.y * material.roughness, 0.04, 1.0);
             surface.metal = arm.z * material.metal;
+            if ((flags & FLAG_SKIN) != 0) {
+                surface.mirror = arm.z;
+                surface.metal = 0.0;
+            }
         }
         if (detailed && material.normal != NO_TEXTURE && mapped) {
             float2 xy = (wide ? sampleStretched(material.normal, uv, along, across) : sampleMap(material.normal, uv, lod)).rg * 2.0 - 1.0;

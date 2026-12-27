@@ -614,7 +614,10 @@ fn photos(list: &str) -> Result<()> {
     let mut shown = Shown::new(None, "photos", &scene())?;
     shown.renderer.guide(0, None);
     for photo in text.lines().filter_map(Photo::read) {
-        if only.as_ref().is_none_or(|only| photo.name.contains(only.as_str())) {
+        if only
+            .as_ref()
+            .is_none_or(|only| photo.name.contains(only.as_str()))
+        {
             photo.take(&mut shown)?;
         }
     }
