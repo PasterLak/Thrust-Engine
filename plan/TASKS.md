@@ -151,9 +151,9 @@ What other large engines have and this one lacks, in the planned order:
 - [ ] X.114 | 009 | Search for errors and slow places in the whole engine, after X.99 to X.113 | Each finding fixed or written down, budgets measured again
 - [x] X.118 | 020, 022, 026 | Particles in OpenGL and Metal cast shadows, light the scene, leave trails and fly as models; Metal is checked without a Mac | `embers` shows each extra and allocates nothing, `tools/apple.sh` and the shader test pass
 - [x] X.119 | 075 | `thrust-rules`: a small optional module for facts and rules in the way of Datalog, for quests, dialogues and decisions | Rules load from text and again while running, only what changed is computed, fixed limits, every answer can be explained, a program without it does not grow
-- [ ] X.120 | 001, 010 | Decide between an app layer and a set of libraries. Then a thin `thrust-app` with fixed step, interpolation and orderly end, or spec 001 without it | One small complete game runs headless and windowed with the same state hash, shorter than wired by hand
+- [x] X.120 | 001, 010, 076 | `thrust-app`: an optional main loop with fixed step, interpolation, commands and orderly end | `kickabout` gives the same state hash without a window, with uneven frames and with a loop of its own
 - [ ] X.121 | 058, 064 | Bytes for `RigidBodies`: the state of `rapier3d` and everything around it, with a version | A world loaded in a new process goes on bit by bit
-- [ ] X.122 | 005 | `portable` determinism, or a promise for one system only | Windows and Linux give one hash after 10 minutes of a strategy game
+- [ ] X.122 | 005 | `portable` determinism, only when a game needs lockstep between systems (D116) | Windows and Linux give one hash after 10 minutes of a strategy game
 - [ ] X.123 | 009 | Fuzz targets for packets, packs, snapshots, IVF and rules, and a tool that runs the examples that check their own pictures and names every skipped one | A planted error is found, a changed shader formula fails
 - [ ] X.124 | 009 | `MemoryReport` in `thrust-core`, filled by each owner of memory and shown by the agent | A planted increase is reported with its owner
 - [ ] X.125 | 002, 069 | Reports for a lost GPU with the last finished pass, and for native crashes on Linux | A forced loss names the pass, a bad pointer in a test process leaves a report

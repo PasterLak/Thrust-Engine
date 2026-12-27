@@ -53,7 +53,7 @@
 - **Multiplayer:** server with prediction, rollback, lockstep, encryption, room codes, voice chat
 - **Sound and video:** sound around the head with walls and echo, layered music, AV1 video
 - **VR:** OpenXR with controllers, haptics and optional foveation
-- **Core:** archetype ECS, work-stealing jobs, asset cache, hot reload, saves that still load after types change, translations, crash reports
+- **Core:** optional main loop with fixed steps, archetype ECS, work-stealing jobs, asset cache, hot reload, saves that still load after types change, translations, crash reports
 
 ### Where it runs
 
@@ -146,6 +146,12 @@ cargo run --release -p thrust-render --example lamps
 
 `setup-sdk.sh` puts the Vulkan SDK with the Slang compiler into `third_party/`, and `doctor.sh` lists anything that is still missing. The example draws ray-traced scenes without a window and saves them as pictures in `.cache/lamps`.
 
+`kickabout` is a small complete game on `thrust-app`, with ECS, physics, sound, menu and saves. `--own-loop` runs the same game with a loop written by hand ([app layer](specs/076-app.md)):
+
+```bash
+cargo run --release -p thrust-app --example kickabout
+```
+
 On a Mac only the raster renderers run. They need nothing but Rust and the command line tools of Xcode:
 
 ```bash
@@ -186,7 +192,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | **Simulation** | `thrust-physics` bodies and cloth · `thrust-animation` skeletons · `thrust-character` third-person character · `thrust-navigation` ways and crowds · `thrust-voxel` ground that is dug |
 | **Content** | `thrust-scene` scene description · `thrust-asset` models and textures · `thrust-audio` sound and music · `thrust-video` AV1 clips · `thrust-text` scripts and translations · `thrust-ui` widgets |
 | **Devices and network** | `thrust-platform` windows and input · `thrust-xr` headsets · `thrust-net` multiplayer |
-| **Foundation** | `thrust-ecs` world and systems · `thrust-jobs` job system · `thrust-spatial` spatial structures · `thrust-rules` facts and rules as text for quests and decisions · `thrust-reflect` type data · `thrust-core` errors, events, random numbers |
+| **Foundation** | `thrust-app` optional main loop, with and without a window · `thrust-ecs` world and systems · `thrust-jobs` job system · `thrust-spatial` spatial structures · `thrust-rules` facts and rules as text for quests and decisions · `thrust-reflect` type data · `thrust-core` errors, events, random numbers |
 | **Development** | `thrust-agent` observe, control, replay · `thrust-mcp` the same as MCP tools · `thrust-reload` hot reload |
 
 </details>

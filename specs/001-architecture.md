@@ -10,14 +10,14 @@ A crate may use only crates from lower layers.
 |---|---|
 | L0 | `thrust-core` handles, arenas, math, errors, tracing. `thrust-jobs` scheduler |
 | L1 | `thrust-platform` window, input, files, time. `thrust-text` order and shape of letters. `thrust-gpu` Vulkan. `thrust-ecs` world. `thrust-spatial` spatial queries. `thrust-rules` facts and rules |
-| L2 | `thrust-app` app, plugins, schedule. `thrust-graph` render graph. `thrust-shader` Slang. `thrust-asset` loading. `thrust-reflect` type data. `thrust-navigation` ways and crowds. `thrust-ui` menus |
+| L2 | `thrust-app` optional main loop (`076-app.md`). `thrust-graph` render graph. `thrust-shader` Slang. `thrust-asset` loading. `thrust-reflect` type data. `thrust-navigation` ways and crowds. `thrust-ui` menus |
 | L2 to L3 | `thrust-scene` scene description, shared by all renderers. `thrust-raster` CPU side, passes and shader formulas of the raster renderers |
 | L3 | `thrust-render`, `thrust-gl`, `thrust-metal`, `thrust-gl-kit`, `thrust-rt`, `thrust-upscale`, `thrust-audio`, `thrust-video`, `thrust-physics`, `thrust-animation`, `thrust-net`, `thrust-xr`, `thrust-voxel`, `thrust-agent`, `thrust-reload` |
 | L3 to L4 | `thrust-character` third-person person from animation and physics |
 | L4 | `thrust` facade with features and prelude |
 | Binaries | `thrust-cook` asset cooker, `thrust-mcp` agent bridge, `thrust-ngx-relay` library that DLSS loads |
 
-`thrust-app`, `thrust-rt`, `thrust-upscale`, `thrust` and `thrust-cook` do not exist yet. Until then a game wires its loop itself, ray tracing and upscaling live in `thrust-render` and `thrust-gpu`, and cooking in `thrust-asset`.
+`thrust-rt`, `thrust-upscale`, `thrust` and `thrust-cook` do not exist yet. Until then ray tracing and upscaling live in `thrust-render` and `thrust-gpu`, and cooking in `thrust-asset`.
 
 Crates in the same layer do not depend on each other. The exception inside a layer is `thrust-raster -> thrust-scene`. `[dev-dependencies]` may point anywhere, because tests and examples join what a game joins. `tools/check.sh` compares this table with `cargo metadata`. When they exist, `thrust-rt` and `thrust-upscale` add passes through types defined in `thrust-graph`, never through `thrust-render`. `thrust-scene` uses `thrust-asset` and is used by L3. `thrust-raster` uses `thrust-scene` and is used by `thrust-gl` and `thrust-metal`. Crates are created when their milestone starts, not before.
 
@@ -41,6 +41,7 @@ Avoid: inheritance-like trait trees, global mutable state, service locators, `Rc
 Dynamic dispatch is allowed per system, per pass and per frame. It is not allowed per entity, per draw or per vertex.
 
 ## Extension
+Planned, not built. It waits until a game needs it. What exists is `076-app.md`, a loop that a game may use, take apart or leave out.
 ```rust
 fn main() {
     App::new()
@@ -55,7 +56,7 @@ A plugin has an identity, a list of required plugins, and one build function tha
 1. Platform events become an input snapshot.
 2. Fixed-step simulation runs zero or more times.
 3. Variable-step systems run once.
-4. Extract writes the frame snapshot.
+4. Extract writes the frame snapshot (planned).
 5. Simulation of the next frame starts while render work builds and submits the graph.
 
 Two frames are in flight by default. Pipelined mode adds one frame of latency and can be switched off for latency-sensitive applications.

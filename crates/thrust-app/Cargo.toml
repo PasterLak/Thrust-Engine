@@ -1,0 +1,31 @@
+[package]
+name = "thrust-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+default = ["window"]
+window = ["dep:thrust-platform"]
+
+[dependencies]
+thrust-core.workspace = true
+thrust-platform = { workspace = true, optional = true }
+
+[dev-dependencies]
+thrust-asset.workspace = true
+thrust-audio.workspace = true
+thrust-ecs.workspace = true
+thrust-gl.workspace = true
+thrust-physics = { path = "../thrust-physics" }
+thrust-platform = { workspace = true, features = ["gl"] }
+thrust-reflect.workspace = true
+thrust-ui = { workspace = true, features = ["window"] }
+
+[[example]]
+name = "kickabout"
+required-features = ["window"]
+
+[lints]
+workspace = true

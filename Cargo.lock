@@ -3252,6 +3252,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "thrust-app"
+version = "0.1.0"
+dependencies = [
+ "thrust-asset",
+ "thrust-audio",
+ "thrust-core",
+ "thrust-ecs",
+ "thrust-gl",
+ "thrust-physics",
+ "thrust-platform",
+ "thrust-reflect",
+ "thrust-ui",
+]
+
+[[package]]
 name = "thrust-asset"
 version = "0.1.0"
 dependencies = [

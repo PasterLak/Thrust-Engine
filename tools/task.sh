@@ -3,7 +3,7 @@ source "$(dirname "$0")/lib/common.sh"
 file=plan/TASKS.md
 
 find_task() {
-  [[ "${1:-}" =~ ^M[0-9]+\.[0-9]+$ ]] || die "task id must look like M0.1"
+  [[ "${1:-}" =~ ^(M[0-9]+|X)\.[0-9]+$ ]] || die "task id must look like M0.1 or X.120"
   grep -E "^- \[.\] ${1//./\\.} \|" "$file" || die "unknown task $1"
 }
 

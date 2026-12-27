@@ -4,13 +4,13 @@
 The same project code runs as a client or as a dedicated server. Multiplayer can be added later without changing the simulation.
 
 ## Headless
-- Headless is a composition, not a flag checked at run time: `HeadlessPlugins` instead of `DefaultPlugins`.
+- Headless is a composition, not a flag checked at run time: `App::play` or `App::serve` of `076-app.md` instead of `run`, without the feature `window`.
 - A headless binary links no window, GPU, shader, audio or upscaling crate. It needs no display, GPU or Vulkan loader.
 - Gameplay plugins separate simulation from presentation. The simulation part never refers to presentation types.
 - The clock has two modes: fixed rate for servers, which sleeps between ticks, and as fast as possible for tests and training.
 - One process can host many independent worlds that share workers and read-only assets. This is why global mutable state is forbidden.
 - Servers load cooked packages without textures and other presentation data.
-- Shutdown is orderly on a signal. Tick time, memory and world counts are available as metrics.
+- Shutdown is orderly through `Stop`. Signals of the system do not set it yet. Tick time, memory and world counts are available as metrics.
 
 The agent protocol is optional here too. Headless mode does not depend on the `agent` feature.
 
