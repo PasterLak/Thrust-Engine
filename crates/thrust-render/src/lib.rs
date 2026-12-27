@@ -4,6 +4,7 @@ mod clusters;
 mod crowd;
 mod decals;
 mod dresses;
+mod feedback;
 mod frame;
 mod geometry;
 mod globes;

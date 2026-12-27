@@ -32,6 +32,17 @@ const INDOORS: [Shader; 5] = [
     Shader::InteriorShade,
     Shader::LampCasters,
 ];
+const QUIET: usize = 6;
+const QUIET_TOO: [Shader; 8] = [
+    Shader::Gbuffer,
+    Shader::Lighting,
+    Shader::LightingShared,
+    Shader::LightingPlain,
+    Shader::Compose,
+    Shader::Shade,
+    Shader::ShadePlain,
+    Shader::Post,
+];
 const ON_DEMAND: [Shader; 11] = [
     Shader::Windows,
     Shader::Path,
@@ -60,6 +71,7 @@ struct FlatPipeline {
 
 pub(super) struct Pipelines {
     compute: Vec<Option<PipelineId>>,
+    quiet: Vec<(Shader, PipelineId)>,
     asleep: Vec<(usize, Vec<u32>)>,
     pub clusters: Option<[PipelineId; 2]>,
     pub shadows: Option<[PipelineId; 2]>,
@@ -69,15 +81,20 @@ pub(super) struct Pipelines {
     quads: [PipelineId; 2],
     pub sprites: [PipelineId; 2],
     pub ruts: [PipelineId; 2],
-    constants: [u32; 6],
+    constants: [u32; 7],
     features: MaterialFlags,
     pub own: Option<String>,
     pub looks: usize,
     pub launched: bool,
 }
 
-fn tested(mut constants: [u32; 6], cutout: u32) -> [u32; 6] {
+fn tested(mut constants: [u32; 7], cutout: u32) -> [u32; 7] {
     constants[2] = cutout;
+    constants
+}
+
+fn hushed(mut constants: [u32; 7]) -> [u32; 7] {
+    constants[QUIET] = 1;
     constants
 }
 
@@ -209,6 +226,7 @@ impl Pipelines {
             features.0 as u32,
             (features.0 >> 32) as u32,
             u32::from(place == Place::Rooms),
+            0,
         ];
         let mut shaders = load(store, own.as_deref(), &constants)?;
         let mut codes = shaders.split_off(COMPUTE.len());
@@ -239,9 +257,16 @@ impl Pipelines {
             .into_iter()
             .map(|index| (index, std::mem::take(&mut shaders[index])))
             .collect();
+        let (calm, calm_codes): (Vec<_>, Vec<_>) = QUIET_TOO
+            .into_iter()
+            .map(|shader| (shader, shaders[shader as usize].clone()))
+            .filter(|(_, code)| !code.is_empty())
+            .unzip();
         let wanted: Vec<_> = shaders.iter().map(|code| !code.is_empty()).collect();
         shaders.retain(|code| !code.is_empty());
         let mut ids = gpu.start_pipelines(shaders, constants.to_vec())?.into_iter();
+        let made = gpu.start_pipelines(calm_codes, hushed(constants).to_vec())?;
+        let quiet = calm.into_iter().zip(made).collect();
         let compute = wanted
             .iter()
             .map(|wanted| wanted.then(|| ids.next()).flatten())
@@ -270,6 +295,7 @@ impl Pipelines {
         let ruts = [rut(PRESSES[0])?, rut(PRESSES[1])?];
         Ok(Self {
             compute,
+            quiet,
             asleep,
             clusters,
             shadows,
@@ -287,7 +313,7 @@ impl Pipelines {
         })
     }
 
-    pub fn constants(&self) -> [u32; 6] {
+    pub fn constants(&self) -> [u32; 7] {
         self.constants
     }
 
@@ -337,6 +363,15 @@ impl Pipelines {
             .into_iter()
             .partition(|change| change.index < COMPUTE.len());
         if !computed.is_empty() {
+            let calm = |change: &ChangedShader| {
+                let (_, id) = self
+                    .quiet
+                    .iter()
+                    .find(|(shader, _)| *shader as usize == change.index)?;
+                Some((*id, change.code.clone()))
+            };
+            let (ids, shaders): (Vec<_>, Vec<_>) = computed.iter().filter_map(calm).unzip();
+            gpu.replace_pipelines(&ids, &shaders, &hushed(self.constants))?;
             let made = |change: ChangedShader| Some((self.compute[change.index]?, change.code));
             let (ids, shaders): (Vec<_>, Vec<_>) = computed.into_iter().filter_map(made).unzip();
             gpu.replace_pipelines(&ids, &shaders, &self.constants)?;
@@ -382,6 +417,11 @@ impl Pipelines {
             gpu.replace_draw_pipeline(id, &covering(codes, RUTS, Format::Rg16Float, blend))?;
         }
         Ok(())
+    }
+
+    pub fn quiet(&self, shader: Shader) -> Option<PipelineId> {
+        let found = self.quiet.iter().find(|(quiet, _)| *quiet == shader);
+        found.map(|(_, id)| *id)
     }
 
     pub fn compute(&self, shader: Shader) -> Result<PipelineId> {

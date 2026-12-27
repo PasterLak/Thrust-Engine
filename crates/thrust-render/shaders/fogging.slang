@@ -19,7 +19,7 @@ float3 fogged(Frame* frame, float3 color, float3 direction, float distance) {
 }
 
 float3 rainbowOver(Frame* frame, float3 color, float3 direction, float distance) {
-    if (STUDIO || frame->rainbow <= 0.0) return color;
+    if (STUDIO || QUIET || frame->rainbow <= 0.0) return color;
     float angle = degrees(acos(clamp(-dot(direction, frame->lightDirection), -1.0, 1.0)));
     if (angle > 56.0) return color;
     float3 bow = exp(-pow((angle - float3(42.3, 41.5, 40.7)) / float3(0.42, 0.42, 0.46), 2.0));

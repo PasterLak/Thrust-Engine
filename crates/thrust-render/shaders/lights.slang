@@ -4,11 +4,11 @@
 #include "lamp_shine.slang"
 
 bool lampsLit(Frame* frame) {
-    return frame->lampNodeCount > 0;
+    return !QUIET && frame->lampNodeCount > 0;
 }
 
 uint nextLamp(Frame* frame, float3 position, inout uint node) {
-    while (node < frame->lampNodeCount) {
+    while (!QUIET && node < frame->lampNodeCount) {
         LampNode found = frame->lampNodes[node];
         bool inside = all(position >= found.low) && all(position <= found.high);
         node = inside ? node + 1 : found.next;

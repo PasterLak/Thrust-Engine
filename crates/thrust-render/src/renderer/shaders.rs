@@ -260,11 +260,11 @@ pub(super) fn screen_effect(store: &AssetStore, effect: &ScreenEffect) -> Result
     Ok(code)
 }
 
-fn frozen(constants: &[u32; 6]) -> Frozen {
+fn frozen(constants: &[u32; 7]) -> Frozen {
     Frozen::new([0, 3, 4, 5].map(|id| (id, constants[id as usize])))
 }
 
-pub(super) fn load(store: &AssetStore, own: Option<&str>, constants: &[u32; 6]) -> Result<Vec<Vec<u32>>> {
+pub(super) fn load(store: &AssetStore, own: Option<&str>, constants: &[u32; 7]) -> Result<Vec<Vec<u32>>> {
     let frozen = frozen(constants);
     let mark = frozen.mark();
     let name = |pass: &str| format!("shaders/{mark:016x}/{pass}");
@@ -296,7 +296,7 @@ pub(super) fn load(store: &AssetStore, own: Option<&str>, constants: &[u32; 6]) 
 pub(super) fn launched_path(
     store: &AssetStore,
     own: Option<&str>,
-    constants: &[u32; 6],
+    constants: &[u32; 7],
     kind: LaunchKind,
 ) -> Result<Vec<u32>> {
     let pass = match kind {

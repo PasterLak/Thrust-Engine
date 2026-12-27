@@ -132,7 +132,8 @@ void main(uint3 thread: SV_DispatchThreadID) {
         float3 start = foliage ? leafOrigin(position, normal, shading, key, distance) : origin;
         float3 aim = coneDirection(key, frame->lightAngle, random.next2());
         visible = sunVisibility(frame, start, aim, 900.0, random) * cloudShadow(frame, position);
-        if (visible > 0.0) visible *= volumeShadow(frame, position, key, random.next()) * particleShade(frame, start, aim, 900.0);
+        if (!QUIET && visible > 0.0) visible *= volumeShadow(frame, position, key, random.next());
+        if (visible > 0.0) visible *= particleShade(frame, start, aim, 900.0);
     }
     float3 colored = float3(0.0);
     if (has(FLAG_GLASS, FLAG_GLASS) && (frame->features & USE_GLASS) != 0 && !foliage && dot(normal, key) > 0.0) colored = sunThroughGlass(frame, position, origin, shading, random, visible);

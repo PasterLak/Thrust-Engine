@@ -2,6 +2,7 @@
 #define THRUST_SAMPLING
 #include "common.slang"
 #include "pages.slang"
+#include "quiet.slang"
 
 static uint notedSlot = 0;
 static uint notedLevel = 0;
@@ -13,6 +14,7 @@ static float3 footLong;
 static float3 footWide;
 
 bool noteLevel(uint slot, float level) {
+    if (QUIET) return false;
     heardNotes += 1;
     noteLot = noteLot * 1664525u + 1013904223u;
     bool taken = (noteLot >> 16) * heardNotes < 65536u;
@@ -28,6 +30,7 @@ void startNotes(Frame* frame, uint2 pixel) {
 }
 
 void sendNote(Frame* frame, uint2 pixel) {
+    if (QUIET) return;
     uint2 turn = pixel + uint2(frame->index, frame->index >> 1);
     if ((FINISHES & FINISH_PAGED) != 0 && frame->pages != nullptr && ((turn.x | turn.y) & 1) == 0) sendPage(frame, pixel);
     if (heardNotes > 0 && ((turn.x | turn.y) & 1) == 0) InterlockedMin(frame->feedback[notedSlot], notedLevel);

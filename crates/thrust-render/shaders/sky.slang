@@ -1,6 +1,7 @@
 #ifndef THRUST_SKY
 #define THRUST_SKY
 #include "common.slang"
+#include "quiet.slang"
 
 static const float EARTH = 6360000.0;
 static const float ATMOSPHERE = 6420000.0;
@@ -83,7 +84,6 @@ float2 cloudWeather(Frame* frame, float2 p, float cover) {
 float cloudBody(Frame* frame, float3 p, float2 weather, float height) {
     float ceiling = lerp(lerp(0.22, 1.0, weather.y), 1.0, frame->rain * 0.6);
     float profile = smoothstep(0.0, 0.07, height) * (1.0 - smoothstep(ceiling * 0.3, ceiling, height));
-    if (profile <= 0.0) return 0.0;
     float need = 1.02 - weather.x * 0.58 - frame->rain * 0.24;
     float shape = volumeNoise(frame, p * float3(0.23, 0.3, 0.23)).r;
     if ((shape * 0.72 + 0.28) * lerp(0.6, 1.0, profile) <= need) return 0.0;
@@ -106,7 +106,7 @@ float cloudDensity(Frame* frame, float3 p, float cover, bool detailed) {
 }
 
 float cloudShadow(Frame* frame, float3 position) {
-    if (STUDIO || frame->backdrop != NO_TEXTURE) return 1.0;
+    if (STUDIO || hasBackdrop(frame)) return 1.0;
     float3 toward = frame->lightDirection;
     float level = CLOUD_BASE + 0.35;
     float2 p = anchored(position).xz * 0.001 + toward.xz / max(toward.y, 0.12) * level + cloudDrift(frame, frame->time);
@@ -137,14 +137,14 @@ float3 backdropLight(Frame* frame, float3 direction, float lod) {
 
 float3 skyRadiance(Frame* frame, float3 direction, float lod) {
     if (STUDIO) return frame->studioAmbient;
-    if (frame->backdrop != NO_TEXTURE) return backdropLight(frame, direction, lod);
+    if (hasBackdrop(frame)) return backdropLight(frame, direction, lod);
     float3 sky = textures[frame->sky].SampleLevel(samplers[1], encodeSky(direction), lod > 0.0 ? lod + 1.585 : 0.0).rgb;
     float below = saturate(-direction.y * 6.0);
     return lerp(sky, sky * float3(0.30, 0.28, 0.24), below) * frame->air;
 }
 
 float3 skyAmbient(Frame* frame, float3 normal) {
-    if (frame->backdrop != NO_TEXTURE) return backdropLight(frame, normal, 7.0);
+    if (hasBackdrop(frame)) return backdropLight(frame, normal, 7.0);
     float3 bent = normalize(normal + float3(0.0, 0.6, 0.0));
     float open = 0.5 + 0.5 * normal.y;
     return skyRadiance(frame, float3(bent.x, max(bent.y, 0.1), bent.z), 7.0) * lerp(0.35, 1.0, open);
@@ -155,11 +155,11 @@ float3 skyAmbient(Frame* frame, float3 normal) {
 float3 celestial(Frame* frame, float3 direction, bool discs) {
     if (STUDIO) return frame->studioSky;
     float3 color = skyRadiance(frame, direction, 0.0);
-    if (frame->backdrop != NO_TEXTURE) {
+    if (hasBackdrop(frame)) {
         float away = length(direction - frame->sunDirection) * 2.0 / frame->lightAngle;
         return discs ? color + smoothstep(1.05, 0.95, away) * frame->lightColor * 60.0 : color;
     }
-    bool space = frame->globeCount > 0;
+    bool space = !QUIET && frame->globeCount > 0;
     if (direction.y < 0.0 && !space) return color;
     float vacuum = 1.0 - frame->air;
     float veil = direction.y < 0.0 ? 1.0 : textures[frame->sky].SampleLevel(samplers[1], encodeSky(direction), 0.0).a;
