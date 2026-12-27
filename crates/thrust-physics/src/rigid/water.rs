@@ -1,22 +1,28 @@
 mod drops;
+mod shares;
+mod sheets;
+mod shores;
 mod skin;
+pub(super) mod surface;
 
-use super::soft::touch::{Partner, nearest, plain};
-use super::{RigidBodies, STEP, vector};
+use super::cores::Crew;
+use super::soft::touch::Partner;
+use super::{RigidBodies, STEP};
 use drops::Drops;
-use rapier3d::prelude::{Aabb, QueryFilter};
+use sheets::Sheets;
+use shores::{Coast, Knot, Shore, TOUCHES, Things};
 use thrust_core::math::Vec3;
 
 pub use skin::{Skin, SkinDesc};
 
 const SWEEPS: usize = 3;
 const FASTEST: f32 = 12.0;
-const TOUCHES: usize = 3;
 const CALM: f32 = 0.08;
 const FLICKER: f32 = 0.3;
 const PATIENCE: f32 = 1.0;
 const STIRS: f32 = 0.1;
 const LEAPS: f32 = 0.4;
+const SHEAR: f32 = 0.1;
 const GOLDEN: f32 = 2.4;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -28,12 +34,10 @@ pub struct WaterDesc {
     pub friction: f32,
 }
 
-#[derive(Clone, Copy)]
-struct Shore {
-    drop: u32,
-    partner: u32,
-    place: Vec3,
-    normal: Vec3,
+#[derive(Clone, Default)]
+pub(super) struct Waters {
+    list: Vec<Water>,
+    sheets: Sheets,
 }
 
 #[derive(Clone)]
@@ -41,6 +45,9 @@ pub(super) struct Water {
     desc: WaterDesc,
     drops: Drops,
     shores: Vec<Shore>,
+    knots: Vec<Knot>,
+    coasts: Vec<Coast>,
+    used: Vec<bool>,
     first: Vec<u32>,
     partners: Vec<Partner>,
     free: Vec<f32>,
@@ -96,14 +103,17 @@ impl Water {
         for shore in &self.shores {
             let index = shore.drop as usize;
             let partner = &mut self.partners[shore.partner as usize];
-            if !partner.moves() || self.drops.press[index] == 0.0 {
+            if (!partner.moves() && shore.knot.is_none()) || self.drops.press[index] == 0.0 {
                 continue;
             }
             let place = self.drops.places[index];
             let gap = (place - shore.place - partner.gone(place)).dot(shore.normal);
             let [_, steep] = self.drops.wall(gap.max(0.0));
             let impulse = shore.normal * (-steep * self.drops.press[index] * much);
-            partner.shove(place, impulse, STEP);
+            match shore.knot {
+                Some(knot) => self.knots[knot as usize].push += impulse,
+                None => partner.shove(place, impulse, STEP),
+            }
         }
     }
 
@@ -118,17 +128,63 @@ impl Water {
             if deep <= 0.0 {
                 continue;
             }
-            let slid = *place - self.drops.before[index] - partner.speed(*place) * STEP;
+            let knot = shore.knot.map(|knot| &mut self.knots[knot as usize]);
+            let (flow, friction) = match &knot {
+                Some(knot) => (knot.flow, self.desc.friction.max(SHEAR)),
+                None => (partner.speed(*place), self.desc.friction),
+            };
+            let slid = *place - self.drops.before[index] - flow * STEP;
             let slid = slid - shore.normal * slid.dot(shore.normal);
             let light = 1.0 / mass;
             let share = light / (light + partner.give(*place, shore.normal));
-            let push = shore.normal * (deep * share) - slid * self.desc.friction;
+            let push = shore.normal * (deep * share) - slid * friction;
             *place += push;
-            partner.shove(*place, push * (-mass / STEP), STEP);
+            let impulse = push * (-mass / STEP);
+            match knot {
+                Some(knot) => knot.push += impulse,
+                None => partner.shove(*place, impulse, STEP),
+            }
         }
     }
 
-    fn step(&mut self, pull: Vec3) {
+    fn look(&mut self, things: &Things<'_>, crew: &Crew) {
+        self.drops.sort();
+        self.drops.deal();
+        things.partners(&mut self.partners);
+        for (coast, share) in self.coasts.iter_mut().zip(&self.drops.shares) {
+            coast.takes(share.from, share.until);
+        }
+        let drops = &self.drops;
+        crew.each(&mut self.coasts[..drops.busy], |coast| coast.find(drops, things));
+        self.shores.clear();
+        self.knots.clear();
+        for coast in &self.coasts[..self.drops.busy] {
+            coast.join(&mut self.shores, &mut self.knots);
+        }
+        self.used.clear();
+        self.used.resize(self.partners.len(), false);
+        self.first.clear();
+        let mut next = 0;
+        for index in 0..=self.drops.count() as u32 {
+            while next < self.shores.len() && self.shores[next].drop < index {
+                self.used[self.shores[next].partner as usize] = true;
+                next += 1;
+            }
+            self.first.push(next as u32);
+        }
+        let (shores, first) = (&self.shores, &self.first);
+        let behind = |one: usize, place: Vec3| {
+            let [from, to] = [first[one], first[one + 1]].map(|end| end as usize);
+            let near = shores[from..to].iter();
+            near.into_iter()
+                .any(|shore| (place - shore.place).dot(shore.normal) < 0.0)
+        };
+        self.drops.meet(crew, |[one, two], [here, there]| {
+            behind(one, there) || behind(two, here)
+        });
+    }
+
+    fn step(&mut self, pull: Vec3, crew: &Crew) {
         let mass = self.desc.density * self.desc.spacing.powi(3);
         let Drops { places, speeds, .. } = &mut self.drops;
         for (place, speed) in places.iter_mut().zip(speeds) {
@@ -140,11 +196,11 @@ impl Water {
         }
         self.keep_out(mass);
         for _ in 0..SWEEPS {
-            self.drops.weigh();
+            self.drops.weigh(crew);
             self.touch();
             self.drops.squeeze(&self.free, &self.leans);
             self.push_back(mass);
-            self.drops.spread(&self.leans);
+            self.drops.spread(crew, &self.leans);
             self.keep_out(mass);
         }
         let Drops {
@@ -162,7 +218,7 @@ impl Water {
             whole += square;
         }
         let mean = whole / self.drops.count().max(1) as f32;
-        self.drops.drag(self.desc.thickness);
+        self.drops.drag(crew, self.desc.thickness);
         self.still = if fastest > FLICKER * FLICKER || mean > CALM * CALM {
             0.0
         } else {
@@ -173,9 +229,13 @@ impl Water {
 
 impl RigidBodies {
     pub fn add_water(&mut self, desc: &WaterDesc) -> usize {
-        self.waters.push(Water {
+        let drops = Drops::new(desc.most, desc.spacing);
+        self.waters.list.push(Water {
             desc: *desc,
-            drops: Drops::new(desc.most, desc.spacing),
+            coasts: drops.shares.iter().map(|_| Coast::new(drops.each)).collect(),
+            knots: Vec::new(),
+            used: Vec::new(),
+            drops,
             shores: Vec::with_capacity(desc.most * TOUCHES),
             first: Vec::with_capacity(desc.most + 1),
             partners: Vec::new(),
@@ -185,11 +245,11 @@ impl RigidBodies {
             layer: 0,
             still: 0.0,
         });
-        self.waters.len() - 1
+        self.waters.list.len() - 1
     }
 
     pub fn fill(&mut self, water: usize, low: Vec3, high: Vec3) -> usize {
-        let water = &mut self.waters[water];
+        let water = &mut self.waters.list[water];
         let spacing = water.desc.spacing;
         let count = ((high - low) / spacing).round().max(Vec3::ZERO).as_uvec3();
         let before = water.drops.count();
@@ -211,7 +271,7 @@ impl RigidBodies {
     }
 
     pub fn pour(&mut self, water: usize, [from, velocity]: [Vec3; 2], radius: f32, delta: f32) -> usize {
-        let water = &mut self.waters[water];
+        let water = &mut self.waters.list[water];
         let spacing = water.desc.spacing;
         let speed = velocity.length();
         let (side, up) = velocity.normalize_or(Vec3::NEG_Y).any_orthonormal_pair();
@@ -247,7 +307,7 @@ impl RigidBodies {
     }
 
     pub fn drain(&mut self, water: usize, mut goes: impl FnMut(Vec3) -> bool) -> usize {
-        let water = &mut self.waters[water];
+        let water = &mut self.waters.list[water];
         let before = water.drops.count();
         water.drops.retain(|place| !goes(place));
         let gone = before - water.drops.count();
@@ -260,101 +320,85 @@ impl RigidBodies {
 
     pub fn water_drops(&self, water: usize) -> impl ExactSizeIterator<Item = Vec3> + Clone + '_ {
         let blend = (self.pending / STEP).clamp(0.0, 1.0);
-        let Drops { before, places, .. } = &self.waters[water].drops;
+        let Drops { before, places, .. } = &self.waters.list[water].drops;
         let both = before.iter().zip(places);
         both.map(move |(before, place)| before.lerp(*place, blend))
     }
 
     pub fn water_moves(&self, water: usize) -> bool {
-        !self.waters[water].asleep()
+        !self.waters.list[water].asleep()
     }
 
     pub(super) fn waters_rest(&self) -> bool {
-        self.waters
-            .iter()
-            .all(|water| water.asleep() || water.drops.count() == 0)
+        let Waters { list, sheets } = &self.waters;
+        list.iter().all(|water| {
+            let bounds = water.bounds(water.drops.reach());
+            bounds.is_none_or(|edges| water.asleep() && !sheets.stir(edges))
+        })
+    }
+
+    pub(super) fn wake_waters(&mut self) {
+        self.waters.list.iter_mut().for_each(|water| water.still = 0.0);
+    }
+
+    pub(super) fn begin_waters(&mut self) {
+        self.waters.sheets.begin();
     }
 
     pub(super) fn step_waters(&mut self) {
-        for water in &mut self.waters {
+        let Waters { mut list, mut sheets } = std::mem::take(&mut self.waters);
+        let mut counts = list.iter().all(|water| water.drops.count() == 0);
+        for water in &mut list {
             let far = water.drops.reach();
             let fastest = water.drops.speeds.iter().map(|speed| speed.length_squared());
             let ahead = fastest.fold(0.0, f32::max).sqrt() * STEP;
-            let Some([low, high]) = water.bounds(far + ahead) else {
+            let Some(edges) = water.bounds(far + ahead) else {
                 continue;
             };
-            let world = &mut self.world;
-            let seen = world.query_pipeline_with_filter(QueryFilter::default().exclude_sensors());
-            let around = || seen.intersect_aabb_conservative(Aabb::new(vector(low), vector(high)));
+            let things = Things {
+                world: &self.world,
+                softs: &self.softs,
+                sheets: &sheets,
+                edges,
+            };
             if water.asleep() {
-                let stirred = around().any(|(_, collider)| {
-                    let body = collider.parent().and_then(|body| world.bodies.get(body));
-                    body.is_some_and(|body| !body.is_sleeping() && plain(body.linvel()).length() > STIRS)
-                });
-                if !stirred {
+                if !things.stir(STIRS) {
                     water.drops.before.clone_from(&water.drops.places);
                     continue;
                 }
                 water.still = 0.0;
             }
-            water.drops.sort();
-            water.shores.clear();
-            water.partners.clear();
-            for (_, collider) in around() {
-                let bounds = collider.compute_aabb();
-                let partner = water.partners.len() as u32;
-                let before = water.shores.len();
-                for (index, drop) in water.drops.places.iter().enumerate() {
-                    let reach = far + (water.drops.speeds[index].length() + 0.1) * STEP;
-                    let (low, high) = (plain(bounds.mins) - reach, plain(bounds.maxs) + reach);
-                    if drop.cmplt(low).any()
-                        || drop.cmpgt(high).any()
-                        || water.shores.len() == water.shores.capacity()
-                    {
-                        continue;
-                    }
-                    if let Some((place, normal)) = nearest(collider, *drop, reach) {
-                        water.shores.push(Shore {
-                            drop: index as u32,
-                            partner,
-                            place,
-                            normal,
-                        });
-                    }
-                }
-                if water.shores.len() > before {
-                    water.partners.push(Partner::of(collider.parent(), &world.bodies));
-                }
-            }
-            water.shores.sort_unstable_by_key(|shore| shore.drop);
-            water.first.clear();
-            let mut next = 0;
-            for index in 0..=water.drops.count() as u32 {
-                while next < water.shores.len() && water.shores[next].drop < index {
-                    next += 1;
-                }
-                water.first.push(next as u32);
-            }
-            let Water {
-                shores, first, drops, ..
-            } = water;
-            let behind = |one: usize, place: Vec3| {
-                let [from, to] = [first[one], first[one + 1]].map(|end| end as usize);
-                shores[from..to]
-                    .iter()
-                    .any(|shore| (place - shore.place).dot(shore.normal) < 0.0)
-            };
-            drops.meet(|[one, two], [here, there]| behind(one, there) || behind(two, here));
-            water.step(self.pull);
+            counts = true;
+            water.look(&things, &self.crew);
+            water.step(self.pull, &self.crew);
             let stirs = water.still == 0.0;
-            for partner in &water.partners {
-                partner.hand_over(&mut world.bodies, stirs, &mut self.changed);
+            let mass = water.desc.density * water.desc.spacing.powi(3);
+            for knot in &water.knots {
+                sheets
+                    .at(knot.sheet as usize)
+                    .feel(knot, if knot.near { mass } else { 0.0 });
+            }
+            let solid = water.partners.len() - 1 - self.softs.len();
+            for (index, partner) in water.partners.iter().enumerate() {
+                if !water.used[index] {
+                    continue;
+                }
+                match index.checked_sub(solid).and_then(|soft| self.softs.get_mut(soft)) {
+                    Some(soft) => soft.hand_over(partner, stirs, &mut self.changed),
+                    None => partner.hand_over(&mut self.world.bodies, stirs, &mut self.changed),
+                }
             }
         }
+        sheets.go();
+        if counts {
+            sheets.count_step();
+        }
+        self.waters = Waters { list, sheets };
     }
 
     pub(super) fn shift_waters(&mut self, way: Vec3) {
-        for water in &mut self.waters {
+        self.waters.sheets.shift(way);
+        for water in &mut self.waters.list {
             let Drops { places, before, .. } = &mut water.drops;
             places.iter_mut().chain(before).for_each(|place| *place -= way);
         }

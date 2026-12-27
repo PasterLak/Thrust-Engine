@@ -42,6 +42,24 @@ pub(super) fn step(world: &mut PhysicsWorld, crew: &Crew) {
     world.step();
 }
 
+impl Crew {
+    #[cfg(feature = "cores")]
+    pub fn each<T: Send>(&self, tasks: &mut [T], run: impl Fn(&mut T) + Sync) {
+        use rayon::prelude::*;
+        match &self.0 {
+            Some(pool) if tasks.len() > 1 => pool.install(|| {
+                tasks.par_iter_mut().with_max_len(1).for_each(&run);
+            }),
+            _ => tasks.iter_mut().for_each(run),
+        }
+    }
+
+    #[cfg(not(feature = "cores"))]
+    pub fn each<T: Send>(&self, tasks: &mut [T], run: impl Fn(&mut T) + Sync) {
+        tasks.iter_mut().for_each(run);
+    }
+}
+
 impl RigidBodies {
     pub fn use_cores(&mut self, count: usize) -> Result<()> {
         self.crew = Crew(if count > 1 {

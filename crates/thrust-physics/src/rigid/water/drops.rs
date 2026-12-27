@@ -1,3 +1,5 @@
+use super::shares::{LEAST, Pair, SHARES, Share, Sum, scatter};
+use crate::rigid::cores::Crew;
 use thrust_core::math::{IVec3, Vec3, ivec3};
 
 const REACH: f32 = 2.0;
@@ -10,12 +12,6 @@ const GAPS: usize = 64;
 const BATCH: usize = 64;
 const PACKED: f32 = 0.91;
 
-#[derive(Clone, Copy)]
-pub struct Pair {
-    other: u32,
-    slope: Vec3,
-}
-
 #[derive(Clone)]
 pub struct Walls {
     taken: [f32; GAPS + 1],
@@ -27,13 +23,13 @@ pub struct Drops {
     pub places: Vec<Vec3>,
     pub before: Vec<Vec3>,
     pub speeds: Vec<Vec3>,
-    pub pairs: Vec<Pair>,
-    ends: Vec<u32>,
-    pub density: Vec<f32>,
+    pub shares: Vec<Share>,
+    pub busy: usize,
+    pub each: usize,
     pub press: Vec<f32>,
-    slopes: Vec<Vec3>,
-    squares: Vec<f32>,
-    keys: Vec<(u64, u32)>,
+    sums: Vec<Sum>,
+    ways: Vec<Vec3>,
+    pub keys: Vec<(u64, u32)>,
     spare: Vec<Vec3>,
     whole: f32,
     walls: Walls,
@@ -44,7 +40,7 @@ fn weight(square: f32) -> f32 {
     left * left * left
 }
 
-fn key(cell: IVec3) -> u64 {
+pub fn key(cell: IVec3) -> u64 {
     let part = |value: i32| (value + HALF).clamp(1, 2 * HALF - 2) as u64;
     part(cell.z) << (2 * BITS) | part(cell.y) << BITS | part(cell.x)
 }
@@ -93,18 +89,20 @@ impl Drops {
             let cell = ivec3(index % wide, index / wide % wide, index / wide / wide) - side;
             weight(cell.as_vec3().length_squared())
         });
+        let each = most.div_ceil(SHARES).max(LEAST);
+        let shares = most.div_ceil(each).max(1);
         Self {
             spacing,
+            shares: (0..shares).map(|_| Share::new(each, each * PAIRS)).collect(),
+            busy: 0,
+            each,
             whole: 1.0 / near.sum::<f32>(),
             places: Vec::with_capacity(most),
             before: Vec::with_capacity(most),
             speeds: Vec::with_capacity(most),
-            pairs: Vec::with_capacity(most * PAIRS),
-            ends: Vec::with_capacity(most + 1),
-            density: Vec::with_capacity(most),
             press: Vec::with_capacity(most),
-            slopes: Vec::with_capacity(most),
-            squares: Vec::with_capacity(most),
+            sums: Vec::with_capacity(most),
+            ways: Vec::with_capacity(most),
             keys: Vec::with_capacity(most),
             spare: Vec::with_capacity(most),
             walls: Walls::new(),
@@ -159,134 +157,144 @@ impl Drops {
         self.before.clone_from(&self.places);
     }
 
-    pub fn meet(&mut self, apart: impl Fn([usize; 2], [Vec3; 2]) -> bool) {
-        self.pairs.clear();
-        self.ends.clear();
-        self.ends.push(0);
-        let most = self.pairs.capacity();
-        let far = self.reach() * self.reach();
+    pub fn deal(&mut self) {
         let count = self.count();
-        let mut rows = [[0; 2]; ROWS.len()];
-        let mut next = 0;
-        for index in 0..count {
-            let (own, place) = (self.keys[index].0, self.places[index]);
-            let mut join = |from: usize, until: usize| {
-                for start in (from..until).step_by(BATCH) {
-                    let batch = &self.places[start..until.min(start + BATCH)];
-                    let (mut near, mut found) = ([0u32; BATCH], 0);
-                    for (other, there) in (start as u32..).zip(batch) {
-                        near[found % BATCH] = other;
-                        found += usize::from(there.distance_squared(place) < far);
-                    }
-                    for other in &near[..found] {
-                        let end = *other as usize;
-                        if self.pairs.len() < most && !apart([index, end], [place, self.places[end]]) {
-                            self.pairs.push(Pair {
-                                other: *other,
-                                slope: Vec3::ZERO,
-                            });
-                        }
-                    }
-                }
-            };
-            while next < count && self.keys[next].0 <= own + 1 {
-                next += 1;
-            }
-            join(index + 1, next);
-            for (row, [first, last]) in ROWS.iter().zip(&mut rows) {
-                let middle = own.wrapping_add_signed(span(*row));
-                while *first < count && self.keys[*first].0 < middle - 1 {
-                    *first += 1;
-                }
-                while *last < count && self.keys[*last].0 <= middle + 1 {
-                    *last += 1;
-                }
-                join(*first, *last);
-            }
-            self.ends.push(self.pairs.len() as u32);
+        self.busy = count.div_ceil(self.each);
+        for (index, share) in self.shares.iter_mut().enumerate() {
+            let [from, until] = [index, index + 1].map(|end| (end * self.each).min(count));
+            share.takes(from..until);
         }
     }
 
-    pub fn weigh(&mut self) {
-        let count = self.count();
-        self.density.clear();
-        self.density.resize(count, self.whole);
-        self.slopes.clear();
-        self.slopes.resize(count, Vec3::ZERO);
-        self.squares.clear();
-        self.squares.resize(count, 0.0);
+    pub fn meet(&mut self, crew: &Crew, apart: impl Fn([usize; 2], [Vec3; 2]) -> bool + Sync) {
+        let (keys, places) = (&self.keys[..], &self.places[..]);
+        let far = self.reach() * self.reach();
+        crew.each(&mut self.shares[..self.busy], |share| {
+            gather(share, keys, places, far, &apart);
+        });
+    }
+
+    pub fn weigh(&mut self, crew: &Crew) {
         let (small, whole) = (1.0 / self.spacing, self.whole);
         let steep = -6.0 / (REACH * REACH) * whole;
-        for index in 0..count {
-            let place = self.places[index];
-            let (mut density, mut slope, mut square) = (0.0, Vec3::ZERO, 0.0);
-            let [from, until] = [self.ends[index], self.ends[index + 1]].map(|end| end as usize);
-            for pair in &mut self.pairs[from..until] {
-                let other = pair.other as usize;
-                let way = (place - self.places[other]) * small;
-                let left = (1.0 - way.length_squared() / (REACH * REACH)).max(0.0);
-                let weight = left * left * left * whole;
-                pair.slope = way * (left * left * steep);
-                let own = pair.slope.length_squared();
-                density += weight;
-                slope += pair.slope;
-                square += own;
-                self.density[other] += weight;
-                self.slopes[other] -= pair.slope;
-                self.squares[other] += own;
-            }
-            self.density[index] += density;
-            self.slopes[index] += slope;
-            self.squares[index] += square;
-        }
+        let places = &self.places[..];
+        let shares = &mut self.shares[..self.busy];
+        scatter(crew, shares, &mut self.sums, |index, pair| {
+            let way = (places[index] - places[pair.other as usize]) * small;
+            let left = (1.0 - way.length_squared() / (REACH * REACH)).max(0.0);
+            pair.slope = way * (left * left * steep);
+            let sum = Sum {
+                slope: pair.slope,
+                density: left * left * left * whole,
+                square: pair.slope.length_squared(),
+            };
+            let other = Sum {
+                slope: -pair.slope,
+                ..sum
+            };
+            [sum, other]
+        });
     }
 
     pub fn squeeze(&mut self, free: &[f32], leans: &[Vec3]) {
         self.press.clear();
-        for index in 0..self.count() {
-            let much = (self.density[index] - free[index] * PACKED).max(0.0);
-            let steep = (self.slopes[index] + leans[index]).length_squared() + self.squares[index];
-            self.press.push(-much / (steep + SOFTENS));
-        }
+        let walls = free.iter().zip(leans);
+        self.press
+            .extend(self.sums.iter().zip(walls).map(|(sum, (free, lean))| {
+                let much = (sum.density + self.whole - free * PACKED).max(0.0);
+                let steep = (sum.slope + *lean).length_squared() + sum.square;
+                -much / (steep + SOFTENS)
+            }));
     }
 
-    pub fn spread(&mut self, leans: &[Vec3]) {
+    pub fn spread(&mut self, crew: &Crew, leans: &[Vec3]) {
         let much = self.spacing;
-        for index in 0..self.count() {
-            let press = self.press[index];
-            let mut moved = Vec3::ZERO;
-            let [from, until] = [self.ends[index], self.ends[index + 1]].map(|end| end as usize);
-            for pair in &self.pairs[from..until] {
-                let way = pair.slope * ((press + self.press[pair.other as usize]) * much);
-                moved += way;
-                self.places[pair.other as usize] -= way;
-            }
-            self.places[index] += moved;
-        }
-        for ((place, press), lean) in self.places.iter_mut().zip(&self.press).zip(leans) {
-            *place += *lean * (press * much);
+        let press = &self.press[..];
+        let shares = &mut self.shares[..self.busy];
+        scatter(crew, shares, &mut self.ways, |index, pair| {
+            let way = pair.slope * (press[index] + press[pair.other as usize]);
+            [way, -way]
+        });
+        let walls = self.press.iter().zip(leans);
+        for ((place, way), (press, lean)) in self.places.iter_mut().zip(&self.ways).zip(walls) {
+            *place += (*way + *lean * *press) * much;
         }
     }
 
-    pub fn drag(&mut self, share: f32) {
-        self.slopes.fill(Vec3::ZERO);
+    pub fn drag(&mut self, crew: &Crew, share: f32) {
         let whole = self.whole * share;
         let small = 1.0 / self.spacing;
-        for index in 0..self.count() {
-            let (place, speed) = (self.places[index], self.speeds[index]);
-            let mut gained = Vec3::ZERO;
-            let [from, until] = [self.ends[index], self.ends[index + 1]].map(|end| end as usize);
-            for pair in &self.pairs[from..until] {
-                let other = pair.other as usize;
-                let square = place.distance_squared(self.places[other]) * small * small;
-                let way = (self.speeds[other] - speed) * (weight(square) * whole);
-                gained += way;
-                self.slopes[other] -= way;
-            }
-            self.slopes[index] += gained;
-        }
-        for (speed, way) in self.speeds.iter_mut().zip(&self.slopes) {
+        let (places, speeds) = (&self.places[..], &self.speeds[..]);
+        let shares = &mut self.shares[..self.busy];
+        scatter(crew, shares, &mut self.ways, |index, pair| {
+            let other = pair.other as usize;
+            let square = places[index].distance_squared(places[other]) * small * small;
+            let way = (speeds[other] - speeds[index]) * (weight(square) * whole);
+            [way, -way]
+        });
+        for (speed, way) in self.speeds.iter_mut().zip(&self.ways) {
             *speed += *way;
         }
+    }
+}
+
+fn gather(
+    share: &mut Share,
+    keys: &[(u64, u32)],
+    places: &[Vec3],
+    far: f32,
+    apart: &impl Fn([usize; 2], [Vec3; 2]) -> bool,
+) {
+    let count = places.len();
+    let most = share.pairs.capacity();
+    share.pairs.clear();
+    share.ends.clear();
+    share.ends.push(0);
+    share.beyond = share.until;
+    let Some((start, _)) = keys.get(share.from) else {
+        return;
+    };
+    let mut rows = ROWS.map(|row| {
+        let middle = start.wrapping_add_signed(span(row));
+        [keys.partition_point(|(key, _)| *key < middle - 1); 2]
+    });
+    let mut next = share.from;
+    for index in share.from..share.until {
+        let (own, place) = (keys[index].0, places[index]);
+        let mut join = |from: usize, until: usize| {
+            for start in (from..until).step_by(BATCH) {
+                let batch = &places[start..until.min(start + BATCH)];
+                let (mut near, mut found) = ([0u32; BATCH], 0);
+                for (other, there) in (start as u32..).zip(batch) {
+                    near[found % BATCH] = other;
+                    found += usize::from(there.distance_squared(place) < far);
+                }
+                for other in &near[..found] {
+                    let end = *other as usize;
+                    if share.pairs.len() < most && !apart([index, end], [place, places[end]]) {
+                        share.beyond = share.beyond.max(end + 1);
+                        share.pairs.push(Pair {
+                            other: *other,
+                            slope: Vec3::ZERO,
+                        });
+                    }
+                }
+            }
+        };
+        while next < count && keys[next].0 <= own + 1 {
+            next += 1;
+        }
+        join(index + 1, next);
+        for (row, [first, last]) in ROWS.iter().zip(&mut rows) {
+            let middle = own.wrapping_add_signed(span(*row));
+            while *first < count && keys[*first].0 < middle - 1 {
+                *first += 1;
+            }
+            while *last < count && keys[*last].0 <= middle + 1 {
+                *last += 1;
+            }
+            join(*first, *last);
+        }
+        share.ends.push(share.pairs.len() as u32);
     }
 }

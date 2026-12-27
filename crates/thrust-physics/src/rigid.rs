@@ -114,7 +114,7 @@ pub struct RigidBodies {
     softs: Vec<soft::Soft>,
     ropes: Vec<rope::Rope>,
     crossings: rope::Crossings,
-    waters: Vec<water::Water>,
+    waters: water::Waters,
     joints: joints::Joints,
     crew: cores::Crew,
 }
@@ -193,7 +193,7 @@ impl RigidBodies {
             softs: Vec::new(),
             ropes: Vec::new(),
             crossings: rope::Crossings::default(),
-            waters: Vec::new(),
+            waters: water::Waters::default(),
             joints: joints::Joints::default(),
             crew: cores::Crew::default(),
         }
@@ -212,6 +212,7 @@ impl RigidBodies {
         }
         self.wake_softs();
         self.wake_ropes();
+        self.wake_waters();
         self.changed = true;
     }
 
@@ -312,6 +313,7 @@ impl RigidBodies {
     fn simulate(&mut self, steps: u32, goal: Vec3) {
         if steps > 0 {
             self.catch_up();
+            self.begin_waters();
         }
         let from = self.walker_from;
         for step in 1..=steps {

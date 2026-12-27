@@ -1,6 +1,7 @@
 pub(super) mod lattice;
 pub(super) mod solve;
 pub(super) mod touch;
+mod wet;
 
 use super::{RigidBodies, STEP, vector};
 use lattice::{Bound, Lattice};
@@ -33,6 +34,7 @@ pub struct SoftDesc {
 pub(super) struct Soft {
     gel: Gel,
     skin: Vec<Bound>,
+    faces: Vec<[u32; 3]>,
     feelers: Vec<Bound>,
     places: Vec<Vec3>,
     speeds: Vec<Vec3>,
@@ -136,6 +138,7 @@ impl RigidBodies {
         let mut soft = Soft {
             gel,
             skin: lattice.skin,
+            faces: triangles.to_vec(),
             feelers: lattice.feelers,
             places: Vec::with_capacity(feelers),
             speeds: Vec::with_capacity(feelers),

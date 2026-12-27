@@ -1,6 +1,6 @@
 use super::*;
-use crate::{BodyDesc, Shape};
-use thrust_core::math::{Quat, vec3};
+use crate::{BodyDesc, Cloth, ClothDesc, Shape, SoftDesc, Wind};
+use thrust_core::math::{Quat, Vec2, vec3};
 
 const WIDE: f32 = 0.2;
 const TALL: f32 = 0.4;
@@ -114,6 +114,181 @@ fn wood_floats_and_iron_sinks() {
     assert!((wood + half - level) > 0.03 && wood - half < level - 0.02);
 }
 
+fn full_tank(drops: usize, spacing: f32) -> (RigidBodies, usize) {
+    let (mut bodies, _) = tank();
+    let water = bodies.add_water(&WaterDesc {
+        spacing,
+        most: drops,
+        ..WaterDesc::default()
+    });
+    let high = vec3(WIDE, 0.5 + TALL * 0.6, WIDE);
+    bodies.fill(water, vec3(-WIDE, 0.5, -WIDE), high);
+    run(&mut bodies, 1.5);
+    (bodies, water)
+}
+
+fn towel(side: f32, height: f32) -> Cloth {
+    let mut towel = Cloth::new(ClothDesc {
+        cells: [12; 2],
+        size: Vec2::splat(side),
+        mass_per_area: 0.2,
+        bend_compliance: 0.4,
+        hoist: vec3(-side * 0.5, height, -side * 0.5),
+        edge: Vec3::Z,
+        fly: Vec3::X,
+        pole_radius: 0.0,
+    });
+    towel.loosen();
+    towel
+}
+
+fn play(bodies: &mut RigidBodies, cloth: &mut Cloth, seconds: f32) {
+    let calm = Wind {
+        velocity: Vec3::ZERO,
+        turbulence: 0.0,
+    };
+    for _ in 0..(seconds * 60.0) as usize {
+        bodies.advance(1.0 / 60.0, None, |_, _| ());
+        cloth.advance_among(1.0 / 60.0, calm, bodies);
+    }
+}
+
+fn middle(cloth: &Cloth) -> Vec3 {
+    cloth.positions().iter().sum::<Vec3>() / cloth.positions().len() as f32
+}
+
+fn fastest(bodies: &RigidBodies, water: usize) -> f32 {
+    let speeds = &bodies.waters.list[water].drops.speeds;
+    speeds.iter().map(|speed| speed.length()).fold(0.0, f32::max)
+}
+
+#[test]
+fn cloth_floats_on_a_tank_instead_of_lying_on_its_bottom() {
+    let (mut bodies, water) = full_tank(2000, 0.03);
+    let level = 0.5 + level(&bodies, water);
+    let mut cloth = towel(0.25, level + 0.1);
+    for second in 0..5 {
+        play(&mut bodies, &mut cloth, 1.0);
+        let fast = fastest(&bodies, water);
+        println!("{second}: {} for {level}, drops {fast}", middle(&cloth));
+        assert!(fast < 1.5);
+    }
+    assert!((middle(&cloth).y - level).abs() < 0.05);
+}
+
+#[test]
+fn a_stream_carries_cloth_along() {
+    let far = |wet: bool| {
+        let mut bodies = RigidBodies::new(0.3, 1.7);
+        bodies.add_wall(Vec3::Y * -0.5, vec3(5.0, 0.5, 5.0), 0.0);
+        for side in [-0.3, 0.3] {
+            bodies.add_wall(vec3(0.0, 0.2, side), vec3(3.0, 0.2, 0.02), 0.0);
+        }
+        let water = bodies.add_water(&WaterDesc::default());
+        let mut cloth = towel(0.3, 0.02);
+        for _ in 0..90 {
+            if wet {
+                let from = [vec3(-1.0, 0.12, 0.0), Vec3::X * 2.0];
+                bodies.pour(water, from, 0.12, 1.0 / 60.0);
+            }
+            play(&mut bodies, &mut cloth, 0.02);
+        }
+        middle(&cloth).x
+    };
+    let [dry, wet] = [false, true].map(far);
+    println!("dry {dry}, wet {wet}");
+    assert!(wet - dry > 0.35);
+}
+
+#[test]
+fn a_held_cloth_catches_water() {
+    let mut bodies = RigidBodies::new(0.3, 1.7);
+    bodies.add_wall(Vec3::Y * -0.5, vec3(5.0, 0.5, 5.0), 0.0);
+    let water = bodies.add_water(&WaterDesc::default());
+    let mut cloth = towel(0.8, 1.0);
+    for index in [0, 12, 13 * 12, 13 * 13 - 1] {
+        let place = cloth.positions()[index] * vec3(0.7, 1.0, 0.7);
+        cloth.pin(index, Some(place));
+    }
+    play(&mut bodies, &mut cloth, 1.0);
+    let poured = bodies.fill(water, vec3(-0.1, 1.1, -0.1), vec3(0.1, 1.3, 0.1));
+    play(&mut bodies, &mut cloth, 3.0);
+    let held = bodies.water_drops(water).filter(|drop| drop.y > 0.3).count();
+    let lowest = cloth.positions().iter().map(|place| place.y).fold(9.0, f32::min);
+    println!(
+        "held {held} of {poured}, lowest {lowest}, drops {}",
+        fastest(&bodies, water)
+    );
+    assert!(held * 10 > poured * 8 && lowest > 0.3);
+}
+
+fn cube(bodies: &mut RigidBodies, half: f32, density: f32, place: Vec3) -> usize {
+    let points: Vec<Vec3> = (0..8)
+        .map(|index| {
+            let side = |bit: usize| if index >> bit & 1 == 0 { -half } else { half };
+            vec3(side(0), side(1), side(2))
+        })
+        .collect();
+    let faces = [
+        [0, 2, 1],
+        [1, 2, 3],
+        [4, 5, 6],
+        [5, 7, 6],
+        [0, 1, 4],
+        [1, 5, 4],
+        [2, 6, 3],
+        [3, 6, 7],
+        [0, 4, 2],
+        [2, 4, 6],
+        [1, 3, 5],
+        [3, 7, 5],
+    ];
+    let desc = SoftDesc {
+        position: place,
+        mass: (2.0 * half).powi(3) * density,
+        cell: 0.06,
+        ..SoftDesc::default()
+    };
+    bodies.add_soft(&points, &faces, &desc).unwrap()
+}
+
+#[test]
+fn light_jelly_floats_and_heavy_jelly_sinks() {
+    let (mut bodies, water) = full_tank(2000, 0.03);
+    let half = 0.06;
+    let light = cube(&mut bodies, half, 400.0, vec3(-0.1, 0.9, 0.0));
+    let heavy = cube(&mut bodies, half, 3000.0, vec3(0.1, 0.9, 0.0));
+    run(&mut bodies, 5.0);
+    let [light, heavy] = [light, heavy].map(|soft| {
+        println!("volume {}", bodies.soft_volume(soft));
+        bodies.soft_points(soft).sum::<Vec3>().y / 8.0 - 0.5
+    });
+    let level = level(&bodies, water);
+    println!(
+        "light {light}, heavy {heavy}, level {level}, drops {}",
+        fastest(&bodies, water)
+    );
+    assert!((heavy - half).abs() < 0.03);
+    assert!(light + half - level > 0.02 && light - half < level - 0.02);
+}
+
+#[test]
+#[cfg(feature = "cores")]
+fn any_number_of_cores_gives_the_same_water() {
+    let play = |cores: usize| {
+        let (mut bodies, water) = full_tank(2000, 0.025);
+        bodies.use_cores(cores).unwrap();
+        cube(&mut bodies, 0.06, 400.0, vec3(-0.1, 0.9, 0.0));
+        let mut cloth = towel(0.2, 1.0);
+        super::tests::play(&mut bodies, &mut cloth, 1.0);
+        let drops: Vec<Vec3> = bodies.water_drops(water).collect();
+        (drops, cloth.positions().to_vec())
+    };
+    let alone = play(1);
+    assert!(alone.0.len() > 1000);
+    assert!(play(4) == alone && play(7) == alone);
+}
+
 #[test]
 fn the_skin_holds_the_volume_of_the_drops() {
     let mut skin = Skin::new(&SkinDesc {
@@ -145,8 +320,16 @@ fn the_skin_holds_the_volume_of_the_drops() {
 #[test]
 #[ignore = "measurement"]
 fn cost_of_water() {
-    for most in [1000, 4000, 8000] {
+    let crews: &[usize] = if cfg!(feature = "cores") { &[1, 4, 8] } else { &[1] };
+    let sizes = [1000, 4000, 8000];
+    for (most, cores) in sizes
+        .iter()
+        .flat_map(|most| crews.iter().map(move |cores| (*most, *cores)))
+    {
         let mut bodies = RigidBodies::new(0.3, 1.7);
+        if cores > 1 {
+            bodies.use_cores(cores).unwrap();
+        }
         bodies.add_wall(Vec3::Y * -0.5, vec3(5.0, 0.5, 5.0), 0.0);
         for side in [-0.6, 0.6] {
             bodies.add_wall(vec3(side, 0.5, 0.0), vec3(0.01, 0.5, 0.6), 0.0);
@@ -176,9 +359,10 @@ fn cost_of_water() {
         let start = std::time::Instant::now();
         let quads = skin.wrap(bodies.water_drops(water));
         let wrapped = start.elapsed().as_secs_f64() * 1e3;
-        let pairs = bodies.waters[water].drops.pairs.len();
+        let shares = &bodies.waters.list[water].drops.shares;
+        let pairs: usize = shares.iter().map(|share| share.pairs.len()).sum();
         println!(
-            "{count} drops, {pairs} pairs: {mean:.2} ms, worst {worst:.2} ms, skin {wrapped:.2} ms for {quads}"
+            "{count} drops, {cores} cores, {pairs} pairs: {mean:.2} ms, worst {worst:.2} ms, skin {wrapped:.2} ms for {quads}"
         );
     }
 }

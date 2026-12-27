@@ -112,6 +112,7 @@ impl Cloth {
 
     pub fn advance_among(&mut self, delta: f32, wind: Wind, bodies: &mut RigidBodies) {
         let cell = self.desc.size.x / self.desc.cells[0] as f32;
+        self.get_wet(bodies);
         self.sample();
         bodies.feel(
             &self.samples,
@@ -122,6 +123,7 @@ impl Cloth {
         );
         if self.may_rest(delta, wind) {
             self.touches.clear();
+            self.leave_water(bodies);
             return;
         }
         self.advance(delta, wind);
@@ -132,6 +134,7 @@ impl Cloth {
             }
         }
         self.touches.clear();
+        self.leave_water(bodies);
     }
 
     fn sample(&mut self) {
@@ -159,6 +162,7 @@ impl Cloth {
     fn may_rest(&mut self, delta: f32, wind: Wind) -> bool {
         let slow = |speed: &Vec3| speed.length_squared() < STILL * STILL;
         let calm = wind.velocity == Vec3::ZERO
+            && !self.wet.stirred
             && self.touches.len().abs_diff(self.rest.touches) <= self.touches.len() / 50
             && self.pins.iter().all(|pin| pin.from == pin.goal)
             && self.touches.iter().all(|touch| slow(&touch.velocity))

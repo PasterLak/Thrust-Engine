@@ -69,6 +69,25 @@ impl Partner {
         }
     }
 
+    pub fn loose(mass: f32, [middle, velocity, spin]: [Vec3; 3], turns: Mat3) -> Self {
+        Self {
+            handle: None,
+            middle,
+            lightness: 1.0 / mass.max(1e-3),
+            turns,
+            velocity,
+            spin,
+            first: [velocity, spin],
+            moved: [Vec3::ZERO; 2],
+            asleep: None,
+        }
+    }
+
+    pub fn gained(&self) -> [Vec3; 3] {
+        let [velocity, spin] = self.first;
+        [self.middle, self.velocity - velocity, self.spin - spin]
+    }
+
     pub fn speed(&self, place: Vec3) -> Vec3 {
         self.velocity + self.spin.cross(place - self.middle)
     }

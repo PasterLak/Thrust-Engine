@@ -2,6 +2,7 @@ mod contact;
 mod itself;
 mod reach;
 mod shifting;
+mod wet;
 
 pub(crate) use contact::{Mover, Touch};
 use contact::{Pin, Rest};
@@ -57,6 +58,7 @@ pub struct Cloth {
     outside: Vec<Vec4>,
     itself: Itself,
     rest: Rest,
+    wet: wet::Wet,
     tethered: bool,
     threads: usize,
     inverse_mass: f32,
@@ -125,6 +127,7 @@ impl Cloth {
             outside: Vec::new(),
             itself: Itself::default(),
             rest: Rest::default(),
+            wet: wet::Wet::new(),
             tethered: true,
             inverse_mass: 1.0 / mass,
             pending: 0.0,
@@ -179,7 +182,8 @@ impl Cloth {
             if self.pinned(index) {
                 continue;
             }
-            let velocity = self.velocities[index] + self.forces[index] * acceleration + self.pull * SUBSTEP;
+            let gained = [self.forces[index] * acceleration, self.pull * SUBSTEP];
+            let velocity = self.wet.speed(index, self.velocities[index], gained);
             self.positions[index] += velocity * SUBSTEP;
         }
         self.move_pins(share);
