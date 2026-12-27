@@ -72,6 +72,7 @@ float2 planar(float3 v, int axis) {
 }
 
 float4 samplePlanar(uint entry, float2 uv, float meters, float lod, int axis) {
+    if (entry == NO_TEXTURE) return float4(1.0);
     if (!stretched) return sampleMap(entry, uv, lod);
     return sampleStretched(entry, uv, planar(footLong, axis) / meters, planar(footWide, axis) / meters);
 }

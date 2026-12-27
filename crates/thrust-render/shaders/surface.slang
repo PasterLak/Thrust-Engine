@@ -187,6 +187,7 @@ float3 meadowTint(Frame* frame, float2 p) {
 }
 
 float2 reliefOffset(Frame* frame, Material material, float2 uv, float3 view, float3 alongU, float3 alongV, float3 normal, float lod) {
+    if (material.height == NO_TEXTURE) return float2(0.0);
     float3 local = float3(dot(view, alongU) / max(dot(alongU, alongU), 1e-9), dot(view, alongV) / max(dot(alongV, alongV), 1e-9),
                           max(-dot(view, normal), 0.18));
     const float DEPTH = INTERIOR ? frame->interior.relief : 0.085;
@@ -211,6 +212,10 @@ float2 reliefOffset(Frame* frame, Material material, float2 uv, float3 view, flo
 float3 worldTexture(uint slot, float2 p, float meters, float cone, int axis = 1) {
     float lod = clamp(log2(max(cone, 1e-6) * 1024.0 / meters) - (closeUp ? 0.75 : 0.0), closeUp ? -4.0 : 0.0, 9.0);
     return samplePlanar(slot, p / meters, meters, lod, axis).rgb;
+}
+
+float2 worldTilt(uint slot, float2 p, float meters, float cone) {
+    return slot == NO_TEXTURE ? float2(0.0) : worldTexture(slot, p, meters, cone).rg * 2.0 - 1.0;
 }
 
 float3 wallTexture(uint slot, float3 p, float3 normal, float meters, float cone) {

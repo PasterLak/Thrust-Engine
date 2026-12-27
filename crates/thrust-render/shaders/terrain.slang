@@ -16,6 +16,10 @@ struct RockSample {
     float3 tilt;
 }
 
+float meanLight(uint entry, float lod) {
+    return entry == NO_TEXTURE ? 1.0 : max(luminance(sampleMap(entry, float2(0.5), lod).rgb), 1e-3);
+}
+
 float4 scatteredTexture(uint slot, float2 p, float meters, float lod, int axis) {
     float pick = valueNoise(p / meters * 0.37 + 5.0) * 7.0;
     float base = floor(pick);
@@ -36,7 +40,7 @@ RockSample rockFace(Material material, float3 p, float3 n, float meters, float c
     for (int axis = 0; axis < 3; axis++) {
         if (weights[axis] < 0.06) continue;
         rock.color += scatteredTexture(material.albedo, planes[axis], meters, lod, axis).rgb * weights[axis];
-        float2 xy = scatteredTexture(material.normal, planes[axis], meters, lod, axis).rg * 2.0 - 1.0;
+        float2 xy = material.normal == NO_TEXTURE ? float2(0.0) : scatteredTexture(material.normal, planes[axis], meters, lod, axis).rg * 2.0 - 1.0;
         float3 tilt = axis == 0 ? float3(0.0, xy.y, xy.x) : axis == 1 ? float3(xy.x, 0.0, xy.y) : float3(xy.x, xy.y, 0.0);
         rock.tilt += tilt * weights[axis];
     }
@@ -55,7 +59,7 @@ float3 cliffColor(Material material, float3 p, float3 n, float cone, out float3 
     RockSample far = rockFace(material, p + 77.0, n, 118.0, cone);
     float close = saturate(1.6 - cone * 9.0);
     tilt = near.tilt * close * 0.8 + middle.tilt * 0.75 + far.tilt * 0.4;
-    float mean = max(luminance(sampleMap(material.albedo, float2(0.5), 10.0).rgb), 1e-3);
+    float mean = meanLight(material.albedo, 10.0);
     float value = mean * pow(max(luminance(middle.color) / mean, 0.05), 1.35);
     value *= lerp(1.0, luminance(far.color) / mean, 0.7) * lerp(1.0, luminance(near.color) / mean, 0.35 + 0.65 * close);
     float warp = fbm(p.xz * 0.013 + p.y * 0.009, 4);
@@ -173,13 +177,13 @@ void shadePictured(Frame* frame, uint index, inout Surface surface, float cone, 
     float3 color = aerial;
     if (close > 0.0) {
         uint turf = frame->materials[index].albedo;
-        float mean = max(luminance(sampleMap(turf, float2(0.5), 9.0).rgb), 1e-3);
+        float mean = meanLight(turf, 9.0);
         float blades = luminance(worldTexture(turf, q, 1.7, cone)) / mean;
         float broad = luminance(worldTexture(turf, q.yx + 3.7, 6.1, cone)) / mean;
         color *= lerp(1.0, clamp(blades, 0.25, 2.2) * lerp(1.0, broad, 0.35), close * 0.85);
         if (bare > 0.0) {
             uint gravel = frame->materials[index + LAYER_GRAVEL].albedo;
-            float level = max(luminance(sampleMap(gravel, float2(0.5), 9.0).rgb), 1e-3);
+            float level = meanLight(gravel, 9.0);
             color = lerp(color, aerial * lerp(1.0, luminance(worldTexture(gravel, q, 2.0, cone)) / level, 0.45), bare * close);
         }
         if (woods > 0.0) {
@@ -195,7 +199,7 @@ void shadePictured(Frame* frame, uint index, inout Surface surface, float cone, 
     surface.metal = 0.0;
     surface.soil = 1.0;
     if (!detailed || cone >= 0.15) return;
-    float2 xy = worldTexture(frame->materials[index + layer].normal, q, LAYER_SIZES[layer], cone).rg * 2.0 - 1.0;
+    float2 xy = worldTilt(frame->materials[index + layer].normal, q, LAYER_SIZES[layer], cone);
     float3 t, b;
     basis(n, t, b);
     float3 bent = normalize(n + (t * xy.x + b * xy.y) * smoothstep(0.15, 0.03, cone) * (layer == LAYER_GRAVEL ? 0.3 : 1.0));
@@ -283,7 +287,7 @@ void shadeTerrain(Frame* frame, uint index, inout Surface surface, float cone, b
     if (detailed) {
         float3 bent = rough;
         if (cone < 0.15 && layer != LAYER_ROCK) {
-            float2 xy = worldTexture(frame->materials[index + layer].normal, q, LAYER_SIZES[layer], cone).rg * 2.0 - 1.0;
+            float2 xy = worldTilt(frame->materials[index + layer].normal, q, LAYER_SIZES[layer], cone);
             float3 t, b;
             basis(n, t, b);
             bent = normalize(bent + (t * xy.x + b * xy.y) * smoothstep(0.15, 0.03, cone));
@@ -381,7 +385,7 @@ float blendVerge(Frame* frame, Material material, inout Surface surface, float e
         surface.metal *= 1.0 - over;
         surface.occlusion = lerp(surface.occlusion, lerp(0.55, 1.0, stones), over);
         if (detailed) {
-            float2 xy = worldTexture(layer.normal, place, meters, cone).rg * 2.0 - 1.0;
+            float2 xy = worldTilt(layer.normal, place, meters, cone);
             float3 bent = normalize(surface.smooth + float3(xy.x, 0.0, xy.y));
             surface.shading = normalize(lerp(surface.shading, bent, over));
         }
