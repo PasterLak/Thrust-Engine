@@ -12,6 +12,7 @@ use crate::probe::FACES;
 use crate::scene::Scene;
 use crate::sky::SkyLight;
 use crate::soil::Soil;
+use crate::splats::{Clouds, ShownSplats};
 use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable};
 use thrust_core::math::{Mat4, Vec2, Vec3, Vec4};
@@ -106,6 +107,7 @@ pub struct Frame<'a, B: Backend> {
     pub(crate) lamp_faces: &'a [FreshFace],
     pub(crate) first_lamp_face: usize,
     pub(crate) boards: &'a Boards<B>,
+    pub(crate) clouds: &'a Clouds<B>,
     pub(crate) globes: &'a Globes<B>,
     pub(crate) soil: Option<&'a Soil<B>>,
     pub(crate) cascades: &'a [Option<Cascade>; CASCADES],
@@ -246,6 +248,10 @@ impl<'a, B: Backend> Frame<'a, B> {
 
     pub(crate) fn boards(&self) -> impl Iterator<Item = (&'a B::Texture, Mat4, f32)> {
         self.boards.shown(self.eye, self.matrix)
+    }
+
+    pub(crate) fn clouds(&self) -> impl Iterator<Item = ShownSplats<'a, B>> {
+        self.clouds.shown()
     }
 
     pub(crate) fn lamp_faces(&self) -> impl Iterator<Item = (usize, Mat4, usize)> + use<'a, B> {

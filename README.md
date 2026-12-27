@@ -41,6 +41,7 @@
 - **Effects:** particles that cast shadows, light the scene and leave trails, lit smoke, fire and explosions simulated as gas, decals
 - **Large scenes:** mesh shaders, occlusion culling, virtual textures and virtual geometry in fixed memory
 - **Output:** built-in upscaler, frame generation, low latency mode, HDR, motion blur, depth of field, path-traced stills
+- **Scanned places:** Gaussian splats from PLY and SPLAT files inside of ordinary scenes, in the OpenGL renderer
 - **2D and interface:** sprites, shapes, sharp text in the scripts of the world, widgets for mouse, keyboard and gamepad
 
 ### Simulation and engine

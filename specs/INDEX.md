@@ -74,6 +74,7 @@
 | 074 | 074-stills.md | pictures rendered without a time limit: path settings, noise, linear light |
 | 075 | 075-rules.md | facts and rules as text for quests, dialogues and decisions |
 | 076 | 076-app.md | optional main loop: fixed steps, commands, orderly end, loops of your own |
+| 077 | 077-splats.md | scanned places made of Gaussian splats |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

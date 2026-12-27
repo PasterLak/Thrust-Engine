@@ -18,6 +18,7 @@ mod repaint;
 mod rig;
 mod shatter;
 mod simplify;
+mod splats;
 mod store;
 mod texture;
 #[cfg(target_family = "wasm")]
@@ -44,6 +45,7 @@ pub use rig::{
 };
 pub use shatter::{Bond, Shard, seeds, shatter};
 pub use simplify::simplify_surface;
+pub use splats::{Splat, Splats};
 pub use store::AssetStore;
 pub use texture::{
     Texture, TextureCoding, TextureJob, TextureKind, decode_heights, decode_picture, load_texture,

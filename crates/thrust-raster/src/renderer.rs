@@ -18,6 +18,7 @@ use crate::quality::Quality;
 use crate::scene::{COPIES, Scene};
 use crate::sky::SkyLight;
 use crate::soil::Soil;
+use crate::splats::Clouds;
 use thrust_asset::{AssetStore, TextureCoding, Vertex};
 use thrust_core::math::Affine3A;
 use thrust_core::world::{Origin, Shift};
@@ -65,6 +66,7 @@ pub struct Renderer<B: Backend> {
     stats: FrameStats,
     studio: Studio,
     boards: Boards<B>,
+    clouds: Clouds<B>,
     origin: Origin,
     globes: Globes<B>,
     soil: Option<Soil<B>>,
@@ -116,6 +118,7 @@ impl<B: Backend> Renderer<B> {
             stats: FrameStats::default(),
             studio: Studio::default(),
             boards: Boards::new(),
+            clouds: Clouds::new(),
             origin: Origin::default(),
             globes: Globes::new(&device)?,
             soil: None,
@@ -232,6 +235,7 @@ impl<B: Backend> Renderer<B> {
         self.lamp_shadows.shift(way);
         self.probe.shift(way);
         self.boards.shift(way);
+        self.clouds.shift(way);
         if let Some(eye) = &mut self.before {
             eye.place -= way;
         }
@@ -394,7 +398,8 @@ impl<B: Backend> Renderer<B> {
                     .backdrop
                     .as_ref()
                     .map_or(0, |shown| B::texture_bytes(&shown.texture))
-                + self.boards.bytes(),
+                + self.boards.bytes()
+                + self.clouds.bytes(),
             geometry: scene.map_or(0, Scene::buffer_bytes)
                 + copies
                 + self.soil.as_ref().map_or(0, Soil::bytes),

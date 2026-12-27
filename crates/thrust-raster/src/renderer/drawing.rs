@@ -158,6 +158,7 @@ impl<B: Backend> Renderer<B> {
         self.emit(shot, environment, &sky)?;
         let eye = self.origin.place(shot.eyes[0].place);
         self.globes.write(&self.device, self.index, eye)?;
+        self.clouds.follow(&self.device, &shot.eyes[0])?;
         self.follow_ground(shot.eyes[0].place, false)?;
         self.follow_sun(shot.eyes[0].place, &sky);
         let whole = match shot.eyes {
@@ -382,6 +383,7 @@ impl<B: Backend> Renderer<B> {
                 lamp_faces: &self.lamp_shadows.fresh,
                 first_lamp_face,
                 boards: &self.boards,
+                clouds: &self.clouds,
                 eye: &angle.eye,
                 matrix: angle.matrix,
                 size: angle.size,

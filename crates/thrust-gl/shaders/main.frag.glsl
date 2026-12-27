@@ -2,6 +2,9 @@
 in vec2 corner;
 uniform vec3 texel;
 #elif defined(BARE)
+#elif defined(SPLAT)
+in vec2 corner;
+in vec4 tone;
 #elif defined(SPECK)
 in vec2 corner;
 in vec3 glowing;
@@ -55,6 +58,11 @@ void main() {
         vec3 light = pow(picture.rgb, vec3(2.2)) * 0.9;
         picture.rgb = sqrt(light / (1.0 + light));
     }
+#elif defined(SPLAT)
+    float away = dot(corner, corner);
+    if (away > 8.0) discard;
+    float cover = tone.a * exp(-0.5 * away);
+    picture = vec4(tone.rgb * cover, cover);
 #elif defined(SPECK) && defined(DEPTH_ONLY)
     castSpeck(corner, opacity, form);
 #elif defined(SPECK)

@@ -9,7 +9,7 @@ use thrust_core::{Error, HostLayer, Result};
 use thrust_platform::GlContext;
 use thrust_raster::backend::{
     Aim, Backend, Batch, BufferKind, BufferUse, Filter, Frame, FrameData, GlobeData, INDEX, LampData, Limits,
-    Look, Paint, Part, Pixels, Step, Target as Pass, TextureLayout,
+    Look, Paint, Part, Pixels, ShownSplats, Step, Target as Pass, TextureLayout,
 };
 use thrust_raster::{Quality, RendererConfig, SurfaceShader};
 
@@ -317,6 +317,10 @@ impl Backend for OpenGl {
         device.set_texel(program, [opacity, 0.0, 0.0]);
         device.bind_texture(Unit::Source, picture);
         device.draw_quad();
+    }
+
+    fn draw_splats(&mut self, splats: &ShownSplats<Self>) {
+        self.put_splats(splats);
     }
 
     fn mirror_size(&self) -> [u32; 2] {

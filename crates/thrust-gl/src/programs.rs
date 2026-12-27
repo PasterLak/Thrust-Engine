@@ -10,6 +10,7 @@ const MAPS: &str = include_str!("../shaders/maps.glsl");
 const MESH_VERTEX: &str = include_str!("../shaders/mesh.vert.glsl");
 const SCREEN_VERTEX: &str = include_str!("../shaders/screen.vert.glsl");
 const BOARD_VERTEX: &str = include_str!("../shaders/board.vert.glsl");
+const SPLAT_VERTEX: &str = include_str!("../shaders/splat.vert.glsl");
 const SPECK_VERTEX: &str = include_str!("../shaders/speck.vert.glsl");
 const FRAGMENT: &str = include_str!("../shaders/main.frag.glsl");
 const GROUND_VERTEX: &str = include_str!("../shaders/ground.vert.glsl");
@@ -53,6 +54,7 @@ pub(crate) struct Programs {
     pub ground_cast: Program,
     pub overlay: Program,
     pub board: Program,
+    pub splat: Program,
     pub sky: Program,
     own: Vec<[Program; 2]>,
     pub copy: Program,
@@ -256,6 +258,14 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
         &[BOARD_VERTEX],
         &overlay,
     ));
+    let cloud = [DIALECT, shaders::BLOCKS, SPLAT_VERTEX];
+    output.push(source(
+        "splat".into(),
+        embedded,
+        &plain("SPLAT"),
+        &cloud,
+        &[FRAGMENT],
+    ));
     output.push(source("tint".into(), embedded, &plain("TINT"), &mesh, &glass));
     output.push(source("glass".into(), embedded, &plain("CLEAR"), &mesh, &glass));
     output.push(source("paint".into(), embedded, &plain("PAINT"), &mesh, &solid));
@@ -365,6 +375,7 @@ impl Programs {
             veil: one()?,
             overlay: one()?,
             board: one()?,
+            splat: one()?,
             tint: one()?,
             clear: one()?,
             paint: one()?,
@@ -384,6 +395,7 @@ impl Programs {
             &self.veil,
             &self.overlay,
             &self.board,
+            &self.splat,
             &self.tint,
             &self.clear,
             &self.paint,
@@ -412,6 +424,7 @@ impl Programs {
             self.veil,
             self.overlay,
             self.board,
+            self.splat,
             self.tint,
             self.clear,
             self.paint,

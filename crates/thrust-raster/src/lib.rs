@@ -33,6 +33,7 @@ pub mod shaders;
 mod shelter;
 mod sky;
 mod soil;
+mod splats;
 mod volume;
 mod world;
 
@@ -45,6 +46,7 @@ pub use materials::texture_jobs;
 pub use painter::{Canvas, Painter, Quad};
 pub use quality::Quality;
 pub use renderer::{FrameStats, MemoryUse, Renderer, RendererConfig};
+pub use splats::SplatPlace;
 #[cfg(not(target_family = "wasm"))]
 pub use thrust_scene::{BakeDesc, Detail, DetailDesc, DetailHost, DetailStats, DetailView, bake};
 pub use thrust_scene::{BakedLight, BakedMood};

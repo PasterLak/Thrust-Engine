@@ -13,6 +13,7 @@ pub use crate::meshes::{Batch, INDEX, INFLUENCE, Part, VERTEX};
 pub use crate::particles::KindData;
 pub use crate::passes::{Step, Target};
 pub use crate::soil::FAR_SHADE_SIDE;
+pub use crate::splats::ShownSplats;
 pub use thrust_scene::GlobeData;
 pub use thrust_scene::GroundVertex;
 use thrust_scene::SurfaceShader;
@@ -36,6 +37,7 @@ pub enum Pixels {
     Rgba8,
     Coverage,
     Rows,
+    Splats,
     Sky,
     Bright,
     Cells,
@@ -163,6 +165,7 @@ pub trait Backend: Sized {
     fn end_ground(&mut self, _frame: &Frame<Self>) {}
     fn forget_depth(&mut self) {}
     fn draw_board(&mut self, _picture: &Self::Texture, _place: Mat4, _opacity: f32) {}
+    fn draw_splats(&mut self, _splats: &ShownSplats<Self>) {}
     fn end_target(&mut self);
     fn end_drawing(&mut self) -> Result<()>;
     fn aim(&mut self, aim: Aim) -> Result<()> {
@@ -195,7 +198,7 @@ impl Pixels {
         match self {
             Self::Rgba8 | Self::Bright | Self::Cells | Self::Depth24 => texels * 4,
             Self::Coverage => texels,
-            Self::Rows => texels * 16,
+            Self::Rows | Self::Splats => texels * 16,
             Self::Sky => texels * 12,
             Self::Depth16 => texels * 2,
             Self::Material(coding, kind) => coding.mip_bytes(kind, size),

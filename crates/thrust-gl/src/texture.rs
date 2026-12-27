@@ -54,6 +54,7 @@ pub(crate) fn form(pixels: Pixels) -> Form {
         Pixels::Rgba8 => plain(glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE),
         Pixels::Coverage => plain(glow::R8, glow::RED, glow::UNSIGNED_BYTE),
         Pixels::Rows => plain(glow::RGBA32F, glow::RGBA, glow::FLOAT),
+        Pixels::Splats => plain(glow::RGBA32UI, glow::RGBA_INTEGER, glow::UNSIGNED_INT),
         Pixels::Sky => plain(glow::R11F_G11F_B10F, glow::RGB, glow::FLOAT),
         Pixels::Bright => plain(glow::RGB9_E5, glow::RGB, glow::UNSIGNED_INT_5_9_9_9_REV),
         Pixels::Cells => plain(glow::RGBA8UI, glow::RGBA_INTEGER, glow::UNSIGNED_BYTE),

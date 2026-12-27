@@ -6,8 +6,8 @@ use thrust_core::Result;
 use thrust_core::math::Mat4;
 use thrust_raster::Quality;
 use thrust_raster::backend::{
-    Batch, FAR_SHADE_SIDE, Filter, Frame, GroundVertex, INFLUENCE, KindData, Paint, Part, Pixels, Speck,
-    Step, TextureLayout, VERTEX,
+    Batch, FAR_SHADE_SIDE, Filter, Frame, GroundVertex, INFLUENCE, KindData, Paint, Part, Pixels,
+    ShownSplats, Speck, Step, TextureLayout, VERTEX,
 };
 
 const SMALL: u32 = 4;
@@ -157,6 +157,30 @@ impl OpenGl {
         }
         device.draw_strips(corners, count);
         device.without_attributes(0..6);
+    }
+
+    pub(crate) fn put_splats(&self, splats: &ShownSplats<Self>) {
+        let device = &self.device;
+        let program = &self.programs.splat;
+        device.depth_state(true, false, None);
+        device.write_color(true);
+        device.blend_over();
+        device.without_attributes(0..6);
+        device.use_program(program);
+        device.set_board(program, splats.place);
+        device.set_texel(program, [splats.opacity, splats.brightness, 0.0]);
+        device.bind_texture(Unit::Source, splats.splats);
+        let order = Attribute {
+            slot: 0,
+            count: 1,
+            format: Format::Integer32,
+            stride: 4,
+            offset: 0,
+            per_instance: true,
+        };
+        device.attribute(splats.order, &order);
+        device.draw_strips(4, splats.count);
+        device.without_attributes(0..1);
     }
 
     pub(crate) fn start_far_shade(&mut self) -> Result<()> {

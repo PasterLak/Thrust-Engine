@@ -132,6 +132,11 @@ pub(crate) fn scene<B: Backend>(device: &mut B, frame: &Frame<B>, target: Target
     walk(device, frame, frame.view, Step::Veil);
     walk(device, frame, frame.view, Step::Tint);
     walk(device, frame, frame.view, Step::Glass);
+    if target == Target::Scene {
+        for cloud in frame.clouds() {
+            device.draw_splats(&cloud);
+        }
+    }
     for (picture, place, opacity) in frame.boards() {
         device.draw_board(picture, place, opacity);
     }
