@@ -14,6 +14,7 @@ bool isWindowLight(Light light) {
 float3 roomGloss(Frame* frame, float3 position, float3 normal, float3 shading, float3 view, float3 f0, float roughness, float3 light) {
     float3 sum = float3(0.0);
     float open = 1e-4;
+    float3 origin = offsetOrigin(position, normal, length(position - frame->eye));
     uint node = 0;
     for (uint i = nextLamp(frame, position, node); i != NO_LAMP; i = nextLamp(frame, position, node)) {
         if (isBeam(frame, i)) continue;
@@ -23,7 +24,12 @@ float3 roomGloss(Frame* frame, float3 position, float3 normal, float3 shading, f
         if (luminance(value) <= 1e-5) continue;
         open += luminance(value) * saturate(dot(normal, direction)) / max(dot(shading, direction), 0.05);
         if (isWindowLight(frame->lights[i])) value *= 0.09;
-        sum += keySpecular(shading, view, direction, f0, max(roughness, 0.16)) * value / max(dot(shading, direction), 0.05);
+        float3 shine = keySpecular(shading, view, direction, f0, max(roughness, 0.16)) * value / max(dot(shading, direction), 0.05);
+        if (luminance(shine) * frame->exposure[0] > 0.001) {
+            if (dot(normal, direction) <= 0.0) continue;
+            shine *= traceVisibility(frame, origin, direction, max(distance - frame->lights[i].clearance, 0.0));
+        }
+        sum += shine;
     }
     return sum * saturate(luminance(light) / open);
 }

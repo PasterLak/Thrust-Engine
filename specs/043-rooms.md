@@ -13,8 +13,10 @@ Closed, dark rooms at night, lit by lamps, candles, fire and a torch in the hand
 
 ## Finishes
 Material flags of rooms: `LACQUER` wood, `TILES`, `PUDDLES`, `VARNISH` on polished floors, `FABRIC`, `THIN` cloth that lets light through, `FILM` for a television, `FLAME` for a burning card, `PANE` for thin glass without a body. `verge` holds the opacity of a pane, the seconds of a film and the height of puddles and stains. Patterns stay fixed in the world when the origin shifts.
-- `AGED` lays stains, cracks, streaks, loose wallpaper above 1.12 m, dust and crumbs over the shell of a room (`ageing.slang`). It expects the floor at height 0 and walls of 3 m.
-- `WEB` together with `PANE` draws a cobweb. The texture coordinates are metres from its hub.
+- `AGED` lays stains, cracks, streaks, loose wallpaper above 1.12 m, dust and fine grit over the shell of a room (`ageing.slang`). Loose wallpaper is rare, and facing walls differ. It expects the floor at height 0 and walls of 3 m.
+- `WEB` together with `PANE` draws a cobweb. The texture coordinates are metres from its hub, plus 10 times its number in u, which varies the pattern. A single thread is a strip with metres along it in u and 10 plus metres across it in v.
+- Highlights of lamps ask with a ray whether a wall stands between, so lacquer never mirrors the moon or a fire of another room. Sparks and hot air compare distances along the ray with a slack of 12 cm for the flames before them.
+- With a moon the picture gets deeper shadows (`deepenShadows` in `grade.slang`), highlights keep their level.
 - `RELIEF` uses `Material::height`, white is the surface and black lies `Interior::relief` metres below.
 - `Interior::adaptation` is the range by which the eye changes the exposure, quickly down and slowly up. Equal values turn it off.
 

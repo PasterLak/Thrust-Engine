@@ -113,6 +113,11 @@ float4 onScreen(Frame* frame, float3 position) {
     return float4(clip.x / depth * 0.5 + 0.5, 0.5 - clip.y / depth * 0.5, clip.w, 0.0);
 }
 
+bool isBehind(Frame* frame, float3 position, float distance) {
+    static const float FLAMES = 0.12;
+    return distance < length(position - frame->eye) - FLAMES;
+}
+
 float3 fireSparks(Frame* frame, float2 uv, float distance) {
     if (frame->interior.heatSize <= 0.0) return float3(0.0);
     float4 middle = onScreen(frame, frame->interior.heat);
@@ -130,7 +135,7 @@ float3 fireSparks(Frame* frame, float2 uv, float distance) {
         float curl = sin(age * 9.0 + seed * 40.0) * 0.05 * age;
         float3 offset = float3((chance.x - 0.5) * (0.55 + 0.35 * age) + curl, -0.5 + pow(age, 0.8) * (0.25 + chance.y * 0.35), 0.06 + age * 0.26);
         float4 place = onScreen(frame, frame->interior.heat + offset);
-        if (place.z < 0.3 || distance < place.z - 0.25) continue;
+        if (place.z < 0.3 || isBehind(frame, frame->interior.heat + offset, distance)) continue;
         float2 away = (uv - place.xy) * span * place.z;
         away.y *= 0.65;
         float radius = max(0.0075 * (1.2 - age), pixel * place.z * 0.8);
@@ -144,7 +149,7 @@ float3 fireSparks(Frame* frame, float2 uv, float distance) {
 float2 heatShimmer(Frame* frame, float2 uv, float distance) {
     if (frame->interior.heatSize <= 0.0) return float2(0.0);
     float4 middle = onScreen(frame, frame->interior.heat);
-    if (middle.z < 0.3 || middle.z > 9.0 || distance < middle.z - 0.4) return float2(0.0);
+    if (middle.z < 0.3 || middle.z > 9.0 || isBehind(frame, frame->interior.heat, distance)) return float2(0.0);
     float extent = frame->interior.heatSize / middle.z;
     float2 away = float2((uv.x - middle.x) * frame->tanX * 2.0, (uv.y - middle.y) * frame->tanY * 2.0) / extent;
     float mask = exp(-away.x * away.x * 2.2 - away.y * away.y * (away.y < 0.0 ? 0.5 : 5.0));

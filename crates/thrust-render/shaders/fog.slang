@@ -38,7 +38,7 @@ float3 lampGlow(Frame* frame, float3 position, float3 direction, inout Random ra
             chosen = value;
             toward = away;
             weight = strength;
-            clearance = INTERIOR ? max(light.clearance, 0.4) : light.clearance;
+            clearance = light.clearance;
         }
     }
     if (weight <= 1e-6) return float3(0.0);

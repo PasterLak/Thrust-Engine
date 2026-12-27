@@ -148,7 +148,7 @@ void main(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID, uint thread: S
     if (frame->shroud != nullptr) color = applyShroud(frame, uv, color * level) / max(level, 1e-6);
     float scene = INTERIOR ? shown : luminance(color) * level;
     color = STUDIO ? pow(saturate(color * level), 1.0 / 2.2) : agx(color * level);
-    if (night) color = contrast(color, 0.15);
+    if (night) color = deepenShadows(contrast(color, 0.15));
     if (frame->pictureFilter != 0) color = applyFilter(frame, color, agx(bloom / 5.0 * level), uv, id.xy);
     if (INTERIOR) {
         color = lerp(float3(luminance(color)), color, frame->interior.saturation);

@@ -3,7 +3,7 @@
 #include "interior_pixel.slang"
 #include "occlusion.slang"
 
-static const float ECHO = 0.45;
+static const float ECHO = 0.25;
 
 float3 indoorLight(Frame* frame, Surface surface, inout Random random) {
     bool known;

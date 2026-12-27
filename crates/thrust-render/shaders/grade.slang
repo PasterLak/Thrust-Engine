@@ -20,6 +20,14 @@ float3 contrast(float3 color, float amount) {
     return lerp(color, bent, amount);
 }
 
+float3 deepenShadows(float3 color) {
+    static const float SHADOWS = 0.055;
+    static const float KEPT = 0.3;
+    static const float GAIN = 1.07;
+    float level = luminance(color);
+    return min(color * (GAIN * (level + KEPT * SHADOWS) / (level + SHADOWS)), 1.0);
+}
+
 float3 splitTone(float3 color, float3 shadows, float3 lights) {
     float level = luminance(color);
     return color * lerp(shadows, lights, smoothstep(0.1, 0.75, level));
