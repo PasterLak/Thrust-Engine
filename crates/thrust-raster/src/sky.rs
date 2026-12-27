@@ -182,15 +182,15 @@ impl<B: Backend> SkyLight<B> {
         clear.lerp(dull, mood.grey)
     }
 
-    pub fn update(
-        &mut self,
-        device: &B,
-        environment: &Environment,
-        sky: &Sky,
-        indoors: Indoors,
-        reset: bool,
-        delta: f32,
-    ) -> Result<f32> {
+    pub fn forget(&mut self) {
+        self.shown = None;
+    }
+
+    pub fn borrow(&mut self, ambient: [Vec3; 4], average: f32) {
+        (self.ambient, self.average) = (ambient, average);
+    }
+
+    pub fn update(&mut self, device: &B, environment: &Environment, sky: &Sky, reset: bool) -> Result<()> {
         let grey = environment
             .rain
             .max(environment.snowfall * 0.8)
@@ -219,6 +219,17 @@ impl<B: Backend> SkyLight<B> {
                 self.publish(device)?;
             }
         }
+        Ok(())
+    }
+
+    pub fn expose(
+        &mut self,
+        environment: &Environment,
+        sky: &Sky,
+        indoors: Indoors,
+        reset: bool,
+        delta: f32,
+    ) -> f32 {
         let ground = 0.12 * (luminance(sky.light_color) * sky.light.y.max(0.0) + luminance(self.ambient[0]));
         let average = (self.average.max(1e-5).log2() * 0.4 + ground.max(1e-5).log2() * 0.6).exp2();
         let average = average.powf(indoors.open) * indoors.level.max(1e-3).powf(1.0 - indoors.open);
@@ -228,7 +239,7 @@ impl<B: Backend> SkyLight<B> {
         let current = self.exposure.filter(|_| !reset).unwrap_or(target);
         let exposure = current + (target - current) * (1.0 - (-delta * 2.5).exp());
         self.exposure = Some(exposure);
-        Ok(exposure)
+        exposure
     }
 
     fn publish(&mut self, device: &B) -> Result<()> {

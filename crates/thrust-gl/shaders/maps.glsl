@@ -54,6 +54,33 @@ float lampShadowTexel(int layer, vec3 spot) {
     return texture(lampShadowMap, vec4(spot.xy, float(layer), spot.z));
 }
 
+#ifdef SOFT_SHADOWS
+uniform sampler2DArray plainShadowMap;
+
+float shadowDepthTexel(int layer, vec2 uv) {
+    return textureLod(plainShadowMap, vec3(uv, float(layer)), 0.0).r;
+}
+#endif
+
+uniform sampler2D depthMap;
+uniform sampler2D occlusionMap;
+
+float depthTexel(ivec2 spot) {
+    return texelFetch(depthMap, spot, 0).r;
+}
+
+float sourceStill(vec2 uv) {
+    return texture(sourceMap, uv).a;
+}
+
+vec4 occlusionTexel(ivec2 spot) {
+    return texelFetch(occlusionMap, spot, 0);
+}
+
+ivec2 occlusionSize() {
+    return textureSize(occlusionMap, 0);
+}
+
 #ifdef FAR_SHADE
 uniform sampler2DArrayShadow farShadeMap;
 

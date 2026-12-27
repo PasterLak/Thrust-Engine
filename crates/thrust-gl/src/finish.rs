@@ -5,7 +5,24 @@ use crate::texture::Texture;
 
 const SHARPENING: f32 = 0.35;
 
-pub(crate) fn finish(device: &Device, targets: &Targets, programs: &Programs, layer: Option<&Target>) {
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Finishing {
+    pub blurs: bool,
+    pub grades: bool,
+}
+
+pub(crate) fn finish(
+    device: &Device,
+    targets: &mut Targets,
+    programs: &Programs,
+    layer: Option<&Target>,
+    wanted: Finishing,
+) {
+    if let Some(looks) = targets.looks.as_ref().filter(|_| wanted.blurs) {
+        looks.keep_depth(device, &targets.scene, targets.inner);
+    }
+    let changed = wanted.blurs || wanted.grades;
+    targets.on_screen = targets.screen.is_some() && (changed || targets.inner != targets.output);
     match &targets.resolved {
         Some(resolved) => {
             device.resolve(&targets.scene, resolved, targets.inner);
@@ -15,17 +32,18 @@ pub(crate) fn finish(device: &Device, targets: &Targets, programs: &Programs, la
     }
     let target = match (layer, &targets.screen, device.has_window()) {
         (Some(layer), ..) => Some(layer),
-        (None, Some((target, _)), _) => Some(target),
+        (None, Some((target, _)), _) if targets.on_screen => Some(target),
         (None, None, true) => None,
-        (None, None, false) => return,
+        _ => return,
     };
     let scaled = targets.inner != targets.output;
     let texel = |side: u32| 1.0 / side as f32;
     device.depth_state(false, false, None);
     device.begin(target, targets.output, true, false);
-    device.use_program(&programs.copy);
+    let program = if changed { &programs.finish } else { &programs.copy };
+    device.use_program(program);
     device.set_texel(
-        &programs.copy,
+        program,
         [
             texel(targets.inner[0]),
             texel(targets.inner[1]),
@@ -37,11 +55,7 @@ pub(crate) fn finish(device: &Device, targets: &Targets, programs: &Programs, la
 }
 
 pub(crate) fn cover(device: &Device, targets: &Targets, programs: &Programs, overlay: &Texture) {
-    let target = match &targets.screen {
-        Some((target, _)) => Some(target),
-        None if device.has_window() => None,
-        None => Some(targets.finished()),
-    };
+    let target = (!device.has_window()).then(|| targets.finished());
     device.depth_state(false, false, None);
     device.begin(target, targets.output, false, false);
     device.use_program(&programs.overlay);

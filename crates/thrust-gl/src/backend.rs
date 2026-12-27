@@ -1,6 +1,6 @@
 use crate::device::{Block, Buffer, Device, Target, Unit};
 use crate::extras::Extras;
-use crate::finish::{cover, finish};
+use crate::finish::{Finishing, cover, finish};
 use crate::programs::{Programs, share_programs};
 use crate::targets::{Shadows, Targets};
 use crate::texture::Texture;
@@ -14,7 +14,7 @@ use thrust_raster::backend::{
 use thrust_raster::{Quality, RendererConfig, SurfaceShader};
 
 const SHADOW_OFFSET: [f32; 2] = [1.6, 2.0];
-const MOST_LAYERS: usize = 16;
+pub(crate) const MOST_LAYERS: usize = 16;
 const TRAIL_CORNERS: i32 = 14;
 
 pub struct OpenGl {
@@ -25,16 +25,17 @@ pub struct OpenGl {
     pass: Pass,
     pub(crate) window: Option<[i32; 4]>,
     timing: bool,
-    targets: Targets,
+    pub(crate) targets: Targets,
+    finishing: Finishing,
     shadows: Shadows,
     shadow_side: u32,
     pub(crate) overlay: Option<Texture>,
-    aim: Aim,
-    layers: Vec<(HostLayer, Target)>,
+    pub(crate) aim: Aim,
+    pub(crate) layers: Vec<(HostLayer, Target)>,
     stand_ins: Vec<Texture>,
     pub(crate) casting: bool,
     surface_shaders: Vec<SurfaceShader>,
-    quality: Quality,
+    pub(crate) quality: Quality,
 }
 
 impl Backend for OpenGl {
@@ -45,6 +46,7 @@ impl Backend for OpenGl {
     fn new(context: GlContext, config: &RendererConfig) -> Result<Self> {
         let mut device = Device::new(context)?;
         device.choose_coding(config.coding)?;
+        device.read_plainly(Unit::PlainShadow)?;
         let quality = config
             .quality
             .checked(device.can.samples, device.can.largest_texture);
@@ -53,6 +55,7 @@ impl Backend for OpenGl {
             targets: Targets::new(&device, config.output, &quality)?,
             shadows: Shadows::new(&device, &quality)?,
             extras: Extras::new(&device, &quality)?,
+            finishing: Finishing::default(),
             lens: Mat4::IDENTITY,
             pass: Pass::Scene,
             window: None,
@@ -188,6 +191,11 @@ impl Backend for OpenGl {
         device.bind_texture(Unit::LampShadow, &self.extras.lamps.map);
         device.bind_texture(Unit::FarShade, &self.extras.far.map);
         device.bind_texture(Unit::Shadow, &self.shadows.map);
+        device.bind_texture(Unit::PlainShadow, &self.shadows.map);
+        self.finishing = Finishing {
+            blurs: frame.blurs(),
+            grades: frame.grades(),
+        };
         if let Some(mirror) = &self.targets.mirror {
             device.bind_texture(Unit::Mirror, &mirror.picture);
         }
@@ -198,6 +206,9 @@ impl Backend for OpenGl {
 
     fn begin_target(&mut self, frame: &Frame<Self>, target: Pass) -> Result<()> {
         self.pass = target;
+        if target == Pass::Scene && (frame.occludes() || frame.blurs()) {
+            self.prepare_looks()?;
+        }
         self.window = frame.window().filter(|_| target == Pass::Mirror);
         let device = &self.device;
         match target {
@@ -317,6 +328,10 @@ impl Backend for OpenGl {
         self.lens = lens;
     }
 
+    fn occlude(&mut self, _frame: &Frame<Self>) {
+        self.find_contacts();
+    }
+
     fn set_paint(&mut self, frame: &Frame<Self>, paint: &Paint) {
         self.start_paint(frame, paint);
     }
@@ -396,7 +411,13 @@ impl Backend for OpenGl {
         let aimed = self.aim.layer;
         let found = self.layers.iter().find(|(layer, _)| Some(*layer) == aimed);
         let layer = found.map(|(_, target)| target);
-        finish(&self.device, &self.targets, &self.programs, layer);
+        finish(
+            &self.device,
+            &mut self.targets,
+            &self.programs,
+            layer,
+            self.finishing,
+        );
         if let Some(overlay) = self.overlay.as_ref().filter(|_| layer.is_none()) {
             cover(&self.device, &self.targets, &self.programs, overlay);
         }
@@ -408,26 +429,7 @@ impl Backend for OpenGl {
     }
 
     fn aim(&mut self, aim: Aim) -> Result<()> {
-        self.aim = aim;
-        let Some(layer) = aim.layer else {
-            return Ok(());
-        };
-        if layer.size != self.targets.output {
-            return Err(Error::new(
-                "raster.eyes",
-                "the layer has another size than the picture",
-            ));
-        }
-        if self.layers.iter().any(|(known, _)| *known == layer) {
-            return Ok(());
-        }
-        if self.layers.len() == MOST_LAYERS {
-            let (_, oldest) = self.layers.remove(0);
-            self.device.delete_target(oldest);
-        }
-        let target = self.device.layer_target(layer)?;
-        self.layers.push((layer, target));
-        Ok(())
+        self.aim_at(aim)
     }
 
     fn stand_in_layers(&mut self) -> Result<[HostLayer; 2]> {
@@ -473,11 +475,9 @@ impl Backend for OpenGl {
                 "a scaled picture is only kept without a window",
             ));
         }
-        let target = match &self.targets.screen {
-            Some((target, _)) => target,
-            None => self.targets.finished(),
-        };
-        let pixels = self.device.read_picture(target, self.targets.output);
+        let pixels = self
+            .device
+            .read_picture(self.targets.finished(), self.targets.output);
         self.device.check("read picture")?;
         Ok(pixels)
     }

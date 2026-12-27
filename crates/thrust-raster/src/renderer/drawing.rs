@@ -1,7 +1,9 @@
 use super::{FrameStats, Renderer, no_scene};
+use crate::backdrops::Shown;
 use crate::backend::{Aim, Backend, Target};
 use crate::cascades::Eye;
 use crate::decals::window;
+use crate::effects::{Effects, Looks};
 use crate::frame::{CASCADES, FAR, Frame, FrameCopy, FrameData, FrameInput, NEAR};
 use crate::lamp_shadows::FRESH_FACES;
 use crate::lamps::CELLS;
@@ -99,11 +101,19 @@ impl<B: Backend> Renderer<B> {
             Some(space) => space.sky(environment, self.origin.place(head)),
             None => environment.sky(),
         };
+        let sky = match &self.backdrop {
+            Some(backdrop) => backdrop.shine(sky),
+            None => sky,
+        };
         let air = space.map_or(1.0, |space| space.air.clamp(0.0, 1.0));
         let lamps = scene.lamps.level(head, sky.night);
         let indoors = scene.shelter.indoors(head, shot.eyes[0].forward, lamps);
         let light = &mut self.sky;
-        let exposure = light.update(&self.device, environment, &sky, indoors, shot.reset, shot.delta)?;
+        match &self.backdrop {
+            Some(backdrop) => light.borrow(backdrop.ambient(), backdrop.average()),
+            None => light.update(&self.device, environment, &sky, shot.reset)?,
+        }
+        let exposure = light.expose(environment, &sky, indoors, shot.reset, shot.delta);
         let mood = BakedMood {
             sky: light.ambient,
             sun: sky.light,
@@ -252,7 +262,22 @@ impl<B: Backend> Renderer<B> {
                 purpose: Use::Eye(index),
             });
         }
+        let before = match shot.eyes {
+            [eye] => self.before.replace(*eye).filter(|_| !shot.reset),
+            _ => None,
+        };
+        let blurs = effects && self.quality.motion_blur > 0 && self.effects.motion_blur > 0.0;
+        let effect = Effects {
+            motion_blur: if blurs && before.is_some() {
+                self.effects.motion_blur
+            } else {
+                0.0
+            },
+            ..self.effects
+        };
+        let before = before.unwrap_or(shot.eyes[0]);
         scene.world.cull(&volumes[..views], &moment);
+        scene.world.mark_moved(effect.motion_blur > 0.0);
         let list = bytemuck::cast_slice(scene.world.visible());
         device.write_buffer(&scene.visible[self.index], 0, list)?;
         self.stats = FrameStats {
@@ -291,7 +316,7 @@ impl<B: Backend> Renderer<B> {
             let number = |on: bool| if on { 1.0 } else { 0.0 };
             let data = FrameData::new(&FrameInput {
                 time: shot.time,
-                edges: if is_eye { shot.edges } else { 0.0 },
+                edges: if is_eye { shot.edges * effect.vignette } else { 0.0 },
                 lamps: scene.lamps.shown,
                 shelter: scene.shelter.place(),
                 matrix: angle.matrix,
@@ -308,7 +333,17 @@ impl<B: Backend> Renderer<B> {
                 light: &self.sky,
                 eye,
                 cascades: self.shadows.cascades(),
-                exposure,
+                exposure: exposure * effect.exposure,
+                looks: Looks {
+                    effects: Effects {
+                        occlusion: if is_eye { effect.occlusion } else { 0.0 },
+                        shafts: if is_probe { 0.0 } else { effect.shafts },
+                        ..effect
+                    },
+                    backdrop: self.backdrop.as_ref().map_or([0.0; 4], Shown::place),
+                    before: before.matrix(NEAR, FAR),
+                    moved: eye.place - before.place,
+                },
                 size: angle.size,
                 shadow_side: self.quality.shadow_side,
                 studio: &self.studio,
@@ -331,7 +366,16 @@ impl<B: Backend> Renderer<B> {
                 globes: &self.globes,
                 cascades: self.shadows.cascades(),
                 soil: soil.filter(|_| self.globes.space().is_some()),
-                sky: self.sky.texture(),
+                sky: match &self.backdrop {
+                    Some(backdrop) => &backdrop.texture,
+                    None => self.sky.texture(),
+                },
+                occludes: effects
+                    && self.quality.occlusion
+                    && effect.occlusion > 0.0
+                    && matches!(angle.purpose, Use::Eye(_)),
+                blurs: effect.motion_blur > 0.0 && matches!(angle.purpose, Use::Eye(_)),
+                grades: effect.grades(),
                 index: self.index,
                 view: angle.view,
                 shadows,

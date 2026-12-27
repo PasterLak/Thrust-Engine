@@ -23,6 +23,7 @@ const CHOOSES: u8 = 16;
 const SKINNED: u8 = 32;
 const OWN: u8 = 6;
 const DRIFTS: f32 = 2.0;
+const MOVED_BIT: u32 = 1 << 31;
 const MOST_STIRRED: usize = 256;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -66,6 +67,8 @@ pub(crate) struct World<B: Backend> {
     veils: bool,
     floats: Vec<u32>,
     stirred: Vec<[f32; 4]>,
+    moved: Vec<u64>,
+    any_moved: bool,
 }
 
 fn first_state(visibility: Visibility, motion: Motion, veils: bool) -> u8 {
@@ -130,6 +133,8 @@ impl<B: Backend> World<B> {
             veils,
             floats: Vec::new(),
             stirred: Vec::with_capacity(MOST_STIRRED),
+            moved: vec![0; limit.div_ceil(64)],
+            any_moved: false,
         })
     }
 
@@ -214,6 +219,8 @@ impl<B: Backend> World<B> {
             (center, radius) = (self.figures[place].center, self.figures[place].radius);
         }
         self.records[index].rows = matrix_rows(matrix);
+        self.moved[index / 64] |= 1 << (index % 64);
+        self.any_moved = true;
         self.changed.push(index as u32);
         self.bound(index, matrix, center, radius);
         if self.changed.len() == self.changed.capacity() {
@@ -366,6 +373,19 @@ impl<B: Backend> World<B> {
             floats: &self.floats,
         };
         self.culling.run(&instances, views, moment);
+    }
+
+    pub fn mark_moved(&mut self, wanted: bool) {
+        if !std::mem::take(&mut self.any_moved) {
+            return;
+        }
+        if wanted {
+            for instance in self.culling.seen_by_eye() {
+                let index = *instance as usize;
+                *instance |= (self.moved[index / 64] >> (index % 64) & 1) as u32 * MOVED_BIT;
+            }
+        }
+        self.moved.fill(0);
     }
 
     pub fn visible(&self) -> &[u32] {

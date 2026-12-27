@@ -1,4 +1,5 @@
 vec3 around(vec3 toward, float roughness, vec3 ground) {
+    if (frame.backdrop.w > 0.0) return skyRadiance(toward, roughness * 5.0);
     vec3 sky = skyRadiance(vec3(toward.x, max(toward.y, 0.0), toward.z), roughness * 5.0);
     if (STUDIO) return sky;
     return mix(sky, ground, ramp(0.0, 0.15 + roughness, -toward.y));

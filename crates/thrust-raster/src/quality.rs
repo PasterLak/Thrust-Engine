@@ -1,6 +1,7 @@
 use crate::lamp_shadows::FRESH_FACES;
 
 const MOST_FACES: u32 = 96;
+const MOST_STEPS: u32 = 32;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Quality {
@@ -25,6 +26,10 @@ pub struct Quality {
     pub lamp_shadow_side: u32,
     pub reflections: u32,
     pub mirror_scale: f32,
+    pub occlusion: bool,
+    pub soft_shadows: bool,
+    pub shafts: u32,
+    pub motion_blur: u32,
 }
 
 impl Quality {
@@ -51,6 +56,10 @@ impl Quality {
             lamp_shadow_side: 512,
             reflections: 0,
             mirror_scale: 0.0,
+            occlusion: false,
+            soft_shadows: false,
+            shafts: 0,
+            motion_blur: 0,
         }
     }
 
@@ -77,6 +86,10 @@ impl Quality {
             lamp_shadow_side: 512,
             reflections: 0,
             mirror_scale: 0.0,
+            occlusion: false,
+            soft_shadows: false,
+            shafts: 0,
+            motion_blur: 0,
         }
     }
 
@@ -95,7 +108,10 @@ impl Quality {
         self.lamp_shadow_side = self.lamp_shadow_side.clamp(64, 2048.min(largest));
         self.reflections = self.reflections.min(1024).next_power_of_two() * u32::from(self.reflections > 0);
         self.mirror_scale = self.mirror_scale.clamp(0.0, 1.0);
+        self.shafts = self.shafts.min(MOST_STEPS);
+        self.motion_blur = self.motion_blur.min(MOST_STEPS);
         if self.studio {
+            (self.occlusion, self.soft_shadows, self.shafts, self.motion_blur) = (false, false, 0, 0);
             (self.lamp_shadows, self.reflections, self.mirror_scale) = (0, 0, 0.0);
         }
         self

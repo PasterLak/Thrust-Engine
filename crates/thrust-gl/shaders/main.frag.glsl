@@ -1,4 +1,4 @@
-#if defined(SKY) || defined(COPY) || defined(OVERLAY) || defined(BOARD)
+#if defined(SKY) || defined(COPY) || defined(CONTACTS) || defined(CONTACTS_SMOOTH) || defined(OVERLAY) || defined(BOARD)
 in vec2 corner;
 uniform vec3 texel;
 #elif defined(BARE)
@@ -17,6 +17,7 @@ in vec2 surfaceUv;
 in vec3 worldPosition;
 in vec3 worldNormal;
 flat in vec2 origin;
+flat in float still;
 #endif
 #ifndef DEPTH_ONLY
 out vec4 picture;
@@ -29,8 +30,14 @@ void main() {
 #if defined(BARE)
 #elif defined(SKY)
     picture = shadeSky(corner);
-#elif defined(COPY)
+#elif defined(COPY) && !defined(FINISH)
     picture = copyPicture(corner * 0.5 + 0.5, texel.xy, texel.z);
+#elif defined(FINISH)
+    picture = finishPicture(corner * 0.5 + 0.5, texel.xy, texel.z);
+#elif defined(CONTACTS)
+    picture = findContacts();
+#elif defined(CONTACTS_SMOOTH)
+    picture = smoothContacts();
 #elif defined(OVERLAY)
     picture = overlayTexel(corner * 0.5 + 0.5);
 #elif defined(BOARD)
@@ -75,5 +82,8 @@ void main() {
     if (CUTOUT) cutHoles(surfaceUv);
 #else
     picture = shadeSurface(surfaceUv, worldPosition, worldNormal, origin);
+#ifdef MOTION_BLUR
+    if (frame.passing.x <= 0.0) picture.a = still;
+#endif
 #endif
 }

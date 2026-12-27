@@ -27,6 +27,7 @@ pub(crate) fn format(pixels: Pixels) -> MTLPixelFormat {
         Pixels::Coverage => MTLPixelFormat::R8Unorm,
         Pixels::Rows => MTLPixelFormat::RGBA32Float,
         Pixels::Sky => MTLPixelFormat::RG11B10Float,
+        Pixels::Bright => MTLPixelFormat::RGB9E5Float,
         Pixels::Cells => MTLPixelFormat::RGBA8Uint,
         Pixels::Depth16 => MTLPixelFormat::Depth16Unorm,
         Pixels::Depth24 => MTLPixelFormat::Depth32Float,

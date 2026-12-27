@@ -13,6 +13,7 @@ out vec2 surfaceUv;
 out vec3 worldPosition;
 out vec3 worldNormal;
 flat out vec2 origin;
+flat out float still;
 
 invariant gl_Position;
 
@@ -30,6 +31,7 @@ void main() {
     worldPosition = VEIL ? placed.eye : placed.world;
     worldNormal = VEIL ? placed.local : placed.normal;
     origin = placed.origin;
+    still = instance >> 31u == 0u ? 1.0 : 0.0;
     if (SHADOW) {
         vec4 world = vec4(placed.world, 1.0);
         gl_Position = cascade < 0 ? lens * world : frame.cascades[cascade] * world;

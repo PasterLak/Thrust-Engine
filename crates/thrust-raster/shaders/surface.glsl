@@ -37,6 +37,20 @@ vec4 shadePit(vec3 position, vec3 normal, vec3 view, float away) {
     return finishStudio(color, -view, away);
 }
 
+vec3 spread() {
+    return vec3(1.0, 0.4, 0.22) * surface.scatter.x;
+}
+
+vec3 scattered(vec3 position, vec3 normal, vec3 view, float depth, float facing, float shade) {
+    vec3 wide = spread();
+    float inner = sunVisibility(position + frame.light * (0.25 * surface.scatter.x), normal, depth);
+    vec3 open = mix(vec3(shade), vec3(max(shade, inner)), wide);
+    vec3 wrapped = saturate((facing + wide) / ((1.0 + wide) * (1.0 + wide)));
+    float through = pow(saturate(-dot(view, normalize(frame.light + normal * 0.35))), 3.0);
+    vec3 behind = wide * (0.25 * saturate(0.3 - facing) + 1.2 * through);
+    return frame.lightColor * (wrapped * open + behind * inner);
+}
+
 vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 origin) {
     if (STUDIO && CUTOUT && (surface.flags & SHELL) != 0u && frontFacing) discard;
     vec2 uv = surfaceUv * surface.uvScale;
@@ -112,6 +126,9 @@ vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 ori
     float depth = dot(-toEye, frame.forward);
     float shade = sunVisibility(worldPosition, smoothNormal, depth);
     float facing = dot(normal, frame.light);
+#ifdef OCCLUSION
+    occlusion *= contactShade(depth);
+#endif
     float exposed = openness(worldPosition, smoothNormal);
     vec3 lamped = lampLight(worldPosition, normal, depth, leafy);
     vec3 indirect = indirectLight(worldPosition, smoothNormal, normal, exposed) + lamped;
@@ -124,6 +141,8 @@ vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 ori
         vec3 through = saturate(albedo * vec3(1.55, 1.7, 0.7) + albedo.g * vec3(0.12, 0.1, 0.0));
         color = albedo * (direct * saturate(facing * 0.8 + 0.2) + indirect * occlusion);
         if (!STUDIO) color += direct * through * (back * (0.35 + 1.5 * toward));
+    } else if (!STUDIO && surface.scatter.x > 0.0) {
+        color = albedo * (1.0 - metal) * (scattered(worldPosition, smoothNormal, view, depth, facing, shade) + indirect * mix(vec3(occlusion), vec3(1.0), spread() * 0.5));
     } else {
         color = albedo * (1.0 - metal) * (direct * saturate(facing) + indirect * occlusion);
     }

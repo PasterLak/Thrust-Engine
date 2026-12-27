@@ -8,7 +8,7 @@ float speckCover(vec2 corner, int form) {
 }
 
 vec3 emberSeen(vec3 color) {
-    return frame.passing.x > 0.0 ? packLight(color) : agx(color * frame.exposure);
+    return frame.passing.x > 0.0 ? packLight(color) : toned(color);
 }
 
 vec4 shadeSpeck(vec2 corner, vec3 glowing, vec3 lighted, float opacity, int form) {

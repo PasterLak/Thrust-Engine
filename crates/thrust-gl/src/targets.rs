@@ -1,4 +1,5 @@
 use crate::device::{Device, Target};
+use crate::looks::Looks;
 use crate::texture::Texture;
 use thrust_core::Result;
 use thrust_raster::Quality;
@@ -12,6 +13,8 @@ pub(crate) struct Targets {
     pub picture: Texture,
     pub screen: Option<(Target, Texture)>,
     pub mirror: Option<Mirror>,
+    pub looks: Option<Looks>,
+    pub on_screen: bool,
 }
 
 pub(crate) struct Mirror {
@@ -31,11 +34,15 @@ fn scene_targets(
     size: [u32; 2],
     picture: &Texture,
     samples: u32,
+    kept_depth: bool,
 ) -> Result<(Target, Option<Target>)> {
     if samples == 1 {
         return Ok((device.picture_target(size, Some(picture), true, 1)?, None));
     }
-    if let Some(scene) = device.tile_target(size, picture, samples) {
+    if let Some(scene) = (!kept_depth)
+        .then(|| device.tile_target(size, picture, samples))
+        .flatten()
+    {
         return Ok((scene, None));
     }
     let scene = device.picture_target(size, None, true, samples)?;
@@ -48,8 +55,9 @@ impl Targets {
         let inner = output.map(|side| ((side as f32 * quality.render_scale).round() as u32).max(1));
         let picture = |size, filter| device.texture(TextureLayout::plain(Pixels::Rgba8, size, filter, None));
         let color = picture(inner, Filter::Smooth)?;
-        let (scene, resolved) = scene_targets(device, inner, &color, quality.samples)?;
-        let screen = if !device.has_window() && inner != output {
+        let kept = quality.occlusion || quality.motion_blur > 0;
+        let (scene, resolved) = scene_targets(device, inner, &color, quality.samples, kept)?;
+        let screen = if !device.has_window() {
             let texture = picture(output, Filter::Exact)?;
             Some((device.picture_target(output, Some(&texture), false, 1)?, texture))
         } else {
@@ -61,6 +69,8 @@ impl Targets {
             None
         };
         Ok(Self {
+            on_screen: false,
+            looks: None,
             mirror,
             inner,
             output,
@@ -72,7 +82,10 @@ impl Targets {
     }
 
     pub fn finished(&self) -> &Target {
-        self.resolved.as_ref().unwrap_or(&self.scene)
+        match &self.screen {
+            Some((target, _)) if self.on_screen => target,
+            _ => self.resolved.as_ref().unwrap_or(&self.scene),
+        }
     }
 
     pub fn bytes(&self) -> usize {
@@ -82,10 +95,14 @@ impl Targets {
             + resolved
             + self.picture.bytes
             + screen
+            + self.looks.as_ref().map_or(0, Looks::bytes)
             + self.mirror.as_ref().map_or(0, Mirror::bytes)
     }
 
     pub fn delete(self, device: &Device) {
+        if let Some(looks) = self.looks {
+            looks.delete(device);
+        }
         device.delete_target(self.scene);
         if let Some(target) = self.resolved {
             device.delete_target(target);
@@ -106,7 +123,7 @@ impl Mirror {
         let size = inner.map(|side| ((side as f32 * quality.mirror_scale).round() as u32).max(1));
         let layout = TextureLayout::plain(Pixels::Rgba8, size, Filter::Smooth, None);
         let picture = device.texture(layout)?;
-        let (scene, resolved) = scene_targets(device, size, &picture, quality.samples)?;
+        let (scene, resolved) = scene_targets(device, size, &picture, quality.samples, false)?;
         Ok(Self {
             size,
             scene,

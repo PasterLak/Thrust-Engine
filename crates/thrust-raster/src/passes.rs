@@ -115,8 +115,11 @@ pub(crate) fn scene<B: Backend>(device: &mut B, frame: &Frame<B>, target: Target
         device.draw_sky();
         device.forget_depth();
     }
-    if early && !device.limits().hides_covered {
+    if frame.occludes || early && !device.limits().hides_covered {
         walk(device, frame, frame.view, Step::Early);
+    }
+    if frame.occludes {
+        device.occlude(frame);
     }
     walk(device, frame, frame.view, Step::Solid);
     ground(device, frame, false);

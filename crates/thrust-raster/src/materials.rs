@@ -11,6 +11,7 @@ use thrust_scene::{Material, MaterialFlags};
 
 const BATCH: usize = 8;
 const LEAST_SIDE: u32 = 64;
+const WIDEST_SCATTER: f32 = 0.02;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -24,6 +25,7 @@ pub struct SurfaceData {
     flags: u32,
     layers: [f32; 3],
     values: [f32; 8],
+    scatter: [f32; 4],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -104,6 +106,14 @@ pub(crate) struct Materials<B: Backend> {
     clear: bool,
     pub texture_bytes: usize,
     pub texture_side: u32,
+}
+
+fn scattered(material: &Material) -> f32 {
+    if material.flags.contains(MaterialFlags::SKIN) {
+        (material.scatter.max(0.0) / WIDEST_SCATTER).sqrt().min(1.0)
+    } else {
+        0.0
+    }
 }
 
 fn layers(material: &Material) -> [f32; 3] {
@@ -310,6 +320,7 @@ impl<B: Backend> Materials<B> {
             } else {
                 layers(material)
             },
+            scatter: [scattered(material), 0.0, 0.0, 0.0],
         };
         device.write_buffer(&self.surfaces, index * self.stride, bytemuck::bytes_of(&data))?;
         let has = |flag| self.studio && material.flags.contains(flag);

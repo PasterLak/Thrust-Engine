@@ -69,6 +69,11 @@ BLOCK(Frame) {
     vec4 space;
     mat4 farShade;
     vec4 farShadeInfo;
+    vec4 gain;
+    vec4 backdrop;
+    vec4 looks;
+    vec4 moved;
+    mat4 before;
 } NAMED(frame);
 
 BLOCK(Surface) {
@@ -83,6 +88,7 @@ BLOCK(Surface) {
     float sheen;
     float brushed;
     vec4 values[2];
+    vec4 scatter;
 } NAMED(surface);
 
 BLOCK(Lamps) {

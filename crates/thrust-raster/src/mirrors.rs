@@ -2,15 +2,16 @@ use crate::backend::Backend;
 use crate::cascades::{Eye, Volume};
 use crate::floors::{Bounds, seen};
 use crate::world::World;
+use std::collections::HashMap;
 use thrust_asset::{Mesh, decode_normal};
 use thrust_core::math::{Vec3, Vec3A, Vec4};
-use thrust_scene::{Material, SceneDesc};
+use thrust_scene::{Material, SceneMesh};
 
 const MOST_FACES: usize = 16;
 const SMOOTH: f32 = 0.1;
 const METAL: f32 = 0.5;
 const LEAST_AREA: f32 = 0.15;
-const LEAST_SHARE: f32 = 0.2;
+const LEAST_SHARE: f32 = 0.15;
 const LEAST_DISTANCE: f32 = 0.02;
 
 #[derive(Clone, Copy, Debug)]
@@ -28,6 +29,9 @@ pub(crate) struct Mirror {
 
 #[derive(Default)]
 pub(crate) struct Mirrors {
+    wanted: bool,
+    smooth: Vec<bool>,
+    shapes: HashMap<usize, Vec<(usize, Face)>>,
     faces: Vec<(usize, Face)>,
 }
 
@@ -81,19 +85,56 @@ fn flat_faces(mesh: &Mesh) -> Vec<Face> {
 }
 
 impl Mirrors {
-    pub fn new(desc: &SceneDesc) -> Self {
-        let mut faces = Vec::new();
-        for (index, instance) in desc.instances.iter().enumerate() {
-            let Some(mesh) = desc.meshes.get(instance.mesh).filter(|mesh| !mesh.flexible) else {
-                continue;
-            };
-            for (material, part) in &mesh.parts {
-                if desc.materials.get(*material).is_some_and(is_mirror) {
-                    faces.extend(flat_faces(part).into_iter().map(|face| (index, face)));
-                }
-            }
+    pub fn new(wanted: bool) -> Self {
+        Self {
+            wanted,
+            ..Self::default()
         }
-        Self { faces }
+    }
+
+    pub fn polish(&mut self, material: usize, look: &Material) -> bool {
+        let smooth = self.wanted && is_mirror(look);
+        if self.smooth.len() <= material {
+            if !smooth {
+                return false;
+            }
+            self.smooth.resize(material + 1, false);
+        }
+        std::mem::replace(&mut self.smooth[material], smooth) != smooth
+    }
+
+    pub fn learn(&mut self, mesh: usize, parts: &SceneMesh) {
+        self.shapes.remove(&mesh);
+        if !self.wanted || parts.flexible {
+            return;
+        }
+        let faces = parts.parts.iter().flat_map(|(material, part)| {
+            let faces = flat_faces(part).into_iter();
+            faces.map(|face| (*material, face))
+        });
+        let faces: Vec<_> = faces.collect();
+        if !faces.is_empty() {
+            self.shapes.insert(mesh, faces);
+        }
+    }
+
+    pub fn put(&mut self, instance: usize, mesh: usize) {
+        let smooth = |material: usize| self.smooth.get(material).copied().unwrap_or(false);
+        let faces = self.shapes.get(&mesh).into_iter().flatten();
+        let faces = faces.filter(|(material, _)| smooth(*material));
+        self.faces.extend(faces.map(|(_, face)| (instance, *face)));
+    }
+
+    pub fn take(&mut self, instance: usize) {
+        self.faces.retain(|(index, _)| *index != instance);
+    }
+
+    pub fn forget(&mut self, mesh: usize) {
+        self.shapes.remove(&mesh);
+    }
+
+    pub fn clear(&mut self) {
+        self.faces.clear();
     }
 
     pub fn choose<B: Backend>(&self, world: &World<B>, eye: &Eye, volume: &Volume) -> Option<Mirror> {
@@ -103,12 +144,11 @@ impl Mirrors {
                 continue;
             }
             let matrix = world.matrix(*index);
-            let scale = matrix.matrix3.determinant().abs().cbrt();
             let center = matrix.transform_point3(face.center);
             let turned = matrix.matrix3.inverse().transpose() * Vec3A::from(face.normal);
             let normal = Vec3::from(turned).normalize_or(Vec3::Y);
             let distance = (eye.place - center).dot(normal);
-            let area = face.area * scale * scale;
+            let area = face.area * matrix.matrix3.determinant().abs() * turned.length();
             let bounds = face.bounds.moved(&matrix);
             if area < LEAST_AREA || distance < LEAST_DISTANCE || !seen(volume, &bounds) {
                 continue;
@@ -160,5 +200,64 @@ mod tests {
         assert!(faces[0].normal.z > 0.99 && faces[1].normal.z < -0.99);
         let bounds = faces[0].bounds;
         assert!((bounds.high - bounds.low - Vec3::new(2.0, 2.0, 0.0)).length() < 1e-4);
+    }
+
+    #[test]
+    fn every_side_of_a_box_may_be_a_mirror() {
+        let mut mesh = Mesh::default();
+        for (normal, along) in [(Vec3::X, Vec3::Y), (Vec3::Y, Vec3::Z), (Vec3::Z, Vec3::X)] {
+            for normal in [normal, -normal] {
+                let across = normal.cross(along);
+                let corner = |a: f32, b: f32| (normal + along * a + across * b).to_array();
+                mesh.quad(
+                    [
+                        corner(-1.0, -1.0),
+                        corner(1.0, -1.0),
+                        corner(1.0, 1.0),
+                        corner(-1.0, 1.0),
+                    ],
+                    [[0.0; 2]; 4],
+                    normal.to_array(),
+                );
+            }
+        }
+        assert_eq!(flat_faces(&mesh).len(), 6);
+    }
+
+    #[test]
+    fn a_mirror_follows_its_material_and_its_instance() {
+        let mut mesh = Mesh::default();
+        mesh.quad(
+            [
+                [-1.0, 0.0, 1.0],
+                [1.0, 0.0, 1.0],
+                [1.0, 0.0, -1.0],
+                [-1.0, 0.0, -1.0],
+            ],
+            [[0.0; 2]; 4],
+            [0.0, 1.0, 0.0],
+        );
+        let sheet = SceneMesh {
+            parts: vec![(3, mesh)],
+            flexible: false,
+        };
+        let smooth = Material {
+            metal: 1.0,
+            roughness: 0.02,
+            ..Material::default()
+        };
+        let mut mirrors = Mirrors::new(true);
+        mirrors.learn(5, &sheet);
+        mirrors.put(7, 5);
+        assert!(mirrors.faces.is_empty());
+        assert!(mirrors.polish(3, &smooth));
+        assert!(!mirrors.polish(3, &smooth));
+        mirrors.put(7, 5);
+        assert_eq!(mirrors.faces.len(), 1);
+        mirrors.take(7);
+        assert!(mirrors.faces.is_empty());
+        let mut off = Mirrors::new(false);
+        off.learn(5, &sheet);
+        assert!(!off.polish(3, &smooth) && off.shapes.is_empty());
     }
 }

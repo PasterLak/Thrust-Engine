@@ -2,6 +2,7 @@ use crate::backend::{Backend, BufferKind, BufferUse, Filter, Pixels, TextureLayo
 use crate::boards::Boards;
 use crate::cascades::{Cascade, Eye};
 use crate::decals::Paint;
+use crate::effects::Looks;
 use crate::globes::Globes;
 use crate::lamp_shadows::FreshFace;
 use crate::lamps::{CELLS, LampData, slices};
@@ -65,6 +66,11 @@ pub struct FrameData {
     space: [f32; 4],
     far_shade: [f32; 16],
     far_shade_info: [f32; 4],
+    gain: [f32; 4],
+    backdrop: [f32; 4],
+    looks: [f32; 4],
+    moved: [f32; 4],
+    before: Mat4,
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -107,6 +113,9 @@ pub struct Frame<'a, B: Backend> {
     pub(crate) matrix: Mat4,
     pub(crate) size: [u32; 2],
     pub(crate) window: Option<[i32; 4]>,
+    pub(crate) occludes: bool,
+    pub(crate) blurs: bool,
+    pub(crate) grades: bool,
 }
 
 pub(crate) struct FrameInput<'a, B: Backend> {
@@ -124,6 +133,7 @@ pub(crate) struct FrameInput<'a, B: Backend> {
     pub eye: &'a Eye,
     pub cascades: &'a [Option<Cascade>; CASCADES],
     pub exposure: f32,
+    pub looks: Looks,
     pub size: [u32; 2],
     pub shadow_side: u32,
     pub studio: &'a Studio,
@@ -154,6 +164,7 @@ impl StudioData {
 impl FrameData {
     pub(crate) fn new<B: Backend>(input: &FrameInput<B>) -> Self {
         let (eye, sky, environment) = (input.eye, input.sky, input.environment);
+        let effects = &input.looks.effects;
         let mut data = Self::zeroed();
         for (index, cascade) in input.cascades.iter().enumerate() {
             if let Some(cascade) = cascade {
@@ -212,6 +223,16 @@ impl FrameData {
             far_shade_info: input
                 .far_shade
                 .map_or([0.0; 4], |shade| [shade.texel, 1.0, 0.0, 0.0]),
+            gain: effects.gain().extend(effects.saturation).to_array(),
+            backdrop: input.looks.backdrop,
+            looks: [
+                effects.occlusion,
+                effects.air(),
+                effects.sun_radius.tan(),
+                effects.contrast,
+            ],
+            moved: input.looks.moved.extend(effects.motion_blur).to_array(),
+            before: input.looks.before,
             ..data
         }
     }
@@ -258,6 +279,18 @@ impl<'a, B: Backend> Frame<'a, B> {
 
     pub(crate) fn particles_around(&self) -> bool {
         self.scene.particles.is_seen_around()
+    }
+
+    pub fn occludes(&self) -> bool {
+        self.occludes
+    }
+
+    pub fn blurs(&self) -> bool {
+        self.blurs
+    }
+
+    pub fn grades(&self) -> bool {
+        self.grades
     }
 
     pub fn window(&self) -> Option<[i32; 4]> {

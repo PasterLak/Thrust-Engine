@@ -37,6 +37,7 @@ pub enum Pixels {
     Coverage,
     Rows,
     Sky,
+    Bright,
     Cells,
     Depth16,
     Depth24,
@@ -133,6 +134,7 @@ pub trait Backend: Sized {
     fn mirror_size(&self) -> [u32; 2] {
         self.inner()
     }
+    fn occlude(&mut self, _frame: &Frame<Self>) {}
     fn set_lens(&mut self, _lens: Mat4) {}
     fn set_paint(&mut self, _frame: &Frame<Self>, _paint: &Paint) {}
     fn draw_painted(&mut self, _frame: &Frame<Self>, _part: &Part, _instance: u32) {}
@@ -191,7 +193,7 @@ impl Pixels {
         let size = size.map(|side| (side >> level).max(1));
         let texels = size[0] as usize * size[1] as usize;
         match self {
-            Self::Rgba8 | Self::Cells | Self::Depth24 => texels * 4,
+            Self::Rgba8 | Self::Bright | Self::Cells | Self::Depth24 => texels * 4,
             Self::Coverage => texels,
             Self::Rows => texels * 16,
             Self::Sky => texels * 12,

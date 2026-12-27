@@ -4,8 +4,19 @@ vec2 encodeSky(vec3 d) {
     return vec2(p.x + p.y, p.x - p.y) * 0.5 + 0.5;
 }
 
+vec2 encodeAround(vec3 d) {
+    d = vec3(frame.backdrop.x * d.x - frame.backdrop.y * d.z, d.y, frame.backdrop.y * d.x + frame.backdrop.x * d.z);
+    vec2 p = d.xz / (abs(d.x) + abs(d.y) + abs(d.z));
+    if (d.y < 0.0) p = vec2((1.0 - abs(p.y)) * (p.x < 0.0 ? -1.0 : 1.0), (1.0 - abs(p.x)) * (p.y < 0.0 ? -1.0 : 1.0));
+    return p * 0.5 + 0.5;
+}
+
 vec3 skyRadiance(vec3 direction, float lod) {
     if (STUDIO) return frame.studioSky;
+    if (frame.backdrop.w > 0.0) {
+        float level = min(lod, 1.0) * (frame.backdrop.w - 1.0) + lod;
+        return skyTexel(encodeAround(direction), level) * (frame.backdrop.z * frame.space.y);
+    }
     vec3 sky = skyTexel(encodeSky(direction), lod);
     float below = saturate(-direction.y * 6.0);
     return mix(sky, sky * vec3(0.30, 0.28, 0.24), below) * frame.space.y;
@@ -34,7 +45,11 @@ vec3 applyFog(vec3 color, vec3 direction, float away, float height) {
     float amount = 1.0 - exp(-away * density - clamp(low, 0.0, 20.0));
     amount *= frame.space.y;
     vec3 bent = normalize(vec3(direction.x, max(direction.y, 0.03) + 0.05, direction.z));
-    return mix(color, skyRadiance(bent, 3.0), amount);
+    color = mix(color, skyRadiance(bent, 3.0), amount);
+#ifdef SHAFTS
+    if (frame.looks.y > 0.0) color = addShafts(color, direction, away);
+#endif
+    return color;
 }
 
 vec3 packLight(vec3 color) {
@@ -49,12 +64,16 @@ vec3 unpackLight(vec3 code) {
 
 float seenAway;
 
+vec3 toned(vec3 color) {
+    return agx(color * vec3(frame.gain.rgb) * frame.exposure);
+}
+
 vec4 finish(vec3 color, float alpha) {
     if (frame.passing.x > 0.0) return vec4(packLight(color), frame.passing.w > 0.0 ? seenAway / (seenAway + 4.0) : alpha);
     vec2 centered = pixel / frame.size - 0.5;
     color *= 1.0 - dot(centered, centered) * frame.edges;
     float grain = hash21(pixel) - 0.5;
-    return vec4(agx(color * frame.exposure) + grain / 255.0, alpha);
+    return vec4(toned(color) + grain / 255.0, alpha);
 }
 
 vec3 environmentScale(vec3 f0, float roughness, float facing) {

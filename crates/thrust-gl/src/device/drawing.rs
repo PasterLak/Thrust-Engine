@@ -38,6 +38,19 @@ impl Device {
         }
     }
 
+    pub fn copy_depth(&self, from: &Target, to: &Target, size: [u32; 2]) {
+        let [width, height] = size.map(|side| side as i32);
+        unsafe {
+            self.gl
+                .bind_framebuffer(glow::READ_FRAMEBUFFER, Some(from.framebuffer));
+            self.gl
+                .bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(to.framebuffer));
+            let (mask, filter) = (glow::DEPTH_BUFFER_BIT, glow::NEAREST);
+            self.gl
+                .blit_framebuffer(0, 0, width, height, 0, 0, width, height, mask, filter);
+        }
+    }
+
     pub fn discard(&self, target: &Target, color: bool) {
         if !self.can.invalidate {
             return;

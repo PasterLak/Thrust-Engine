@@ -25,6 +25,7 @@ precision highp float;
 precision highp int;
 precision highp sampler2D;
 precision highp usampler2D;
+precision highp sampler2DArray;
 precision highp sampler2DArrayShadow;
 precision highp samplerCube;
 ";
@@ -55,6 +56,9 @@ pub(crate) struct Programs {
     pub sky: Program,
     own: Vec<[Program; 2]>,
     pub copy: Program,
+    pub finish: Program,
+    pub contacts: Program,
+    pub smooth_contacts: Program,
 }
 
 fn source(name: String, embedded: bool, defines: &str, vertex: &[&str], fragment: &[&str]) -> Source {
@@ -71,8 +75,23 @@ pub(crate) fn paint_source(embedded: bool) -> Source {
     source("canvas".into(), embedded, "", &[PAINT_VERTEX], &[PAINT_FRAGMENT])
 }
 
+fn switches(quality: &Quality) -> String {
+    let mut text = String::new();
+    for (name, value) in [
+        ("OCCLUSION", u32::from(quality.occlusion)),
+        ("SOFT_SHADOWS", u32::from(quality.soft_shadows)),
+        ("SHAFTS", quality.shafts),
+        ("MOTION_BLUR", quality.motion_blur),
+    ] {
+        if value > 0 {
+            text += &format!("#define {name} {value}\n");
+        }
+    }
+    text
+}
+
 fn defines(quality: &Quality, kind: &str, shadow: bool, look: Look) -> String {
-    format!(
+    let constants = format!(
         "#define {kind}\nconst bool SHADOW = {shadow};\nconst bool SKINNED = {};\nconst bool CUTOUT = {};\nconst bool NORMAL_MAP = {};\nconst bool LAYERED = {};\nconst int CASCADES = {};\nconst int SHADOW_TAPS = {};\nconst int LAMP_LAYERS = {};\nconst bool STUDIO = {};\nconst bool VEIL = {};\nconst bool SHELTER = {};\nconst bool REFLECTIONS = {};\nconst bool MIRRORS = {};\nconst bool LAMP_SHADOWS = {};\n",
         look.skinned,
         look.cutout,
@@ -87,7 +106,8 @@ fn defines(quality: &Quality, kind: &str, shadow: bool, look: Look) -> String {
         quality.reflections > 0,
         quality.mirror_scale > 0.0,
         quality.lamp_shadows > 0
-    )
+    );
+    switches(quality) + &constants
 }
 
 fn own_sources(embedded: bool, quality: &Quality, shader: &SurfaceShader) -> [Source; 2] {
@@ -105,6 +125,7 @@ fn own_sources(embedded: bool, quality: &Quality, shader: &SurfaceShader) -> [So
         shaders::BLOCKS,
         shaders::NOISE,
         MAPS,
+        shaders::SHAFTS,
         shaders::SHADE,
         shaders::STUDIO,
         shaders::LIGHT,
@@ -143,7 +164,14 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
     ];
     let screen = [SCREEN_VERTEX];
     let painted = |parts: &[&'static str]| {
-        let start = [DIALECT, FAR_SHADE, shaders::BLOCKS, shaders::NOISE, MAPS];
+        let start = [
+            DIALECT,
+            FAR_SHADE,
+            shaders::BLOCKS,
+            shaders::NOISE,
+            MAPS,
+            shaders::SHAFTS,
+        ];
         [&start[..], parts, &[FRAGMENT]].concat()
     };
     let solid = painted(&[
@@ -183,6 +211,8 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
         shaders::GROUND,
     ]);
     let copy = painted(&[shaders::COPY]);
+    let finish = painted(&[shaders::COPY, shaders::FINISH]);
+    let contacts = painted(&[shaders::OCCLUSION]);
     let looks = (0..Look::COUNT).map(Look::numbered);
     let mut output = Vec::new();
     for look in solid_looks(quality.normal_maps) {
@@ -260,6 +290,13 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
     ));
     let bare = plain("DEPTH_ONLY\n#define BARE");
     output.push(source("groundcast".into(), embedded, &bare, &soil, &[FRAGMENT]));
+    for (name, kind, parts) in [
+        ("finish", "COPY\n#define FINISH", &finish),
+        ("contacts", "CONTACTS", &contacts),
+        ("smoothcontacts", "CONTACTS_SMOOTH", &contacts),
+    ] {
+        output.push(source(name.into(), embedded, &plain(kind), &screen, parts));
+    }
     output
 }
 
@@ -336,6 +373,9 @@ impl Programs {
             speck_cast: one()?,
             ground: one()?,
             ground_cast: one()?,
+            finish: one()?,
+            contacts: one()?,
+            smooth_contacts: one()?,
         })
     }
 
@@ -380,6 +420,9 @@ impl Programs {
             self.speck_cast,
             self.ground,
             self.ground_cast,
+            self.finish,
+            self.contacts,
+            self.smooth_contacts,
         ];
         let many = self.solid.into_iter().chain(self.shadow).chain(self.early);
         let many = many.chain(self.own.into_iter().flatten());
@@ -406,84 +449,4 @@ impl Programs {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn looks_without_normal_maps_lie_close() {
-        let looks: Vec<_> = solid_looks(false).map(Look::index).collect();
-        let places = looks.iter().map(|index| index % 4 + index / 8 * 4);
-        assert!(places.eq(0..looks.len()));
-    }
-    use std::path::{Path, PathBuf};
-    use std::process::Command;
-
-    fn validator() -> Option<PathBuf> {
-        let sdk = std::env::var_os("VULKAN_SDK")?;
-        ["Bin/glslangValidator.exe", "bin/glslangValidator"]
-            .map(|name| Path::new(&sdk).join(name))
-            .into_iter()
-            .find(|path| path.is_file())
-    }
-
-    #[test]
-    fn every_shader_is_valid_for_desktop_and_embedded() {
-        let Some(validator) = validator() else {
-            println!("skipped, no glslangValidator");
-            return;
-        };
-        let folder = std::env::temp_dir().join(format!("thrust-gl-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).expect("folder");
-        let studio = Quality {
-            studio: true,
-            ..Quality::desktop()
-        };
-        let roofs = Quality {
-            roofs: true,
-            lamp_shadows: 24,
-            reflections: 256,
-            mirror_scale: 0.7,
-            ..Quality::desktop()
-        };
-        let levels = [
-            ("roofs", roofs),
-            ("desktop", Quality::desktop()),
-            ("phone", Quality::phone()),
-            ("studio", studio),
-        ];
-        for embedded in [false, true] {
-            for (level, quality) in levels {
-                let own = SurfaceShader::new(
-                    "glow",
-                    "void dressSurface(inout Dress dress) { dress.glow = surface.values[0].xyz * fbm(dress.uv); }",
-                );
-                let own = own_sources(embedded, &quality, &own).into_iter().enumerate();
-                let own = own.map(|(index, source)| Source {
-                    name: format!("own{index}"),
-                    ..source
-                });
-                for source in sources(embedded, &quality)
-                    .into_iter()
-                    .chain([paint_source(embedded)])
-                    .chain(own)
-                {
-                    let stem = format!("{}-{level}-{embedded}", source.name);
-                    let paths = ["vert", "frag"].map(|stage| folder.join(format!("{stem}.{stage}")));
-                    std::fs::write(&paths[0], &source.vertex).expect("vertex");
-                    std::fs::write(&paths[1], &source.fragment).expect("fragment");
-                    let output = Command::new(&validator)
-                        .arg("-l")
-                        .args(&paths)
-                        .output()
-                        .expect("run");
-                    assert!(
-                        output.status.success(),
-                        "{stem}: {}",
-                        String::from_utf8_lossy(&output.stdout)
-                    );
-                }
-            }
-        }
-        std::fs::remove_dir_all(&folder).expect("clean");
-    }
-}
+mod tests;

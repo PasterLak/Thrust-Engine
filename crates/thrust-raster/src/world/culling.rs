@@ -196,6 +196,11 @@ impl Culling {
         [self.starts[slot], self.counts[slot]]
     }
 
+    pub fn seen_by_eye(&mut self) -> &mut [u32] {
+        let end = self.starts.get(self.mesh_count).map_or(0, |end| *end as usize);
+        &mut self.visible[..end]
+    }
+
     pub fn seen(&self, view: usize) -> u32 {
         let own = &self.counts[view * self.mesh_count..][..self.mesh_count];
         own.iter().sum()

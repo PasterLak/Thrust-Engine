@@ -3,6 +3,12 @@ vec4 shadeSky(vec2 ndc) {
     vec3 color = skyRadiance(direction, 0.0);
     if (STUDIO) return finishStudio(color, direction, 1e9);
     seenAway = 100000.0;
+    if (frame.backdrop.w > 0.0) {
+#ifdef SHAFTS
+        if (frame.looks.y > 0.0) color = addShafts(color, direction, 400.0);
+#endif
+        return finish(color, 1.0);
+    }
     float height = max(direction.y, 0.0);
     float veil = 0.0;
     if (height > 0.01) {

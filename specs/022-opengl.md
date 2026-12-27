@@ -38,7 +38,7 @@ A draw is one mesh part with all its visible instances. Parts are sorted by prog
 
 ## What looks different from the ray traced renderer
 - No bounced light, unless it is baked (`056-baked-light.md`), and no contact shadows from the sky. Lamps cast shadows and objects are reflected only with the settings of "Effects". Rooms and covered places are too bright by day without `Quality::roofs`, and with it bounced light has no direction and passes walls.
-- Clouds are flat and cast no shadow. No volumetric fog, puddles, tracks, rain or falling snow. Wet and snowy surfaces are only tinted.
+- Clouds are flat and cast no shadow. No puddles, tracks, rain or falling snow. Wet and snowy surfaces are only tinted.
 - Water reflects the sky and hides the ground by depth, without refraction. Waves that get smaller than a pixel in the distance fade out, or they would form rings.
 - `TERRAIN` and `BLENDED` materials show their own textures without blending, `WINDOW` is dark glass. Studio materials are drawn as plain ones unless `Quality::studio` is set.
 - `SceneDesc::profiles` are ignored. `lights` and `lamps` shine: a panel shines as a half sphere from its middle, a spot has no picture. Materials with `LIGHT` glow but light nothing.
@@ -52,7 +52,17 @@ A draw is one mesh part with all its visible instances. Parts are sorted by prog
 - Decals: `add_decal`, `set_decal` and `remove_decal`. A decal is painted over at most 16 still, solid instances that its box touches, by drawing their triangles again inside its window. Things that move take none.
 - `Quality::lamp_shadows`, off by default, is the number of shadow faces with `lamp_shadow_side` texels for the strongest lamps near the eye. A face is drawn again only after something moved in it, at most 4 faces per frame.
 - `Quality::reflections`, off by default, is the side of one cube around the head, of which one face is drawn per frame. Reflections are bent towards the distance stored in it, so they fit in rooms but are not exact, and things that move are up to six frames late in them.
-- `Quality::mirror_scale`, off by default, draws one flat mirror per frame a second time, at this share of the picture size and only inside its window. Mirrors are flat faces of smooth metal without normal maps. The one that fills most of the view is chosen, others use the probe. Mirrors show no mirrors.
+- `Quality::mirror_scale`, off by default, draws one flat mirror per frame a second time, at this share of the picture size and only inside its window. Mirrors are flat faces of smooth metal without normal maps, also of meshes, materials and instances added while the scene runs. The one that fills most of the view is chosen, others use the probe. Mirrors show no mirrors.
+
+## Lighting effects
+`Quality` compiles a pass in, `Renderer::set_effects(Effects)` sets its strength at any time. A strength of 0 skips the pass, whose textures are made when it first runs, and the default `Effects` give exactly the picture without them. `thrust-metal` has the backdrop, exposure, warmth, tint and subsurface scattering, its other passes are missing.
+- Backdrop: `set_backdrop` and `turn_backdrop` as in `004-rendering.md`. The map of the whole sphere replaces sky, clouds, stars and moon in the picture, reflections, fog and ambient light, and its sun becomes the sun. It works at every quality.
+- `Quality::occlusion`: 12 samples within 0.9 m of the depth pass, at half the picture size, smoothed and joined by depth. It darkens indirect light only. Leaves, grass and planet ground cast none.
+- `Quality::soft_shadows`: shadows of the sun widen with the distance to what casts them, for a sun of `Effects::sun_radius` radians. 8 texels look for casters, then 16 are compared, over at most 28 texels.
+- `Quality::shafts`: that many steps along each view ray through the shadow maps. The air ends with the last cascade.
+- `Quality::motion_blur`: that many samples along the way of a pixel since the last frame, for `Effects::motion_blur` of the frame time. It follows the camera, including its turns. An instance that moved in this frame counts as moving with the camera, so what the camera follows stays sharp. Headsets get none.
+- Colour: exposure, warmth and tint act on light before the tone curve, contrast and saturation in the last pass on everything but overlays.
+- Subsurface scattering: `SKIN` materials wrap light around their edge and let it through from behind, red furthest, by the square root of `Material::scatter` up to 0.02 m. It is a formula, not a blur.
 
 ## Studio
 `Quality::studio` draws the look of `014-studio.md` without rays: flat sky and ambient light, one key light, pit, haze, beam, portal, outline shells and drifting dots, with a plain gamma curve. It is a constant of the programs and costs other scenes nothing. `Renderer::set_studio` changes the values every frame.
@@ -84,6 +94,8 @@ RTX 3060 Ti and i7-12700K, desktop context, 1280x720, medians. This says nothing
 | 8000 instances, 1000 added and removed per frame | 0.39 ms | 1.44 ms | constant |
 | `effects`: every effect at once in a small scene | 0.23 ms | 0.40 ms | constant |
 
+`lighting` at 1280x720 on an AMD Renoir laptop chip, runs interleaved, GPU time against the same scene without effects: occlusion 1.26 times, soft shadows 1.17, shafts with 12 steps 1.54, motion blur 1.02, colour within the noise, all at once 2.0.
+
 ## Painter
 The letters and the list of quads live in `thrust-raster`, `GlCanvas` draws them. `thrust-metal` has the same painter.
 
@@ -111,4 +123,5 @@ With OpenGL ES, `GL_EXT_multisampled_render_to_texture` replaces the multisample
 - Every shader variant passes `glslangValidator` for both languages.
 - `Painter`: unit tests for letters and ellipsis, `picture` returns the drawn colours without a window.
 - `effects`: turning off each effect changes the picture, and 300 frames with all of them allocate nothing.
+- `lighting`: each lighting effect changes the picture, compiled in but off changes no pixel, and 200 frames with all of them allocate nothing. `--measure` times each of them.
 - `moving`: a pose on the GPU equals the CPU, an actor that was posed far away and moved back stays visible, a spawned scene equals a loaded one, memory is constant and frames allocate nothing.

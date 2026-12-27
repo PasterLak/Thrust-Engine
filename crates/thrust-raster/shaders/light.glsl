@@ -1,8 +1,72 @@
+#ifdef SOFT_SHADOWS
+const int SEARCHES = 8;
+const float WIDEST_SHADOW = 28.0;
+
+float softShadow(int layer, vec3 spot, float facing) {
+    vec3 deep = vec3(frame.cascades[layer][0][2], frame.cascades[layer][1][2], frame.cascades[layer][2][2]);
+    float meters = 2.0 / max(length(deep), 1e-9);
+    float slope = min(sqrt(max(1.0 - facing * facing, 0.0)) / max(facing, 0.1), 4.0);
+    float turn = fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715)))) * 6.2831853;
+    float texels = 1.0 / frame.cascadeTexels[layer];
+    float search = clamp(frame.looks.z * min(meters, 30.0) * texels, 2.0, WIDEST_SHADOW);
+    float sum = 0.0;
+    float found = 0.0;
+    for (int i = 0; i < SEARCHES; i++) {
+        float angle = turn + float(i) * 2.3999632;
+        float reach = sqrt((float(i) + 0.5) / float(SEARCHES)) * search;
+        float code = shadowDepthTexel(layer, spot.xy + vec2(cos(angle), sin(angle)) * (reach * frame.shadowTexel));
+        float raised = (spot.z - code) * meters - reach / texels * slope * 0.5;
+        if (raised > 0.02) {
+            sum += raised;
+            found += 1.0;
+        }
+    }
+    if (found < 0.5) return 1.0;
+    float wide = clamp(sum / found * frame.looks.z * texels, 1.2, WIDEST_SHADOW);
+    int taps = max(SHADOW_TAPS, 16);
+    float lit = 0.0;
+    for (int i = 0; i < taps; i++) {
+        float angle = turn + float(i) * 2.3999632;
+        float reach = sqrt((float(i) + 0.5) / float(taps)) * wide;
+        float lower = max(reach - 1.8, 0.0) / texels * slope * 0.5 / meters;
+        lit += shadowTexel(layer, vec3(spot.xy + vec2(cos(angle), sin(angle)) * (reach * frame.shadowTexel), spot.z - lower));
+    }
+    return lit / float(taps);
+}
+#endif
+
+#ifdef OCCLUSION
+float contactShade(float depth) {
+    if (frame.looks.x <= 0.0) return 1.0;
+    vec2 spot = pixel * 0.5 - 0.5;
+    ivec2 base = ivec2(floor(spot));
+    vec2 part = spot - vec2(base);
+    ivec2 last = occlusionSize() - 1;
+    float sum = 0.0;
+    float whole = 0.0;
+    for (int i = 0; i < 4; i++) {
+        ivec2 corner = ivec2(i & 1, i >> 1);
+        vec4 other = occlusionTexel(clamp(base + corner, ivec2(0), last));
+        float code = other.g + other.b / 255.0 + other.a / 65025.0;
+        float away = abs(8.0 * code / max(1.0 - code, 1e-4) - depth);
+        vec2 near = mix(1.0 - part, part, vec2(corner)) + 0.05;
+        float share = near.x * near.y * saturate(1.0 - away / (depth * 0.05 + 0.03));
+        sum += other.r * share;
+        whole += share;
+    }
+    float found = whole > 0.001 ? sum / whole : 1.0;
+    return saturate(1.0 - (1.0 - found) * frame.looks.x);
+}
+#endif
+
 float sampleShadow(int layer, vec3 position, vec3 normal) {
     float slope = 1.0 - saturate(dot(normal, frame.light));
     vec3 moved = position + normal * (frame.cascadeTexels[layer] * (0.8 + 1.6 * slope));
     vec3 spot = (frame.cascades[layer] * vec4(moved, 1.0)).xyz * 0.5 + 0.5;
     if (spot.z >= 1.0) return 1.0;
+#ifdef SOFT_SHADOWS
+    if (frame.looks.z > 0.0) return softShadow(layer, spot, 1.0 - slope);
+#endif
     if (SHADOW_TAPS == 1) return shadowTexel(layer, spot);
     float turn = hash21(pixel) * 6.2831853;
     vec2 across = vec2(cos(turn), sin(turn));

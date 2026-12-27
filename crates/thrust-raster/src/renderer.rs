@@ -1,10 +1,14 @@
 mod drawing;
+mod effects;
+mod ground;
 
 use crate::actors::Actor;
+use crate::backdrops::Shown;
 use crate::backend::{Backend, Limits};
 use crate::boards::Boards;
-use crate::cascades::Shadows;
+use crate::cascades::{Eye, Shadows};
 use crate::crowd::Crowd;
+use crate::effects::Effects;
 use crate::frame::FrameCopy;
 use crate::globes::Globes;
 use crate::lamp_shadows::LampShadows;
@@ -15,12 +19,12 @@ use crate::scene::{COPIES, Scene};
 use crate::sky::SkyLight;
 use crate::soil::Soil;
 use thrust_asset::{AssetStore, TextureCoding, Vertex};
-use thrust_core::math::{Affine3A, Vec3};
+use thrust_core::math::Affine3A;
 use thrust_core::world::{Origin, Shift};
 use thrust_core::{Error, HostLayer, Result, ScaleController, ScaleLimits, bytemuck};
 use thrust_scene::{
-    Board, Burst, Canvas, Decal, Ground, Instance, Lamp, MOST_SURFACE_SHADERS, Material, ParticleKind,
-    SceneDesc, SceneMesh, SceneStats, Sky, Space, Studio, SurfaceShader,
+    Board, Burst, Canvas, Decal, Instance, Lamp, MOST_SURFACE_SHADERS, Material, ParticleKind, SceneDesc,
+    SceneMesh, SceneStats, Space, Studio, SurfaceShader,
 };
 
 pub struct RendererConfig {
@@ -66,6 +70,9 @@ pub struct Renderer<B: Backend> {
     soil: Option<Soil<B>>,
     surface_shaders: u8,
     roll: f32,
+    effects: Effects,
+    backdrop: Option<Shown<B>>,
+    before: Option<Eye>,
 }
 
 const SMALLEST_SCALE: f32 = 0.5;
@@ -114,6 +121,9 @@ impl<B: Backend> Renderer<B> {
             soil: None,
             surface_shaders: 0,
             roll: 0.0,
+            effects: Effects::default(),
+            backdrop: None,
+            before: None,
             scale: controller(&limits, &quality),
             shadows: Shadows::new(),
             lamp_shadows: LampShadows::new(0),
@@ -222,6 +232,9 @@ impl<B: Backend> Renderer<B> {
         self.lamp_shadows.shift(way);
         self.probe.shift(way);
         self.boards.shift(way);
+        if let Some(eye) = &mut self.before {
+            eye.place -= way;
+        }
         if let Some(soil) = &mut self.soil {
             soil.shift(way);
         }
@@ -229,50 +242,6 @@ impl<B: Backend> Renderer<B> {
 
     pub fn set_space(&mut self, space: Option<&Space>) -> Result<()> {
         self.globes.set(space)
-    }
-
-    pub fn set_ground(&mut self, ground: Option<&Ground>) -> Result<()> {
-        self.device.make_current()?;
-        if let Some(soil) = self.soil.take() {
-            soil.delete(&self.device);
-        }
-        let Some(ground) = ground else {
-            return Ok(());
-        };
-        let space = self.globes.space();
-        let globe = space.and_then(|space| space.globes.get(ground.globe));
-        let missing = || Error::new("raster.ground", "a ground needs the globe it lies on");
-        self.soil = Some(Soil::new(&self.device, ground, globe.ok_or_else(missing)?)?);
-        self.device.check("set ground")
-    }
-
-    pub fn finish_ground(&mut self, eye: Vec3) -> Result<()> {
-        self.device.make_current()?;
-        self.follow_ground(eye, true)
-    }
-
-    pub fn is_ground_behind(&self) -> bool {
-        self.soil.as_ref().is_some_and(Soil::is_behind)
-    }
-
-    fn follow_ground(&mut self, eye: Vec3, whole: bool) -> Result<()> {
-        let (Some(soil), Some(space)) = (&mut self.soil, self.globes.space()) else {
-            return Ok(());
-        };
-        let Some(globe) = space.globes.get(soil.globe()) else {
-            return Ok(());
-        };
-        soil.follow(&self.device, globe, self.origin.place(eye), eye, whole)
-    }
-
-    fn follow_sun(&mut self, eye: Vec3, sky: &Sky) {
-        let (Some(soil), Some(space)) = (&mut self.soil, self.globes.space()) else {
-            return;
-        };
-        if let Some(globe) = space.globes.get(soil.globe()) {
-            let light = (sky.light_color.max_element() > 0.0).then_some(sky.light);
-            soil.follow_sun(light, self.origin, eye, globe);
-        }
     }
 
     pub fn set_studio(&mut self, studio: Studio) {
@@ -421,6 +390,10 @@ impl<B: Backend> Renderer<B> {
         MemoryUse {
             textures: scene.map_or(0, |scene| scene.materials.texture_bytes)
                 + self.sky.bytes()
+                + self
+                    .backdrop
+                    .as_ref()
+                    .map_or(0, |shown| B::texture_bytes(&shown.texture))
                 + self.boards.bytes(),
             geometry: scene.map_or(0, Scene::buffer_bytes)
                 + copies

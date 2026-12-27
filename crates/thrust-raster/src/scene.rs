@@ -103,11 +103,7 @@ impl<B: Backend> Scene<B> {
             instance_slots: Slots::new(desc.instances.len(), desc.room.instances),
             alive: vec![false; limit],
             still: vec![false; limit],
-            mirrors: if quality.mirror_scale > 0.0 && effects {
-                Mirrors::new(desc)
-            } else {
-                Mirrors::default()
-            },
+            mirrors: Mirrors::new(quality.mirror_scale > 0.0 && effects),
             floors: if desc.particles.capacity > 0 && thrown {
                 let bounds = |mesh: usize| meshes.shapes.get(mesh).and_then(|shape| shape.bounds);
                 Floors::new(desc, |mesh| bounds(mesh).unwrap_or(Bounds::EMPTY))
@@ -126,6 +122,12 @@ impl<B: Backend> Scene<B> {
             members: Members::new(limit, desc.crowd, models),
             own_meshes: desc.meshes.len(),
         };
+        for (index, material) in desc.materials.iter().enumerate() {
+            scene.mirrors.polish(index, material);
+        }
+        for (index, mesh) in desc.meshes.iter().enumerate() {
+            scene.mirrors.learn(index, mesh);
+        }
         for (index, instance) in desc.instances.iter().enumerate() {
             if instance.mesh >= desc.meshes.len() {
                 return Err(unknown("mesh of an instance"));
@@ -174,6 +176,7 @@ impl<B: Backend> Scene<B> {
         shape.users += 1;
         let skin = self.actors.motion(index);
         self.world.set(index, instance, shape, skin);
+        self.mirrors.put(index, instance.mesh);
         self.alive[index] = true;
         self.still[index] = still(instance);
     }
@@ -240,7 +243,18 @@ impl<B: Backend> Scene<B> {
             self.material_slots.give(index);
             return Err(error);
         }
+        self.polish(index, material);
         Ok(id)
+    }
+
+    fn polish(&mut self, index: usize, material: &Material) {
+        if !self.mirrors.polish(index, material) {
+            return;
+        }
+        self.mirrors.clear();
+        for instance in (0..self.alive.len()).filter(|index| self.alive[*index]) {
+            self.mirrors.put(instance, self.world.mesh_of(instance));
+        }
     }
 
     pub fn set_material(&mut self, device: &B, id: usize, material: &Material) -> Result<()> {
@@ -248,6 +262,7 @@ impl<B: Backend> Scene<B> {
         let index = index.filter(|index| self.materials.exists(*index));
         let index = index.ok_or_else(|| unknown("material"))?;
         self.materials.set(device, index, material)?;
+        self.polish(index, material);
         self.meshes.look_again(&self.materials);
         Ok(())
     }
@@ -287,6 +302,7 @@ impl<B: Backend> Scene<B> {
             self.mesh_slots.give(index);
             return Err(error);
         }
+        self.mirrors.learn(index, &mesh);
         self.meshes.sort();
         Ok(id)
     }
@@ -301,6 +317,7 @@ impl<B: Backend> Scene<B> {
             return Err(Error::new("raster.scene", "the mesh is still used by instances"));
         }
         self.meshes.remove(index);
+        self.mirrors.forget(index);
         self.mesh_slots.give(index);
         Ok(())
     }
@@ -322,6 +339,7 @@ impl<B: Backend> Scene<B> {
     pub fn remove_instance(&mut self, id: usize) -> Result<()> {
         let index = self.instance(id).ok_or_else(|| unknown("instance"))?;
         let mesh = self.world.remove(index);
+        self.mirrors.take(index);
         self.meshes.shapes[mesh].users -= 1;
         self.alive[index] = false;
         self.instance_slots.give(index);

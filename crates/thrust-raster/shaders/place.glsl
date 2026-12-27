@@ -106,7 +106,8 @@ Rows drift(Rows rows, vec4 motion) {
     return rows;
 }
 
-Placed placeVertex(uint instance, Shape shape, Joints joints) {
+Placed placeVertex(uint number, Shape shape, Joints joints) {
+    uint instance = number & 0x7FFFFFFFu;
     ivec2 spot = ivec2(int(instance & 511u) * 4, int(instance >> 9u));
     Rows rows;
     rows.x = instanceTexel(spot);

@@ -159,6 +159,48 @@ impl Device {
         }
     }
 
+    pub fn read_plainly(&self, unit: Unit) -> Result<()> {
+        unsafe {
+            let sampler = self
+                .gl
+                .create_sampler()
+                .map_err(Error::wrap("gl.memory", "sampler"))?;
+            for (name, value) in [
+                (glow::TEXTURE_COMPARE_MODE, glow::NONE),
+                (glow::TEXTURE_MIN_FILTER, glow::NEAREST),
+                (glow::TEXTURE_MAG_FILTER, glow::NEAREST),
+                (glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE),
+                (glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE),
+            ] {
+                self.gl.sampler_parameter_i32(sampler, name, value as i32);
+            }
+            self.gl.bind_sampler(unit as u32, Some(sampler));
+        }
+        self.check("sampler")
+    }
+
+    pub fn depth_target(&self, map: &Texture) -> Result<Target> {
+        let framebuffer = unsafe {
+            let framebuffer = self
+                .gl
+                .create_framebuffer()
+                .map_err(Error::wrap("gl.memory", "depth target"))?;
+            self.gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
+            let place = glow::DEPTH_ATTACHMENT;
+            self.gl
+                .framebuffer_texture_2d(glow::FRAMEBUFFER, place, map.target, Some(map.raw), 0);
+            self.gl.draw_buffers(&[glow::NONE]);
+            self.gl.read_buffer(glow::NONE);
+            framebuffer
+        };
+        self.complete()?;
+        Ok(Target {
+            framebuffer,
+            renderbuffers: Vec::new(),
+            bytes: 0,
+        })
+    }
+
     pub fn delete_texture(&self, texture: Texture) {
         unsafe { self.gl.delete_texture(texture.raw) };
     }
