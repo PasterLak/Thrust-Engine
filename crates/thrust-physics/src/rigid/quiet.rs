@@ -7,6 +7,7 @@ const SWAY: f32 = 0.002;
 const PATIENCE: f32 = 0.5;
 const SLACK: f32 = 0.5;
 
+#[derive(Clone)]
 pub(super) struct Calm {
     anchor: (Quat, Vec3),
     time: f32,

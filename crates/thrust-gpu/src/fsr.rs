@@ -1,6 +1,6 @@
 use crate::context::Context;
 use crate::device::Gpu;
-use crate::extras::{address, folder, open};
+use crate::extras::{address, open, vendor_folder};
 use crate::resources::ImageId;
 use crate::upscaler::{Provider, UpscalerInputs, UpscalerQuality, UpscalerVendor};
 use ash::vk;
@@ -213,7 +213,10 @@ fn resource(gpu: &Gpu, id: ImageId, state: u32) -> Resource {
 impl Fsr {
     pub fn new(context: &Context) -> Result<Self> {
         const CODE: &str = "gpu.fsr";
-        let library = open(CODE, &folder("fsr")?.join("amd_fidelityfx_loader_vk.dll"))?;
+        let library = open(
+            CODE,
+            &vendor_folder("fsr", "fsr")?.join("amd_fidelityfx_loader_vk.dll"),
+        )?;
         let find = |name| address(CODE, &library, name);
         let mut fsr = unsafe {
             Self {

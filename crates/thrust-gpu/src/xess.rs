@@ -1,6 +1,6 @@
 use crate::context::Context;
 use crate::device::Gpu;
-use crate::extras::{address, folder, open};
+use crate::extras::{address, open, vendor_folder};
 use crate::resources::{ImageId, color_range};
 use crate::upscaler::{Provider, UpscalerInputs, UpscalerQuality, UpscalerVendor};
 use ash::vk;
@@ -115,7 +115,7 @@ fn copied(names: Names, count: u32) -> Vec<CString> {
 
 impl Library {
     fn load() -> Result<Self> {
-        let library = open(CODE, &folder("xess")?.join("libxess.dll"))?;
+        let library = open(CODE, &vendor_folder("xess", "xess")?.join("libxess.dll"))?;
         let find = |name| address(CODE, &library, name);
         type Raw = *const c_void;
         unsafe {

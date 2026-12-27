@@ -335,7 +335,9 @@ impl Player {
         for cue in self.cues.iter().filter(|cue| Some(cue.clip) == main) {
             let at = cue.time / clips[cue.clip].duration().max(1e-4) - self.start_of(cue.clip);
             let next = if state.looped { at + (low - at).ceil() } else { at };
-            if next >= low && next < high {
+            let moved = state.looped || self.phase != from;
+            let at_end = !state.looped && to >= 1.0 && next == high;
+            if moved && next >= low && (next < high || at_end) {
                 heard(cue.name);
             }
         }

@@ -53,7 +53,7 @@
 - **Multiplayer:** server with prediction, rollback, lockstep, encryption, room codes, voice chat
 - **Sound and video:** sound around the head with walls and echo, layered music, AV1 video
 - **VR:** OpenXR with controllers, haptics and optional foveation
-- **Core:** archetype ECS, work-stealing jobs, asset cache, hot reload, saves, translations, crash reports
+- **Core:** archetype ECS, work-stealing jobs, asset cache, hot reload, saves that still load after types change, translations, crash reports
 
 ### Where it runs
 
@@ -158,7 +158,7 @@ For browsers, `web.sh` builds an example and serves it on `http://localhost:8080
 bash tools/web.sh browser
 ```
 
-`pack.sh` packs a game with its assets, icon and version into one file for players. Windows packages can also be built on Linux with MinGW ([packing](specs/070-packing.md)):
+`pack.sh` packs a game with its assets, icon, version and the licences of its parts into one file for players. Windows packages can also be built on Linux with MinGW ([packing](specs/070-packing.md)):
 
 ```bash
 bash tools/pack.sh <package> <program> --assets <folder> --icon <file.png>

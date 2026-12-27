@@ -1,27 +1,23 @@
 use super::Renderer;
 #[cfg(all(feature = "dlss", windows))]
 use crate::settings::Upscaler;
-#[cfg(all(feature = "dlss", windows))]
-use std::path::PathBuf;
 #[cfg(not(all(feature = "dlss", windows)))]
 use thrust_core::Error;
 use thrust_core::Result;
 use thrust_gpu::Gpu;
+#[cfg(all(feature = "dlss", windows))]
+use thrust_gpu::vendor_folder;
 
 impl Renderer {
     #[cfg(all(feature = "dlss", windows))]
     pub(super) fn start_neural(&mut self, gpu: &mut Gpu, scale: f32) -> Result<()> {
-        let sdk = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../third_party/sdk/dlss");
-        let beside = std::env::current_exe()
-            .ok()
-            .and_then(|path| Some(path.parent()?.join("neural")))
-            .filter(|folder| folder.is_dir());
-        gpu.start_dlss(&sdk.join("bin"))?;
+        Self::find_dlss(gpu)?;
         let size = self
             .output
             .map(|extent| (extent as f32 * scale / 8.0).round() as u32 * 8);
         let size = [size[0].min(self.output[0]), size[1].min(self.output[1])];
-        gpu.configure_neural(&beside.unwrap_or_else(|| sdk.join("neural")), size)?;
+        let folder = vendor_folder("neural", "dlss/neural")?;
+        gpu.configure_neural(&folder, size)?;
         self.neural_size = Some(size);
         Ok(())
     }
@@ -33,7 +29,7 @@ impl Renderer {
 
     #[cfg(all(feature = "dlss", windows))]
     pub(super) fn find_dlss(gpu: &mut Gpu) -> Result<()> {
-        gpu.start_dlss(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../third_party/sdk/dlss/bin"))
+        gpu.start_dlss(&vendor_folder("dlss", "dlss/bin")?)
     }
 
     #[cfg(not(all(feature = "dlss", windows)))]

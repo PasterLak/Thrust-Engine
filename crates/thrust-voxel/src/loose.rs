@@ -2,10 +2,10 @@ use crate::brush::Brush;
 use crate::chunk::{Grain, between, home, place, slot};
 use crate::net::{Grid, net};
 use crate::soil::{Moved, Soil};
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use thrust_asset::Mesh;
-use thrust_core::Result;
 use thrust_core::math::{DVec3, IVec3, Vec3};
+use thrust_core::{QuickMap, Result};
 
 const TURN: usize = 64;
 const LARGEST_BOX: i64 = 1 << 21;
@@ -40,7 +40,7 @@ struct Group {
 
 struct Search<'a> {
     soil: &'a Soil,
-    owners: HashMap<IVec3, usize>,
+    owners: QuickMap<IVec3, usize>,
     groups: Vec<Group>,
     most: usize,
 }
@@ -138,7 +138,7 @@ impl Soil {
         let high = (high / f64::from(size)).ceil().as_ivec3() + 2;
         let mut search = Search {
             soil: self,
-            owners: HashMap::new(),
+            owners: QuickMap::default(),
             groups: Vec::new(),
             most,
         };

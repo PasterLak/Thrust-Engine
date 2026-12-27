@@ -165,6 +165,9 @@ impl<L: Link<Address = SocketAddr>> Rendezvous<L> {
         if desc.info.len() > MOST_INFO_BYTES {
             return Err(Error::new("net.room", "too many bytes describe the room"));
         }
+        if self.state == RoomState::Inside {
+            self.leave()?;
+        }
         self.begin(Wish::Open {
             seats: desc.seats,
             flags: u8::from(desc.listed) | u8::from(desc.mesh) << 1,
@@ -187,6 +190,8 @@ impl<L: Link<Address = SocketAddr>> Rendezvous<L> {
         if self.state == RoomState::Inside {
             for _ in 0..3 {
                 self.start(say::LEAVE);
+                let code = self.code.map(RoomCode::bits);
+                self.packet.extend(code.into_iter().flat_map(u32::to_le_bytes));
                 self.link.send(self.broker, &self.packet)?;
             }
         }
@@ -369,7 +374,12 @@ impl<L: Link<Address = SocketAddr>> Rendezvous<L> {
             }
             say::ROOM if matches!(self.state, RoomState::Asking | RoomState::Inside) => {
                 let code = RoomCode::new(packet.u32()?.into());
-                if self.state == RoomState::Inside && self.code != Some(code) {
+                let wanted = match (self.state, &self.wish) {
+                    (RoomState::Inside, _) => self.code == Some(code),
+                    (_, Wish::Join(wanted)) => *wanted == code,
+                    _ => self.code != Some(code),
+                };
+                if !wanted {
                     return Ok(());
                 }
                 self.token = packet.u64()?;

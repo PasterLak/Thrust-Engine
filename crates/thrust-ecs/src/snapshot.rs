@@ -1,134 +1,13 @@
 use crate::archetype::Archetype;
-use crate::component::{Component, ComponentId, IdSet, Storage};
+use crate::codecs::{Codecs, ComponentCodec, SavedType, in_type, known, unknown};
+use crate::component::{IdSet, Storage};
 use crate::entity::{Entity, Place};
-use crate::family::Family;
-use crate::resource::Resource;
-use crate::sparse::SparseSet;
 use crate::wire::{corrupt, put_text, put_u32, put_u64, take_text, take_u32, take_u64};
 use crate::world::World;
-use std::any::{TypeId, type_name};
 use std::sync::atomic::Ordering;
 use thrust_core::{Error, Fnv, Result};
 
-const MAGIC: u32 = 0x5453_4e31;
-
-type EncodeValue = Box<dyn Fn(*const u8, &mut Vec<u8>) + Send + Sync>;
-type DecodeValue = Box<dyn Fn(&mut &[u8], *mut u8) -> Result<()> + Send + Sync>;
-type DecodeSparse = Box<dyn Fn(&mut SparseSet, u32, &mut &[u8], u64) -> Result<()> + Send + Sync>;
-type EncodeResource = Box<dyn Fn(&World, &mut Vec<u8>) -> bool + Send + Sync>;
-type DecodeResource = Box<dyn Fn(&mut World, &mut &[u8]) -> Result<()> + Send + Sync>;
-
-struct ComponentCodec {
-    kind: TypeId,
-    name: &'static str,
-    register: fn(&mut World) -> ComponentId,
-    encode: EncodeValue,
-    decode: DecodeValue,
-    decode_sparse: DecodeSparse,
-}
-
-struct ResourceCodec {
-    kind: TypeId,
-    name: &'static str,
-    encode: EncodeResource,
-    decode: DecodeResource,
-    remove: fn(&mut World),
-}
-
-pub struct Codecs {
-    components: Vec<ComponentCodec>,
-    resources: Vec<ResourceCodec>,
-}
-
-impl Default for Codecs {
-    fn default() -> Self {
-        let mut codecs = Self {
-            components: Vec::new(),
-            resources: Vec::new(),
-        };
-        codecs.component(Family::encode, Family::decode);
-        codecs
-    }
-}
-
-impl Codecs {
-    pub fn component<T: Component>(
-        &mut self,
-        encode: fn(&T, &mut Vec<u8>),
-        decode: fn(&mut &[u8]) -> Result<T>,
-    ) {
-        let kind = TypeId::of::<T>();
-        if self.components.iter().any(|codec| codec.kind == kind) {
-            return;
-        }
-        self.components.push(ComponentCodec {
-            kind,
-            name: type_name::<T>(),
-            register: World::component::<T>,
-            encode: Box::new(move |value, out| encode(unsafe { &*value.cast::<T>() }, out)),
-            decode: Box::new(move |input, target| {
-                let value = decode(input)?;
-                unsafe { target.cast::<T>().write(value) };
-                Ok(())
-            }),
-            decode_sparse: Box::new(move |set, entity, input, tick| {
-                let value = decode(input)?;
-                unsafe { set.insert(entity, value, tick) };
-                Ok(())
-            }),
-        });
-    }
-
-    pub fn resource<T: Resource>(
-        &mut self,
-        encode: fn(&T, &mut Vec<u8>),
-        decode: fn(&mut &[u8]) -> Result<T>,
-    ) {
-        let kind = TypeId::of::<T>();
-        if self.resources.iter().any(|codec| codec.kind == kind) {
-            return;
-        }
-        self.resources.push(ResourceCodec {
-            kind,
-            name: type_name::<T>(),
-            encode: Box::new(move |world, out| {
-                world.resource::<T>().map(|value| encode(value, out)).is_some()
-            }),
-            decode: Box::new(move |world, input| {
-                let value = decode(input)?;
-                world.insert_resource(value);
-                Ok(())
-            }),
-            remove: |world| {
-                world.remove_resource::<T>();
-            },
-        });
-    }
-
-    fn by_component(&self, world: &World) -> Vec<Option<&ComponentCodec>> {
-        let mut table = vec![None; world.components.len()];
-        for codec in &self.components {
-            if let Some(id) = world.component_ids.get(&codec.kind) {
-                table[id.0 as usize] = Some(codec);
-            }
-        }
-        table
-    }
-
-    fn find_component(&self, name: &str) -> Result<&ComponentCodec> {
-        self.components
-            .iter()
-            .find(|codec| codec.name == name)
-            .ok_or_else(|| unknown(name))
-    }
-}
-
-fn unknown(name: &str) -> Error {
-    Error::new(
-        "ecs.unknown_type",
-        format_args!("the snapshot holds {name}, which is not registered here"),
-    )
-}
+const MAGIC: u32 = 0x5453_4e32;
 
 struct NewRow<'a> {
     world: &'a mut World,
@@ -139,13 +18,13 @@ struct NewRow<'a> {
 }
 
 impl NewRow<'_> {
-    fn fill(&mut self, codecs: &[&ComponentCodec], input: &mut &[u8]) -> Result<()> {
+    fn fill(&mut self, types: &[&SavedType<'_>], input: &mut &[u8]) -> Result<()> {
         let (tick, row) = (self.world.tick, self.place.row as usize);
         let base = self.world.chunks.get(self.place.chunk).base.as_ptr();
-        for (&index, codec) in self.columns.iter().zip(codecs) {
+        for (&index, saved) in self.columns.iter().zip(types) {
             let column = &self.world.archetypes[self.archetype as usize].columns[index];
             unsafe {
-                (codec.decode)(input, column.value(base, row))?;
+                (saved.decoders().value)(input, column.value(base, row))?;
                 Archetype::chunk_tick(base, index).store(tick, Ordering::Relaxed);
                 if let Some(slot) = column.row_tick(base, row) {
                     slot.write(tick.into());
@@ -241,6 +120,18 @@ impl World {
         put_u32(&mut out, MAGIC);
         put_u64(&mut out, self.runs);
         self.entities.save(&mut out);
+        let used: Vec<_> = table.iter().flatten().collect();
+        put_u32(&mut out, used.len() as u32);
+        for codec in &used {
+            put_text(&mut out, codec.name);
+            put_text(&mut out, &codec.layout);
+        }
+        let mut next = 0;
+        let mut places = Vec::with_capacity(table.len());
+        for codec in &table {
+            places.push(next);
+            next += u32::from(codec.is_some());
+        }
         let known: Vec<_> = self
             .archetypes
             .iter()
@@ -253,7 +144,9 @@ impl World {
         put_u32(&mut out, known.len() as u32);
         for (archetype, codecs) in known {
             put_u32(&mut out, codecs.len() as u32);
-            codecs.iter().for_each(|codec| put_text(&mut out, codec.name));
+            for column in &archetype.columns {
+                put_u32(&mut out, places[column.id.0 as usize]);
+            }
             put_u32(&mut out, archetype.len as u32);
             for &chunk in &archetype.chunks {
                 let base = self.chunks.get(chunk).base.as_ptr();
@@ -268,12 +161,12 @@ impl World {
         let sets: Vec<_> = self
             .sparse
             .iter()
-            .zip(&table)
-            .filter_map(|(set, codec)| Some((set.as_ref()?, (*codec)?)))
+            .zip(table.iter().zip(&places))
+            .filter_map(|(set, (codec, &place))| Some((set.as_ref()?, (*codec)?, place)))
             .collect();
         put_u32(&mut out, sets.len() as u32);
-        for (set, codec) in sets {
-            put_text(&mut out, codec.name);
+        for (set, codec, place) in sets {
+            put_u32(&mut out, place);
             put_u32(&mut out, set.entities().len() as u32);
             for (slot, &entity) in set.entities().iter().enumerate() {
                 put_u32(&mut out, entity);
@@ -286,6 +179,7 @@ impl World {
         for codec in &codecs.resources {
             let start = out.len();
             put_text(&mut out, codec.name);
+            put_text(&mut out, &codec.layout);
             if (codec.encode)(self, &mut out) {
                 present += 1;
             } else {
@@ -317,15 +211,19 @@ impl World {
         self.clear();
         self.runs = take_u64(input)?;
         self.entities.load(input)?;
+        let mut types = Vec::new();
+        for _ in 0..take_u32(input)? {
+            types.push(SavedType::find(codecs, take_text(input)?, take_text(input)?));
+        }
         let mut placed = IdSet::default();
         for _ in 0..take_u32(input)? {
-            self.read_archetype(codecs, input, &mut placed)?;
+            self.read_archetype(&types, input, &mut placed)?;
         }
         if placed.iter().count() != self.entities.len() {
             return Err(corrupt("some entities have no row"));
         }
         for _ in 0..take_u32(input)? {
-            self.read_sparse(codecs, input)?;
+            self.read_sparse(&types, input)?;
         }
         for codec in &codecs.resources {
             (codec.remove)(self);
@@ -333,17 +231,33 @@ impl World {
         for _ in 0..take_u32(input)? {
             let name = take_text(input)?;
             let codec = codecs.resources.iter().find(|codec| codec.name == name);
-            (codec.ok_or_else(|| unknown(name))?.decode)(self, input)?;
+            let codec = codec.ok_or_else(|| unknown(name))?;
+            let layout = take_text(input)?;
+            if codec.layout == layout {
+                (codec.decode)(self, input)?;
+            } else {
+                (codec.adapt)(layout)
+                    .and_then(|decode| decode(self, input))
+                    .map_err(|error| in_type(name, &error))?;
+            }
         }
         Ok(())
     }
 
-    fn read_archetype(&mut self, codecs: &Codecs, input: &mut &[u8], placed: &mut IdSet) -> Result<()> {
-        let mut row_codecs = Vec::new();
+    fn read_archetype(
+        &mut self,
+        types: &[Result<SavedType<'_>>],
+        input: &mut &[u8],
+        placed: &mut IdSet,
+    ) -> Result<()> {
+        let mut row_types = Vec::new();
         for _ in 0..take_u32(input)? {
-            row_codecs.push(codecs.find_component(take_text(input)?)?);
+            row_types.push(known(types, take_u32(input)?)?);
         }
-        let ids: Vec<_> = row_codecs.iter().map(|codec| (codec.register)(self)).collect();
+        let ids: Vec<_> = row_types
+            .iter()
+            .map(|saved| (saved.codec.register)(self))
+            .collect();
         if ids
             .iter()
             .any(|id| self.components[id.0 as usize].storage != Storage::Table)
@@ -370,14 +284,14 @@ impl World {
                 columns: &columns,
                 written: 0,
             }
-            .fill(&row_codecs, input)?;
+            .fill(&row_types, input)?;
         }
         Ok(())
     }
 
-    fn read_sparse(&mut self, codecs: &Codecs, input: &mut &[u8]) -> Result<()> {
-        let codec = codecs.find_component(take_text(input)?)?;
-        let id = (codec.register)(self);
+    fn read_sparse(&mut self, types: &[Result<SavedType<'_>>], input: &mut &[u8]) -> Result<()> {
+        let saved = known(types, take_u32(input)?)?;
+        let id = (saved.codec.register)(self);
         let Some(set) = &mut self.sparse[id.0 as usize] else {
             return Err(corrupt("a component changed its storage"));
         };
@@ -386,7 +300,7 @@ impl World {
             if !self.entities.is_alive(entity) {
                 return Err(corrupt("a sparse value belongs to no entity"));
             }
-            (codec.decode_sparse)(set, entity, input, self.tick)?;
+            (saved.decoders().sparse)(set, entity, input, self.tick)?;
         }
         Ok(())
     }

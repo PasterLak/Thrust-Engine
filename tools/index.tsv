@@ -3,7 +3,7 @@ ctx.sh	Session start: branch, changes, crates, next task
 task.sh next|list|show|start|done	Read and update plan/TASKS.md by task id
 spec.sh [id] [heading]	Spec index, headings of one spec, or one section
 outline.sh [--pub] <path>	Rust item signatures with line numbers
-check.sh [crate]	Comment ban, rustfmt, clippy with warnings denied
+check.sh [crate]	Comment ban, crate layers, safety register, licences if cargo-deny is there, rustfmt, clippy with warnings denied
 test.sh [crate] [args]	Tests, only failures and totals shown
 comments.sh [files]	Find forbidden comments
 doctor.sh	Report missing toolchain parts
@@ -18,3 +18,4 @@ web.sh <example> [--build | --try chrome|edge|firefox [query]] [--port N]	Build 
 android.sh build|run <package> <program> [--abi arm64|x86|all] [--assets FOLDER]	Build a signed Android package of an example or library, and test it in an own emulator
 apple.sh	Check the types of thrust-metal for macOS on any computer, without linking or running
 pack.sh <package> <program> [options]	Pack a game for Linux, Windows and Android
+miri.sh [crate]	Tests of thrust-jobs and thrust-ecs under Miri, which finds undefined behaviour

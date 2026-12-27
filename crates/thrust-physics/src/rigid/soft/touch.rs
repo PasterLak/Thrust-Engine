@@ -15,6 +15,7 @@ pub fn plain(value: Vector) -> Vec3 {
     Vec3::from_array(value.to_array())
 }
 
+#[derive(Clone)]
 pub struct Partner {
     handle: Option<RigidBodyHandle>,
     middle: Vec3,
@@ -38,7 +39,7 @@ pub struct Touch {
     push: f32,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Touches {
     pub partners: Vec<Partner>,
     pub list: Vec<Touch>,

@@ -110,7 +110,7 @@ Rules of a reload:
 Stable third-party binary plugins are not planned. They would freeze internal interfaces for little gain.
 
 ## Vendor DLLs
-Optional libraries such as DLSS, FSR and XeSS are loaded only from the application directory by full path. Absence is a normal state, not an error.
+Optional libraries are loaded by full path from the folders `dlss`, `neural`, `fsr` and `xess` beside the program. Absence is a normal state, not an error. A program that was not built by `tools/pack.sh` also looks in `third_party/sdk` of the repository. `pack.sh` sets `THRUST_PACKED`, which leaves that path out.
 
 ## Acceptance
 - An edited system is live in under 2 seconds in a small project.

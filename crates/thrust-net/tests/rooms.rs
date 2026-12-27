@@ -10,7 +10,7 @@ use ring::Ring;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use thrust_core::{Random, Result};
+use thrust_core::{Error, Random, Result};
 use thrust_net::{
     Broker, BrokerDesc, Guest, GuestDesc, GuestState, Host, HostDesc, HostKeys, LanBeacon, LanSearch, Link,
     Peers, PeersDesc, PeersState, Reach, Rendezvous, RoomDesc, RoomState, Sealed, Storm, Trust, Way, Weather,
@@ -349,6 +349,38 @@ fn rooms_are_listed_filled_and_closed() -> Result<()> {
     scene.wait(&mut [&mut late], 20.0);
     assert_eq!(late.state(), RoomState::Closed);
     assert_eq!(scene.broker.stats().rooms, 0);
+    Ok(())
+}
+
+#[test]
+fn one_room_can_follow_another_at_once() -> Result<()> {
+    for seed in 0..20 {
+        let mut scene = Scene::new(BrokerDesc::default());
+        scene.seed = seed * 10;
+        let mut mover = scene.player(2, 1, Kind::Cone);
+        let mut other = scene.player(3, 1, Kind::Cone);
+        mover.open(&room(2, false))?;
+        other.open(&room(2, false))?;
+        scene.wait(&mut [&mut mover, &mut other], 3.0);
+        let (first, wanted) = (mover.code(), other.code());
+        assert!(first.is_some() && wanted.is_some() && first != wanted);
+        if seed % 2 == 0 {
+            mover.leave()?;
+        }
+        mover.open(&room(4, false))?;
+        scene.wait(&mut [&mut mover, &mut other], 3.0);
+        let second = mover.code();
+        assert!(second.is_some() && second != first, "{seed} {:?}", mover.state());
+        assert_eq!((mover.seats(), scene.broker.stats().rooms), (4, 2));
+        mover.leave()?;
+        mover.join(wanted.ok_or_else(|| Error::new("test", "no code"))?);
+        scene.wait(&mut [&mut mover, &mut other], 3.0);
+        assert_eq!(
+            (mover.state(), mover.code()),
+            (RoomState::Inside, wanted),
+            "{seed}"
+        );
+    }
     Ok(())
 }
 

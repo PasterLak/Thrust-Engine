@@ -2,7 +2,7 @@ use super::Rope;
 use rapier3d::prelude::RigidBodyHandle;
 use thrust_core::math::Vec3;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Echoes {
     changes: Vec<(Option<RigidBodyHandle>, [Vec3; 4])>,
 }

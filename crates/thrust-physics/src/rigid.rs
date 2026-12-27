@@ -7,6 +7,7 @@ use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 
 mod barring;
 mod breaking;
+mod copying;
 mod cores;
 mod doll;
 mod driving;
@@ -69,6 +70,7 @@ pub struct BodyDesc {
     pub buoyancy: f32,
 }
 
+#[derive(Clone)]
 pub struct Terrain<'a> {
     pub heights: &'a [f32],
     pub columns: usize,
@@ -76,6 +78,7 @@ pub struct Terrain<'a> {
     pub spacing: f32,
 }
 
+#[derive(Clone)]
 struct Body {
     handle: RigidBodyHandle,
     before: (Quat, Vec3),

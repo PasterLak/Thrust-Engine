@@ -1,9 +1,8 @@
 use crate::chunk::{COUNT, Chunk, Grain};
 use crate::soil::Soil;
-use std::collections::HashMap;
 use std::sync::Arc;
 use thrust_core::math::IVec3;
-use thrust_core::{Error, Result};
+use thrust_core::{Error, QuickMap, Result};
 
 const MAGIC: [u8; 4] = *b"TSO1";
 const LONGEST: usize = 256;
@@ -72,7 +71,7 @@ impl Soil {
         if count > self.desc.most_changed {
             return Err(Error::new("voxel.full", "the save has too many changed chunks"));
         }
-        let mut changed = HashMap::new();
+        let mut changed = QuickMap::default();
         for _ in 0..count {
             let mut key = [0; 3];
             for part in &mut key {

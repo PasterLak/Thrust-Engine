@@ -37,7 +37,7 @@ Replication is the default and is built first, then prediction, lockstep and rol
 - Lockstep peers exchange state hashes. A mismatch ends the match with its tick.
 - Lockstep hides nothing from a modified client. Projects that need secrecy use an authoritative model.
 - Transport is behind a small interface, with unreliable and reliable channels, encryption and a loopback version for tests.
-- All received data is untrusted: sizes, rates and values are validated, and the decoder is fuzzed.
+- All received data is untrusted: sizes, rates and values are validated, and tests send random packets.
 - Tests simulate latency, jitter and loss with a fixed seed.
 
 ## Acceptance

@@ -36,6 +36,7 @@ struct Shore {
     normal: Vec3,
 }
 
+#[derive(Clone)]
 pub(super) struct Water {
     desc: WaterDesc,
     drops: Drops,

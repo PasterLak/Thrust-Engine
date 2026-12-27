@@ -35,13 +35,14 @@ struct Sliver {
     piece: u16,
 }
 
+#[derive(Clone)]
 struct Meeting {
     shares: [f32; 2],
     away: Vec3,
     long: f32,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Crossings {
     pub on: bool,
     list: Vec<Crossing>,

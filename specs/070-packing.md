@@ -24,6 +24,7 @@ One command turns a game into a package that a player unpacks and starts, on a c
 | Android | Any with the SDK | `.apk` for both processors, `ANDROID_ABI=arm64` for one |
 
 - Windows programs carry the C and C++ libraries within them. With MinGW the command fails if the program asks for one that Windows lacks.
+- Every package has a `NOTICES.txt` with the licences of the engine and of all crates that the program is built from. Licences of your own assets and of vendor libraries are up to you.
 - Icons are scaled and resources written by Python alone. No resource compiler is needed with MSVC.
 - `ANDROID_KEY` names your key file and `ANDROID_KEY_PASSWORD` holds its password. The package is then signed with it and not debuggable. Without them the debug key is used.
 - The version code of Android is `major * 1000000 + minor * 1000 + patch`.

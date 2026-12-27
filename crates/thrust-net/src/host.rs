@@ -275,9 +275,11 @@ impl<L: Link> Host<L> {
                 if protocol == self.desc.protocol {
                     let mark = self.secret.hash_one((from, salt));
                     say(&mut self.packet, kind::CHALLENGE, &[salt, mark]);
-                    self.link.send(from, &self.packet)?;
+                } else {
+                    say(&mut self.packet, kind::OTHER, &[salt]);
+                    self.packet.extend(self.desc.protocol.to_le_bytes());
                 }
-                Ok(())
+                self.link.send(from, &self.packet)
             }
             kind::JOIN => {
                 let (Ok(salt), Ok(mark)) = (packet.u64(), packet.u64()) else {

@@ -15,6 +15,7 @@ pub struct SkinDesc {
     pub quads: usize,
 }
 
+#[derive(Clone)]
 pub struct Skin {
     desc: SkinDesc,
     count: UVec3,

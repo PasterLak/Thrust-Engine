@@ -25,8 +25,8 @@ Extreme optimization is the reason this engine exists. CPU time, GPU time, RAM a
 ## Non-goals
 - A visual editor or any engine GUI.
 - A scripting language or visual scripting.
-- Graphics interfaces other than Vulkan and OpenGL.
-- Consoles and web. The design should not block them, but nothing is built for them.
+- Graphics interfaces other than Vulkan, OpenGL and Metal.
+- Consoles. The design should not block them, but nothing is built for them. Browsers get the raster renderer on WebGL 2 (`041-web.md`).
 - The same picture everywhere. GPUs without Vulkan 1.3 and the features in spec 002, and phones, get the simpler renderer of spec 022.
 
 ## Success

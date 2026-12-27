@@ -1,5 +1,6 @@
 use super::RigidBodies;
 use rapier3d::prelude::PhysicsWorld;
+use std::sync::Arc;
 use thrust_core::{Error, Result};
 
 #[cfg(feature = "cores")]
@@ -7,8 +8,8 @@ type Pool = rayon::ThreadPool;
 #[cfg(not(feature = "cores"))]
 type Pool = ();
 
-#[derive(Default)]
-pub(super) struct Crew(Option<Pool>);
+#[derive(Clone, Default)]
+pub(super) struct Crew(Option<Arc<Pool>>);
 
 #[cfg(feature = "cores")]
 fn pool(count: usize) -> Result<Pool> {
@@ -29,7 +30,7 @@ fn pool(_: usize) -> Result<Pool> {
 pub(super) fn step(world: &mut PhysicsWorld, crew: &Crew) {
     static ALONE: std::sync::OnceLock<Option<Pool>> = std::sync::OnceLock::new();
     let alone = || ALONE.get_or_init(|| pool(1).ok()).as_ref();
-    match crew.0.as_ref().or_else(alone) {
+    match crew.0.as_deref().or_else(alone) {
         Some(pool) => pool.install(|| world.step()),
         None => world.step(),
     }
@@ -43,7 +44,11 @@ pub(super) fn step(world: &mut PhysicsWorld, crew: &Crew) {
 
 impl RigidBodies {
     pub fn use_cores(&mut self, count: usize) -> Result<()> {
-        self.crew = Crew(if count > 1 { Some(pool(count)?) } else { None });
+        self.crew = Crew(if count > 1 {
+            Some(Arc::new(pool(count)?))
+        } else {
+            None
+        });
         Ok(())
     }
 }

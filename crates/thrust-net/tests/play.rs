@@ -174,6 +174,18 @@ fn players_come_and_go() {
 }
 
 #[test]
+fn a_player_with_another_version_is_told_so() {
+    let desc = HostDesc {
+        protocol: 7,
+        ..HostDesc::default()
+    };
+    let mut game = Match::new(BAD, 1, 0, desc);
+    game.run(2.0);
+    assert_eq!(game.guests[0].0.state(), GuestState::OtherVersion(7));
+    assert_eq!(game.arena.joined, 0);
+}
+
+#[test]
 fn a_flood_of_rubbish_changes_nothing() {
     let mut game = Match::new(BAD, 1, 10, HostDesc::default());
     game.run(3.0);

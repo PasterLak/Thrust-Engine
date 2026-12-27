@@ -29,6 +29,7 @@ pub struct SoftDesc {
     pub deepest: f32,
 }
 
+#[derive(Clone)]
 pub(super) struct Soft {
     gel: Gel,
     skin: Vec<Bound>,

@@ -33,11 +33,11 @@ Reference machine: RTX 3060 Ti, Windows 11, release build. These are targets, no
 | Kind | Purpose |
 |---|---|
 | Unit and property | Logic, data structures |
-| Miri | Crates with `unsafe` and no FFI |
+| Miri | `thrust-jobs` and `thrust-ecs`, `bash tools/miri.sh`, with Tree Borrows because `crossbeam-epoch` breaks the older model, and without the test `steady`, which only counts allocations |
 | GPU offscreen | Validation clean, golden images with tolerance |
 | Scenario | Whole project behaviour, spec 006 |
 | Replay | Determinism by state hash |
-| Fuzz | Parsers and protocol |
+| Fuzz | Parsers and protocol, planned |
 - Development builds keep line numbers for traces, and dependencies have no debug symbols, because full symbols filled 60 GB. For a debugger set `CARGO_PROFILE_DEV_DEBUG=full`.
 
 ## Benchmarks
@@ -48,9 +48,9 @@ CPU benchmarks are stored with machine details. A regression over 5% beyond nois
 - Units and spaces are visible in types or names: `Seconds`, `world_position`.
 - Functions do one thing. Files stay under 500 lines.
 - `unwrap`, `expect` and panics are for tests. Engine code returns errors.
-- `unsafe` is allowed in `thrust-core`, `thrust-jobs`, `thrust-ecs`, `thrust-platform`, `thrust-gpu`, `thrust-upscale` and the loader, and denied elsewhere.
+- `unsafe` is denied by the workspace and allowed only in modules with a row in `safety.md`. `check.sh` compares both.
 - Public items are minimal. A type is public only if a user needs it.
 - Generic code is kept thin over non-generic functions to protect compile time.
 
 ## Dependencies
-Few, maintained and permissively licensed. Each has a reason in `decisions.md`. `cargo deny` checks licences and advisories.
+Few, maintained and permissively licensed. Each has a reason in `decisions.md`. `deny.toml` lists the accepted licences. `check.sh` checks them, wildcards and sources when `cargo-deny` is installed. `cargo deny check advisories` needs the network.

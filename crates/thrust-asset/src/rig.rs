@@ -1,6 +1,6 @@
 use crate::AssetStore;
 use crate::mesh::Mesh;
-use crate::model::{MaterialSource, read_material, read_primitive};
+use crate::model::{MaterialSource, beside, read_material, read_primitive};
 use bytemuck::{Pod, Zeroable};
 use gltf::animation::util::ReadOutputs;
 use std::borrow::Cow;
@@ -204,7 +204,7 @@ pub fn read_rig(glb: &[u8], folder: &str) -> Result<Rig> {
     reading.binds()?;
     let parts = reading.parts()?;
     let clips = reading.clips()?;
-    let place = |path: Option<String>| path.map(|uri| format!("{folder}/{uri}"));
+    let place = |path: Option<String>| path.map(|uri| beside(folder, &uri));
     let materials = document
         .materials()
         .map(|material| {
@@ -316,7 +316,7 @@ impl Reading<'_> {
             let first = node.skin().map_or(0, |skin| self.skins[skin.index()]);
             let count = node.skin().map_or(0, |skin| skin.joints().count());
             for primitive in mesh.primitives() {
-                let mesh = read_primitive(&primitive, &self.data, no_transform())?;
+                let mesh = read_primitive(&primitive, &self.data, Mat4::IDENTITY)?;
                 let influences = match rigid {
                     Some(bind) => vec![
                         Influence {
@@ -467,14 +467,6 @@ impl Reading<'_> {
             interpolation,
             channel: channel_values,
         })
-    }
-}
-
-fn no_transform() -> gltf::scene::Transform {
-    gltf::scene::Transform::Decomposed {
-        translation: [0.0; 3],
-        rotation: [0.0, 0.0, 0.0, 1.0],
-        scale: [1.0; 3],
     }
 }
 

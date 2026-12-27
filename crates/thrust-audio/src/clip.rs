@@ -7,7 +7,7 @@ pub struct Clip {
 
 #[derive(Default)]
 pub struct Playhead {
-    position: f32,
+    position: f64,
     pace: f32,
 }
 
@@ -73,8 +73,8 @@ impl Playhead {
             self.pace = 0.0;
             return 0.0;
         };
-        let share = self.position - index as f32;
-        self.position += self.pace * clip.rate / rate;
+        let share = (self.position - index as f64) as f32;
+        self.position += f64::from(self.pace) * f64::from(clip.rate) / f64::from(rate);
         from + (to - from) * share
     }
 }
@@ -98,6 +98,20 @@ mod tests {
         let heard = (0..480).filter(|_| head.sample(&clip, 48000.0) > 0.49).count();
         assert!((238..=240).contains(&heard) && head.stopped());
         Ok(())
+    }
+
+    #[test]
+    fn a_long_clip_keeps_its_pace_and_ends() {
+        let clip = Clip {
+            samples: vec![0.5; (1 << 24) + 1000],
+            rate: 44100.0,
+        };
+        let mut head = Playhead::default();
+        head.start(1.0);
+        let start = (1 << 24) - 1000;
+        head.position = f64::from(start);
+        let heard = (0..10_000).filter(|_| head.sample(&clip, 48000.0) > 0.0).count();
+        assert!((2175..=2177).contains(&heard) && head.stopped(), "{heard}");
     }
 
     #[test]

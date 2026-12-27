@@ -22,7 +22,7 @@ A few players play a fast game with each other without a server. The own key act
 ## What the game has to do
 - Equal commands from an equal state must give equal bits. The same program on the same kind of computer does. `sin` and other functions of the system can differ between systems.
 - Step fast: a correction may step `foreseen` ticks in one frame.
-- `rapier3d` worlds have no bytes here. A game with them needs a clone per kept tick, or lockstep, which loads nothing. `foreseen` 0 still saves every 30th tick for the hash: a `State` may be a hash only.
+- `RigidBodies` can be cloned and the clone goes on bit by bit like the original, but it has no bytes: it cannot go into a file. A game with it keeps a clone per kept tick, or uses lockstep, which loads nothing. A clone copies everything, also terrain that belongs to it, so keep `foreseen` small in large worlds. `foreseen` 0 still saves every 30th tick for the hash: a `State` may be a hash only.
 
 ## Limits
 - The match ends for all when one leaves or is silent longer than `patience`. No joining later, no spectators.

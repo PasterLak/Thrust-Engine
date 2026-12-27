@@ -1,6 +1,6 @@
 # Roadmap
 
-Each milestone ends in something that runs and is measured. Tasks are written in `TASKS.md` when a milestone is next, not earlier.
+Each milestone ends in something that runs and is measured. Tasks are written in `TASKS.md` when a milestone is next, not earlier. From M6 on the work was done as single tasks with an X number, so those milestones have no tasks of their own, and their exit checks are still open.
 
 | Milestone | Outcome | Exit check |
 |---|---|---|

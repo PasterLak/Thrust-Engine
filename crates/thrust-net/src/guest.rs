@@ -42,6 +42,7 @@ pub enum GuestState {
     Joining,
     Playing,
     Refused,
+    OtherVersion(u32),
     Closed,
 }
 
@@ -161,6 +162,7 @@ impl<L: Link> Guest<L> {
             return Ok(());
         }
         self.line.murmur(bytes, &mut self.packet)?;
+        self.stats.sent_bytes += self.packet.len() as u64;
         self.link.send(self.host, &self.packet)
     }
 
@@ -215,7 +217,7 @@ impl<L: Link> Guest<L> {
                 0
             }
             GuestState::Playing => self.play(now, game)?,
-            GuestState::Refused | GuestState::Closed => 0,
+            GuestState::Refused | GuestState::OtherVersion(_) | GuestState::Closed => 0,
         };
         self.last = now;
         self.link.pass_time(now);
@@ -248,6 +250,9 @@ impl<L: Link> Guest<L> {
                 self.mark = packet.u64()?;
                 self.state = GuestState::Joining;
                 self.asked = f64::NEG_INFINITY;
+            }
+            (kind::OTHER, GuestState::Asking) if packet.u64()? == self.salt => {
+                self.state = GuestState::OtherVersion(packet.u32()?);
             }
             (kind::WELCOME, GuestState::Joining) if packet.u64()? == self.mark => {
                 self.player = packet.byte()?;

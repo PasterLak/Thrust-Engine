@@ -33,6 +33,7 @@ pub struct BreakDesc {
     pub reach: f32,
 }
 
+#[derive(Clone)]
 pub(super) struct Breakable {
     pieces: Vec<Piece>,
     seams: Vec<Seam>,

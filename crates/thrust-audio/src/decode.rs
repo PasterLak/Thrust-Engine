@@ -92,7 +92,7 @@ impl Reader {
         }
         let [start, length, end] = marks;
         let start = start?;
-        let end = end.or_else(|| Some(start + length?)).or(self.frames)?;
+        let end = end.or_else(|| start.checked_add(length?)).or(self.frames)?;
         Some([start, end])
     }
 

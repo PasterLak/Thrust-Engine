@@ -42,6 +42,6 @@ If a profile needs a special case in a lower layer, the extension interface is w
 Nothing is simulated or drawn while nothing changes.
 
 ## Acceptance
-- One small sample per profile is built in continuous integration, and acts as a test of the architecture.
+- One small sample per profile is built by the checks, and acts as a test of the architecture.
 - A sample links only the crates its profile lists.
 - No crate in L0 to L2 names a profile or genre.

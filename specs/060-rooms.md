@@ -15,6 +15,7 @@ Players find each other: by a short code over the internet, by a list, or at onc
 - The broker tells each player the address it sees for the others. Both sides then send to each other at the same moment, which opens their routers. In the same network the local addresses are tried too.
 - As long as no direct way is known, packets go through the broker, so a match can start at once. If a direct way is found or lost later, only the way changes.
 - A direct way is one on which both have heard each other. It is tried ten times a second for five seconds, then once a second, and given up after four seconds of silence.
+- `open` and `join` leave the room before. A LEAVE names its room, so a late one cannot close the next room.
 - Everyone tells the broker once a second that they are there. After 15 s of silence they are taken out of the room. When the one who opened it goes, the room closes.
 - Without the broker a match goes on over its direct ways.
 

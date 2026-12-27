@@ -18,6 +18,7 @@ pub struct Cell {
     pub set: Mat3,
 }
 
+#[derive(Clone)]
 pub struct Lattice {
     pub size: Vec3,
     pub nodes: Vec<Vec3>,

@@ -3,17 +3,17 @@
 Format: state, id, specs, work, acceptance. States: space open, `~` active, `x` done. Edit states with `tools/task.sh`.
 
 ## M0 Foundation
-- [ ] M0.1 | 001, 009 | Create the Cargo workspace with shared lints, profiles and rustfmt settings, and `thrust-core` as the only crate | `check.sh` and `test.sh` pass
-- [ ] M0.2 | 001 | Add a tool that verifies crate layers from `cargo metadata` and call it in `check.sh` | An upward dependency in a fixture fails
+- [x] M0.1 | 001, 009 | Create the Cargo workspace with shared lints, profiles and rustfmt settings, and `thrust-core` as the only crate | `check.sh` and `test.sh` pass
+- [x] M0.2 | 001 | Add a tool that verifies crate layers from `cargo metadata` and call it in `check.sh` | An upward dependency in a fixture fails
 - [ ] M0.3 | 001, 009 | Generational handles and typed pool | Property tests against a model, Miri clean
 - [ ] M0.4 | 001, 009 | Frame arena with reset per frame | Miri clean, benchmark against the global allocator
-- [ ] M0.5 | 001, 006 | Error type with stable codes and structured log events | Repeated events are folded in a test
+- [x] M0.5 | 001, 006 | Error type with stable codes and structured log events | Repeated events are folded in a test
 - [ ] M0.6 | 009 | Benchmark harness and `bench.sh` with stored baselines, allocation counting and tagged memory with peaks | A planted slowdown and a planted memory increase are both reported
-- [ ] M0.7 | 009 | `cargo deny` configuration and CI on Windows | CI passes on a clean clone
+- [ ] M0.7 | 009 | `cargo deny` configuration (`deny.toml` exists) and CI on Linux and Windows | CI passes on a clean clone
 
 ## M1 GPU bring-up
 - [ ] M1.1 | 002, decisions | Compare `ash` and `vulkanalia` for ray tracing and current extension coverage, confirm D2 | Decision recorded
-- [ ] M1.2 | 007 | Window, event loop and input snapshot in `thrust-platform` | Resize, minimize and close work
+- [x] M1.2 | 007 | Window, event loop and input snapshot in `thrust-platform` | Resize, minimize and close work
 - [ ] M1.3 | 002 | Instance, device selection, `GpuCaps`, validation routed to structured errors | Capabilities print as JSON
 - [ ] M1.4 | 002 | Memory, buffers, images, deferred destruction by timeline | No leaks reported at shutdown
 - [ ] M1.5 | 002 | Swapchain, replaceable frame pacer, two frames in flight | 1000 frames with resize, zero validation messages
@@ -96,7 +96,7 @@ Performance and hardware reach:
 - [ ] X.37 | 007 | Gamepads on macOS: try a real pad, add vibration | A pad connected while a game runs works without a restart
 - [x] X.33 | 023 | Glass pass below 2 ms with two eyes, now 3.0 ms in a room full of panes | `thrust-vr-lab --tour shots --measure 0.45 --only glass`
 - [ ] X.34 | 021 | A long run in a worn headset, with times per pass and the lens mask on and off | 10 minutes without a missed frame at the rate of the headset
-- [x] X.27 | 033 | Raster-only path with clustered lighting for GPUs without ray query | ThrustVillage runs with ray query disabled
+- [x] X.27 | 033 | Raster-only path for GPUs without ray query | ThrustVillage runs with ray query disabled
 - [x] X.50 | 035 | `thrust-navigation`: walkable mesh, search, avoidance in groups, simple behaviour | 200 walkers pass a narrow door, 1000 walkers cost less than 1 ms a step
 - [x] X.51 | 042 | Things that break into pieces where they are hit | The `breaking` example breaks a wall, a pane and a crate
 
@@ -151,3 +151,11 @@ What other large engines have and this one lacks, in the planned order:
 - [ ] X.114 | 009 | Search for errors and slow places in the whole engine, after X.99 to X.113 | Each finding fixed or written down, budgets measured again
 - [x] X.118 | 020, 022, 026 | Particles in OpenGL and Metal cast shadows, light the scene, leave trails and fly as models; Metal is checked without a Mac | `embers` shows each extra and allocates nothing, `tools/apple.sh` and the shader test pass
 - [x] X.119 | 075 | `thrust-rules`: a small optional module for facts and rules in the way of Datalog, for quests, dialogues and decisions | Rules load from text and again while running, only what changed is computed, fixed limits, every answer can be explained, a program without it does not grow
+- [ ] X.120 | 001, 010 | Decide between an app layer and a set of libraries. Then a thin `thrust-app` with fixed step, interpolation and orderly end, or spec 001 without it | One small complete game runs headless and windowed with the same state hash, shorter than wired by hand
+- [ ] X.121 | 058, 064 | Bytes for `RigidBodies`: the state of `rapier3d` and everything around it, with a version | A world loaded in a new process goes on bit by bit
+- [ ] X.122 | 005 | `portable` determinism, or a promise for one system only | Windows and Linux give one hash after 10 minutes of a strategy game
+- [ ] X.123 | 009 | Fuzz targets for packets, packs, snapshots, IVF and rules, and a tool that runs the examples that check their own pictures and names every skipped one | A planted error is found, a changed shader formula fails
+- [ ] X.124 | 009 | `MemoryReport` in `thrust-core`, filled by each owner of memory and shown by the agent | A planted increase is reported with its owner
+- [ ] X.125 | 002, 069 | Reports for a lost GPU with the last finished pass, and for native crashes on Linux | A forced loss names the pass, a bad pointer in a test process leaves a report
+- [ ] X.126 | 061 | Input methods for Chinese, Japanese and Korean, the clipboard on Linux, and a spec for accessibility | Text typed through an input method reaches a field
+- [ ] X.127 | 001 | Typed ids such as `LampId`, and the same call shapes in `thrust-render` and `thrust-raster` | One function sets up a scene for both

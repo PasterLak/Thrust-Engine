@@ -28,7 +28,7 @@ The schedule is built once from access sets and explicit ordering. Two systems t
 Commands are applied at a sync point placed before the first system ordered after them, and at the end of the run, in schedule order. `Commands::spawn` returns a `NewEntity`, valid only for commands of the same system run, because handing out real ids in parallel would depend on thread timing. Commands for a dead entity are skipped. If a system fails, the rest of the run finishes and the first error in schedule order is returned.
 
 ## Jobs
-- One worker per logical processor by default, `JobsConfig::workers` changes it. The calling thread is one of them. Work stealing, no other thread pools in the engine. Workers and the thread that makes `Jobs` register with the deque at the start, so the first steal in a later frame does not allocate. Other guests do it at their first steal.
+- One worker per logical processor by default, `JobsConfig::workers` changes it. The calling thread is one of them. Work stealing. Rapier with the feature `cores`, streaming, baking and `thrust_core::parallel` still have threads of their own, M2.3 moves the last one here. Workers and the thread that makes `Jobs` register with the deque at the start, so the first steal in a later frame does not allocate. Other guests do it at their first steal.
 - Up to `JobsConfig::guests` outside threads may run work at once. A further one runs its work alone.
 - Scoped parallel loops with grain size, ordered reductions, and `JobGraph` for jobs with dependencies. Nothing allocates while they run.
 - Each worker queues at most 64 jobs. When its queue is full, a job runs at once on the thread that made it.
@@ -40,14 +40,16 @@ Commands are applied at a sync point placed before the first system ordered afte
 - Fixed-step simulation with seeded random streams per system. Each run starts a stream from `WorldLimits::seed`, the system name and the number of schedule runs of the world, so a restored world repeats the same numbers.
 - Iteration order does not depend on thread timing.
 - Parallel reductions combine in a fixed order.
-- Two levels. `local`: same binary, same machine type, always on. `portable`: same result on every supported platform, required for lockstep and rollback.
+- Two levels. `local`: same binary, same machine type, always on. `portable`: same result on every supported platform, required for lockstep and rollback between different systems. It is planned and not built: today such games need the same program on the same system.
 - In `portable`, simulation uses engine math functions, no fused multiply-add and no fast-math. Its cost is measured, and rendering code is not affected.
 
 ## Reflection
 Components get type data for snapshots, agent queries and hot reload checks with the macro `reflect!` in `thrust-reflect`. It has no cost when unused.
 
 ## Snapshots
-`World::save` and `World::load` take `Codecs`, one encoder and decoder per type. They keep entity ids, the free list and row order, so a restored world continues exactly like the original. `World::state_hash` does not depend on storage order. A damaged snapshot is an error and leaves the world empty. After loading, everything counts as changed.
+`World::save` and `World::load` take `Codecs`, one encoder and decoder per type. They keep entity ids, the free list and row order, so a restored world continues exactly like the original. `World::state_hash` does not depend on storage order. A damaged snapshot is an error and leaves the world empty.
+
+A snapshot names every type once, together with the text of its layout. `Registry` takes that text from `Reflect::kind`. When a type has changed since, its old values are read by the old layout and fitted with `Reflect::adapt`, as in a hot reload: fields may be added, removed, reordered or change their number type, and a new field starts at zero. Types registered by hand have an empty layout unless `component_with` or `resource_with` gives one, and a mismatch is `ecs.changed_type`. A type that was renamed or no longer exists is `ecs.unknown_type`. After loading, everything counts as changed.
 
 Archetypes made after the snapshot stay known. A system whose result depends on the order of archetypes can then differ from a run in a new process.
 

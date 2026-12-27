@@ -1,4 +1,5 @@
 use crate::Reflect;
+use crate::layout::layout_of;
 use serde_json::Value;
 use std::any::{TypeId, type_name};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -89,7 +90,7 @@ impl Registry {
         if self.components.iter().any(|known| known.path == path) {
             return self;
         }
-        self.codecs.component::<T>(T::encode, T::decode);
+        self.codecs.component_with::<T>(layout_of(), T::encode, T::decode);
         self.components.push(ComponentType {
             name: short_name(path),
             path,
@@ -114,7 +115,7 @@ impl Registry {
         if self.resources.iter().any(|known| known.path == path) {
             return self;
         }
-        self.codecs.resource::<T>(T::encode, T::decode);
+        self.codecs.resource_with::<T>(layout_of(), T::encode, T::decode);
         self.resources.push(ResourceType {
             name: short_name(path),
             path,

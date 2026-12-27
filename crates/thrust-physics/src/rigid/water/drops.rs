@@ -16,10 +16,12 @@ pub struct Pair {
     slope: Vec3,
 }
 
+#[derive(Clone)]
 pub struct Walls {
     taken: [f32; GAPS + 1],
 }
 
+#[derive(Clone)]
 pub struct Drops {
     pub spacing: f32,
     pub places: Vec<Vec3>,

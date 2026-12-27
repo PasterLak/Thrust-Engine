@@ -48,4 +48,5 @@ pub(crate) mod kind {
     pub const DATA: u8 = 6;
     pub const BYE: u8 = 7;
     pub const MURMUR: u8 = 8;
+    pub const OTHER: u8 = 9;
 }

@@ -1,9 +1,7 @@
 use ab_glyph::{Font, FontVec, GlyphId, OutlineCurve, Point};
-use std::collections::HashMap;
-use std::hash::{BuildHasherDefault, Hasher};
 use thrust_core::bytemuck::cast_slice;
 use thrust_core::math::{Vec2, vec2};
-use thrust_core::{Error, Result};
+use thrust_core::{Error, QuickMap, Result};
 use thrust_gpu::{BufferId, BufferKind, Commands, Gpu};
 use thrust_text::{Line, Setter, Sign, TAB_SPACES, is_hidden, is_simple};
 
@@ -27,43 +25,10 @@ pub(crate) struct Letter {
 }
 
 #[derive(Default)]
-pub(crate) struct Mixer(u64);
-
-impl Hasher for Mixer {
-    fn finish(&self) -> u64 {
-        self.0 ^ self.0 >> 32
-    }
-
-    fn write(&mut self, bytes: &[u8]) {
-        for byte in bytes {
-            self.write_u64(u64::from(*byte));
-        }
-    }
-
-    fn write_u16(&mut self, value: u16) {
-        self.write_u64(u64::from(value));
-    }
-
-    fn write_u32(&mut self, value: u32) {
-        self.write_u64(u64::from(value));
-    }
-
-    fn write_usize(&mut self, value: usize) {
-        self.write_u64(value as u64);
-    }
-
-    fn write_u64(&mut self, value: u64) {
-        self.0 = (self.0.rotate_left(5) ^ value).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-    }
-}
-
-type Store<K, V> = HashMap<K, V, BuildHasherDefault<Mixer>>;
-
-#[derive(Default)]
 pub(crate) struct Letters {
     fonts: Vec<FontVec>,
-    known: Store<(usize, u32), Letter>,
-    pairs: Store<(usize, u32), f32>,
+    known: QuickMap<(usize, u32), Letter>,
+    pairs: QuickMap<(usize, u32), f32>,
     setter: Setter,
     curves: Vec<Curve>,
     sent: usize,

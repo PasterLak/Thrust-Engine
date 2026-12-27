@@ -3,6 +3,7 @@ mod access;
 mod archetype;
 mod bundle;
 mod chunk;
+mod codecs;
 mod commands;
 mod component;
 mod entity;
@@ -22,6 +23,7 @@ mod world;
 #[doc(hidden)]
 pub use access::SystemAccess;
 pub use bundle::{Bundle, BundleSink};
+pub use codecs::{Adapted, Codecs, Layout};
 pub use commands::{Commands, NewEntity, Target};
 pub use component::{Component, Storage};
 pub use entity::Entity;
@@ -34,6 +36,5 @@ pub use query::{
 pub use resource::{Res, ResMut, Resource};
 pub use retype::KnownType;
 pub use schedule::{Schedule, ScheduleBuilder, SystemId};
-pub use snapshot::Codecs;
 pub use system::{IntoSystem, System, SystemOutput};
 pub use world::{World, WorldLimits, WorldMemory};

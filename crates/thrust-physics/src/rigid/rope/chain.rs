@@ -10,6 +10,7 @@ const ROUNDS: usize = 4;
 const CLOSE: f32 = 1e-5;
 const EVENS: f32 = 0.2;
 
+#[derive(Clone)]
 pub struct End {
     partner: Option<Partner>,
     way: Option<[Vec3; 2]>,
@@ -26,6 +27,7 @@ struct Link {
     whole: f32,
 }
 
+#[derive(Clone)]
 pub struct Chain {
     pub nodes: Vec<Node>,
     links: Vec<Link>,

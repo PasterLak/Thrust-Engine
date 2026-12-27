@@ -1,3 +1,6 @@
+use std::collections::{HashMap, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
+
 #[derive(Clone, Copy)]
 pub struct Fnv(u64);
 
@@ -19,6 +22,46 @@ impl Fnv {
         self.0
     }
 }
+
+#[derive(Default)]
+pub struct QuickHasher(u64);
+
+impl Hasher for QuickHasher {
+    fn finish(&self) -> u64 {
+        self.0 ^ self.0 >> 32
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        let (words, rest) = bytes.as_chunks::<8>();
+        for word in words {
+            self.write_u64(u64::from_le_bytes(*word));
+        }
+        if !rest.is_empty() {
+            let mut word = [0; 8];
+            word[..rest.len()].copy_from_slice(rest);
+            self.write_u64(u64::from_le_bytes(word));
+        }
+    }
+
+    fn write_u16(&mut self, value: u16) {
+        self.write_u64(u64::from(value));
+    }
+
+    fn write_u32(&mut self, value: u32) {
+        self.write_u64(u64::from(value));
+    }
+
+    fn write_usize(&mut self, value: usize) {
+        self.write_u64(value as u64);
+    }
+
+    fn write_u64(&mut self, value: u64) {
+        self.0 = (self.0.rotate_left(5) ^ value).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    }
+}
+
+pub type QuickMap<K, V> = HashMap<K, V, BuildHasherDefault<QuickHasher>>;
+pub type QuickSet<K> = HashSet<K, BuildHasherDefault<QuickHasher>>;
 
 #[derive(Clone)]
 pub struct Random(u64);
@@ -52,6 +95,7 @@ impl Random {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::hash::Hash;
 
     #[test]
     fn random_is_reproducible_and_bounded() {
@@ -62,6 +106,23 @@ mod tests {
             assert_eq!(value, b.range(-2.0, 3.0));
             assert!((-2.0..3.0).contains(&value));
         }
+    }
+
+    #[test]
+    fn near_places_spread_over_quick_maps() {
+        let side = 24;
+        let keys = (0..side * side * side).map(|key| [key % side, key / side % side, key / side / side]);
+        let mut buckets = vec![0u32; 4096];
+        for key in keys {
+            let mut hasher = QuickHasher::default();
+            key.map(|part: i32| part - 12).hash(&mut hasher);
+            buckets[hasher.finish() as usize % 4096] += 1;
+        }
+        assert!(
+            buckets.iter().all(|count| *count < 24),
+            "{:?}",
+            buckets.iter().max()
+        );
     }
 
     #[test]

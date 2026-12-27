@@ -47,11 +47,12 @@ fn pieces(text: &str) -> Option<Vec<Piece>> {
                 if !plain.is_empty() {
                     pieces.push(Piece::Text(std::mem::take(&mut plain)));
                 }
-                let name: String = letters.by_ref().take_while(|letter| *letter != '}').collect();
-                if name.is_empty() || !letters.as_str().is_empty() && name.contains('{') {
+                let (name, rest) = letters.as_str().split_once('}')?;
+                if name.is_empty() || name.contains('{') {
                     return None;
                 }
-                pieces.push(Piece::Slot(name));
+                pieces.push(Piece::Slot(name.to_owned()));
+                letters = rest.chars();
             }
             '}' => return None,
             other => plain.push(other),
@@ -296,6 +297,8 @@ mod tests {
             ("quit", "line 1"),
             ("quit = {", "line 1"),
             ("quit = }", "line 1"),
+            ("quit = bye {name", "line 1"),
+            ("quit = {a{b}", "line 1"),
             ("quit = a | b | c", "line 1"),
         ] {
             let error = Phrases::new(&NAMES, "ru", text)

@@ -1,8 +1,8 @@
 use crate::chunk::{CHUNK, Chunk, Key, between};
 use crate::soil::Soil;
 use crate::task::{Built, Task};
-use std::collections::HashSet;
 use std::sync::Arc;
+use thrust_core::QuickSet;
 use thrust_core::math::{DVec3, IVec3};
 
 const LEVELS: u8 = 8;
@@ -76,7 +76,7 @@ impl Soil {
         });
     }
 
-    fn visit(&mut self, key: Key, before: &HashSet<Key>) {
+    fn visit(&mut self, key: Key, before: &QuickSet<Key>) {
         if self.split.contains(&key) {
             return;
         }

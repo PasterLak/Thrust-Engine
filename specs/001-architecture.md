@@ -15,9 +15,11 @@ A crate may use only crates from lower layers.
 | L3 | `thrust-render`, `thrust-gl`, `thrust-metal`, `thrust-gl-kit`, `thrust-rt`, `thrust-upscale`, `thrust-audio`, `thrust-video`, `thrust-physics`, `thrust-animation`, `thrust-net`, `thrust-xr`, `thrust-voxel`, `thrust-agent`, `thrust-reload` |
 | L3 to L4 | `thrust-character` third-person person from animation and physics |
 | L4 | `thrust` facade with features and prelude |
-| Binaries | `thrust-cook` asset cooker, `thrust-mcp` agent bridge |
+| Binaries | `thrust-cook` asset cooker, `thrust-mcp` agent bridge, `thrust-ngx-relay` library that DLSS loads |
 
-Crates in the same layer do not depend on each other, with one exception: `thrust-rt` and `thrust-upscale` add passes through types defined in `thrust-graph`, never through `thrust-render`. `thrust-scene` uses `thrust-asset` and is used by L3. `thrust-raster` uses `thrust-scene` and is used by `thrust-gl` and `thrust-metal`. Crates are created when their milestone starts, not before.
+`thrust-app`, `thrust-rt`, `thrust-upscale`, `thrust` and `thrust-cook` do not exist yet. Until then a game wires its loop itself, ray tracing and upscaling live in `thrust-render` and `thrust-gpu`, and cooking in `thrust-asset`.
+
+Crates in the same layer do not depend on each other. The exception inside a layer is `thrust-raster -> thrust-scene`. `[dev-dependencies]` may point anywhere, because tests and examples join what a game joins. `tools/check.sh` compares this table with `cargo metadata`. When they exist, `thrust-rt` and `thrust-upscale` add passes through types defined in `thrust-graph`, never through `thrust-render`. `thrust-scene` uses `thrust-asset` and is used by L3. `thrust-raster` uses `thrust-scene` and is used by `thrust-gl` and `thrust-metal`. Crates are created when their milestone starts, not before.
 
 ## Patterns
 | Problem | Pattern |
@@ -31,7 +33,7 @@ Crates in the same layer do not depend on each other, with one exception: `thrus
 | Alternative vendors | Small trait chosen at start-up, called once per frame (upscaler, physics) |
 | Platform differences | `cfg` modules with identical signatures, no trait objects |
 | Configuration | Plain structs with defaults |
-| Errors | One error enum per crate with stable codes |
+| Errors | One `Error` of `thrust-core` with a stable code such as `gpu.unsupported`, the part before the point names the origin |
 
 Avoid: inheritance-like trait trees, global mutable state, service locators, `Rc<RefCell>`, string-keyed lookups in frame code, macros where a function works.
 

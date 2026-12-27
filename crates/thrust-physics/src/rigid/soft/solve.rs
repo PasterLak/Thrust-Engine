@@ -21,6 +21,7 @@ pub struct Anchor {
     pub local: Vec3,
 }
 
+#[derive(Clone)]
 pub struct Gel {
     pub size: Vec3,
     pub nodes: Vec<Node>,

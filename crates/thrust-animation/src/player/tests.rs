@@ -129,6 +129,30 @@ fn cues_are_heard_once_a_loop() {
 }
 
 #[test]
+fn a_cue_at_the_end_of_a_single_motion_is_heard_once() {
+    let skeleton = person();
+    let clips = [walk(1.0, 1.0)];
+    let cues = vec![Cue {
+        clip: 0,
+        time: 1.0,
+        name: 7,
+    }];
+    let single = State {
+        looped: false,
+        ..state(Motion::Clip(0))
+    };
+    for delta in [0.25, 0.3, FRAME] {
+        let mut player = Player::new(&skeleton, vec![single.clone()], cues.clone(), None);
+        let mut pose = Pose::rest(&skeleton);
+        let mut heard = 0;
+        for _ in 0..200 {
+            player.advance(&skeleton, &clips, delta, &mut pose, |_| heard += 1);
+        }
+        assert_eq!(heard, 1, "{delta}");
+    }
+}
+
+#[test]
 fn a_single_motion_ends_and_stays() {
     let skeleton = person();
     let clips = [swing(0.4)];

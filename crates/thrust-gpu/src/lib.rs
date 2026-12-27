@@ -48,6 +48,8 @@ pub use context::SharedWindow;
 pub use device::{Gpu, GpuCaps, GpuConfig, PipelineId};
 #[cfg(all(feature = "dlss", windows))]
 pub use dlss::{DlssGuides, DlssInputs, DlssMode};
+#[cfg(all(any(feature = "upscalers", feature = "dlss"), windows))]
+pub use extras::vendor_folder;
 pub use heap::{HeapId, ImageNeeds, ImagePlace};
 pub use host::{DeviceHost, HostImage, NativeDevice};
 pub use latency::{Latency, LowLatency, PresentRecord};

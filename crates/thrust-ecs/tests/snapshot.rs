@@ -3,8 +3,8 @@
 use std::sync::Arc;
 use thrust_core::{Error, Result};
 use thrust_ecs::{
-    Changed, Codecs, Commands, Component, Entity, Query, RandomStream, Resource, Schedule, ScheduleBuilder,
-    Storage, World,
+    Changed, Codecs, Commands, Component, Entity, Layout, Query, RandomStream, Resource, Schedule,
+    ScheduleBuilder, Storage, World,
 };
 use thrust_jobs::{Jobs, JobsConfig};
 
@@ -218,4 +218,28 @@ fn entities_survive_as_text() {
     assert_eq!(format!("{second:?}").parse::<Entity>().unwrap(), second);
     assert!("7".parse::<Entity>().is_err());
     assert!("1v4294967295".parse::<Entity>().is_err());
+}
+
+#[test]
+fn a_changed_layout_is_refused_without_a_way_to_read_it() {
+    let versioned = |text: &str| {
+        let mut codecs = Codecs::default();
+        let layout = Layout {
+            text: text.into(),
+            ..Layout::default()
+        };
+        codecs.component_with::<Number>(
+            layout,
+            |value, out| put(value.0, out),
+            |input| take(input).map(Number),
+        );
+        codecs
+    };
+    let mut world = World::default();
+    world.spawn(Number(3)).unwrap();
+    let saved = world.save(&versioned("one")).unwrap();
+    assert!(world.load(&versioned("one"), &saved).is_ok());
+    let error = world.load(&versioned("two"), &saved).unwrap_err();
+    assert_eq!(error.code, "ecs.changed_type");
+    assert!(error.message.contains("Number") && world.is_empty());
 }

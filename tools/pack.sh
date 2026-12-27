@@ -50,6 +50,7 @@ name="${program//_/-}"
 title="${title:-$name}"
 [[ "$title" != *[$'\n\r']* ]] || die "the title must be one line"
 output="$project/.cache/packages"
+export THRUST_PACKED=1
 work="$output/build/$name"
 mkdir -p "$work"
 folder=""
@@ -62,6 +63,11 @@ build() {
     -p "$package" "--$kind" "$program" -- -C strip=symbols "$@" || die "is the target installed? rustup target add $target"
 }
 
+notices() {
+  cargo metadata --format-version 1 --filter-platform "$1" --manifest-path "$project/Cargo.toml" 2>/dev/null |
+    python tools/lib/notices.py "$package" "$ROOT/LICENSE" "$2"
+}
+
 gather() {
   rm -rf "$place"
   mkdir -p "$place"
@@ -69,6 +75,7 @@ gather() {
   if [[ -n "$assets" ]]; then
     cp -R "$assets" "$place/assets"
   fi
+  notices "$target" "$place/NOTICES.txt"
 }
 
 finish() {
@@ -128,7 +135,12 @@ pack_windows() {
 
 pack_android() {
   local options=(--project "$project" --title "$title" --version "$version" --icon "$picture")
-  [[ -z "$assets" ]] || options+=(--assets "$assets")
+  local carried="$work/android-assets"
+  rm -rf "$carried"
+  mkdir -p "$carried"
+  [[ -z "$assets" ]] || cp -R "$assets/." "$carried/"
+  notices aarch64-linux-android "$carried/NOTICES.txt"
+  options+=(--assets "$carried")
   bash tools/android.sh build "$package" "$library" --abi "${ANDROID_ABI:-all}" "${options[@]}" \
     --output "$output/$name-$version-android.apk"
 }

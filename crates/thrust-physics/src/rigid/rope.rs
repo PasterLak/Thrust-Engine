@@ -42,6 +42,7 @@ pub struct RopeDesc {
     pub reel: f32,
 }
 
+#[derive(Clone)]
 pub(super) struct Rope {
     desc: RopeDesc,
     chain: Chain,

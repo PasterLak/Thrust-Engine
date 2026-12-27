@@ -5,7 +5,10 @@ use crate::simplify::{simplify, thin_foliage};
 use crate::texture::alpha_path;
 use std::fs;
 use std::path::Path;
+use thrust_core::math::{Mat3, Mat4, Vec3};
 use thrust_core::{Error, Result};
+
+const COOK: &str = "placed";
 
 #[derive(Clone, Copy, Debug)]
 pub enum Detail {
@@ -38,7 +41,7 @@ pub struct Model {
 }
 
 pub fn load_model(store: &AssetStore, source: &str, detail: Detail) -> Result<Model> {
-    let bytes = store.cooked(source, &format!("{detail:?}"), |path| cook(path, detail))?;
+    let bytes = store.cooked(source, &format!("{detail:?} {COOK}"), |path| cook(path, detail))?;
     let folder = source.rsplit_once('/').map_or("", |(folder, _)| folder);
     decode(&bytes, folder).ok_or_else(|| Error::new("asset.model", format!("{source} is damaged")))
 }
@@ -93,6 +96,7 @@ fn cook(path: &Path, detail: Detail) -> Result<Vec<u8>> {
     }
     let mut output = Vec::new();
     encode_materials(&mut output, &materials);
+    let places = places(&document);
     for node in document.nodes() {
         let Some(mesh) = node.mesh() else { continue };
         for primitive in mesh.primitives() {
@@ -103,7 +107,7 @@ fn cook(path: &Path, detail: Detail) -> Result<Vec<u8>> {
             {
                 continue;
             }
-            let mesh = read_primitive(&primitive, &buffers, node.transform())?;
+            let mesh = read_primitive(&primitive, &buffers, places[node.index()])?;
             let cutout = materials.get(material).is_some_and(|material| material.cutout);
             let twig = materials.get(material).is_some_and(is_twig);
             let mesh = match detail {
@@ -137,7 +141,7 @@ fn cook(path: &Path, detail: Detail) -> Result<Vec<u8>> {
 pub(crate) fn read_primitive(
     primitive: &gltf::Primitive<'_>,
     buffers: &[Vec<u8>],
-    transform: gltf::scene::Transform,
+    place: Mat4,
 ) -> Result<Mesh> {
     let missing = |what: &str| Error::new("asset.gltf", format!("primitive has no {what}"));
     let reader = primitive.reader(|buffer| buffers.get(buffer.index()).map(Vec::as_slice));
@@ -147,14 +151,21 @@ pub(crate) fn read_primitive(
         Some(coordinates) => coordinates.into_f32().collect(),
         None => positions.clone().map(|[x, y, z]| [x + z, y]).collect(),
     };
-    let indices = reader
+    let mut indices: Vec<u32> = reader
         .read_indices()
         .ok_or_else(|| missing("indices"))?
         .into_u32()
         .collect();
-    let [x, y, z, w] = transform.matrix();
-    let place = |p: [f32; 3]| [0, 1, 2].map(|i| x[i] * p[0] + y[i] * p[1] + z[i] * p[2] + w[i]);
-    let rotate = |n: [f32; 3]| [0, 1, 2].map(|i| x[i] * n[0] + y[i] * n[1] + z[i] * n[2]);
+    let [x, y, z] = Mat3::from_mat4(place).to_cols_array_2d().map(Vec3::from);
+    let side = if x.cross(y).dot(z) < 0.0 { -1.0 } else { 1.0 };
+    let turn = Mat3::from_cols(y.cross(z), z.cross(x), x.cross(y)) * side;
+    if side < 0.0 {
+        indices
+            .as_chunks_mut::<3>()
+            .0
+            .iter_mut()
+            .for_each(|triangle| triangle.swap(1, 2));
+    }
     let mapped = primitive
         .material()
         .pbr_metallic_roughness()
@@ -167,8 +178,8 @@ pub(crate) fn read_primitive(
         .zip(normals)
         .zip(uvs)
         .map(|((position, normal), uv)| Vertex {
-            position: place(position),
-            normal: encode_normal(rotate(normal)),
+            position: place.transform_point3(position.into()).to_array(),
+            normal: encode_normal((turn * Vec3::from(normal)).to_array()),
             uv: map_texture(uv, mapped),
         })
         .collect();
@@ -179,6 +190,33 @@ fn map_texture(uv: [f32; 2], (offset, rotation, scale): ([f32; 2], f32, [f32; 2]
     let (sin, cos) = rotation.sin_cos();
     let [u, v] = [uv[0] * scale[0], uv[1] * scale[1]];
     [offset[0] + cos * u + sin * v, offset[1] - sin * u + cos * v]
+}
+
+pub(crate) fn beside(folder: &str, file: &str) -> String {
+    if folder.is_empty() {
+        file.to_owned()
+    } else {
+        format!("{folder}/{file}")
+    }
+}
+
+fn places(document: &gltf::Document) -> Vec<Mat4> {
+    let local = |node: gltf::Node<'_>| Mat4::from_cols_array_2d(&node.transform().matrix());
+    let mut places: Vec<_> = document.nodes().map(local).collect();
+    let mut parents = vec![None; places.len()];
+    for node in document.nodes() {
+        for child in node.children() {
+            parents[child.index()] = Some(node.index());
+        }
+    }
+    let own = places.clone();
+    for (node, place) in places.iter_mut().enumerate() {
+        let above = std::iter::successors(parents[node], |parent| parents[*parent]);
+        for parent in above.take(own.len()) {
+            *place = own[parent] * *place;
+        }
+    }
+    places
 }
 
 fn encode_text(output: &mut Vec<u8>, text: &str) {
@@ -238,7 +276,7 @@ fn decode(bytes: &[u8], folder: &str) -> Option<Model> {
         let name = reader.text()?.to_owned();
         let mut path = || {
             let uri = reader.text()?;
-            Some((!uri.is_empty()).then(|| format!("{folder}/{uri}")))
+            Some((!uri.is_empty()).then(|| beside(folder, uri)))
         };
         let (albedo, normal, arm) = (path()?, path()?, path()?);
         materials.push(MaterialSource {
@@ -268,6 +306,50 @@ fn decode(bytes: &[u8], folder: &str) -> Option<Model> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nested_stretched_and_mirrored_nodes_are_placed() {
+        let root = std::env::temp_dir().join(format!("thrust-nested-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let slope = Vec3::new(1.0, 1.0, 0.0).normalize();
+        let points = [Vec3::ZERO, Vec3::new(-1.0, 1.0, 0.0), Vec3::Z];
+        let mut bytes: Vec<u8> = bytemuck::cast_slice(&points.map(|point| point.to_array())).to_vec();
+        bytes.extend_from_slice(bytemuck::cast_slice(&[slope.to_array(); 3]));
+        bytes.extend_from_slice(bytemuck::cast_slice(&[0u32, 1, 2]));
+        fs::write(root.join("a.bin"), &bytes).unwrap();
+        let text = r#"{"asset":{"version":"2.0"},"buffers":[{"uri":"a.bin","byteLength":84}],
+            "bufferViews":[{"buffer":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":36},
+            {"buffer":0,"byteOffset":72,"byteLength":12}],
+            "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3",
+            "min":[-1,0,0],"max":[0,1,1]},
+            {"bufferView":1,"componentType":5126,"count":3,"type":"VEC3"},
+            {"bufferView":2,"componentType":5125,"count":3,"type":"SCALAR"}],
+            "materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}],
+            "textures":[{"source":0}],"images":[{"uri":"leaf.jpg"}],
+            "meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1},"indices":2,"material":0}]}],
+            "nodes":[{"mesh":0,"scale":[-3,1,1]},{"children":[0],"translation":[5,0,0]}],
+            "scenes":[{"nodes":[1]}],"scene":0}"#;
+        fs::write(root.join("a.gltf"), text).unwrap();
+        let store = AssetStore::folder(&root, &root.join("cache"));
+        let model = load_model(&store, "a.gltf", Detail::Full);
+        fs::remove_dir_all(&root).unwrap();
+        let model = model.unwrap();
+        assert_eq!(model.materials[0].albedo.as_deref(), Some("leaf.jpg"));
+        let mesh = &model.parts[0].mesh;
+        let corners: Vec<_> = mesh
+            .vertices
+            .iter()
+            .map(|vertex| Vec3::from(vertex.position))
+            .collect();
+        assert_eq!(
+            corners,
+            [Vec3::X * 5.0, Vec3::new(8.0, 1.0, 0.0), Vec3::new(5.0, 0.0, 1.0)]
+        );
+        let [a, b, c] = [0, 1, 2].map(|corner| corners[mesh.indices[corner] as usize]);
+        let face = (b - a).cross(c - a).normalize();
+        let normal = Vec3::from(crate::mesh::decode_normal(mesh.vertices[0].normal));
+        assert!(face.dot(normal) > 0.999, "{face} {normal}");
+    }
 
     #[test]
     fn encoded_model_round_trips_and_truncation_fails() {

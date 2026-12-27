@@ -86,7 +86,7 @@ i7-12700K, release build, 100 000 entities with two components, `cargo run --rel
 ## Planned
 - **Scenarios.** Ordinary tests that hold inputs and expect distances, values and pictures. A failure saves the recording, the last state and a picture, and prints one short report with their paths.
 - **Exploration.** A random or guided input driver runs a game faster than real time and searches for crashes, invalid numbers, entities out of bounds and stuck states. Each finding becomes a recording.
-- **Graph resources.** Capture of any render graph resource and pass timings, once the graph exists (spec 003).
+- **Graph resources.** Capture of any render graph resource and pass timings (spec 003).
 
 ## Acceptance
 - An agent completes a reference task (find and fix a planted gameplay bug) using only this interface.

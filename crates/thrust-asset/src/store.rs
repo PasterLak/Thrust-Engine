@@ -3,6 +3,7 @@ use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, PoisonError};
 use thrust_core::{Error, Fnv, Result};
 
@@ -218,12 +219,19 @@ impl AssetStore {
 
 #[cfg(not(target_family = "wasm"))]
 fn pack(bytes: &[u8]) -> std::io::Result<Vec<u8>> {
-    zstd::bulk::compress(bytes, LEVEL)
+    let mut compressor = zstd::bulk::Compressor::new(LEVEL)?;
+    compressor.include_checksum(true)?;
+    compressor.compress(bytes)
 }
 
 #[cfg(not(target_family = "wasm"))]
 fn unpack(bytes: &[u8], size: usize) -> std::io::Result<Vec<u8>> {
-    zstd::bulk::decompress(bytes, size)
+    let mut unpacked = Vec::new();
+    unpacked
+        .try_reserve_exact(size)
+        .map_err(|_| std::io::ErrorKind::OutOfMemory)?;
+    zstd::bulk::Decompressor::new()?.decompress_to_buffer(bytes, &mut unpacked)?;
+    Ok(unpacked)
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -332,12 +340,19 @@ fn stamp(key: u64, file: &Path) -> Result<u64> {
 }
 
 fn write_atomically(target: &Path, bytes: &[u8]) -> Result<()> {
+    static WRITES: AtomicU32 = AtomicU32::new(0);
     if let Some(folder) = target.parent() {
         fs::create_dir_all(folder).map_err(Error::wrap("asset.write", folder.display()))?;
     }
-    let partial = target.with_extension("partial");
-    fs::write(&partial, bytes).map_err(Error::wrap("asset.write", partial.display()))?;
-    fs::rename(&partial, target).map_err(Error::wrap("asset.write", target.display()))
+    let number = WRITES.fetch_add(1, Ordering::Relaxed);
+    let partial = target.with_extension(format!("{}-{number}.partial", std::process::id()));
+    let written = fs::write(&partial, bytes)
+        .map_err(Error::wrap("asset.write", partial.display()))
+        .and_then(|()| fs::rename(&partial, target).map_err(Error::wrap("asset.write", target.display())));
+    if written.is_err() {
+        let _ = fs::remove_file(&partial);
+    }
+    written
 }
 
 pub(crate) struct Cooked {
@@ -412,6 +427,39 @@ impl AssetStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pack_with_a_wrong_size_is_refused() {
+        let packed = pack(&[7; 5000]).unwrap();
+        assert_eq!(unpack(&packed, 5000).unwrap(), [7; 5000]);
+        for size in [4999, isize::MAX as usize, usize::MAX] {
+            assert!(unpack(&packed, size).is_err());
+        }
+    }
+
+    #[test]
+    fn many_threads_cook_the_same_source() {
+        let root = std::env::temp_dir().join(format!("thrust-cook-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("a.txt"), "source").unwrap();
+        let store = AssetStore::folder(&root, &root.join("cache"));
+        for round in 0..20 {
+            let settings = round.to_string();
+            let barrier = std::sync::Barrier::new(8);
+            std::thread::scope(|scope| {
+                for _ in 0..8 {
+                    scope.spawn(|| {
+                        barrier.wait();
+                        let cooked = store.cooked("a.txt", &settings, |_| Ok(vec![7; 200_000]));
+                        assert_eq!(cooked.unwrap(), [7; 200_000]);
+                    });
+                }
+            });
+        }
+        let left = fs::read_dir(root.join("cache")).unwrap().count();
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(left, 20);
+    }
 
     #[test]
     fn exported_pack_returns_cooked_data_without_sources() {

@@ -184,3 +184,119 @@ fn a_shape_sees_order_and_field_types() {
     assert_eq!(first::Pair::shape(), first::Pair::shape());
     assert_ne!(<Vec<first::Pair>>::shape(), <Vec<second::Pair>>::shape());
 }
+
+mod saved {
+    use thrust_core::math::Vec3;
+    use thrust_ecs::{Component, Entity, Resource};
+    use thrust_reflect::reflect;
+
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    pub enum Mood {
+        Calm,
+        Angry,
+        Tired,
+    }
+    reflect!(
+        enum Mood {
+            Calm,
+            Angry,
+            Tired,
+        }
+    );
+
+    pub mod old {
+        use super::*;
+        pub struct Marker;
+        reflect!(struct Marker);
+        pub struct Hero {
+            pub health: u8,
+            pub place: Vec3,
+            pub moods: Vec<Mood>,
+            pub friend: Option<Entity>,
+            pub name: String,
+            pub marks: [Marker; 2],
+        }
+        reflect!(struct Hero { health, place, moods, friend, name, marks });
+        impl Component for Hero {}
+        pub struct Day(pub u32);
+        reflect!(struct Day(count));
+        impl Resource for Day {}
+    }
+
+    pub mod new {
+        use super::*;
+        pub struct Hero {
+            pub name: String,
+            pub armour: f32,
+            pub health: f32,
+            pub friend: Option<Entity>,
+            pub moods: Vec<Mood>,
+            pub place: Vec3,
+        }
+        reflect!(struct Hero { name, armour, health, friend, moods, place });
+        impl Component for Hero {}
+        pub struct Day(pub f64);
+        reflect!(struct Day(count));
+        impl Resource for Day {}
+    }
+}
+
+fn renamed(bytes: &[u8]) -> Vec<u8> {
+    let (old, new) = (b"saved::old::", b"saved::new::");
+    let mut bytes = bytes.to_vec();
+    for start in 0..bytes.len() - old.len() {
+        if bytes[start..].starts_with(old) {
+            bytes[start..start + new.len()].copy_from_slice(new);
+        }
+    }
+    bytes
+}
+
+#[test]
+fn an_old_save_fits_changed_types() {
+    let (mut before, mut after) = (Registry::default(), Registry::default());
+    before
+        .component::<saved::old::Hero>()
+        .resource::<saved::old::Day>();
+    after
+        .component::<saved::new::Hero>()
+        .resource::<saved::new::Day>();
+    let mut world = World::default();
+    world.insert_resource(saved::old::Day(12));
+    let mut friend = None;
+    for health in [70, 80] {
+        let hero = saved::old::Hero {
+            health,
+            place: Vec3::new(1.0, 2.5, -3.0),
+            moods: vec![saved::Mood::Tired, saved::Mood::Angry],
+            friend,
+            name: format!("hero {health}"),
+            marks: [saved::old::Marker, saved::old::Marker],
+        };
+        friend = Some(world.spawn(hero).unwrap());
+    }
+    let bytes = renamed(&world.save(before.codecs()).unwrap());
+    let mut world = World::default();
+    world.load(after.codecs(), &bytes).unwrap();
+    let hero = world.get::<saved::new::Hero>(friend.unwrap()).unwrap();
+    assert_eq!(
+        (hero.health, hero.armour, hero.name.as_str()),
+        (80.0, 0.0, "hero 80")
+    );
+    assert_eq!(hero.moods, [saved::Mood::Tired, saved::Mood::Angry]);
+    assert_eq!(hero.place, Vec3::new(1.0, 2.5, -3.0));
+    assert_eq!(
+        world
+            .get::<saved::new::Hero>(hero.friend.unwrap())
+            .unwrap()
+            .health,
+        70.0
+    );
+    assert_eq!(world.resource::<saved::new::Day>().unwrap().0, 12.0);
+    for position in (4..bytes.len()).step_by(3) {
+        let mut damaged = bytes.clone();
+        damaged[position] ^= 0x5a;
+        let _ = world.load(after.codecs(), &damaged);
+        assert!(world.load(after.codecs(), &bytes[..position]).is_err());
+    }
+}

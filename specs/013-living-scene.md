@@ -64,7 +64,7 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - Rain and snowfall haze has a height of 320 m and covers the sky too, so far mountains fade into it without an outline.
 - The CPU drops emitters outside the view or further than 200 radii and sorts the rest, nearest first. The GPU gets at most 64 (14 KB for both frame copies) and stops once nothing behind shows through. A frame allocates nothing, an empty list costs nothing. ThrustVillage at 1920x1080 on an RTX 3060 Ti: the compose pass fell from 1.90 to 1.52 ms against the earlier loop over every chimney of the scene, with the same picture.
 - Plumes show in traced reflections and dim the sun on what lies behind them. For this the GPU also gets emitters outside the view, after the visible ones.
-- Liquids and particles are other kinds of matter and are not built. They get their own renderer when a project needs one.
+- Liquids and particles are other kinds of matter with renderers of their own, `049-liquids.md` and `020-particles.md`.
 
 ## Conifers
 - `Detail::Conifer` turns each scanned needle card into one or two opaque tapered triangles, coloured from an opaque texel, and keeps the twigs. Needles need no alpha test.

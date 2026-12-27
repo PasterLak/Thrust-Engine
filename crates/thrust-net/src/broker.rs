@@ -148,7 +148,13 @@ impl<L: Link<Address = SocketAddr>> Broker<L> {
             say::OPEN => self.open(now, from, packet),
             say::JOIN => self.join(now, from, packet),
             say::KEEP => self.keep(now, from),
-            say::LEAVE => self.leave(from),
+            say::LEAVE => {
+                let left = packet.u32().ok().map(|code| RoomCode::new(code.into()));
+                if left.is_some_and(|left| self.inside.get(&from) != Some(&left)) {
+                    return Ok(());
+                }
+                self.leave(from)
+            }
             say::LIST => self.list(from, packet),
             _ => Ok(()),
         }
@@ -267,7 +273,9 @@ impl<L: Link<Address = SocketAddr>> Broker<L> {
             for member in room.iter().flat_map(|room| &room.members) {
                 self.inside.remove(&member.place.public);
                 let address = member.place.public;
-                self.refuse(address, self.mark(address))?;
+                if address != from {
+                    self.refuse(address, self.mark(address))?;
+                }
             }
             return Ok(());
         }

@@ -23,6 +23,7 @@ pub struct Contact {
     pub normal: Vec3,
 }
 
+#[derive(Clone)]
 pub(super) struct Pusher {
     pub handle: RigidBodyHandle,
     pub from: Vec3,

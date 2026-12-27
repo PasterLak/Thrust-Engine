@@ -80,7 +80,9 @@ fn attend(mut stream: TcpStream, token: &str, shared: &Shared, messages: &SyncSe
             Ok(request) => messages.send(Message::Request(request)).ok()?,
             Err(error) => {
                 let error = json!({ "code": "agent.not_json", "message": error.to_string() });
-                send(&mut stream, &json!({ "error": error })).ok()?;
+                let mut outcome = Ok(());
+                shared.with_stream(|_| outcome = send(&mut stream, &json!({ "error": error })));
+                outcome.ok()?;
             }
         }
     }

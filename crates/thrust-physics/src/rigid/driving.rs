@@ -59,6 +59,7 @@ pub struct WheelState {
     pub slide: f32,
 }
 
+#[derive(Clone)]
 struct Touch {
     point: Vec3,
     normal: Vec3,
@@ -67,6 +68,7 @@ struct Touch {
     other: Option<RigidBodyHandle>,
 }
 
+#[derive(Clone)]
 struct Wheel {
     desc: WheelDesc,
     length: [f32; 2],
@@ -77,6 +79,7 @@ struct Wheel {
     slide: f32,
 }
 
+#[derive(Clone)]
 pub(super) struct Vehicle {
     body: usize,
     wheels: Vec<Wheel>,
@@ -94,6 +97,7 @@ pub(super) struct Vehicle {
     steering: f32,
 }
 
+#[derive(Clone)]
 struct Push {
     drive: f32,
     brake: f32,

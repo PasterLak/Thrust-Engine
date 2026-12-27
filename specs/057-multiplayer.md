@@ -16,7 +16,7 @@ Players far apart share one world. The server decides, the own player reacts at 
 `Link` sends and receives packets. `UdpLink` is the real one, `LoopNet` connects parts of one program in memory, `Storm` wraps any link and adds delay, jitter, loss and doubled packets from a seed. A browser has no UDP: only the other links exist there.
 
 ## How it works
-- Joining: the client sends 512 bytes, the server answers with a mark made from the address and a secret, and keeps nothing until the mark comes back. So a false address costs no memory and gets no larger answer. The mark is part of every later packet.
+- Joining: the client sends 512 bytes, the server answers with a mark made from the address and a secret, and keeps nothing until the mark comes back. So a false address costs no memory and gets no larger answer. The mark is part of every later packet. A client with another `protocol` gets a short answer with the number of the server and ends as `GuestState::OtherVersion`, so a game can ask for an update.
 - Commands carry their tick. Every packet repeats the last 12, so one or two lost packets change nothing. If a command is still missing, the last one is used again.
 - The server tells how many ticks early commands arrive. The client runs up to 10 % faster or 5 % slower until it is two ticks early, and sets its clock anew when it is more than 20 away.
 - A snapshot is sent every third tick as the difference from the newest one the player has confirmed. Unchanged records cost nothing, changed ones a bit per byte and the new bytes. It may take 16 packets of 1200 bytes. A larger one is not sent and counted in `PlayerStats::oversized`.

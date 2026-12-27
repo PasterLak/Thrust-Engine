@@ -71,6 +71,30 @@ for script in tools/*.sh; do
   expect "$script is registered" 0 grep -q "^$(basename "$script")" tools/index.tsv
 done
 
+layered() {
+  python tools/lib/layers.py "$work/layers.md" <<<"$1"
+}
+printf '| L0 | `thrust-low` |\n| L1 | `thrust-high`, `thrust-side` |\nAllowed is `thrust-side -> thrust-high`.\n' >"$work/layers.md"
+crate() {
+  printf '{"packages":[{"name":"%s","dependencies":[{"name":"%s","kind":%s}]}]}' "$1" "$2" "$3"
+}
+expect "layer downwards" 0 layered "$(crate thrust-high thrust-low null)"
+expect "layer upwards" 1 layered "$(crate thrust-low thrust-high null)"
+expect "layer sideways" 1 layered "$(crate thrust-high thrust-side null)"
+expect "layer exception" 0 layered "$(crate thrust-side thrust-high null)"
+expect "layer in tests" 0 layered "$(crate thrust-low thrust-high '"dev"')"
+expect "crate without a layer" 1 layered "$(crate thrust-new thrust-low null)"
+
+mkdir -p "$work/crates/thrust-low/src"
+printf 'fn a() { unsafe { b() } }\n' >"$work/crates/thrust-low/src/deep.rs"
+printf '| `thrust-low` deep |\n' >"$work/register.md"
+printf '| `thrust-low` other |\n' >"$work/empty.md"
+expect "unsafe with a row" 0 python tools/lib/unsafe_register.py "$work/crates" "$work/register.md"
+expect "unsafe without a row" 1 python tools/lib/unsafe_register.py "$work/crates" "$work/empty.md"
+expect "notices of an unknown package" 1 python tools/lib/notices.py none LICENSE "$work/notices.txt" < <(cargo metadata --format-version 1 --offline)
+expect "notices" 0 python tools/lib/notices.py thrust-text LICENSE "$work/notices.txt" < <(cargo metadata --format-version 1 --offline)
+expect "notices name the software" 0 grep -q '^harfrust .*MIT' "$work/notices.txt"
+
 if ((failures > 0)); then
   exit 1
 fi

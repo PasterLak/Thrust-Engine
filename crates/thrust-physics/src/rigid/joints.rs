@@ -60,6 +60,7 @@ pub struct JointState {
     pub load: f32,
 }
 
+#[derive(Clone)]
 pub(super) struct Joint {
     handle: ImpulseJointHandle,
     ends: [RigidBodyHandle; 2],
@@ -72,7 +73,7 @@ pub(super) struct Joint {
     trim: f32,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Joints {
     list: Vec<Joint>,
     ground: Option<RigidBodyHandle>,

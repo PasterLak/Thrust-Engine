@@ -28,7 +28,7 @@ Assets can also be created from code, with no files. Procedural content is a fir
 Saved pictures can hold named notes as PNG text (`save_png_with_notes`, `read_png_notes`), such as the camera and settings needed to take them again.
 
 ## Untrusted data
-Package headers and offsets are validated on load. Parsers are fuzzed.
+Package headers and offsets are validated on load. Every entry carries a checksum, and a wrong size is an error instead of a huge allocation. Tests cut and alter files. Fuzz targets do not exist yet.
 
 ## Acceptance
 - Cooking an unchanged project does no conversion work.

@@ -2,10 +2,9 @@ use crate::brush::Brush;
 use crate::chunk::{CHUNK, Chunk, DEEP, Grain, Ground, Key, between, generate, home, place, slot};
 use crate::net::Look;
 use crate::view::Loaded;
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use thrust_core::math::{DVec3, IVec3};
-use thrust_core::{Error, Result};
+use thrust_core::{Error, QuickMap, QuickSet, Result};
 
 const FARTHEST: f64 = 1.0e9;
 
@@ -51,9 +50,9 @@ impl Moved {
 pub struct Soil {
     pub(crate) desc: SoilDesc,
     pub(crate) ground: Arc<dyn Ground>,
-    pub(crate) changed: HashMap<IVec3, Arc<Chunk>>,
-    pub(crate) loaded: HashMap<Key, Loaded>,
-    pub(crate) split: HashSet<Key>,
+    pub(crate) changed: QuickMap<IVec3, Arc<Chunk>>,
+    pub(crate) loaded: QuickMap<Key, Loaded>,
+    pub(crate) split: QuickSet<Key>,
     pub(crate) centers: Vec<DVec3>,
     pub(crate) cells: Vec<IVec3>,
     pub(crate) reach: f64,
@@ -67,9 +66,9 @@ impl Soil {
         Self {
             desc,
             ground: Arc::new(ground),
-            changed: HashMap::new(),
-            loaded: HashMap::new(),
-            split: HashSet::new(),
+            changed: QuickMap::default(),
+            loaded: QuickMap::default(),
+            split: QuickSet::default(),
             centers: Vec::new(),
             cells: Vec::new(),
             reach: 0.0,
@@ -133,19 +132,22 @@ impl Soil {
         let mut moved = Moved::default();
         let mut touched = [IVec3::MAX, IVec3::MIN];
         for key in between(home(low), home(high)) {
-            let mut chunk = self.chunk(key);
+            let known = self.changed.get(&key);
+            let mut own: Option<Chunk> = None;
             let corner = key * CHUNK;
             let from = low.max(corner);
             let to = high.min(corner + CHUNK - 1);
-            let mut is_changed = false;
             for voxel in between(from, to) {
-                let grain = &mut chunk[slot(voxel)];
-                let before = *grain;
-                apply(grain, brush.distance(place(voxel, size)) / size);
-                if *grain == before {
+                let before = match own.as_ref().or(known.map(|known| &**known)) {
+                    Some(chunk) => chunk[slot(voxel)],
+                    None => self.fresh(voxel),
+                };
+                let mut grain = before;
+                apply(&mut grain, brush.distance(place(voxel, size)) / size);
+                if grain == before {
                     continue;
                 }
-                is_changed = true;
+                own.get_or_insert_with(|| self.chunk(key))[slot(voxel)] = grain;
                 touched = [touched[0].min(voxel), touched[1].max(voxel)];
                 let volume = (grain.share() - before.share()).abs() * size.powi(3);
                 let kind = if before.is_solid() {
@@ -157,7 +159,7 @@ impl Soil {
                     moved.count(kind, volume);
                 }
             }
-            if is_changed {
+            if let Some(chunk) = own {
                 fresh.push((key, chunk));
             }
         }
@@ -188,10 +190,12 @@ impl Soil {
     pub(crate) fn grain(&self, voxel: IVec3) -> Grain {
         match self.changed.get(&home(voxel)) {
             Some(chunk) => chunk[slot(voxel)],
-            None => {
-                let sample = self.ground.sample(place(voxel, self.desc.size));
-                Grain::new(sample, self.desc.size)
-            }
+            None => self.fresh(voxel),
         }
+    }
+
+    fn fresh(&self, voxel: IVec3) -> Grain {
+        let sample = self.ground.sample(place(voxel, self.desc.size));
+        Grain::new(sample, self.desc.size)
     }
 }

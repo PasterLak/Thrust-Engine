@@ -6,7 +6,7 @@ A player never loses a game: not to a power cut in the middle of writing, not to
 ## Interface
 `Saves` in `thrust-platform`.
 - `Saves::open("Studio Game")` uses the folder of the system: `%APPDATA%` on Windows, `~/Library/Application Support` on Macs, `$XDG_DATA_HOME` or `~/.local/share` on Linux, the folder of the app on Android, the storage of the page in browsers. `Saves::at(folder)` is for tools and tests.
-- `write(slot, &save)` and `read(slot)`. A `Save` has a `version`, a body and an `info` of up to 1 MB, for example place, hours played and a small picture. What the bytes mean is up to the game, `World::save` of `thrust-ecs` gives a body.
+- `write(slot, &save)` and `read(slot)`. A `Save` has a `version`, a body and an `info` of up to 1 MB, for example place, hours played and a small picture. What the bytes mean is up to the game, `World::save` of `thrust-ecs` gives a body that still loads after fields were added or removed (`005-ecs-and-jobs.md`, Snapshots).
 - `list` reads only the infos, newest first, for a menu.
 - `write_later` writes on a thread, because waiting for the disk can take longer than a frame. `written` tells how it ended. Dropping `Saves` waits for it. Browsers write at once.
 - `read_as(slot, version, &upgrades)` brings an old body up step by step. The last step makes `version`. A save of a newer game is refused.

@@ -5,8 +5,10 @@ use thrust_core::Result;
 #[cfg(all(feature = "upscalers", windows))]
 use crate::xess;
 #[cfg(all(feature = "upscalers", windows))]
-use std::{ffi::c_void, path::Path, path::PathBuf};
-#[cfg(all(feature = "upscalers", windows))]
+use std::ffi::c_void;
+#[cfg(all(any(feature = "upscalers", feature = "dlss"), windows))]
+use std::path::{Path, PathBuf};
+#[cfg(all(any(feature = "upscalers", feature = "dlss"), windows))]
 use thrust_core::Error;
 
 #[cfg(all(feature = "upscalers", windows))]
@@ -83,14 +85,21 @@ pub(crate) struct ExtraFeatures<'a> {
     _nothing: std::marker::PhantomData<&'a ()>,
 }
 
-#[cfg(all(feature = "upscalers", windows))]
-pub(crate) fn folder(name: &str) -> Result<PathBuf> {
+#[cfg(all(any(feature = "upscalers", feature = "dlss"), windows))]
+const REPOSITORY: Option<&str> = match option_env!("THRUST_PACKED") {
+    Some(_) => None,
+    None => Some(env!("CARGO_MANIFEST_DIR")),
+};
+
+#[cfg(all(any(feature = "upscalers", feature = "dlss"), windows))]
+pub fn vendor_folder(name: &str, in_repository: &str) -> Result<PathBuf> {
     let program = std::env::current_exe().map_err(Error::wrap("gpu.library", name))?;
-    let beside = program.parent().map(|parent| parent.join(name));
-    Ok(beside.filter(|folder| folder.is_dir()).unwrap_or_else(|| {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    let beside = program.parent().unwrap_or(&program).join(name);
+    let repository = REPOSITORY.filter(|_| !beside.is_dir());
+    Ok(repository.map_or(beside, |crate_folder| {
+        Path::new(crate_folder)
             .join("../../third_party/sdk")
-            .join(name)
+            .join(in_repository)
     }))
 }
 
