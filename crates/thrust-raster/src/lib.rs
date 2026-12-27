@@ -51,10 +51,10 @@ pub use splats::SplatPlace;
 pub use thrust_scene::{BakeDesc, Detail, DetailDesc, DetailHost, DetailStats, DetailView, bake};
 pub use thrust_scene::{BakedLight, BakedMood};
 pub use thrust_scene::{
-    Beam, Board, Burst, Canvas as Overlay, Decal, Environment, Eyes, Globe, Ground, GroundLook, GuiseRoom,
-    Haze, Impact, Instance, Lamp, LightSource, Material, MaterialFlags, Motion, ParticleExtras, ParticleKind,
-    ParticleRoom, ParticleShape, Planted, Relief, Ring, Road, Roads, Room, Rough, Rule, SceneDesc, SceneMesh,
-    SceneRoom, SceneStats, Skin, SkinPart, Space, Studio, SurfaceShader, TileDesc, TileHost, TileSpot, Tiles,
-    View, Visibility, rolling, turf,
+    Beam, Board, Burst, Canvas as Overlay, Decal, Environment, Eyes, Film, Globe, Ground, GroundLook,
+    GuiseRoom, Haze, Impact, Instance, Lamp, LightSource, Material, MaterialFlags, Motion, ParticleExtras,
+    ParticleKind, ParticleRoom, ParticleShape, Planted, Relief, Ring, Road, Roads, Room, Rough, Rule,
+    SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Space, Studio, SurfaceShader, TileDesc,
+    TileHost, TileSpot, Tiles, View, Visibility, rolling, turf,
 };
 pub use thrust_text::Align;

@@ -18,8 +18,8 @@ use thrust_scene::{BakedMood, Environment, Eyes, Sky, View};
 
 const VACUUM_EXPOSURE: f32 = 0.2;
 const DARK_EDGES: f32 = 0.45;
-const MOST_VIEWS: usize = 3 + CASCADES + FRESH_FACES;
-const MOST_ANGLES: usize = 5;
+const MOST_VIEWS: usize = 4 + CASCADES + FRESH_FACES;
+const MOST_ANGLES: usize = 6;
 const WIND: f32 = 6.0;
 const CLEAR_OF_MIRROR: f32 = 0.005;
 
@@ -36,6 +36,7 @@ struct Shot<'a> {
 enum Use {
     Probe(usize),
     Mirror(usize),
+    Film(usize),
     Eye(usize),
 }
 
@@ -235,6 +236,22 @@ impl<B: Backend> Renderer<B> {
             volumes[views] = whole.mirrored(plane).volume().before(plane);
             views += 1;
         }
+        if effects && let [eye] = shot.eyes {
+            let film = self.boards.next_film(eye.place, &volumes[0]);
+            angles[1] = film.map(|(board, film)| {
+                let eye = Eye::of_film(&film);
+                volumes[views] = eye.volume();
+                views += 1;
+                Angle {
+                    eye,
+                    matrix: eye.matrix(NEAR, FAR),
+                    size: film.size,
+                    view: views - 1,
+                    window: None,
+                    purpose: Use::Film(board),
+                }
+            });
+        }
         for (index, eye) in shot.eyes.iter().enumerate() {
             let matrix = eye.matrix(NEAR, FAR);
             let size = device.mirror_size();
@@ -245,7 +262,7 @@ impl<B: Backend> Renderer<B> {
             if let Some((plane, window)) = shown {
                 let mirrored = eye.mirrored(plane);
                 let front = plane - Vec4::W * CLEAR_OF_MIRROR;
-                angles[1 + index * 2] = Some(Angle {
+                angles[2 + index * 2] = Some(Angle {
                     eye: mirrored,
                     matrix: mirrored.matrix_before(front, NEAR, FAR),
                     size,
@@ -254,7 +271,7 @@ impl<B: Backend> Renderer<B> {
                     purpose: Use::Mirror(index),
                 });
             }
-            angles[2 + index * 2] = Some(Angle {
+            angles[3 + index * 2] = Some(Angle {
                 eye: *eye,
                 matrix,
                 size: device.inner(),
@@ -309,15 +326,20 @@ impl<B: Backend> Renderer<B> {
                 let height = CELLS[1] * self.quality.lamp_layers() as usize;
                 device.write_texture(&copy.cells, 0, [0, 0, width, height], &scene.lamps.cells)?;
             }
+            let films = matches!(angle.purpose, Use::Film(_));
             let (is_eye, is_probe) = match angle.purpose {
-                Use::Eye(_) => (true, false),
+                Use::Eye(_) | Use::Film(_) => (true, false),
                 Use::Probe(_) => (false, true),
                 Use::Mirror(_) => (false, false),
             };
             let number = |on: bool| if on { 1.0 } else { 0.0 };
             let data = FrameData::new(&FrameInput {
                 time: shot.time,
-                edges: if is_eye { shot.edges * effect.vignette } else { 0.0 },
+                edges: if is_eye && !films {
+                    shot.edges * effect.vignette
+                } else {
+                    0.0
+                },
                 lamps: scene.lamps.shown,
                 shelter: scene.shelter.place(),
                 matrix: angle.matrix,
@@ -327,7 +349,7 @@ impl<B: Backend> Renderer<B> {
                     1.0 / self.quality.lamp_shadow_side as f32,
                     number(is_probe),
                 ],
-                mirror: plane.filter(|_| is_eye).unwrap_or(Vec4::ZERO),
+                mirror: plane.filter(|_| is_eye && !films).unwrap_or(Vec4::ZERO),
                 probe: self.probe.data(self.quality.reflections),
                 environment,
                 sky: &sky,
@@ -337,7 +359,7 @@ impl<B: Backend> Renderer<B> {
                 exposure: exposure * effect.exposure,
                 looks: Looks {
                     effects: Effects {
-                        occlusion: if is_eye { effect.occlusion } else { 0.0 },
+                        occlusion: if is_eye && !films { effect.occlusion } else { 0.0 },
                         shafts: if is_probe { 0.0 } else { effect.shafts },
                         ..effect
                     },
@@ -391,7 +413,7 @@ impl<B: Backend> Renderer<B> {
             };
             let index = match angle.purpose {
                 Use::Eye(index) | Use::Mirror(index) => index,
-                Use::Probe(_) => 0,
+                Use::Probe(_) | Use::Film(_) => 0,
             };
             let device = &mut self.device;
             device.aim(Aim {
@@ -406,6 +428,12 @@ impl<B: Backend> Renderer<B> {
             match angle.purpose {
                 Use::Probe(face) => passes::probe(device, &frame, face)?,
                 Use::Mirror(_) => passes::scene(device, &frame, Target::Mirror, false)?,
+                Use::Film(board) => {
+                    passes::scene(device, &frame, Target::Film, false)?;
+                    if let Some(texture) = self.boards.film_texture(board) {
+                        device.keep_film(texture, angle.size);
+                    }
+                }
                 Use::Eye(_) => {
                     passes::scene(device, &frame, Target::Scene, self.quality.early_depth)?;
                     device.end_drawing()?;

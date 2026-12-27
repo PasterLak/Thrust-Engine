@@ -109,6 +109,7 @@ pub(crate) fn limits(gpu: &Gpu, wanted: Option<TextureCoding>) -> Result<Limits>
         studio: false,
         shelter: false,
         effects: false,
+        films: false,
         particles: true,
     })
 }

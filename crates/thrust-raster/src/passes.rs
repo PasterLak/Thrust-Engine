@@ -7,6 +7,7 @@ pub enum Target {
     LampShadow(usize),
     Probe(usize),
     Mirror,
+    Film,
     Scene,
 }
 
@@ -132,7 +133,7 @@ pub(crate) fn scene<B: Backend>(device: &mut B, frame: &Frame<B>, target: Target
     walk(device, frame, frame.view, Step::Veil);
     walk(device, frame, frame.view, Step::Tint);
     walk(device, frame, frame.view, Step::Glass);
-    if target == Target::Scene {
+    if target != Target::Mirror {
         for cloud in frame.clouds() {
             device.draw_splats(&cloud);
         }

@@ -299,6 +299,10 @@ impl<'a, B: Backend> Frame<'a, B> {
         self.grades
     }
 
+    pub fn size(&self) -> [u32; 2] {
+        self.size
+    }
+
     pub fn window(&self) -> Option<[i32; 4]> {
         self.window
     }

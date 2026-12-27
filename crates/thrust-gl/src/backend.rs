@@ -8,8 +8,8 @@ use thrust_core::math::Mat4;
 use thrust_core::{Error, HostLayer, Result};
 use thrust_platform::GlContext;
 use thrust_raster::backend::{
-    Aim, Backend, Batch, BufferKind, BufferUse, Filter, Frame, FrameData, GlobeData, INDEX, LampData, Limits,
-    Look, Paint, Part, Pixels, ShownSplats, Step, Target as Pass, TextureLayout,
+    Aim, Backend, Batch, BufferKind, BufferUse, Frame, FrameData, GlobeData, INDEX, LampData, Limits, Look,
+    Paint, Part, ShownSplats, Step, Target as Pass, TextureLayout,
 };
 use thrust_raster::{Quality, RendererConfig, SurfaceShader};
 
@@ -32,7 +32,7 @@ pub struct OpenGl {
     pub(crate) overlay: Option<Texture>,
     pub(crate) aim: Aim,
     pub(crate) layers: Vec<(HostLayer, Target)>,
-    stand_ins: Vec<Texture>,
+    pub(crate) stand_ins: Vec<Texture>,
     pub(crate) casting: bool,
     surface_shaders: Vec<SurfaceShader>,
     pub(crate) quality: Quality,
@@ -84,6 +84,7 @@ impl Backend for OpenGl {
             studio: true,
             shelter: true,
             effects: true,
+            films: true,
             particles: true,
         }
     }
@@ -209,6 +210,9 @@ impl Backend for OpenGl {
         if target == Pass::Scene && (frame.occludes() || frame.blurs()) {
             self.prepare_looks()?;
         }
+        if target == Pass::Film {
+            self.prepare_film(frame.size())?;
+        }
         self.window = frame.window().filter(|_| target == Pass::Mirror);
         let device = &self.device;
         match target {
@@ -232,10 +236,15 @@ impl Backend for OpenGl {
                     device.begin(Some(target), [side; 2], true, true);
                 }
             }
-            Pass::Mirror | Pass::Scene => {
+            Pass::Mirror | Pass::Film | Pass::Scene => {
                 device.bind_texture(Unit::Shadow, &self.shadows.map);
                 device.bind_texture(Unit::Probe, &self.extras.probe);
-                match self.targets.mirror.as_ref().filter(|_| target == Pass::Mirror) {
+                let aside = match target {
+                    Pass::Mirror => self.targets.mirror.as_ref(),
+                    Pass::Film => self.targets.film.as_ref(),
+                    _ => None,
+                };
+                match aside {
                     Some(mirror) => device.begin(Some(&mirror.scene), mirror.size, true, true),
                     None => device.begin(Some(&self.targets.scene), self.targets.inner, true, true),
                 }
@@ -306,17 +315,14 @@ impl Backend for OpenGl {
     }
 
     fn draw_board(&mut self, picture: &Texture, place: Mat4, opacity: f32) {
-        let device = &self.device;
-        let program = &self.programs.board;
-        device.depth_state(true, false, None);
-        device.write_color(true);
-        device.blend(true);
-        device.without_attributes(0..6);
-        device.use_program(program);
-        device.set_board(program, place);
-        device.set_texel(program, [opacity, 0.0, 0.0]);
-        device.bind_texture(Unit::Source, picture);
-        device.draw_quad();
+        self.put_board(picture, place, opacity);
+    }
+
+    fn keep_film(&mut self, picture: &Texture, size: [u32; 2]) {
+        if let Some(film) = &self.targets.film {
+            let drawn = film.resolved.as_ref().unwrap_or(&film.scene);
+            self.device.copy_picture(drawn, picture, size);
+        }
     }
 
     fn draw_splats(&mut self, splats: &ShownSplats<Self>) {
@@ -388,10 +394,7 @@ impl Backend for OpenGl {
     }
 
     fn cast_particles(&mut self, cascade: usize, specks: &Buffer, kinds: &Buffer, count: u32) {
-        let program = &self.programs.speck_cast;
-        self.device.use_program(program);
-        self.device.set_cascade(program, cascade as i32);
-        self.throw_specks(program, specks, kinds, 4, count);
+        self.cast_specks(cascade, specks, kinds, count);
     }
 
     fn end_target(&mut self) {
@@ -399,9 +402,14 @@ impl Backend for OpenGl {
         device.scissor(None);
         device.blend(false);
         device.write_color(true);
-        match (self.pass, &self.targets.mirror) {
+        let aside = match self.pass {
+            Pass::Mirror => &self.targets.mirror,
+            Pass::Film => &self.targets.film,
+            _ => &None,
+        };
+        match (self.pass, aside) {
             (Pass::Probe(_), _) => device.shrink(&self.extras.probe),
-            (Pass::Mirror, Some(mirror)) => {
+            (_, Some(mirror)) => {
                 if let Some(resolved) = &mirror.resolved {
                     device.resolve(&mirror.scene, resolved, mirror.size);
                 }
@@ -437,15 +445,7 @@ impl Backend for OpenGl {
     }
 
     fn stand_in_layers(&mut self) -> Result<[HostLayer; 2]> {
-        let size = self.targets.output;
-        let layout = TextureLayout {
-            layers: 2,
-            ..TextureLayout::plain(Pixels::Rgba8, size, Filter::Exact, None)
-        };
-        let texture = self.device.texture(layout)?;
-        let image = texture.number();
-        self.stand_ins.push(texture);
-        Ok([0, 1].map(|layer| HostLayer { image, layer, size }))
+        self.make_stand_ins()
     }
 
     fn read_layer(&mut self, layer: HostLayer) -> Result<Vec<u8>> {

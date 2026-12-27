@@ -27,7 +27,7 @@ mod view;
 pub use baked::{BakedLight, BakedMood, Glow, PROBE_TEXELS};
 #[cfg(not(target_family = "wasm"))]
 pub use baking::{BakeDesc, bake};
-pub use boards::Board;
+pub use boards::{Board, Film};
 pub use canvas::{Canvas, Picture};
 pub use decals::Decal;
 #[cfg(not(target_family = "wasm"))]

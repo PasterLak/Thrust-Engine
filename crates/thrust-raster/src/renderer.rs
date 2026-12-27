@@ -24,8 +24,8 @@ use thrust_core::math::Affine3A;
 use thrust_core::world::{Origin, Shift};
 use thrust_core::{Error, HostLayer, Result, ScaleController, ScaleLimits, bytemuck};
 use thrust_scene::{
-    Board, Burst, Canvas, Decal, Instance, Lamp, MOST_SURFACE_SHADERS, Material, ParticleKind, SceneDesc,
-    SceneMesh, SceneStats, Space, Studio, SurfaceShader,
+    Board, Burst, Canvas, Decal, Film, Instance, Lamp, MOST_SURFACE_SHADERS, Material, ParticleKind,
+    SceneDesc, SceneMesh, SceneStats, Space, Studio, SurfaceShader,
 };
 
 pub struct RendererConfig {
@@ -327,6 +327,17 @@ impl<B: Backend> Renderer<B> {
 
     pub fn place_board(&mut self, index: usize, board: Option<Board>) -> Result<()> {
         self.boards.place(index, board)
+    }
+
+    pub fn film_board(&mut self, index: usize, film: Option<&Film>) -> Result<()> {
+        if film.is_some() && !self.device.limits().films {
+            return Err(Error::new(
+                "render.board",
+                "this renderer has no cameras on boards",
+            ));
+        }
+        self.device.make_current()?;
+        self.boards.film(&self.device, index, film)
     }
 
     pub fn burst(&mut self, burst: &Burst) -> Result<()> {

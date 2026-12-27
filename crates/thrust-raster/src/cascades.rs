@@ -2,6 +2,7 @@ use crate::frame::{CASCADES, NEAR};
 use crate::quality::Quality;
 pub(crate) use crate::volume::Volume;
 use thrust_core::math::{Mat4, Vec3, Vec4};
+use thrust_scene::Film;
 use thrust_scene::View;
 
 const REACH: f32 = 300.0;
@@ -62,6 +63,21 @@ impl Eye {
             up: right.cross(forward),
             forward,
             tan: [tan * width as f32 / height as f32, tan],
+            center: [0.0; 2],
+        }
+    }
+
+    pub fn of_film(film: &Film) -> Self {
+        let forward = film.forward.normalize_or(Vec3::NEG_Z);
+        let side = forward.cross(film.up).try_normalize();
+        let right = side.unwrap_or_else(|| forward.any_orthonormal_vector());
+        let tan = (film.vertical_fov * 0.5).tan();
+        Self {
+            place: film.eye,
+            right,
+            up: right.cross(forward),
+            forward,
+            tan: [tan * film.size[0] as f32 / film.size[1] as f32, tan],
             center: [0.0; 2],
         }
     }

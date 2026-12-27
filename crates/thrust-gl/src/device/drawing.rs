@@ -1,4 +1,5 @@
-use super::{Attribute, Buffer, Device, Format, Target, WEB};
+use super::{Attribute, Buffer, Device, Format, Target, Unit, WEB};
+use crate::texture::Texture;
 use glow::HasContext;
 
 const GPU_DISJOINT: u32 = 0x8FBB;
@@ -48,6 +49,16 @@ impl Device {
             let (mask, filter) = (glow::DEPTH_BUFFER_BIT, glow::NEAREST);
             self.gl
                 .blit_framebuffer(0, 0, width, height, 0, 0, width, height, mask, filter);
+        }
+    }
+
+    pub fn copy_picture(&self, from: &Target, to: &Texture, [width, height]: [u32; 2]) {
+        self.bind_texture(Unit::Source, to);
+        unsafe {
+            self.gl
+                .bind_framebuffer(glow::READ_FRAMEBUFFER, Some(from.framebuffer));
+            self.gl
+                .copy_tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, 0, 0, 0, width as i32, height as i32);
         }
     }
 

@@ -13,6 +13,7 @@ pub(crate) struct Targets {
     pub picture: Texture,
     pub screen: Option<(Target, Texture)>,
     pub mirror: Option<Mirror>,
+    pub film: Option<Mirror>,
     pub looks: Option<Looks>,
     pub on_screen: bool,
 }
@@ -72,6 +73,7 @@ impl Targets {
             on_screen: false,
             looks: None,
             mirror,
+            film: None,
             inner,
             output,
             scene,
@@ -97,6 +99,7 @@ impl Targets {
             + screen
             + self.looks.as_ref().map_or(0, Looks::bytes)
             + self.mirror.as_ref().map_or(0, Mirror::bytes)
+            + self.film.as_ref().map_or(0, Mirror::bytes)
     }
 
     pub fn delete(self, device: &Device) {
@@ -112,7 +115,7 @@ impl Targets {
             device.delete_texture(texture);
         }
         device.delete_texture(self.picture);
-        if let Some(mirror) = self.mirror {
+        for mirror in [self.mirror, self.film].into_iter().flatten() {
             mirror.delete(device);
         }
     }
@@ -121,9 +124,13 @@ impl Targets {
 impl Mirror {
     fn new(device: &Device, inner: [u32; 2], quality: &Quality) -> Result<Self> {
         let size = inner.map(|side| ((side as f32 * quality.mirror_scale).round() as u32).max(1));
+        Self::sized(device, size, quality.samples)
+    }
+
+    pub fn sized(device: &Device, size: [u32; 2], samples: u32) -> Result<Self> {
         let layout = TextureLayout::plain(Pixels::Rgba8, size, Filter::Smooth, None);
         let picture = device.texture(layout)?;
-        let (scene, resolved) = scene_targets(device, size, &picture, quality.samples, false)?;
+        let (scene, resolved) = scene_targets(device, size, &picture, samples, false)?;
         Ok(Self {
             size,
             scene,
@@ -137,7 +144,7 @@ impl Mirror {
         self.scene.bytes + resolved + self.picture.bytes
     }
 
-    fn delete(self, device: &Device) {
+    pub fn delete(self, device: &Device) {
         device.delete_target(self.scene);
         if let Some(target) = self.resolved {
             device.delete_target(target);

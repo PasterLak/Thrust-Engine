@@ -1,9 +1,9 @@
 use crate::backend::OpenGl;
 use crate::device::{Attribute, Block, Buffer, Device, Format, Program, Target, Unit};
-use crate::targets::Shadows;
+use crate::targets::{Mirror, Shadows};
 use crate::texture::Texture;
-use thrust_core::Result;
 use thrust_core::math::Mat4;
+use thrust_core::{HostLayer, Result};
 use thrust_raster::Quality;
 use thrust_raster::backend::{
     Batch, FAR_SHADE_SIDE, Filter, Frame, GroundVertex, INFLUENCE, KindData, Paint, Part, Pixels,
@@ -157,6 +157,51 @@ impl OpenGl {
         }
         device.draw_strips(corners, count);
         device.without_attributes(0..6);
+    }
+
+    pub(crate) fn prepare_film(&mut self, size: [u32; 2]) -> Result<()> {
+        if self.targets.film.as_ref().is_some_and(|film| film.size == size) {
+            return Ok(());
+        }
+        if let Some(old) = self.targets.film.take() {
+            old.delete(&self.device);
+        }
+        let samples = self.quality.samples;
+        self.targets.film = Some(Mirror::sized(&self.device, size, samples)?);
+        Ok(())
+    }
+
+    pub(crate) fn make_stand_ins(&mut self) -> Result<[HostLayer; 2]> {
+        let size = self.targets.output;
+        let layout = TextureLayout {
+            layers: 2,
+            ..TextureLayout::plain(Pixels::Rgba8, size, Filter::Exact, None)
+        };
+        let texture = self.device.texture(layout)?;
+        let image = texture.number();
+        self.stand_ins.push(texture);
+        Ok([0, 1].map(|layer| HostLayer { image, layer, size }))
+    }
+
+    pub(crate) fn put_board(&self, picture: &Texture, place: Mat4, opacity: f32) {
+        let device = &self.device;
+        let program = &self.programs.board;
+        device.depth_state(true, false, None);
+        device.write_color(true);
+        device.blend(true);
+        device.without_attributes(0..6);
+        device.use_program(program);
+        device.set_board(program, place);
+        device.set_texel(program, [opacity, 0.0, 0.0]);
+        device.bind_texture(Unit::Source, picture);
+        device.draw_quad();
+    }
+
+    pub(crate) fn cast_specks(&self, cascade: usize, specks: &Buffer, kinds: &Buffer, count: u32) {
+        let program = &self.programs.speck_cast;
+        self.device.use_program(program);
+        self.device.set_cascade(program, cascade as i32);
+        self.throw_specks(program, specks, kinds, 4, count);
     }
 
     pub(crate) fn put_splats(&self, splats: &ShownSplats<Self>) {

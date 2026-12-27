@@ -75,6 +75,7 @@ pub struct Limits {
     pub studio: bool,
     pub shelter: bool,
     pub effects: bool,
+    pub films: bool,
     pub particles: bool,
 }
 
@@ -165,6 +166,7 @@ pub trait Backend: Sized {
     fn end_ground(&mut self, _frame: &Frame<Self>) {}
     fn forget_depth(&mut self) {}
     fn draw_board(&mut self, _picture: &Self::Texture, _place: Mat4, _opacity: f32) {}
+    fn keep_film(&mut self, _picture: &Self::Texture, _size: [u32; 2]) {}
     fn draw_splats(&mut self, _splats: &ShownSplats<Self>) {}
     fn end_target(&mut self);
     fn end_drawing(&mut self) -> Result<()>;

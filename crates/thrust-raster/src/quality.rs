@@ -120,7 +120,8 @@ impl Quality {
     pub(crate) fn views(&self) -> usize {
         let lamps = if self.lamp_shadows > 0 { FRESH_FACES } else { 0 };
         let others = usize::from(self.reflections > 0) + usize::from(self.mirror_scale > 0.0);
-        1 + self.shadow_cascades as usize + lamps + others
+        let films = usize::from(!self.studio);
+        1 + self.shadow_cascades as usize + lamps + others + films
     }
 
     pub fn lamp_layers(&self) -> u32 {

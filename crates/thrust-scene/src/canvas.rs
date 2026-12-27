@@ -86,17 +86,21 @@ struct Letters {
 
 impl Canvas {
     pub fn new(font: &[u8], size: [u32; 2]) -> Result<Self> {
-        let mut setter = Setter::default();
-        setter.add_font(font)?;
-        Ok(Self {
-            fonts: vec![load_font(font)?],
+        let mut canvas = Self::blank(size);
+        canvas.add_font(font)?;
+        Ok(canvas)
+    }
+
+    pub fn blank(size: [u32; 2]) -> Self {
+        Self {
+            fonts: Vec::new(),
             face: 0,
             size,
             pixels: vec![0; size[0] as usize * size[1] as usize],
             rows: [0, size[1] as usize],
             letters: Letters::default(),
-            setter: Mutex::new(setter),
-        })
+            setter: Mutex::default(),
+        }
     }
 
     pub fn limit_rows(&mut self, rows: Option<[u32; 2]>) {
@@ -214,6 +218,9 @@ impl Canvas {
     }
 
     pub fn width(&self, text: &str, size: f32) -> f32 {
+        if self.fonts.is_empty() {
+            return 0.0;
+        }
         if let Some(line) = self.line(text) {
             return line.width * size;
         }
@@ -236,6 +243,9 @@ impl Canvas {
     }
 
     pub fn text(&mut self, text: &str, [mut x, baseline]: [f32; 2], size: f32, color: [u8; 4]) {
+        if self.fonts.is_empty() {
+            return;
+        }
         if let Some(line) = self.line(text) {
             for index in line.first..line.first + line.count {
                 let sign = self.setter.get_mut().map(|setter| setter.sign(index));
