@@ -45,7 +45,7 @@ impl Layout {
         }
     }
 
-    fn apply(&self, gl: &Gl, base: usize, divisor: u32) {
+    pub(crate) fn apply(&self, gl: &Gl, base: usize, divisor: u32) {
         for attribute in self.attributes {
             let (count, kind, normalized) = match attribute.field {
                 Field::Float(count) => (i32::from(count), glow::FLOAT, false),

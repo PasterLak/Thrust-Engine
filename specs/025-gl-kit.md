@@ -13,7 +13,16 @@ Building blocks for games that draw their own look on old PCs, such as laptops f
 - `Overlay` draws lines, bars and text at window resolution. Letters are strokes, so there is no font file.
 - `GpuTimer` reads frame times five frames late, without stalls. `ScaleController` from `thrust-core` turns them into a render scale. After each step down it waits longer before it tries a step up, so the scale does not swing.
 
-Objects live as long as the context. Only targets, which follow the render scale, and programs, which a game may reload, are released earlier.
+- `Mesh` holds vertices with its own 32-bit indices, never changes after it is made, and is released on its own. It is for worlds that load and unload pieces, such as voxel chunks. `Geometry` stays the choice for shared 16-bit indices.
+- `Layers` is a target with up to four color textures and a depth texture that later passes can read, for normals, weighted transparency and ambient occlusion. `Gl::begin_layers` says how many of them the next draws write.
+- `Texture::pixelated` turns filtering off for pixel art.
+- `Texture::pixels` takes bytes in `Rgba8`, `Rg8` or `R8`, unfiltered and without mip levels. Masks of one or two channels need a quarter or half of the memory.
+- `Texture::release` frees a texture. Nothing is freed on drop.
+- `Texture::floats` makes a one-channel half-float texture (R16F) from `f32` values, for tables a shader reads.
+- `Gl::guest` works inside a program that made the OpenGL context itself, for example a game in another language that gives single passes to the engine. It takes only the loader function. The host shows the picture, `present` is an error, and state is only changed by the calls the guest makes.
+- `MeshPool` keeps many meshes with one layout in one vertex and one index buffer, which grow up to a fixed limit. `tighten` moves all pieces into smaller buffers when more than half is unused; the owner calls it with every piece it holds. A draw takes a list of pieces with the number of their instance, so hundreds of meshes are drawn without changing a binding. It uses `ARB_base_instance` where the driver has it and moves the instance attributes for each draw where not. It leaves the program, textures and all fixed state alone and ends with no vertex array bound.
+
+Objects live as long as the context. Only targets, which follow the render scale, programs, which a game may reload, and meshes are released earlier.
 
 Shaders are GLSL 3.30 text, compiled by the driver at start. A broken one is an error with the log of the driver, so a game can keep the old program.
 

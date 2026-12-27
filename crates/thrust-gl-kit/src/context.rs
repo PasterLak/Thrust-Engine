@@ -1,5 +1,6 @@
 use crate::target::Target;
 use glow::HasContext;
+use std::ffi::{CStr, c_void};
 use thrust_core::{Error, Result};
 use thrust_platform::{GlContext, GlFlavor};
 
@@ -42,7 +43,7 @@ impl Raster {
 
 pub struct Gl {
     pub(crate) raw: glow::Context,
-    context: GlContext,
+    context: Option<GlContext>,
     screen: [u32; 2],
     empty: glow::VertexArray,
     renderer: String,
@@ -62,9 +63,23 @@ impl Gl {
         }
         context.make_current()?;
         let raw = unsafe { glow::Context::from_loader_function_cstr(|name| context.function(name)) };
+        unsafe { raw.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1) };
+        Self::with(raw, Some(context), screen)
+    }
+
+    #[allow(clippy::missing_safety_doc)]
+    pub unsafe fn guest(load: impl FnMut(&CStr) -> *const c_void, screen: [u32; 2]) -> Result<Self> {
+        let raw = unsafe { glow::Context::from_loader_function_cstr(load) };
+        let version = raw.version();
+        if version.is_embedded || (version.major, version.minor) < (3, 3) {
+            return Err(Error::new("gl.context", "the host needs desktop OpenGL 3.3"));
+        }
+        Self::with(raw, None, screen)
+    }
+
+    fn with(raw: glow::Context, context: Option<GlContext>, screen: [u32; 2]) -> Result<Self> {
         let renderer = unsafe { raw.get_parameter_string(glow::RENDERER) };
         let empty = unsafe { raw.create_vertex_array() }.map_err(missing("vertex array"))?;
-        unsafe { raw.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1) };
         Ok(Self {
             raw,
             context,
@@ -87,7 +102,10 @@ impl Gl {
     }
 
     pub fn present(&mut self) -> Result<()> {
-        self.context.present(self.screen)
+        match &mut self.context {
+            Some(context) => context.present(self.screen),
+            None => Err(Error::new("gl.context", "the host shows the picture")),
+        }
     }
 
     pub fn begin(&self, target: Option<&Target>, clear: Option<[f32; 4]>) {

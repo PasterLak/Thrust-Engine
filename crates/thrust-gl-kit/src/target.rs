@@ -6,6 +6,12 @@ use thrust_core::{Error, Result};
 pub enum Format {
     Rgba8,
     Hdr,
+    Rgba16f,
+    R8,
+    Rg8,
+    R16f,
+    R32f,
+    Depth,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -19,11 +25,27 @@ pub struct Texture {
 }
 
 impl Texture {
-    fn allocate(gl: &Gl, size: [u32; 2], format: Format, wrap: Wrap, pixels: Option<&[u8]>) -> Result<Self> {
+    pub fn release(self, gl: &Gl) {
+        unsafe { gl.raw.delete_texture(self.raw) };
+    }
+
+    pub(crate) fn allocate(
+        gl: &Gl,
+        size: [u32; 2],
+        format: Format,
+        wrap: Wrap,
+        pixels: Option<&[u8]>,
+    ) -> Result<Self> {
         let raw = unsafe { gl.raw.create_texture() }.map_err(missing("texture"))?;
         let (internal, layout, kind) = match format {
             Format::Rgba8 => (glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE),
             Format::Hdr => (glow::R11F_G11F_B10F, glow::RGB, glow::FLOAT),
+            Format::Rgba16f => (glow::RGBA16F, glow::RGBA, glow::HALF_FLOAT),
+            Format::R8 => (glow::R8, glow::RED, glow::UNSIGNED_BYTE),
+            Format::Rg8 => (glow::RG8, glow::RG, glow::UNSIGNED_BYTE),
+            Format::R16f => (glow::R16F, glow::RED, glow::HALF_FLOAT),
+            Format::R32f => (glow::R32F, glow::RED, glow::FLOAT),
+            Format::Depth => (glow::DEPTH_COMPONENT24, glow::DEPTH_COMPONENT, glow::UNSIGNED_INT),
         };
         let edge = match wrap {
             Wrap::Repeat => glow::REPEAT,
@@ -67,6 +89,71 @@ impl Texture {
             return Err(Error::new("gl.texture", "the pixels do not fill the texture"));
         }
         Self::allocate(gl, size, Format::Rgba8, wrap, Some(rgba))
+    }
+
+    pub fn pixels(gl: &Gl, size: [u32; 2], format: Format, wrap: Wrap, bytes: &[u8]) -> Result<Self> {
+        let width = match format {
+            Format::Rgba8 => 4,
+            Format::Rg8 => 2,
+            Format::R8 => 1,
+            _ => return Err(Error::new("gl.texture", "pixels are stored as bytes")),
+        };
+        if bytes.len() != size[0] as usize * size[1] as usize * width {
+            return Err(Error::new("gl.texture", "the pixels do not fill the texture"));
+        }
+        let texture = Self::allocate(gl, size, format, wrap, None)?;
+        unsafe {
+            gl.raw.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
+            gl.raw.tex_sub_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                0,
+                0,
+                size[0] as i32,
+                size[1] as i32,
+                match width {
+                    4 => glow::RGBA,
+                    2 => glow::RG,
+                    _ => glow::RED,
+                },
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(Some(bytes)),
+            );
+            gl.raw.pixel_store_i32(glow::UNPACK_ALIGNMENT, 4);
+        }
+        Ok(texture.pixelated(gl))
+    }
+
+    pub fn floats(gl: &Gl, size: [u32; 2], wrap: Wrap, values: &[f32]) -> Result<Self> {
+        if values.len() != size[0] as usize * size[1] as usize {
+            return Err(Error::new("gl.texture", "the values do not fill the texture"));
+        }
+        let texture = Self::allocate(gl, size, Format::R16f, wrap, None)?;
+        unsafe {
+            gl.raw.tex_sub_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                0,
+                0,
+                size[0] as i32,
+                size[1] as i32,
+                glow::RED,
+                glow::FLOAT,
+                glow::PixelUnpackData::Slice(Some(bytemuck::cast_slice(values))),
+            );
+        }
+        Ok(texture)
+    }
+
+    pub fn pixelated(self, gl: &Gl) -> Self {
+        unsafe {
+            gl.raw.bind_texture(glow::TEXTURE_2D, Some(self.raw));
+            for name in [glow::TEXTURE_MIN_FILTER, glow::TEXTURE_MAG_FILTER] {
+                gl.raw
+                    .tex_parameter_i32(glow::TEXTURE_2D, name, glow::NEAREST as i32);
+            }
+        }
+        self
     }
 
     pub fn anisotropy(self, gl: &Gl, level: f32) -> Self {
