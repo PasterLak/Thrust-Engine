@@ -39,7 +39,7 @@ impl MaterialRecord {
             metal: material.metal,
             uv_scale: material.uv_scale,
             flags: material.traits().0 as u32,
-            verge: material.verge,
+            verge: material.eye.map_or(material.verge, |eye| eye.iris),
             base: if material.flags.contains(MaterialFlags::WINDOW) {
                 (material.rooms.start | material.rooms.len() << 16) as u32
             } else {
@@ -123,6 +123,22 @@ pub(crate) fn check_ground(material: &Material, slots: &[[Option<usize>; 4]]) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene::Eye;
+
+    #[test]
+    fn an_eye_brings_its_iris_depth_and_pupil() {
+        let eye = Eye {
+            iris: 0.06,
+            depth: 0.15,
+            pupil: 0.3,
+        };
+        let record = MaterialRecord::new(&Material {
+            eye: Some(eye),
+            ..Material::default()
+        });
+        assert_eq!([record.verge, record.coat, record.sheen], [0.06, 0.15, 0.3]);
+        assert_eq!(record.brushed, EYE);
+    }
 
     #[test]
     fn layered_ground_without_pictures_is_refused() {
