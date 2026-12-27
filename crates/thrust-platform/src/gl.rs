@@ -1,5 +1,6 @@
 #![allow(unsafe_code)]
 
+mod helper;
 #[cfg(target_os = "android")]
 mod surfaces;
 
@@ -11,6 +12,7 @@ use glutin::context::{
 };
 use glutin::display::{Display, DisplayApiPreference, GlDisplay};
 use glutin::surface::{GlSurface, Surface, SurfaceAttributesBuilder, SwapInterval, WindowSurface};
+pub use helper::GlHelper;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
 use std::cell::RefCell;
 use std::ffi::{CStr, c_void};
@@ -40,6 +42,8 @@ pub struct GlContext {
     surface: Option<Rc<RefCell<Option<Surface<WindowSurface>>>>>,
     context: Rc<PossiblyCurrentContext>,
     display: Display,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    chosen: Config,
     flavor: GlFlavor,
     size: [u32; 2],
     _owner: Rc<Owner>,
@@ -146,7 +150,7 @@ impl GlContext {
         #[cfg(target_os = "android")]
         surfaces::keep(surfaces::Kept {
             display: display.clone(),
-            config: chosen,
+            config: chosen.clone(),
             interval,
             context: Rc::downgrade(&context),
             surface: Rc::downgrade(&surface),
@@ -155,6 +159,7 @@ impl GlContext {
             surface: Some(surface),
             context,
             display,
+            chosen,
             flavor: config.flavor,
             size,
             _owner: Rc::new(owner),
@@ -310,7 +315,7 @@ mod hidden {
         let system = RawDisplayHandle::AppKit(AppKitDisplayHandle::new());
         let display =
             unsafe { Display::new(system, DisplayApiPreference::Cgl) }.map_err(failed("display"))?;
-        let (_, context) = create(&display, config, version, None)?;
+        let (chosen, context) = create(&display, config, version, None)?;
         let context = match context {
             NotCurrentContext::Cgl(context) => context.make_current_surfaceless(),
         }
@@ -319,6 +324,7 @@ mod hidden {
             surface: None,
             context: Rc::new(PossiblyCurrentContext::Cgl(context)),
             display,
+            chosen,
             flavor: config.flavor,
             size: [0; 2],
             _owner: Rc::new(Owner::Hidden { _anchor: Anchor }),
@@ -352,7 +358,7 @@ mod hidden {
             .ok_or_else(|| Error::new("gl.context", "no device"))?;
         let display = unsafe { EglDisplay::with_device(&device, None) }.map_err(failed("display"))?;
         let display = Display::Egl(display);
-        let (_, context) = create(&display, config, version, None)?;
+        let (chosen, context) = create(&display, config, version, None)?;
         let context = match context {
             NotCurrentContext::Egl(context) => context.make_current_surfaceless(),
         }
@@ -361,6 +367,7 @@ mod hidden {
             surface: None,
             context: Rc::new(PossiblyCurrentContext::Egl(context)),
             display,
+            chosen,
             flavor: config.flavor,
             size: [0; 2],
             _owner: Rc::new(Owner::Hidden { _anchor: Anchor }),

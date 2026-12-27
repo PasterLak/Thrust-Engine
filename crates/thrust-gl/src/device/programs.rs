@@ -1,20 +1,22 @@
+use super::crew::{Slot, Stage};
 use super::{BLOCKS, Device, SAMPLERS};
 use glow::HasContext;
-use std::cell::{Cell, OnceCell};
+use std::cell::OnceCell;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use thrust_core::{Error, Result};
 
 pub(crate) struct Program {
     name: String,
-    source: Cell<Option<[String; 2]>>,
+    pub(super) slot: Arc<Slot>,
     parts: OnceCell<Parts>,
     places: OnceCell<Places>,
 }
 
 #[derive(Clone, Copy)]
-struct Parts {
+pub(super) struct Parts {
     raw: glow::Program,
-    shaders: [glow::Shader; 2],
+    shaders: Option<[glow::Shader; 2]>,
 }
 
 #[derive(Default)]
@@ -27,15 +29,70 @@ pub(super) struct Places {
     pub paint: Option<glow::UniformLocation>,
 }
 
+type Outcome = std::result::Result<Parts, String>;
+
 fn failed(name: &str) -> impl Fn(String) -> Error {
     move |log| Error::new("gl.shader", format!("{name}: {log}"))
+}
+
+pub(super) fn begin(gl: &glow::Context, [vertex, fragment]: &[String; 2]) -> Outcome {
+    let start = |stage, source: &str| unsafe {
+        let shader = gl.create_shader(stage)?;
+        gl.shader_source(shader, source);
+        gl.compile_shader(shader);
+        Ok::<_, String>(shader)
+    };
+    let shaders = [
+        start(glow::VERTEX_SHADER, vertex)?,
+        start(glow::FRAGMENT_SHADER, fragment)?,
+    ];
+    unsafe {
+        let raw = gl.create_program()?;
+        for shader in shaders {
+            gl.attach_shader(raw, shader);
+        }
+        gl.link_program(raw);
+        Ok(Parts {
+            raw,
+            shaders: Some(shaders),
+        })
+    }
+}
+
+pub(super) fn link_result(gl: &glow::Context, Parts { raw, shaders }: Parts) -> Outcome {
+    let done = Parts { raw, shaders: None };
+    let Some(shaders) = shaders else {
+        return Ok(done);
+    };
+    unsafe {
+        if !gl.get_program_link_status(raw) {
+            let broken = |shader: &glow::Shader| !gl.get_shader_compile_status(*shader);
+            let log = match shaders.into_iter().find(broken) {
+                Some(shader) => gl.get_shader_info_log(shader),
+                None => gl.get_program_info_log(raw),
+            };
+            delete_shaders(gl, shaders);
+            return Err(log);
+        }
+        for shader in shaders {
+            gl.detach_shader(raw, shader);
+        }
+        delete_shaders(gl, shaders);
+    }
+    Ok(done)
+}
+
+unsafe fn delete_shaders(gl: &glow::Context, shaders: [glow::Shader; 2]) {
+    for shader in shaders {
+        unsafe { gl.delete_shader(shader) };
+    }
 }
 
 impl Program {
     pub fn new(name: &str, vertex: String, fragment: String) -> Self {
         Self {
             name: name.into(),
-            source: Cell::new(Some([vertex, fragment])),
+            slot: Slot::new([vertex, fragment]),
             parts: OnceCell::new(),
             places: OnceCell::new(),
         }
@@ -46,7 +103,7 @@ impl Program {
     }
 
     pub fn is_started(&self) -> bool {
-        self.parts.get().is_some()
+        self.parts.get().is_some() || !self.slot.is_waiting()
     }
 }
 
@@ -71,29 +128,13 @@ impl Device {
         if let Some(parts) = program.parts.get() {
             return Ok(*parts);
         }
-        let failed = failed(&program.name);
-        let source = program.source.take();
-        let [vertex, fragment] = source.ok_or_else(|| failed("it did not start before".into()))?;
-        let gl = &self.gl;
-        let start = |stage, source: &str| unsafe {
-            let shader = gl.create_shader(stage).map_err(&failed)?;
-            gl.shader_source(shader, source);
-            gl.compile_shader(shader);
-            Ok(shader)
+        let parts = match program.slot.take() {
+            Stage::Waiting(source) => begin(&self.gl, &source),
+            Stage::Built(parts) => parts,
+            Stage::InWork | Stage::Gone => Err("it did not start before".into()),
         };
-        let shaders = [
-            start(glow::VERTEX_SHADER, &vertex)?,
-            start(glow::FRAGMENT_SHADER, &fragment)?,
-        ];
-        let raw = unsafe {
-            let raw = gl.create_program().map_err(&failed)?;
-            for shader in shaders {
-                gl.attach_shader(raw, shader);
-            }
-            gl.link_program(raw);
-            raw
-        };
-        Ok(*program.parts.get_or_init(|| Parts { raw, shaders }))
+        let parts = parts.map_err(failed(&program.name))?;
+        Ok(*program.parts.get_or_init(|| parts))
     }
 
     pub fn finish_program(&self, program: &Program) -> Result<()> {
@@ -119,40 +160,26 @@ impl Device {
     }
 
     pub fn delete_program(&self, program: Program) {
-        let Some(parts) = program.parts.get() else {
-            return;
+        let parts = match program.parts.get() {
+            Some(parts) => *parts,
+            None => match program.slot.take() {
+                Stage::Built(Ok(parts)) => parts,
+                _ => return,
+            },
         };
         unsafe {
-            if program.places.get().is_none() {
-                self.delete_shaders(parts.shaders);
+            if let (Some(shaders), None) = (parts.shaders, program.places.get()) {
+                delete_shaders(&self.gl, shaders);
             }
             self.gl.delete_program(parts.raw);
         }
     }
 
-    unsafe fn delete_shaders(&self, shaders: [glow::Shader; 2]) {
-        for shader in shaders {
-            unsafe { self.gl.delete_shader(shader) };
-        }
-    }
-
     fn link(&self, program: &Program) -> Result<Places> {
         let gl = &self.gl;
-        let Parts { raw, shaders } = self.parts(program)?;
+        let parts = link_result(gl, self.parts(program)?).map_err(failed(&program.name))?;
+        let raw = parts.raw;
         unsafe {
-            if !gl.get_program_link_status(raw) {
-                let broken = |shader: &glow::Shader| !gl.get_shader_compile_status(*shader);
-                let log = match shaders.into_iter().find(broken) {
-                    Some(shader) => gl.get_shader_info_log(shader),
-                    None => gl.get_program_info_log(raw),
-                };
-                self.delete_shaders(shaders);
-                return Err(failed(&program.name)(log));
-            }
-            for shader in shaders {
-                gl.detach_shader(raw, shader);
-            }
-            self.delete_shaders(shaders);
             gl.use_program(Some(raw));
             for (binding, block) in BLOCKS.iter().enumerate() {
                 if let Some(index) = gl.get_uniform_block_index(raw, block) {

@@ -1,4 +1,4 @@
-use crate::device::{Device, Program};
+use crate::device::{Crew, Device, Program};
 use thrust_core::Result;
 use thrust_raster::backend::{Look, Step};
 use thrust_raster::shaders;
@@ -17,6 +17,10 @@ const GROUND_VERTEX: &str = include_str!("../shaders/ground.vert.glsl");
 const PAINT_VERTEX: &str = include_str!("../shaders/paint.vert.glsl");
 const PAINT_FRAGMENT: &str = include_str!("../shaders/paint.frag.glsl");
 const FIRST: [&str; 7] = ["solid0", "solid1", "shadow0", "shadow1", "sky", "copy", "water"];
+const OPENING: [&str; 12] = [
+    "solid0", "sky", "early0", "shadow0", "copy", "solid4", "solid2", "shadow2", "early1", "solid1",
+    "shadow1", "water",
+];
 const COMPILERS: u32 = 3;
 const GLOBES: &str = "#define GLOBES\n";
 const FAR_SHADE: &str = "#define FAR_SHADE 0.000488\n";
@@ -38,6 +42,7 @@ pub(crate) struct Source {
 }
 
 pub(crate) struct Programs {
+    crew: Option<Crew>,
     solid: Vec<Program>,
     bumpy: bool,
     shadow: Vec<Program>,
@@ -327,18 +332,27 @@ fn solid_looks(bumpy: bool) -> impl Iterator<Item = Look> {
         .filter(move |look| bumpy || !look.bumpy)
 }
 
-fn begin(device: &Device, programs: &[Program]) -> Result<()> {
+fn begin(device: &Device, programs: &[Program]) -> Result<Option<Crew>> {
+    let named = |name: &&str| programs.iter().find(|program| program.name() == *name);
+    let rest = programs
+        .iter()
+        .filter(|program| !OPENING.contains(&program.name()));
+    let crew = device.hire(COMPILERS as usize, OPENING.iter().filter_map(named).chain(rest));
+    if crew.is_some() {
+        return Ok(crew);
+    }
     for program in programs {
         if !device.can.starts_later || FIRST.contains(&program.name()) {
             device.start_program(program)?;
         }
     }
     if device.can.starts_later {
-        return Ok(());
+        return Ok(None);
     }
     programs
         .iter()
-        .try_for_each(|program| device.finish_program(program))
+        .try_for_each(|program| device.finish_program(program))?;
+    Ok(None)
 }
 
 impl Programs {
@@ -349,7 +363,7 @@ impl Programs {
             .map(|source| Program::new(&source.name, source.vertex, source.fragment))
             .collect();
         device.compile_in_parallel(COMPILERS);
-        begin(device, &programs)?;
+        let crew = begin(device, &programs)?;
         let mut programs = programs.into_iter().map(Ok);
         let mut take = |count: usize| programs.by_ref().take(count).collect::<Result<Vec<_>>>();
         let (solid, shadow, early) = (
@@ -367,6 +381,7 @@ impl Programs {
             own: own.collect::<Result<_>>()?,
             solid,
             bumpy: quality.normal_maps,
+            crew,
             shadow,
             early,
             water: one()?,
@@ -417,6 +432,7 @@ impl Programs {
     }
 
     pub fn delete(self, device: &Device) {
+        drop(self.crew);
         let single = [
             self.water,
             self.sky,

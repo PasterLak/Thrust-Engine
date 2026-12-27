@@ -31,6 +31,14 @@ fn failed(text: &str) -> Error {
     Error::new("gl.context", text)
 }
 
+pub enum GlHelper {}
+
+impl GlHelper {
+    pub fn begin(self) -> Result<GlContext> {
+        match self {}
+    }
+}
+
 impl GlContext {
     pub fn for_window(window: &Window, _: GlConfig) -> Result<Self> {
         let canvas = window.raw().canvas().ok_or_else(|| failed("no canvas"))?;
@@ -81,6 +89,10 @@ impl GlContext {
 
     pub fn has_window(&self) -> bool {
         true
+    }
+
+    pub fn helper(&self) -> Result<Option<GlHelper>> {
+        Ok(None)
     }
 
     pub fn make_current(&self) -> Result<()> {

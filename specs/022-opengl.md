@@ -18,6 +18,7 @@ It is not a backend behind `thrust-gpu`: bindless textures, buffer addresses, co
 - No compute, storage buffers, indirect draws or base instance.
 - Optional and detected: BC textures, timer queries, debug output, anisotropic filtering, framebuffer invalidation on desktop, shader compile on driver threads.
 - All programs are started before the first is asked for its result, on 3 driver threads. More are faster on a first start, but each keeps 20 to 25 MB of driver memory. `change_quality` keeps the programs when no constant in them changes.
+- Mesa translates shaders on the calling thread, whatever number of driver threads is asked for. There, `GlContext::helper` gives up to 3 threads a context that shares objects. They build the programs in the order of the list, those of a first picture first, and end when nothing is left. The renderer waits only for a program it draws with: one that nobody has begun is built on the spot. A program that fails is reported when it is used. The last helper hands free memory back to the system. Dropping the renderer waits for the programs in work, because Mesa must not run while the process ends.
 
 ## Frame
 1. The CPU tests bounding spheres, four at once, against the camera and every shadow cascade, picks `Motion::Detail` levels, and groups what is visible by mesh.
@@ -96,6 +97,8 @@ RTX 3060 Ti and i7-12700K, desktop context, 1280x720, medians. This says nothing
 
 `lighting` at 1280x720 on an AMD Renoir laptop chip, runs interleaved, GPU time against the same scene without effects: occlusion 1.26 times, soft shadows 1.17, shafts with 12 steps 1.54, motion blur 1.02, colour within the noise, all at once 2.0.
 
+Start on the AMD Renoir laptop chip with Mesa, `opening` at 1280x720: first picture after 4.4 s without helpers and 0.3 to 0.6 s with them when the driver cache is empty, 0.24 s and 0.16 s when it is filled. While the rest is built, frames stay at 8 ms on a quiet computer and reach 65 ms on a busy one. An exported game with 132 things: 6.1 s and 0.9 to 1.8 s, its memory after 6 s 278 MB and 204 MB. With a filled cache it keeps 9 MB more than without helpers.
+
 ## Painter
 The letters and the list of quads live in `thrust-raster`, `GlCanvas` draws them. `thrust-metal` has the same painter.
 
@@ -125,3 +128,4 @@ With OpenGL ES, `GL_EXT_multisampled_render_to_texture` replaces the multisample
 - `effects`: turning off each effect changes the picture, and 300 frames with all of them allocate nothing.
 - `lighting`: each lighting effect changes the picture, compiled in but off changes no pixel, and 200 frames with all of them allocate nothing. `--measure` times each of them.
 - `moving`: a pose on the GPU equals the CPU, an actor that was posed far away and moved back stays visible, a spawned scene equals a loaded one, memory is constant and frames allocate nothing.
+- `opening`: with an empty driver cache the first picture comes before all programs are built, changing the quality while programs are built and dropping a new renderer at once report no OpenGL errors.

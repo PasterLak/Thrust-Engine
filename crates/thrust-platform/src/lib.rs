@@ -28,6 +28,7 @@ mod input;
 mod keys;
 mod languages;
 mod layout;
+mod memory;
 mod message;
 #[cfg(all(feature = "metal", any(target_os = "macos", target_os = "ios")))]
 mod metal;
@@ -57,11 +58,12 @@ pub use entry::Play;
 pub use font::system_font;
 pub use gamepad::{Button, GAMEPADS, Gamepad, GamepadState, Rumble};
 #[cfg(feature = "gl")]
-pub use gl::{GlConfig, GlContext, GlFlavor};
+pub use gl::{GlConfig, GlContext, GlFlavor, GlHelper};
 pub use headset::headset_runtime;
 pub use input::{Input, Key, Press};
 pub use languages::languages;
 pub use layout::{DEFAULT_BUTTONS, Layout, MENU_BUTTONS};
+pub use memory::return_free_memory;
 pub use message::show_error;
 #[cfg(all(feature = "metal", any(target_os = "macos", target_os = "ios")))]
 pub use metal::MetalSurface;

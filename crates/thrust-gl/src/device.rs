@@ -1,10 +1,12 @@
 #![allow(unsafe_code)]
 
+mod crew;
 mod drawing;
 mod images;
 mod programs;
 mod tiles;
 
+pub(crate) use crew::Crew;
 use glow::HasContext;
 pub(crate) use programs::Program;
 use std::cell::Cell;
@@ -101,6 +103,7 @@ pub(crate) struct Capabilities {
     tile_samples: Option<tiles::Storage>,
     invalidate: bool,
     parallel_compile: bool,
+    mesa: bool,
 }
 
 pub(crate) struct Attribute {
@@ -141,6 +144,15 @@ fn number(value: usize) -> Result<i32> {
     i32::try_from(value).map_err(Error::wrap("gl.limit", "size"))
 }
 
+fn functions(context: &GlContext) -> glow::Context {
+    #[cfg(target_family = "wasm")]
+    return glow::Context::from_webgl2_context(context.raw());
+    #[cfg(not(target_family = "wasm"))]
+    unsafe {
+        glow::Context::from_loader_function_cstr(|name| context.function(name))
+    }
+}
+
 fn below(what: &str) -> Error {
     Error::new("gl.limit", format!("the device is too old: {what}"))
 }
@@ -148,10 +160,7 @@ fn below(what: &str) -> Error {
 impl Device {
     pub fn new(context: GlContext) -> Result<Self> {
         context.make_current()?;
-        #[cfg(target_family = "wasm")]
-        let mut gl = glow::Context::from_webgl2_context(context.raw());
-        #[cfg(not(target_family = "wasm"))]
-        let mut gl = unsafe { glow::Context::from_loader_function_cstr(|name| context.function(name)) };
+        let mut gl = functions(&context);
         let embedded = context.flavor() == GlFlavor::Embedded;
         let version = gl.version();
         let version = (version.major, version.minor);
@@ -194,6 +203,7 @@ impl Device {
                 .then(|| tiles::storage(context.function(c"glRenderbufferStorageMultisampleEXT")))
                 .flatten(),
             parallel_compile: has("GL_KHR_parallel_shader_compile") || has("GL_ARB_parallel_shader_compile"),
+            mesa: unsafe { gl.get_parameter_string(glow::VERSION) }.contains("Mesa"),
             invalidate: embedded || version >= (4, 3) || has("GL_ARB_invalidate_subdata"),
         };
         if get(glow::MAX_VERTEX_TEXTURE_IMAGE_UNITS) < 3 {
