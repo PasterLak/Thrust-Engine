@@ -131,7 +131,13 @@ mod tests {
             println!("skipped, no OpenGL or no font");
             return None;
         };
-        Some(Painter::new(context, font, capacity).expect("painter"))
+        match Painter::new(context, font, capacity) {
+            Err(error) if error.code == "gl.limit" => {
+                println!("skipped, {error}");
+                None
+            }
+            made => Some(made.expect("painter")),
+        }
     }
 
     #[test]

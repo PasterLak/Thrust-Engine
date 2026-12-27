@@ -91,8 +91,8 @@ printf '| `thrust-low` deep |\n' >"$work/register.md"
 printf '| `thrust-low` other |\n' >"$work/empty.md"
 expect "unsafe with a row" 0 python tools/lib/unsafe_register.py "$work/crates" "$work/register.md"
 expect "unsafe without a row" 1 python tools/lib/unsafe_register.py "$work/crates" "$work/empty.md"
-expect "notices of an unknown package" 1 python tools/lib/notices.py none LICENSE "$work/notices.txt" < <(cargo metadata --format-version 1 --offline)
-expect "notices" 0 python tools/lib/notices.py thrust-text LICENSE "$work/notices.txt" < <(cargo metadata --format-version 1 --offline)
+expect "notices of an unknown package" 1 python tools/lib/notices.py none LICENSE "$work/notices.txt" < <(cargo metadata --format-version 1 --offline --filter-platform "$(rustc -vV | sed -n 's/^host: //p')")
+expect "notices" 0 python tools/lib/notices.py thrust-text LICENSE "$work/notices.txt" < <(cargo metadata --format-version 1 --offline --filter-platform "$(rustc -vV | sed -n 's/^host: //p')")
 expect "notices name the software" 0 grep -q '^harfrust .*MIT' "$work/notices.txt"
 
 if ((failures > 0)); then

@@ -9,5 +9,5 @@ if [[ $# -gt 0 ]]; then
   scope=(-p "$1")
   shift
 fi
-run_step test '^error|: error|panicked at|^test .*FAILED|^ +(left|right):|^test result: FAILED' cargo test -q "${scope[@]}" "$@"
+run_step test '^error|: error|panicked at|^test .*FAILED|^ +(left|right):|^test result: FAILED' cargo test -q --no-fail-fast "${scope[@]}" "$@"
 grep -hE '^test result' "$LOGS/test.log" | awk '{ passed += $4; ignored += $8 } END { printf "passed %d, ignored %d\n", passed, ignored }'
