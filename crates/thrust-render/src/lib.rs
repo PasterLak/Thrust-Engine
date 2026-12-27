@@ -50,6 +50,7 @@ mod studio;
 mod targets;
 mod tracks;
 mod tree;
+mod twins;
 mod volumes;
 
 use thrust_scene as scene;

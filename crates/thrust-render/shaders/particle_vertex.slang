@@ -114,6 +114,7 @@ Corner main(uint vertex: SV_VulkanVertexID) {
     corner.distance = distance;
     corner.depth = max(shown, 0.02);
     corner.shape = kind.shape;
+    corner.life = float2(seed, look.share);
     corner.center = real;
     corner.size = shown;
     return corner;

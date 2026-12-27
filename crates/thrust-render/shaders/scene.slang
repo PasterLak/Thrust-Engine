@@ -269,6 +269,15 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     float cone = hit.distance * spread;
     float facing = max(abs(dot(surface.normal, direction)), 0.15);
     setFootprint(frame, direction, surface.normal, cone, detailed);
+    if (has(flags, FLAG_SEA) && has(flags, FLAG_WET)) {
+        float2 first = triangle.b.uv - triangle.a.uv;
+        float2 second = triangle.c.uv - triangle.a.uv;
+        float turn = first.x * second.y - first.y * second.x;
+        float3 side = (edge1 * second.y - edge2 * first.y) / turn;
+        float3 along = (edge2 * first.x - edge1 * second.x) / turn;
+        shadeStream(frame, surface, rawUv, side, along, cone / facing, direction);
+        return surface;
+    }
     if (has(flags, FLAG_SEA)) {
         shadeSea(frame, record.material, surface, rawUv.x, cone / facing, direction);
         if (!detailed) surface.albedo = lerp(surface.albedo, float3(0.7), surface.foam);
@@ -350,10 +359,11 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
             }
         }
         if (has(flags, FLAG_GRASS)) {
-            float3 tint = meadowTint(frame, surface.place.xz);
+            float3 tint = material.verge > 0.0 ? aerialColor(frame, material.base, surface.place.xz, 1.0) : meadowTint(frame, surface.place.xz);
+            tint = lerp(tint, luminance(tint) * float3(1.12, 1.03, 0.62), 0.3);
             float dry = smoothstep(0.78, 1.0, rawUv.x);
             float3 blade = lerp(tint * float3(0.85, 1.0, 0.75), float3(0.2, 0.155, 0.07), dry * 0.8);
-            blade = lerp(blade, blade * float3(1.35, 1.2, 0.8), rawUv.y * rawUv.y * 0.7);
+            blade = lerp(blade, blade * float3(1.15, 1.15, 0.9), rawUv.y * rawUv.y * 0.7);
             surface.albedo = blade * lerp(0.35, 1.2, rawUv.y) * lerp(0.65, 1.3, frac(rawUv.x * 7.0));
             surface.shading = normalize(lerp(smooth, float3(0.0, 1.0, 0.0), 0.6));
             surface.roughness = 0.62;
@@ -373,7 +383,8 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
             float tree = hash21(floor(rooted(hit.toWorld._m03_m23) * 7.0));
             float leaf = material.albedo == NO_TEXTURE ? rawUv.x : valueNoise(surface.place.xz * 23.0 + surface.place.y * 17.0);
             float3 dry = fallenGold(saturate(tree * 0.45 + leaf * 0.4)) * (material.albedo == NO_TEXTURE ? lerp(0.75, 1.25, leaf) : clamp(luminance(surface.albedo) * 9.0, 0.2, 1.4));
-            float late = saturate(frame->autumn * 1.6 - 0.6 * hash21(float2(tree, leaf)));
+            float turn = hash21(float2(tree * 91.7, 3.0));
+            float late = saturate(frame->autumn * 2.2 - 1.5 * turn - 0.4 * leaf);
             surface.albedo = lerp(surface.albedo, dry, late);
         }
         if (has(flags, FLAG_WEATHERED | FLAG_PAINT)) applyWear(frame, surface, material.color, hit.toWorld[1][3] - frame->home.y);
@@ -395,6 +406,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     }
     bool wintry = !INTERIOR && frame->snow > 0.0;
     float puddled = has(flags, FLAG_WET) ? (material.height != NO_TEXTURE ? sampleMap(material.height, uv, lod).r : 0.5) : 0.0;
+    if (has(flags, FLAG_BLENDED) && frame->materials[material.base].verge > 0.0) puddled += (1.0 - frame->wetness) * 1.6;
     if (wintry && has(flags, FLAG_WET)) applyWater(frame, surface, puddled, rawUv);
     if (has(flags, FLAG_BLENDED) && material.verge > 0.0) surface.ruts = wheelRuts(surface.place.xz, rawUv.x);
     if (wintry && has(flags, FLAG_PACKED)) {
@@ -472,21 +484,26 @@ static const float3 WATER_LOSS = float3(0.5, 0.15, 0.18);
 
 void seeBed(Frame* frame, inout Surface surface, Surface below, uint instance, float reach, float spread) {
     float path = max(reach - BELOW_BACK, 0.0);
-    float depth = max(-below.place.y, 0.0);
+    bool stream = has(surface.flags, FLAG_SEA) && has(surface.flags, FLAG_WET);
+    float depth = max((stream ? surface.place.y : 0.0) - below.place.y, 0.0);
+    if (stream && frame->snow > 0.0) {
+        float3 stones = float3(0.052, 0.046, 0.038) * (0.45 + 1.1 * valueNoise(below.place.xz * 7.0) * valueNoise(below.place.xz * 19.0 + 5.0) * 2.0);
+        below.albedo = lerp(below.albedo, stones, below.snow * smoothstep(0.0, 0.05, depth));
+    }
     float3 bed = below.albedo * (0.4 + 0.75 * saturate(below.shading.y)) * lerp(0.5, 1.0, below.occlusion);
-    if (has(below.flags, FLAG_TERRAIN)) {
+    if (!stream && has(below.flags, FLAG_TERRAIN)) {
         float algae = smoothstep(0.45, 0.68, fbm(below.place.xz * 0.55 + 12.0, 4)) * smoothstep(0.15, 0.9, depth);
         bed = lerp(bed * 1.9, float3(0.035, 0.05, 0.012), algae * 0.75);
     }
-    if (finished(below.finish, FINISH_SHEER)) {
+    if (!stream && finished(below.finish, FINISH_SHEER)) {
         float further = max(surface.depth - depth, 0.0) * 2.0;
         float3 floor = SHALLOW_FLOOR * exp(-WATER_LOSS * further) + surface.body * seaBody(surface.depth, exp(-further * 0.3));
         bed = lerp(floor, bed, float(frame->instances[instance].tint >> 24) / 255.0);
     }
-    surface.albedo = throughWater(frame, bed, surface.body, below.place.xz, depth, path);
-    surface.foam = max(surface.foam, seaFoam(frame, surface.place.xz, depth, spread * length(surface.position - frame->eye)));
+    surface.albedo = stream ? throughStream(frame, bed, below.place.xz, depth, path) : throughWater(frame, bed, surface.body, below.place.xz, depth, path);
+    if (!stream) surface.foam = max(surface.foam, seaFoam(frame, surface.place.xz, depth, spread * length(surface.position - frame->eye)));
     surface.albedo = lerp(surface.albedo, float3(0.7, 0.73, 0.74), surface.foam);
-    float merge = 1.0 - smoothstep(0.015, 0.3, path + (valueNoise(surface.place.xz * 5.0) - 0.5) * 0.08);
+    float merge = 1.0 - smoothstep(0.015, stream ? 0.09 : 0.3, path + (valueNoise(surface.place.xz * 5.0) - 0.5) * 0.08);
     if (merge <= 0.0) return;
     surface.albedo = lerp(surface.albedo, below.albedo, merge);
     surface.roughness = lerp(surface.roughness, below.roughness, merge);

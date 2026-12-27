@@ -24,5 +24,5 @@ void main(uint3 id: SV_DispatchThreadID) {
     if (any(id.xy >= size)) return;
     float4 color = images[push.target][id.xy];
     uint2 panel = unpackPair(push.stepSize);
-    images[push.target][id.xy] = float4(blendOverlay(frame, id.xy, size, panel, color.rgb), color.a);
+    images[push.target][id.xy] = float4(blendOverlay(frame, id.xy, (size - panel) / 2, panel, color.rgb), color.a);
 }

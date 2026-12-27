@@ -29,6 +29,7 @@ pub enum PictureFilter {
     Dream,
     Sepia,
     Noir,
+    Photo,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]

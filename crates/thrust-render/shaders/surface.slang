@@ -171,8 +171,8 @@ void birchBark(inout Surface surface, float3 p) {
 }
 
 float3 fallenGold(float seed) {
-    float3 gold = lerp(float3(0.5, 0.3, 0.018), float3(0.42, 0.18, 0.012), saturate(seed * 2.0));
-    return lerp(gold, float3(0.17, 0.065, 0.018), saturate(seed * 3.0 - 2.0));
+    float3 gold = lerp(float3(0.36, 0.26, 0.03), float3(0.31, 0.15, 0.025), saturate(seed * 2.0));
+    return lerp(gold, float3(0.15, 0.075, 0.032), saturate(seed * 3.0 - 1.4));
 }
 
 float3 meadowTint(Frame* frame, float2 p) {
@@ -329,6 +329,61 @@ void shadeSea(Frame* frame, uint index, inout Surface surface, float depth, floa
     surface.depth = max(depth, 0.0);
     surface.albedo = depth < 7.0 ? seaBed(frame, index, p, surface.depth, direction, slope, cone) : surface.body * seaBody(depth, 0.0);
     surface.foam = max(seaFoam(frame, p, surface.depth, cone), crestFoam(frame, p, max(crest, churned * 1.1), cone));
+    if (cone < 0.05) surface.foam = max(surface.foam, splashFoam(frame, here));
+    surface.roughness = lerp(surface.roughness, 0.7, surface.foam * 0.8);
+    surface.occlusion = 1.0;
+    surface.water = true;
+}
+
+float3 throughStream(Frame* frame, float3 bed, float2 bottom, float depth, float path) {
+    float2 q = bottom * 2.6;
+    float2 bends = float2(valueNoise(q + frame->time * 0.9), valueNoise(q + 17.0 - frame->time * 0.8));
+    float net = 1.0 - abs(valueNoise(q * 1.7 + bends * 1.6) * 2.0 - 1.0);
+    bed *= 0.62 * (0.8 + 0.9 * pow(net, 6.0) * smoothstep(0.03, 0.2, depth) * (1.0 - 0.85 * frame->snow));
+    float3 kept = exp(-float3(1.0, 0.72, 1.25) * (path + depth));
+    return bed * kept + float3(0.017, 0.021, 0.011) * (1.0 - exp(-path * 1.6));
+}
+
+float streamRush(float2 q) {
+    return smoothstep(0.42, 0.72, valueNoise(float2(q.x * 0.23 + 4.0, q.y * 0.085)) * 0.7 + valueNoise(q * float2(0.6, 0.27) + 31.0) * 0.3);
+}
+
+float streamHeight(Frame* frame, float2 q, float rush, float3 kept) {
+    float t = frame->time;
+    float bent = q.x + 0.35 * valueNoise(q * 0.7 + float2(0.0, -t * 0.25));
+    float height = (valueNoise(float2(bent * 1.3, q.y * 0.55 - t * 0.38)) - 0.5) * 0.034 * kept.x;
+    height += (valueNoise(float2(bent * 3.4 + 8.0, q.y * 1.5 - t * 1.05)) - 0.5) * lerp(0.0075, 0.021, rush) * kept.y;
+    height += (valueNoise(float2(bent * 4.1 - q.y * 1.3, q.y * 3.9 + 5.0 - t * 0.7)) - 0.5) * lerp(0.0024, 0.013, rush) * kept.y;
+    height += (valueNoise(float2(bent * 11.0, q.y * 6.5 - t * 4.2)) - 0.5) * lerp(0.0007, 0.0046, rush) * kept.z;
+    height += (valueNoise(float2(bent * 23.0 + 3.0, q.y * 17.0 - t * 9.5)) - 0.5) * lerp(0.0001, 0.0015, rush) * kept.z;
+    return height;
+}
+
+void shadeStream(Frame* frame, inout Surface surface, float2 q, float3 side, float3 along, float cone, float3 direction) {
+    static const float APART = 0.02;
+    float2 p = surface.place.xz;
+    float2 here = surface.position.xz;
+    float rush = streamRush(q);
+    float3 kept = saturate(1.6 - cone * float3(1.5, 5.0, 22.0));
+    float level = streamHeight(frame, q, rush, kept);
+    float2 tilt = float2(streamHeight(frame, q + float2(APART, 0.0), rush, kept), streamHeight(frame, q + float2(0.0, APART), rush, kept)) - level;
+    float3 rise = (normalize(side) * tilt.x + normalize(along) * tilt.y) / APART;
+    float2 slope = rise.xz;
+    if (frame->rain > 0.0 && cone < 0.05) slope += rainRings(frame, p);
+    if (cone < 0.05) slope += splashRings(frame, here);
+    surface.normal = surface.smooth;
+    surface.shading = normalize(surface.smooth + float3(-slope.x, 0.0, -slope.y));
+    if (dot(surface.shading, direction) > -0.02) surface.shading = normalize(surface.shading - direction * (dot(surface.shading, direction) + 0.02));
+    float lost = dot(1.0 - kept, float3(0.03, 0.05, 0.06)) * lerp(0.5, 1.4, rush);
+    surface.roughness = 0.025 + lost + frame->rain * 0.05;
+    surface.depth = 0.5;
+    surface.albedo = float3(0.017, 0.021, 0.011);
+    float2 drift = float2(q.x, q.y - frame->time * 0.8);
+    float2 torn = drift + 0.09 * float2(valueNoise(drift * 5.0), valueNoise(drift * 5.0 + 17.0)) + 0.03 * float2(valueNoise(drift * 19.0 + 3.0), valueNoise(drift * 19.0 + 29.0));
+    float lace = bubbles(torn * 21.0) * 0.4 + bubbles(torn * 47.0 + 7.0) * 0.6;
+    lace *= smoothstep(0.3, 0.75, valueNoise(torn * float2(6.0, 2.2) + 11.0));
+    float streaks = valueNoise(float2(q.x * 5.0, drift.y * 0.9)) * valueNoise(float2(q.x * 1.7 + 9.0, drift.y * 0.35 + 3.0));
+    surface.foam = smoothstep(0.5, 0.78, rush * 0.42 + streaks * 0.62) * lerp(0.5, lace, saturate(1.5 - cone * 12.0)) * 0.55;
     if (cone < 0.05) surface.foam = max(surface.foam, splashFoam(frame, here));
     surface.roughness = lerp(surface.roughness, 0.7, surface.foam * 0.8);
     surface.occlusion = 1.0;

@@ -7,10 +7,14 @@ bool passesGlass(Frame* frame, Corner corner) {
     return hash31(direction * 1511.0 + float(frame->index % 61) * 7.31) < SEEN;
 }
 
-bool passesThin(Frame* frame, Corner corner, uint id, out bool thin) {
+Material materialOf(Frame* frame, uint id) {
     RasterHead* head = frame->raster;
     Cluster cluster = head->clusters[head->visible[(id - 1) >> 7].cluster];
-    Material material = frame->materials[frame->geometries[cluster.geometry & CLUSTER_GEOMETRY].material];
+    return frame->materials[frame->geometries[cluster.geometry & CLUSTER_GEOMETRY].material];
+}
+
+bool passesThin(Frame* frame, Corner corner, uint id, out bool thin) {
+    Material material = materialOf(frame, id);
     bool pane = finished(material.finish, FINISH_PANE);
     bool flame = finished(material.finish, FINISH_FLAME);
     thin = pane || flame;
@@ -19,6 +23,7 @@ bool passesThin(Frame* frame, Corner corner, uint id, out bool thin) {
     float noise = hash31(direction * 1511.0 + float(frame->index % 61) * 7.31);
     return pane ? noise < material.verge : flameHeat(frame, corner.uv) * 1.6 > noise;
 }
+#include "ruts.slang"
 
 [shader("fragment")]
 uint main(Corner corner, uint id: SV_PrimitiveID): SV_Target {
@@ -27,11 +32,16 @@ uint main(Corner corner, uint id: SV_PrimitiveID): SV_Target {
         bool thin = false;
         if (INTERIOR && !passesThin(frame, corner, id, thin)) discard;
         if (thin) return id;
-        if (corner.albedo == 0xffffffff) {
-            if (!passesGlass(frame, corner)) discard;
+        float2 ndc = (corner.position.xy + frame->jitter) / float2(frame->size) * 2.0 - 1.0;
+        if (corner.albedo == NO_TEXTURE) {
+            if ((materialOf(frame, id).flags & FLAG_GRASS) == 0) {
+                if (!passesGlass(frame, corner)) discard;
+                return id;
+            }
+            float3 ray = frame->axis + frame->right * (ndc.x * frame->tanX) - frame->up * (ndc.y * frame->tanY);
+            if (rutted(frame, frame->eye + ray / corner.position.w, 0.0)) discard;
             return id;
         }
-        float2 ndc = (corner.position.xy + frame->jitter) / float2(frame->size) * 2.0 - 1.0;
         float distance = length(float3(ndc * float2(frame->tanX, frame->tanY), 1.0)) / corner.position.w;
         float footprint = distance * 2.0 * frame->tanY / float(frame->size.y);
         float lod = clamp(log2(footprint * 1600.0), 0.0, 5.0);

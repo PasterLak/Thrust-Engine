@@ -88,6 +88,9 @@ impl Renderer {
     pub fn show_overlay(&mut self, gpu: &mut Gpu, canvas: Option<&Canvas>) -> Result<()> {
         self.overlay_visible = canvas.is_some();
         let Some(canvas) = canvas else { return Ok(()) };
+        self.overlay_corner = canvas.corner.unwrap_or_else(|| {
+            std::array::from_fn(|axis| self.output[axis].saturating_sub(canvas.size[axis]) / 2)
+        });
         let bytes = bytemuck::cast_slice(canvas.pixels());
         let (buffers, _) = match self.overlay {
             Some(overlay) if overlay.1 == canvas.size => overlay,

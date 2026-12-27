@@ -12,6 +12,7 @@ struct Crossing {
     float3 metal;
     float roughness;
     float eta;
+    float film;
     bool thin;
 };
 
@@ -46,6 +47,7 @@ Crossing crossingAt(Frame* frame, Hit hit, float3 origin, float3 direction) {
     if (dot(crossing.shading, direction) > -0.01) crossing.shading = crossing.normal;
     crossing.eta = crossing.thin ? 1.0 / PANE_INDEX : entering ? 1.0 / material.ior : material.ior;
     crossing.roughness = material.roughness;
+    crossing.film = crossing.thin ? material.coat * 0.3 : 0.0;
     float3 color = material.color;
     if (material.albedo != NO_TEXTURE) {
         float2 uv = triangle.a.uv * weights.x + triangle.b.uv * weights.y + triangle.c.uv * weights.z;
@@ -75,7 +77,7 @@ float glassMirror(Crossing crossing, float3 direction, float3 facet) {
     float across = (crossing.eta * c - t) / (crossing.eta * c + t);
     float along = (crossing.eta * t - c) / (crossing.eta * t + c);
     float share = 0.5 * (across * across + along * along);
-    return crossing.thin ? 2.0 * share / (1.0 + share) : share;
+    return crossing.thin ? lerp(2.0 * share / (1.0 + share), 1.0, crossing.film) : share;
 }
 
 float3 mirrorAt(Crossing crossing, float3 direction, float3 facet, out float3 origin) {

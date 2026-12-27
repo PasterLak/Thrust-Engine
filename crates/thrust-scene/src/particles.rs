@@ -6,6 +6,7 @@ pub enum ParticleShape {
     Soft,
     Streak,
     Chip,
+    Puff,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Default)]

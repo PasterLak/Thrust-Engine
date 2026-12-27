@@ -72,6 +72,7 @@ pub struct Canvas {
     fonts: Vec<Font>,
     pub face: usize,
     pub size: [u32; 2],
+    pub corner: Option<[u32; 2]>,
     pixels: Vec<u32>,
     rows: [usize; 2],
     letters: Letters,
@@ -96,6 +97,7 @@ impl Canvas {
             fonts: Vec::new(),
             face: 0,
             size,
+            corner: None,
             pixels: vec![0; size[0] as usize * size[1] as usize],
             rows: [0, size[1] as usize],
             letters: Letters::default(),
@@ -119,6 +121,16 @@ impl Canvas {
         for row in y..y + height {
             for column in x..x + width {
                 self.blend(column, row, color, f32::from(color[3]) / 255.0);
+            }
+        }
+    }
+
+    pub fn paint(&mut self, [x, y, width, height]: [u32; 4], color: impl Fn(u32, u32) -> [u8; 4]) {
+        let right = (x + width).min(self.size[0]);
+        for row in y..(y + height).min(self.size[1]) {
+            for column in x..right {
+                let index = row as usize * self.size[0] as usize + column as usize;
+                self.pixels[index] = u32::from_le_bytes(color(column - x, row - y));
             }
         }
     }

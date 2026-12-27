@@ -253,6 +253,13 @@ pub enum Motion {
         finest: bool,
         coarsest: bool,
     },
+    Grove {
+        size: f32,
+        range: f32,
+        finest: bool,
+        coarsest: bool,
+        leaves: bool,
+    },
     Circle {
         radius: f32,
         speed: f32,
@@ -293,6 +300,16 @@ impl Motion {
                 finest,
                 coarsest,
             } => (4, [size, range, f32::from(finest), f32::from(coarsest)]),
+            Self::Grove {
+                size,
+                range,
+                finest,
+                coarsest,
+                leaves,
+            } => {
+                let level = f32::from(finest) + 2.0 * f32::from(coarsest);
+                (11, [size, range, level, f32::from(leaves)])
+            }
             Self::Circle {
                 radius,
                 speed,

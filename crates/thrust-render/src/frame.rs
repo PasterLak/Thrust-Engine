@@ -158,6 +158,8 @@ pub(crate) struct FrameData {
     pub globes: u64,
     pub soil: u64,
     pub dresses: u64,
+    pub overlay_corner: [u32; 2],
+    pub overlay_spare: [u32; 2],
     pub watchers: [[f32; 4]; 3],
     pub pane: u32,
     pub parallel: u32,

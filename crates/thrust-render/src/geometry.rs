@@ -12,6 +12,7 @@ pub(crate) struct Geometry {
     pub deforms: Vec<DeformRecord>,
     pub flexible: Vec<(usize, BlasId)>,
     pub parts: Vec<Vec<BlasGeometry>>,
+    pub twins: Vec<Option<usize>>,
     pub clusters: ClusterList,
 }
 
@@ -20,6 +21,17 @@ pub(crate) fn no_shape() -> Error {
 }
 
 impl Geometry {
+    pub fn borrow(&mut self, source: usize, mesh: &SceneMesh) {
+        for (order, (material, _)) in mesh.parts.iter().enumerate() {
+            let record = GeometryRecord {
+                material: *material as u32,
+                ..self.records[source + order]
+            };
+            self.records.push(record);
+        }
+        self.parts.push(Vec::new());
+    }
+
     pub fn upload(
         &mut self,
         gpu: &mut Gpu,
@@ -137,20 +149,16 @@ impl Geometry {
             .collect();
         let mut fixed = gpu.create_blas_batch(&parts)?.into_iter();
         let mut dynamic = dynamic.into_iter();
-        meshes
-            .iter()
-            .enumerate()
-            .map(|(index, mesh)| {
-                if skinned(index) {
-                    return Ok(None);
-                }
-                let shape = if mesh.flexible {
-                    dynamic.next()
-                } else {
-                    fixed.next()
-                };
-                shape.ok_or_else(no_shape).map(Some)
-            })
-            .collect()
+        let mut shapes: Vec<Option<BlasId>> = Vec::with_capacity(meshes.len());
+        for (index, mesh) in meshes.iter().enumerate() {
+            let shape = match self.twins[index] {
+                _ if skinned(index) => None,
+                Some(twin) => shapes[twin],
+                None if mesh.flexible => Some(dynamic.next().ok_or_else(no_shape)?),
+                None => Some(fixed.next().ok_or_else(no_shape)?),
+            };
+            shapes.push(shape);
+        }
+        Ok(shapes)
     }
 }

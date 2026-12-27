@@ -1,7 +1,11 @@
-use crate::Mesh;
 #[cfg(target_family = "wasm")]
 use crate::without_meshopt as meshopt;
+use crate::{Mesh, decode_normal};
+use std::collections::HashMap;
 use thrust_core::Random;
+
+const NORMAL_WEIGHT: f32 = 0.5;
+const LEAST: usize = 32;
 
 pub(crate) fn compact(mesh: &Mesh, indices: &[u32]) -> Mesh {
     compact_from(mesh, indices).0
@@ -33,6 +37,63 @@ pub fn simplify_surface(mesh: &Mesh, error: f32) -> Mesh {
 pub(crate) fn simplify(mesh: &Mesh, ratio: f32) -> Mesh {
     let target = (mesh.triangle_count() as f32 * ratio) as usize * 3;
     reduce(mesh, target, 0.05, meshopt::SimplifyOptions::Prune)
+}
+
+fn welded(mesh: &Mesh) -> Mesh {
+    let mut slots = HashMap::with_capacity(mesh.vertices.len());
+    let mut remap = Vec::with_capacity(mesh.vertices.len());
+    let mut vertices = Vec::new();
+    for vertex in &mesh.vertices {
+        let round = |value: f32, scale: f32| (value * scale).round() as i32;
+        let normal = decode_normal(vertex.normal).map(|value| round(value, 200.0));
+        let place = vertex.position.map(|value| round(value, 1e5));
+        let uv = vertex.uv.map(|value| round(value, 1e4));
+        remap.push(*slots.entry((place, normal, uv)).or_insert_with(|| {
+            vertices.push(*vertex);
+            vertices.len() as u32 - 1
+        }));
+    }
+    let mut indices = Vec::with_capacity(mesh.indices.len());
+    for corners in mesh.indices.as_chunks::<3>().0 {
+        let [a, b, c] = corners.map(|corner| remap[corner as usize]);
+        if a != b && b != c && c != a {
+            indices.extend([a, b, c]);
+        }
+    }
+    Mesh { vertices, indices }
+}
+
+pub(crate) fn simplify_smooth(mesh: &Mesh, ratio: f32) -> Mesh {
+    if mesh.triangle_count() < LEAST {
+        return mesh.clone();
+    }
+    let target = (mesh.triangle_count() as f32 * ratio) as usize * 3;
+    let mesh = welded(mesh);
+    let Ok(positions) = meshopt::VertexDataAdapter::new(
+        bytemuck::cast_slice(&mesh.vertices),
+        size_of::<crate::Vertex>(),
+        0,
+    ) else {
+        return mesh;
+    };
+    let normals: Vec<f32> = mesh
+        .vertices
+        .iter()
+        .flat_map(|vertex| decode_normal(vertex.normal))
+        .collect();
+    let indices = meshopt::simplify_with_attributes_and_locks(
+        &mesh.indices,
+        &positions,
+        &normals,
+        &[NORMAL_WEIGHT; 3],
+        size_of::<[f32; 3]>(),
+        &vec![false; mesh.vertices.len()],
+        target,
+        0.03,
+        meshopt::SimplifyOptions::Prune,
+        None,
+    );
+    compact(&mesh, &indices)
 }
 
 fn reduce(mesh: &Mesh, target: usize, error: f32, options: meshopt::SimplifyOptions) -> Mesh {
@@ -148,6 +209,37 @@ mod tests {
             mesh.quad(corners, [[0.0; 2]; 4], [0.0, 0.0, 1.0]);
         }
         mesh
+    }
+
+    #[test]
+    fn smooth_reduction_keeps_the_shading_of_a_crease() {
+        let mut mesh = Mesh::default();
+        for row in 0..64 {
+            for column in 0..64 {
+                let [x, z] = [column, row].map(|value| value as f32 / 64.0);
+                let step = 1.0 / 64.0;
+                let normal = if column < 32 {
+                    [0.0, 1.0, 0.0]
+                } else {
+                    [0.6, 0.8, 0.0]
+                };
+                let corners = [
+                    [x, 0.0, z],
+                    [x, 0.0, z + step],
+                    [x + step, 0.0, z + step],
+                    [x + step, 0.0, z],
+                ];
+                mesh.quad(corners, [[0.0; 2]; 4], normal);
+            }
+        }
+        let reduced = simplify_smooth(&mesh, 0.02);
+        assert!(reduced.triangle_count() < mesh.triangle_count() / 20);
+        for corners in reduced.indices.as_chunks::<3>().0 {
+            let normals = corners.map(|corner| decode_normal(reduced.vertices[corner as usize].normal));
+            for [x, _, _] in normals {
+                assert!((x - normals[0][0]).abs() < 0.05);
+            }
+        }
     }
 
     #[test]

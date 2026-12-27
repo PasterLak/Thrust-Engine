@@ -1,6 +1,8 @@
 #include "expansion.slang"
 #include "floating.slang"
 
+static const uint GROVE = 11;
+
 void brush(Frame* frame, InstanceRecord record, float time, bool earlier, inout float4 rows[3]) {
     static const float TREE = 0.03;
     static const float BUSH = 0.08;
@@ -51,6 +53,11 @@ void pose(Frame* frame, InstanceRecord record, float time, bool earlier, out flo
         rows[0].y += strength * (heading.x * push - heading.y * cross);
         rows[2].y += strength * (heading.y * push + heading.x * cross);
         if (record.motion.y <= 0.0 && frame->tracks != nullptr) brush(frame, record, time, earlier, rows);
+    } else if (record.kind == GROVE) {
+        float push = gust(frame, origin.xz + frame->anchor.xz + seed * 3.0, time) + wind * 0.2 * sin(time * (1.1 + seed) + seed * 40.0);
+        float strength = 0.012 * length(float3(rows[0].y, rows[1].y, rows[2].y));
+        rows[0].y += strength * heading.x * push;
+        rows[2].y += strength * heading.y * push;
     } else if (record.kind == 2) {
         float roll = record.motion.x * sin(time * 1.1 + seed * 20.0) * (0.4 + wind);
         float pitch = record.motion.x * 0.5 * sin(time * 0.83 + seed * 31.0) * (0.4 + wind);
@@ -86,6 +93,7 @@ void pose(Frame* frame, InstanceRecord record, float time, bool earlier, out flo
 }
 
 bool outOfSeason(Frame* frame, InstanceRecord record) {
+    if (record.kind == GROVE) return record.motion.w > 0.0 && frame->snow > 0.2 + 0.5 * hash21(rooted(float2(record.rows[0].w, record.rows[2].w)));
     if (record.kind == 7) return frame->snow < 0.06;
     if (record.kind == 8) return frame->autumn <= record.motion.x || frame->snow > 0.35;
     if (record.kind != 1) return false;
@@ -120,15 +128,22 @@ float gapTo(Frame* frame, float2 center, float size) {
 bool detailVisible(Frame* frame, InstanceRecord record) {
     float size = record.motion.x;
     float range = record.motion.y;
-    float2 center = float2(record.rows[0].w, record.rows[2].w);
-    float2 parent = (floor((center - frame->home.xz) / (size * 2.0)) + 0.5) * size * 2.0 + frame->home.xz;
-    bool refined = record.motion.z == 0.0 && gapTo(frame, center, size) < range * size;
-    bool reached = record.motion.w != 0.0 || gapTo(frame, parent, size * 2.0) < range * size * 2.0;
+    float2 home = frame->home.xz;
+    float2 spot = float2(record.rows[0].w, record.rows[2].w) - home;
+    float2 center = (floor(spot / size) + 0.5) * size + home;
+    float2 parent = (floor(spot / (size * 2.0)) + 0.5) * size * 2.0 + home;
+    bool grove = record.kind == GROVE;
+    bool finest = grove ? (uint(record.motion.z) & 1) != 0 : record.motion.z != 0.0;
+    bool coarsest = grove ? (uint(record.motion.z) & 2) != 0 : record.motion.w != 0.0;
+    bool refined = !finest && gapTo(frame, center, size) < range * size;
+    bool reached = coarsest || gapTo(frame, parent, size * 2.0) < range * size * 2.0;
     return reached && !refined;
 }
 
 void park(inout AnimatedInstance output, uint index) {
-    if (!PARK_HIDDEN || (output.packed >> 24) != 0) return;
+    if ((output.packed >> 24) != 0) return;
+    output.blas = uint2(0);
+    if (!PARK_HIDDEN) return;
     output.packed |= 0x80000000;
     output.rows[0] = float4(0.01, 0.0, 0.0, float(index & 127));
     output.rows[1] = float4(0.0, 0.01, 0.0, -900.0);
@@ -250,7 +265,7 @@ void animate(Frame* frame, uint3 id) {
     }
     if ((frame->features & USE_DIRECT) != 0 && frame->reset == 0 && staysUnseen(frame, record)) return;
     pose(frame, record, frame->time, false, output.rows);
-    bool hidden = outOfSeason(frame, record) || record.kind == 4 && !detailVisible(frame, record);
+    bool hidden = outOfSeason(frame, record) || (record.kind == 4 || record.kind == GROVE) && !detailVisible(frame, record);
     output.packed = hidden ? record.packed & 0xffffff : record.packed;
     output.flags = 1u << 24;
     output.blas = record.blas;

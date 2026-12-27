@@ -1,4 +1,5 @@
 #include "clusters.slang"
+#include "ruts.slang"
 
 void draw(RasterHead* head, ClusterRef item, uint phase, bool cutout) {
     uint list = uint(cutout);
@@ -40,5 +41,10 @@ void main(uint3 id: SV_DispatchThreadID) {
     } else if (behindPyramid(frame, frame->viewProjection, center, radius)) {
         return;
     }
-    draw(head, item, phase, (cluster.geometry & CLUSTER_CUTOUT) != 0);
+    bool cutout = (cluster.geometry & CLUSTER_CUTOUT) != 0;
+    if (!cutout && frame->decalNodeCount > 0) {
+        uint material = frame->geometries[cluster.geometry & CLUSTER_GEOMETRY].material;
+        cutout = (frame->materials[material].flags & FLAG_GRASS) != 0 && rutted(frame, center, radius);
+    }
+    draw(head, item, phase, cutout);
 }

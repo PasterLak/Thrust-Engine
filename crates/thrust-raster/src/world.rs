@@ -104,9 +104,9 @@ fn chosen(record: &Record, eye: Vec3, anchor: Vec2) -> bool {
     };
     let (x, z) = (record.rows[0][3] + anchor.x, record.rows[2][3] + anchor.y);
     let wide = size * 2.0;
-    let refined = !finest && gap(x, z, size) < range * size;
-    let center = |value: f32| ((value / wide).floor() + 0.5) * wide;
-    let reached = coarsest || gap(center(x), center(z), wide) < range * wide;
+    let center = |value: f32, size: f32| ((value / size).floor() + 0.5) * size;
+    let refined = !finest && gap(center(x, size), center(z, size), size) < range * size;
+    let reached = coarsest || gap(center(x, wide), center(z, wide), wide) < range * wide;
     reached && !refined
 }
 
@@ -156,6 +156,10 @@ impl<B: Backend> World<B> {
             (_, Motion::Detail { .. }) => {
                 state |= CHOOSES;
                 [motion[0], motion[1], motion[2] + motion[3] * 2.0, 0.0]
+            }
+            (_, Motion::Grove { .. }) => {
+                state |= CHOOSES;
+                [motion[0], motion[1], motion[2], 0.0]
             }
             (
                 _,

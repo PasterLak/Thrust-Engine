@@ -35,11 +35,18 @@ pub struct Sky {
 impl Environment {
     pub fn sky(&self) -> Sky {
         let angle = (self.hour - 6.0) / 24.0 * std::f32::consts::TAU;
-        let sun = self
-            .sun
-            .unwrap_or_else(|| Vec3::new(angle.cos(), angle.sin() * 0.82, angle.sin() * 0.42 + 0.22))
-            .normalize();
+        let sun = self.sun.unwrap_or_else(|| self.seasonal_sun(angle)).normalize();
         self.sky_toward(sun)
+    }
+
+    fn seasonal_sun(&self, angle: f32) -> Vec3 {
+        let (high, east) = angle.sin_cos();
+        let summer = Vec3::new(east, high * 0.82, high * 0.42 + 0.22).normalize();
+        let october = Vec3::new(east * 0.978, high * 0.619 - 0.161, high * 0.757 + 0.132);
+        let december = Vec3::new(east * 0.918, high * 0.581 - 0.307, high * 0.71 + 0.251);
+        summer
+            .lerp(october, self.autumn.clamp(0.0, 1.0))
+            .lerp(december, self.snow.clamp(0.0, 1.0))
     }
 
     pub fn sky_toward(&self, sun: Vec3) -> Sky {
@@ -97,6 +104,23 @@ fn transmittance(direction: Vec3) -> Vec3 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_winter_sun_is_low_and_the_day_is_short() {
+        let sun = |hour, autumn, snow| {
+            let environment = Environment {
+                hour,
+                autumn,
+                snow,
+                ..Environment::default()
+            };
+            environment.sky().sun.y.asin().to_degrees()
+        };
+        assert!(sun(12.0, 0.0, 0.0) > 50.0);
+        assert!((25.0..30.0).contains(&sun(12.0, 1.0, 0.0)));
+        assert!((14.0..18.0).contains(&sun(12.0, 0.0, 1.0)));
+        assert!(sun(7.5, 0.0, 1.0) < 0.0 && sun(8.6, 0.0, 1.0) > 0.0 && sun(16.5, 0.0, 1.0) < 0.0);
+    }
 
     #[test]
     fn noon_is_bright_and_sunset_is_red() {

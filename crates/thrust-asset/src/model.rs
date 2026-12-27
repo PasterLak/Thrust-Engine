@@ -1,7 +1,7 @@
 use crate::AssetStore;
 use crate::mesh::{Mesh, Vertex, encode_normal};
 use crate::needles::draw_needles;
-use crate::simplify::{simplify, thin_foliage};
+use crate::simplify::{simplify, simplify_smooth, thin_foliage};
 use crate::texture::alpha_path;
 use std::fs;
 use std::path::Path;
@@ -14,6 +14,7 @@ const COOK: &str = "placed";
 pub enum Detail {
     Full,
     Simplified(f32),
+    Smooth(f32),
     Tree { wood: f32, leaves: f32, growth: f32 },
     Conifer { wood: f32, needles: f32, growth: f32 },
 }
@@ -113,6 +114,7 @@ fn cook(path: &Path, detail: Detail) -> Result<Vec<u8>> {
             let mesh = match detail {
                 Detail::Full => mesh,
                 Detail::Simplified(ratio) => simplify(&mesh, ratio),
+                Detail::Smooth(ratio) => simplify_smooth(&mesh, ratio),
                 Detail::Tree { leaves, growth, .. } if cutout => thin_foliage(&mesh, leaves, growth),
                 Detail::Tree { wood, .. } => simplify(&mesh, wood),
                 Detail::Conifer { needles, growth, .. } if twig => {

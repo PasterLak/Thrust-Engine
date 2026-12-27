@@ -63,6 +63,8 @@ impl Renderer {
                 Some(dresses) => dresses.address(gpu)?,
                 None => 0,
             },
+            overlay_corner: self.overlay_corner,
+            overlay_spare: [0; 2],
             watchers: self.watchers,
             pane: camera.pane,
             ripples: [NO_RIPPLES; 2],

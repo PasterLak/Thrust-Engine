@@ -9,6 +9,7 @@ Sparks, debris, magic, dust and tracers in large numbers, simulated and drawn on
 - The pool is a ring. The CPU knows the place of every burst, so there is no counter to read back. When the ring is full the oldest particles are replaced. When the last one has died the ring starts over and all passes stop.
 - Impact is found with a short ray through the scene, so particles hit moving and added meshes too: `Pass`, `Vanish`, `Stick`, `Bounce(share of speed kept)`.
 - Particles with opacity take sun, sky and lamps where they are, refreshed every fourth frame. Glow is added on top and needs no light.
+- `ParticleShape::Puff` is a soft cloud for tyre smoke and dust: noise eats it away from the rim as it ages. Puffs are not sorted, so keep their opacity low.
 - They are drawn by a vertex shader over the composed picture at internal resolution, before upscaling. Covered pixels tell the temporal filter to forget their history, so there are no trails.
 
 ## Extras

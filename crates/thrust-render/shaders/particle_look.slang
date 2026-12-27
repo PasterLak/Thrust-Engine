@@ -5,7 +5,8 @@
 static const uint SHAPE_SOFT = 0;
 static const uint SHAPE_STREAK = 1;
 static const uint SHAPE_CHIP = 2;
-static const uint SHAPE_TRAIL = 3;
+static const uint SHAPE_PUFF = 3;
+static const uint SHAPE_TRAIL = 4;
 static const uint PARTICLES_TRACED = 1;
 static const uint PARTICLES_SHADE = 2;
 static const uint PARTICLES_LIGHT = 4;

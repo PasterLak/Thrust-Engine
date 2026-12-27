@@ -3,21 +3,24 @@
 #include "surface.slang"
 
 static const uint MOST_DECALS = 8;
-static const uint UNPAINTED = FLAG_GRASS | FLAG_FOLIAGE | FLAG_SEA | FLAG_WINDOW | FLAG_LAMP | FLAG_GLASS | FLAG_DRIP;
+static const uint UNPAINTED = FLAG_FOLIAGE | FLAG_SEA | FLAG_WINDOW | FLAG_LAMP | FLAG_GLASS | FLAG_DRIP;
 
 void applyDecal(Frame* frame, Decal decal, inout Surface surface, float cone, bool detailed) {
     float4 place = float4(surface.position, 1.0);
     float3 local = float3(dot(decal.rows[0], place), dot(decal.rows[1], place), dot(decal.rows[2], place));
     if (any(abs(local) > 0.5)) return;
-    float3 axis = decodeVertexNormal(decal.axis);
-    float facing = smoothstep(0.15, 0.4, abs(dot(surface.normal, axis)));
-    if (facing <= 0.0) return;
     Material material = frame->materials[decal.material];
+    bool blade = has(surface.flags, FLAG_GRASS);
+    if (blade && material.verge <= 0.0) return;
+    float3 axis = decodeVertexNormal(decal.axis);
+    float facing = blade ? material.verge : smoothstep(0.15, 0.4, abs(dot(surface.normal, axis)));
+    if (facing <= 0.0) return;
     float2 uv = float2(local.x + 0.5, 0.5 - local.y);
     float lod = clamp(10.0 + log2(max(cone * length(decal.rows[0].xyz), 1e-7)), 0.0, 9.0);
     float4 paint = material.albedo != NO_TEXTURE ? sampleMap(material.albedo, uv, lod) : float4(1.0);
     float cover = paint.a * decal.opacity * facing * (1.0 - surface.snow);
     if (cover <= 0.0) return;
+    if (blade) surface.shading = normalize(lerp(surface.shading, axis, cover));
     surface.albedo = lerp(surface.albedo, paint.rgb * material.color, cover);
     surface.emission = lerp(surface.emission, paint.rgb * material.color * material.emissive, cover);
     float roughness = material.roughness;
@@ -38,12 +41,13 @@ void applyDecal(Frame* frame, Decal decal, inout Surface surface, float cone, bo
         up = normalize(up - surface.shading * dot(up, surface.shading));
         float3 bent = normalize(side * xy.x + up * xy.y + surface.shading * sqrt(saturate(1.0 - dot(xy, xy))));
         bent = normalize(lerp(surface.shading, bent, cover));
-        if (dot(bent, surface.normal) > 0.05) surface.shading = bent;
+        if (blade || dot(bent, surface.normal) > 0.05) surface.shading = bent;
     }
 }
 
 void applyDecals(Frame* frame, uint instance, inout Surface surface, float cone, bool detailed) {
-    if (surface.water || (surface.flags & UNPAINTED) != 0 || frame->instances[instance].kind != 0) return;
+    bool blade = has(surface.flags, FLAG_GRASS);
+    if (surface.water || (surface.flags & UNPAINTED) != 0 || !blade && frame->instances[instance].kind != 0 && frame->instances[instance].kind != 4) return;
     uint chosen[MOST_DECALS];
     uint count = 0;
     uint node = 0;

@@ -1,4 +1,4 @@
-#include "common.slang"
+#include "ruts.slang"
 
 float3 trampled(Frame* frame, float4 rows[3], Vertex vertex, out float weight) {
     Tracks* tracks = frame->tracks;
@@ -33,6 +33,8 @@ float3 trampled(Frame* frame, float4 rows[3], Vertex vertex, out float weight) {
     float shove = smoothstep(0.55, 0.15, near) * tracks->standing * 0.8;
     lean += apart / max(near, 0.02) * shove;
     weight = max(weight, shove) * kept;
+    float3 world = float3(p.x, dot(rows[1], local), p.y);
+    if (frame->decalNodeCount > 0 && tall > 0.03 + RUT_STUBBLE && rutted(frame, world, 0.0)) weight = 1.0;
     if (weight <= 0.0) return vertex.position;
     lean /= max(length(lean), 0.01);
     float3 along = float3(rows[0].x, rows[1].x, rows[2].x);

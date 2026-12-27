@@ -9,7 +9,16 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 ## Terrain detail
 - A quadtree of tiles, 64 cells each, from 32 m to 4096 m wide. All levels are built and simplified once at load.
 - Every frame `animate.slang` picks the level per tile from the eye distance and clears the instance mask of the others. The CPU does no work.
-- `Motion::Detail` carries size, range and whether the tile is the finest or coarsest level.
+- `Motion::Detail` carries size, range and whether the tile is the finest or coarsest level. An instance uses the grid cell it stands in, so houses and cars can have levels too.
+- `Motion::Grove` does the same for trees. It also sways them, and `leaves` drops them in winter.
+- A terrain material with `verge` above zero shows aerial pictures. `verge` is the half extent of the near one. The material six places later is the near picture, seven places later the far one. The `arm` slot of both pictures holds forest floor in red and bare ground in green. Grass with `verge` takes its tint from there.
+- On such terrain the forest floor is grey-brown litter with patches of moss.
+
+## Stream
+- `MaterialFlags::SEA | MaterialFlags::WET` is flowing water. `uv.x` is metres across the stream, `uv.y` metres along the flow.
+- Ripples and foam move along `uv.y`. Noise picks fast places, which are rougher and carry more foam.
+- The bed below is seen through the water and darkens with depth. There is no sea foam at the edge. Snow never lies under it: a snowed bed is drawn as dark wet stones.
+- The mesh must be `Visibility::Shadowless`, or the bed lies in its shadow.
 
 ## Cloth
 - `thrust-physics` is headless and deterministic. `Cloth` is a grid with position-based constraints, fixed substeps of 1/480 s and one attached edge. `ClothDesc::edge` points along that edge: down a pole for a flag, along a line for washing.
@@ -41,7 +50,7 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 ## Sky
 - The sky map is 1536x1536. Each frame computes 1/16 of it and averages it with earlier passes.
 - Clouds sample a tiling 64x64x64 noise stored as a 528x528 atlas (1 MB). `cloud_noise.slang` fills it on reset.
-- Low clouds vary in cover and height. Light uses four scattering orders with a forward and a backward lobe. Thin edges near the sun show iridescence, high ice clouds a 22 degree halo.
+- Low clouds vary in cover and height. Light uses four scattering orders with a forward and a backward lobe. Thin edges near the sun show iridescence, high ice clouds a 22 degree halo. Ice clouds are fine streaks along the wind, drawn whatever the cover, and rain hides them.
 
 - `Environment::rainbow` (0 to 1) shows a bow at 42 degrees and a faint one at 52 opposite the sun, laid into fog, so near things stay in front of it and water mirrors it.
 
@@ -74,7 +83,7 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - Compose stores a history weight in the alpha of `hdr`, so rings in puddles stay sharp.
 
 ## Glare
-- Irregular fine rays and a soft halo, no lens ghosts. Strength falls when the light is away from the view centre, for lamps down to 10 %.
+- Irregular fine rays and a soft halo, no lens ghosts. Strength falls when the light is away from the view centre, for lamps down to 10 %. The glare of a lamp has the color of the lamp, a little more saturated.
 - Fog picks one lamp per cell and traces its shadow.
 
 ## Wind

@@ -805,6 +805,8 @@ struct Frame {
     Globes* globes;
     SoilHead* soil;
     DressRecord* dresses;
+    uint2 overlayCorner;
+    uint2 overlaySpare;
     float4 watchers[3];
     uint pane;
     uint parallel;
@@ -1236,14 +1238,13 @@ float3 encodeWide(Frame* frame, float3 color, float room) {
 
 bool covered(Frame* frame, uint2 pixel) {
     if (frame->overlaySize.x == 0) return false;
-    uint2 corner = (frame->outputSize - frame->overlaySize) / 2;
+    uint2 corner = frame->overlayCorner;
     return all(pixel >= corner) && all(pixel - corner < frame->overlaySize);
 }
 
-float3 blendOverlay(Frame* frame, uint2 pixel, uint2 size, uint2 panelSize, float3 color) {
-    uint2 corner = (size - panelSize) / 2;
+float3 blendOverlay(Frame* frame, uint2 pixel, uint2 corner, uint2 panelSize, float3 color) {
     uint2 place = pixel - corner;
-    if (any(pixel < corner) || any(place >= panelSize)) return color * 0.6;
+    if (any(pixel < corner) || any(place >= panelSize)) return color * (frame->overlay[0] >> 24 ? 0.6 : 1.0);
     uint packed = frame->overlay[place.y * panelSize.x + place.x];
     float4 panel = float4(packed & 255, (packed >> 8) & 255, (packed >> 16) & 255, packed >> 24) / 255.0;
     return lerp(color, panel.rgb, panel.a);
@@ -1251,7 +1252,7 @@ float3 blendOverlay(Frame* frame, uint2 pixel, uint2 size, uint2 panelSize, floa
 
 float3 applyOverlay(Frame* frame, uint2 pixel, float3 color) {
     if (frame->overlaySize.x == 0) return color;
-    return blendOverlay(frame, pixel, frame->outputSize, frame->overlaySize, color);
+    return blendOverlay(frame, pixel, frame->overlayCorner, frame->overlaySize, color);
 }
 
 #endif

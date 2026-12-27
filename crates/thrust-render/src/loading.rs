@@ -16,6 +16,7 @@ use crate::skins::{Actors, Cast, skins_by_mesh};
 use crate::soil::Soil;
 use crate::streaming::TextureStreamer;
 use crate::tracks::{Lawn, Tracks, pool};
+use crate::twins::shared;
 use std::iter::repeat_n;
 use std::sync::Arc;
 use thrust_asset::{AssetStore, Mesh, Vertex};
@@ -170,7 +171,10 @@ impl Scene {
                 STAGING_BYTES[usize::from(desc.fine_textures)],
                 desc.page_megabytes,
             )?;
-            let mut geometry = Geometry::default();
+            let mut geometry = Geometry {
+                twins: shared(desc, &clusters, |mesh| skins.contains_key(&mesh)),
+                ..Geometry::default()
+            };
             geometry.clusters.sifts_glass = !gpu.caps().rays;
             let mut first_records = Vec::with_capacity(desc.meshes.len());
             for (index, (mesh, clusters)) in desc.meshes.iter().zip(&clusters).enumerate() {
@@ -181,7 +185,11 @@ impl Scene {
                 geometry
                     .clusters
                     .add(mesh, &desc.materials, clusters, first, bends);
-                geometry.upload(gpu, uploader, index, mesh, &desc.materials, clusters)?;
+                if let Some(twin) = geometry.twins[index] {
+                    geometry.borrow(first_records[twin] as usize, mesh);
+                } else {
+                    geometry.upload(gpu, uploader, index, mesh, &desc.materials, clusters)?;
+                }
             }
             drop(clusters);
             let mut cast = Cast::default();

@@ -5,7 +5,7 @@ use crate::scene::COPIES;
 use thrust_core::bytemuck::{Pod, Zeroable, bytes_of};
 use thrust_core::math::{Affine3A, Vec3, Vec4};
 use thrust_core::{Error, Random, Result};
-use thrust_scene::{Burst, Impact, ParticleExtras, ParticleKind, ParticleRoom};
+use thrust_scene::{Burst, Impact, ParticleExtras, ParticleKind, ParticleRoom, ParticleShape};
 
 pub const KINDS: usize = 32;
 const MOST_PARTICLES: usize = 1 << 17;
@@ -73,7 +73,10 @@ fn record(kind: &ParticleKind) -> KindRecord {
         Impact::Stick => 0.0,
         Impact::Bounce(share) => share.clamp(0.01, 1.0),
     };
-    let shape = kind.shape as u32 as f32;
+    let shape = match kind.shape {
+        ParticleShape::Puff => ParticleShape::Soft,
+        shape => shape,
+    } as u32 as f32;
     KindRecord {
         color: kind.color[0].extend(kind.size[0]).to_array(),
         last_color: kind.color[1].extend(kind.size[1]).to_array(),

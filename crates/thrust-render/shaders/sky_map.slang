@@ -77,8 +77,8 @@ float4 highClouds(Frame* frame, float3 direction, float time, float3 ambient) {
     float streaks = volumeNoise(frame, float3(along.x * 0.012, along.y * 0.085, 0.2)).a;
     float fibres = volumeNoise(frame, float3(along.x * 0.045, along.y * 0.42, 0.7)).a;
     float ripples = volumeNoise(frame, float3(along * 0.19, 0.9)).g;
-    float shape = streaks * 0.55 + fibres * 0.3 + ripples * 0.15;
-    float amount = smoothstep(0.5, 0.95, shape + (patches - 0.45) * 0.9) * 0.55;
+    float shape = streaks * 0.47 + fibres * 0.4 + ripples * 0.13;
+    float amount = smoothstep(0.44, 0.92, shape + (patches - 0.45) * 0.9) * 0.75;
     float mu = dot(direction, frame->lightDirection);
     float degrees = acos(clamp(mu, -1.0, 1.0)) * 180.0 / PI;
     float phase = lerp(min(lobe(mu, 0.75), 1.2), 0.08, 0.45);

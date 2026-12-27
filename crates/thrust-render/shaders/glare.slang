@@ -46,7 +46,8 @@ float3 lensFlare(Frame* frame, float2 uv, float aspect) {
             float threads = ray.x * exp(-scaled * 34.0 / ray.y) * smoothstep(0.002, 0.02, scaled) * 0.13;
             float3 halo = 0.00016 / (scaled * scaled * float3(0.9, 1.05, 1.3) + 0.0006) + 0.012 * exp(-scaled * 16.0);
             float amount = slot[2] * gaze(source - ahead, 12.0, 0.1) * smoothstep(0.3, 0.05, distance);
-            sum += float3(1.0, 0.64, 0.33) * amount * (halo * 1.8 + threads) * 0.6;
+            float3 color = frame->lights[i].color;
+            sum += pow(color / max(max(color.x, max(color.y, color.z)), 1e-4), 1.6) * amount * (halo * 1.8 + threads) * 0.6;
         }
     }
     return sum;

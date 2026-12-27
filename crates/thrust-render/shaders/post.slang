@@ -133,12 +133,13 @@ void main(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID, uint thread: S
         color += splashLight(frame, uv, direction, distance);
     }
     float2 centered = uv - 0.5;
-    if (!STUDIO && frame->view == 0) color *= 1.0 - dot(centered, centered) * 0.45;
+    if (!STUDIO && frame->view == 0) color *= 1.0 - dot(centered, centered) * (frame->pictureFilter == FILTER_PHOTO ? 0.12 : 0.45);
     if (INTERIOR) {
         if (any(frame->interior.dust > 0.0)) color += floatingDust(frame, uv, aspect);
         color *= pow(saturate(1.0 - dot(centered, centered) * 2.0 * frame->interior.vignette), 2.0);
     }
     float level = frame->exposure[0] * frame->brightness;
+    if (frame->pictureFilter == FILTER_PHOTO) level *= lerp(lerp(1.0, 0.92, frame->snow), 0.87, frame->night) * (frame->neuralSize.x > 0 ? 1.0 : 0.82);
     float shown = luminance(color) * level;
     bool night = isRich(frame) && dot(frame->moonDirection, frame->moonDirection) > 0.5;
     if (night) {

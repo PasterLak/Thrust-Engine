@@ -73,7 +73,7 @@ A draw is one mesh part with all its visible instances. Parts are sorted by prog
 - A `PIT` keeps its normals too. Seen almost along the ground, the normals of its near rim point away from the eye, and turning them around would leave a dark, jagged band.
 - Leaves keep the side they face, so those turned away from the light stay dark, and they mirror nothing. Metal mirrors the flat sky, never objects.
 - A key light from straight above needs `shadow_distance` close to what is really seen: half of it sharpens shadows as much as twice the shadow size.
-- `Renderer::show_overlay` lays a `Canvas` over the picture at output size, with or without a studio.
+- `Renderer::show_overlay` lays a `Canvas` over the picture at output size, with or without a studio. The Vulkan renderer darkens the picture around it unless its first pixel is fully clear, as in a speed display.
 
 `Quality` is a plain struct. `Quality::desktop()` and `Quality::phone()` fill it: render scale, samples, shadow size, cascades and distance, lamps per cell, normal maps, depth pass, resting shadows, roofs, effects, frame budget, texture side and texture megabytes. `Renderer::change_quality` releases the scene, so the caller loads it again.
 

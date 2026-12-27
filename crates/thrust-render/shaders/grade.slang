@@ -10,6 +10,7 @@ static const uint FILTER_FILM = 5;
 static const uint FILTER_DREAM = 6;
 static const uint FILTER_SEPIA = 7;
 static const uint FILTER_NOIR = 8;
+static const uint FILTER_PHOTO = 9;
 
 float3 saturation(float3 color, float amount) {
     return lerp(float3(luminance(color)), color, amount);
@@ -33,6 +34,18 @@ float3 splitTone(float3 color, float3 shadows, float3 lights) {
     return color * lerp(shadows, lights, smoothstep(0.1, 0.75, level));
 }
 
+float3 photograph(Frame* frame, float3 color) {
+    float day = 1.0 - frame->night;
+    float overhead = smoothstep(0.06, 0.32, frame->sunDirection.y);
+    float bend = lerp(1.0, lerp(frame->neuralSize.x > 0 ? 0.84 : 0.96, 0.95, frame->snow), day);
+    float3 balance = lerp(float3(1.0), lerp(float3(0.975, 1.0, 1.05), float3(0.94, 1.0, 1.14), frame->snow), overhead);
+    color = contrast(pow(saturate(color * balance), bend), 0.22 * day);
+    float strong = max(color.g, 0.02);
+    float leaf = smoothstep(-0.12, 0.08, (color.g - color.r) / strong) * smoothstep(0.15, 0.5, (color.g - color.b) / strong);
+    color = lerp(color, saturation(color, 0.6) * float3(1.04, 1.0, 1.0), leaf);
+    return saturation(color, 0.93);
+}
+
 float3 applyFilter(Frame* frame, float3 color, float3 soft, float2 uv, uint2 pixel) {
     uint kind = frame->pictureFilter;
     if (kind == 0) return color;
@@ -40,7 +53,9 @@ float3 applyFilter(Frame* frame, float3 color, float3 soft, float2 uv, uint2 pix
     float corner = dot(centered, centered) * 2.0;
     float grain = hash21(float2(pixel) * 0.71 + float(frame->index % 61) * 3.7) - 0.5;
     float3 result = color;
-    if (kind == FILTER_VIVID) {
+    if (kind == FILTER_PHOTO) {
+        result = photograph(frame, color);
+    } else if (kind == FILTER_VIVID) {
         result = contrast(saturation(color, 1.35), 0.45);
     } else if (kind == FILTER_WARM) {
         result = splitTone(saturation(color, 1.08), float3(1.04, 0.98, 0.92), float3(1.08, 1.01, 0.86));

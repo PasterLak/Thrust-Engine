@@ -38,7 +38,7 @@ float2 projectNow(Frame* frame, float3 position) {
 }
 
 float3 withPanel(Frame* frame, uint2 panel, uint2 pixel, float3 color) {
-    return panel.x == 0 ? color : blendOverlay(frame, pixel, frame->outputSize, panel, color);
+    return panel.x == 0 ? color : blendOverlay(frame, pixel, frame->overlayCorner, panel, color);
 }
 
 #endif

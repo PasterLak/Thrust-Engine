@@ -31,6 +31,7 @@ float4 main(Corner corner): SV_Target {
     if (gap <= 0.0) discard;
     float2 p = corner.place;
     float cover;
+    float bright = 1.0;
     if (corner.shape == SHAPE_CHIP) {
         cover = 1.0;
     } else if (corner.shape == SHAPE_TRAIL) {
@@ -39,12 +40,20 @@ float4 main(Corner corner): SV_Target {
     } else if (corner.shape == SHAPE_STREAK) {
         float across = saturate(1.0 - p.x * p.x);
         cover = across * across * saturate(1.0 - p.y * p.y) * (0.35 + 0.65 * (p.y * 0.5 + 0.5));
+    } else if (corner.shape == SHAPE_PUFF) {
+        float2 q = p * 1.7 + corner.life.x * 61.0 + corner.life.y * float2(0.5, -0.7);
+        q += (valueNoise(q * 1.3 + 7.0) - 0.5) * 0.9;
+        float billow = fbm(q, 4);
+        float body = saturate(1.0 - dot(p, p));
+        cover = smoothstep(0.0, 1.0, body * 1.1 + (billow - 0.55) * (1.9 + corner.life.y));
+        cover *= body * smoothstep(0.0, 0.6, body) * saturate(gap / corner.depth);
+        bright = 0.68 + 0.64 * fbm(q * 1.4 + 3.1, 3);
     } else {
         cover = saturate(1.0 - dot(p, p));
         cover *= cover * saturate(gap / corner.depth);
     }
     if (cover <= 0.002) discard;
-    float3 color = corner.color * cover;
+    float3 color = corner.color * cover * bright;
     float opacity = corner.opacity * cover;
     if ((frame->features & USE_VOLUME) != 0) {
         float2 uv = (corner.position.xy + frame->jitter) / float2(frame->size);
