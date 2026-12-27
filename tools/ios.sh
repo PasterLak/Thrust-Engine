@@ -38,6 +38,13 @@ run_step ios-build '^error' cargo build --release --target "$target" -p "$packag
 
 name="${program//_/-}"
 identity="${IOS_BUNDLE_PREFIX:-dev.thrust}.$name"
+if [[ "$action" == device && -n "${IOS_PROFILE:-}" ]]; then
+  rights="$LOGS/ios-rights.plist"
+  security cms -D -i "$IOS_PROFILE" >"$LOGS/ios-profile.plist" 2>/dev/null || die "cannot read $IOS_PROFILE"
+  plutil -extract Entitlements xml1 -o "$rights" "$LOGS/ios-profile.plist"
+  identity="$(/usr/libexec/PlistBuddy -c "Print :application-identifier" "$rights")"
+  identity="${identity#*.}"
+fi
 app="target/$target/release/$name.app"
 mkdir -p "$app"
 [[ -z "$files" ]] || cp -R "$files/." "$app/"
@@ -68,8 +75,25 @@ PLIST
 plutil -lint -s "$app/Info.plist"
 
 if [[ "$action" == device ]]; then
-  echo "built $app, not signed: sign it with your certificate and profile, then"
-  echo "xcrun devicectl device install app --device <name> $app"
+  if [[ -z "${IOS_PROFILE:-}" ]]; then
+    echo "built $app, not signed: set IOS_PROFILE to a development profile to sign, install and start it"
+    exit 0
+  fi
+  cp "$IOS_PROFILE" "$app/embedded.mobileprovision"
+  codesign --force --sign "${IOS_SIGNER:-Apple Development}" --entitlements "$rights" "$app" 2>/dev/null ||
+    die "codesign failed for $app"
+  [[ -n "${IOS_DEVICE:-}" ]] || die "set IOS_DEVICE to a name from: xcrun devicectl list devices"
+  run_step ios-install 'error|ERROR' xcrun devicectl device install app --device "$IOS_DEVICE" "$app"
+  log="$LOGS/ios-$name.log"
+  xcrun devicectl device process launch --console --terminate-existing --device "$IOS_DEVICE" "$identity" "$@" \
+    >"$log" 2>&1 &
+  phone=$!
+  for ((second = 0; second < seconds; second++)); do
+    kill -0 "$phone" 2>/dev/null || break
+    sleep 1
+  done
+  kill "$phone" 2>/dev/null || true
+  tail -n 30 "$log"
   exit 0
 fi
 codesign --force --sign - "$app" 2>/dev/null
