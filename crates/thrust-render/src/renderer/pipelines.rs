@@ -1,4 +1,4 @@
-use super::shaders::{COMPUTE, Shader, load, own_surfaces};
+use super::shaders::{COMPUTE, Shader, launched_path, load, own_surfaces};
 use crate::place::Place;
 use crate::scene::MaterialFlags;
 use thrust_asset::AssetStore;
@@ -73,6 +73,7 @@ pub(super) struct Pipelines {
     features: MaterialFlags,
     pub own: Option<String>,
     pub looks: usize,
+    pub launched: bool,
 }
 
 fn tested(mut constants: [u32; 6], cutout: u32) -> [u32; 6] {
@@ -211,6 +212,12 @@ impl Pipelines {
         ];
         let mut shaders = load(store, own.as_deref(), &constants)?;
         let mut codes = shaders.split_off(COMPUTE.len());
+        let launch = gpu.caps().launches.filter(|_| place != Place::Rooms);
+        let path = launch.and_then(|kind| launched_path(store, own.as_deref(), &constants, kind).ok());
+        let launched = path.is_some();
+        if let Some(path) = path {
+            shaders[Shader::Path as usize] = path;
+        }
         let sheet = codes.split_off(FLAT_CODES + 2);
         let flat = [codes.split_off(FLAT_CODES), sheet].map(|codes| FlatPipeline { codes, made: None });
         let unused = if place == Place::Rooms {
@@ -276,6 +283,7 @@ impl Pipelines {
             features,
             own,
             looks: looks.len(),
+            launched,
         })
     }
 
@@ -302,7 +310,11 @@ impl Pipelines {
             ));
         }
         let (index, code) = self.asleep.swap_remove(place);
-        self.compute[index] = gpu.create_pipelines(&[code], &self.constants)?.pop();
+        self.compute[index] = if self.launched && index == Shader::Path as usize {
+            Some(gpu.create_launch_pipeline(&code, &self.constants)?)
+        } else {
+            gpu.create_pipelines(&[code], &self.constants)?.pop()
+        };
         keep_pipelines(gpu);
         Ok(())
     }
@@ -313,6 +325,9 @@ impl Pipelines {
         mut changes: Vec<ChangedShader>,
         codes: &mut [Vec<u32>],
     ) -> Result<()> {
+        if self.launched {
+            changes.retain(|change| change.index != Shader::Path as usize);
+        }
         for (index, code) in &mut self.asleep {
             if let Some(place) = changes.iter().position(|change| change.index == *index) {
                 *code = changes.swap_remove(place).code;

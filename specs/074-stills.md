@@ -25,6 +25,7 @@ Pictures and film frames where quality matters and time does not, from the same 
 - Two runs with `first_sample` 0 and N over N samples each average to one picture of 2 N samples. That splits long work over turns or machines.
 - `Renderer::develop` takes linear light and gives the finished picture. A program joins runs or cleans the light in between.
 - `save_hdr` and `save_pfm` keep linear light. The engine holds no external denoiser. The example starts Open Image Denoise from Intel when `--denoiser` names its program.
+- Cards that can sort rays by material do so (078).
 - The fine texture path is compiled only into the path shader, the other shaders do not change.
 
 ## Limits

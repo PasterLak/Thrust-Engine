@@ -2,6 +2,7 @@ use crate::extras::Extras;
 use crate::failed;
 use crate::features::{PresentSupport, has_extension, has_mesh_shaders, has_ray_query};
 use crate::host::{DeviceHost, handle, loader, pointer};
+use crate::launch::{Launch, LaunchFeatures, LaunchKind};
 use crate::selection::{has_pages, named_device, select_device};
 use ash::{ext, khr, nv, vk};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
@@ -36,6 +37,7 @@ pub(crate) struct Context {
     pub scratch_alignment: u64,
     pub max_anisotropy: f32,
     pub rays: bool,
+    pub launch: Option<Launch>,
     pub pages: bool,
     pub timestamp_period: f32,
     #[cfg(all(feature = "dlss", windows))]
@@ -126,6 +128,11 @@ impl Context {
             None => select_device(&instance, &surface_loader, surface)?,
         };
         let rays = wish.rays && has_ray_query(&instance, physical)?;
+        let launch = if rays {
+            LaunchKind::find(&instance, physical, wish.launches)?
+        } else {
+            None
+        };
         let meshes = wish.meshes && has_mesh_shaders(&instance, physical)?;
         let pages = has_pages(&instance, physical, family);
         extras.examine(&instance, physical, vendor_extensions(&instance, physical)?)?;
@@ -140,6 +147,7 @@ impl Context {
             support,
             prioritized: false,
             rays,
+            launch,
             meshes,
             pages,
             extras: &extras,
@@ -172,6 +180,7 @@ impl Context {
             timestamp_period: base.limits.timestamp_period,
             pages,
             rays,
+            launch: launch.map(|kind| Launch::new(&instance, &device, physical, kind)),
             max_anisotropy: base.limits.max_sampler_anisotropy,
             scratch_alignment: u64::from(
                 accel_properties.min_acceleration_structure_scratch_offset_alignment,
@@ -197,11 +206,9 @@ impl Context {
     pub fn shader_stages(&self) -> vk::ShaderStageFlags {
         let always =
             vk::ShaderStageFlags::COMPUTE | vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT;
-        if self.mesh.is_some() {
-            always | vk::ShaderStageFlags::MESH_EXT
-        } else {
-            always
-        }
+        let mesh = self.mesh.as_ref().map(|_| vk::ShaderStageFlags::MESH_EXT);
+        let launch = self.launch.as_ref().map(|_| vk::ShaderStageFlags::RAYGEN_KHR);
+        always | mesh.unwrap_or_default() | launch.unwrap_or_default()
     }
 }
 
@@ -335,12 +342,14 @@ fn vendor_extensions(_: &ash::Instance, _: vk::PhysicalDevice) -> Result<&'stati
 pub struct Wish {
     pub rays: bool,
     pub meshes: bool,
+    pub launches: bool,
 }
 
 impl Wish {
     pub const ALL: Self = Self {
         rays: true,
         meshes: true,
+        launches: false,
     };
 }
 
@@ -350,6 +359,7 @@ struct Wanted<'a> {
     support: PresentSupport,
     prioritized: bool,
     rays: bool,
+    launch: Option<LaunchKind>,
     meshes: bool,
     pages: bool,
     extras: &'a Extras,
@@ -385,6 +395,7 @@ fn with_device_info<T>(
         support,
         prioritized,
         rays,
+        launch,
         meshes,
         pages,
         extras,
@@ -409,6 +420,12 @@ fn with_device_info<T>(
             khr::deferred_host_operations::NAME.as_ptr(),
         ]);
     }
+    extensions.extend(
+        launch
+            .into_iter()
+            .flat_map(LaunchKind::extensions)
+            .map(CStr::as_ptr),
+    );
     if present {
         extensions.push(khr::swapchain::NAME.as_ptr());
         support.add_extensions(&mut extensions);
@@ -462,6 +479,10 @@ fn with_device_info<T>(
         .push_next(&mut vulkan13);
     if rays {
         info = info.push_next(&mut accel).push_next(&mut ray_query);
+    }
+    let mut launching = LaunchFeatures::new();
+    if let Some(kind) = launch {
+        info = launching.attach(info, kind);
     }
     if meshes {
         info = info.push_next(&mut mesh);

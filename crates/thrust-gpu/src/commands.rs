@@ -18,6 +18,13 @@ pub enum Resource {
 pub enum Groups {
     Count([u32; 2]),
     Indirect(BufferId, u64),
+    Rays([u32; 2]),
+}
+
+impl From<[u32; 2]> for Groups {
+    fn from(count: [u32; 2]) -> Self {
+        Self::Count(count)
+    }
 }
 
 pub struct Dispatch<'a> {
@@ -124,7 +131,12 @@ impl Commands<'_> {
     pub(crate) fn bind_resources(&self) {
         let gpu = &self.gpu;
         let points = [vk::PipelineBindPoint::COMPUTE, vk::PipelineBindPoint::GRAPHICS];
-        for point in points {
+        let launch = gpu
+            .context
+            .launch
+            .as_ref()
+            .map(|_| vk::PipelineBindPoint::RAY_TRACING_KHR);
+        for point in points.into_iter().chain(launch) {
             let device = &gpu.context.device;
             unsafe { device.cmd_bind_descriptor_sets(self.raw, point, gpu.layout, 0, &[gpu.set], &[]) };
         }
@@ -157,6 +169,7 @@ impl Commands<'_> {
         let stages = self.gpu.context.shader_stages();
         let indirect = match pass.groups {
             Groups::Count(_) => vk::Buffer::null(),
+            Groups::Rays(size) => return self.launch(pass.name, pass.pipeline, pass.push, size),
             Groups::Indirect(buffer, _) => self.gpu.buffer(buffer)?.raw,
         };
         let (pipeline, layout) = (self.gpu.pipelines[pass.pipeline.0 as usize], self.gpu.layout);
@@ -166,6 +179,7 @@ impl Commands<'_> {
             match pass.groups {
                 Groups::Count([x, y]) => device.cmd_dispatch(raw, x, y, 1),
                 Groups::Indirect(_, offset) => device.cmd_dispatch_indirect(raw, indirect, offset),
+                Groups::Rays(_) => {}
             }
         });
         Ok(())

@@ -69,6 +69,14 @@ float3 layerSun(Frame* frame, Surface surface, float3 direction, float away, flo
     return frame->lightColor * visible * (coat * coatShine(surface.shading, -direction, key) + soft);
 }
 
+void gatherAlike(Frame* frame, Hit hit) {
+#ifdef SORTED
+    static const uint BITS = 8;
+    uint kind = hit.valid ? 1 + frame->geometries[hit.geometry].material % 255 : 0;
+    ReorderThread(kind, BITS);
+#endif
+}
+
 float2 evenPoint(uint index, float2 seed) {
     return frac(seed + float2(uint2(index * 3242174889u, index * 2447445414u)) / 4294967296.0);
 }
@@ -86,6 +94,7 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
     float away = 1.0;
     for (int bounce = 0; bounce < int(frame->paths.bounces); bounce++) {
         Hit hit = traceClosest(frame, origin, direction, FAR, bounce == 0 ? visibleMask(frame) : MASK_ALL & ~4u, spread);
+        gatherAlike(frame, hit);
         if (crossings < int(frame->paths.panes) && isGlass(frame, hit)) {
             Drifting before = particlesAlong(frame, origin, direction, hit.distance, mirrored);
             sum += kept * before.light;
@@ -226,15 +235,13 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
     return sum;
 }
 
-[shader("compute")]
-[numthreads(8, 8, 1)]
-void main(uint3 id: SV_DispatchThreadID) {
+void tracePixel(uint2 id) {
     Frame* frame = push.frame;
-    if (any(id.xy >= frame->outputSize)) return;
+    if (any(id >= frame->outputSize)) return;
     closeUp = frame->paths.fine != 0;
-    Random random = Random(id.xy, frame->paths.firstSample + push.source, 23);
+    Random random = Random(id, frame->paths.firstSample + push.source, 23);
     float2 offset = random.next2() + random.next2() - 0.5;
-    float2 uv = (float2(id.xy) + offset) / float2(frame->outputSize);
+    float2 uv = (float2(id) + offset) / float2(frame->outputSize);
     float3 direction = primaryDirection(frame, uv);
     float3 eye = primaryOrigin(frame, uv);
     if (frame->aperture > 0.0 && frame->parallel == 0) {
@@ -247,7 +254,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     }
     float spread = pixelCone(frame, 1.0, frame->outputSize.y);
     if (frame->parallel != 0) spread = 0.0;
-    Random fixedNoise = Random(id.xy, 0, 71);
+    Random fixedNoise = Random(id, 0, 71);
     float3 color = follow(frame, eye, direction, uv, spread, fixedNoise.next2(), random);
     if (any(isnan(color)) || any(isinf(color))) color = float3(0.0);
     uint index = id.y * frame->outputSize.x + id.x;
@@ -255,3 +262,16 @@ void main(uint3 id: SV_DispatchThreadID) {
     float4 found = float4(color, bright * bright);
     frame->accumulated[index] = push.source > 1 ? frame->accumulated[index] + found : found;
 }
+
+#ifdef LAUNCHED
+[shader("raygeneration")]
+void main() {
+    tracePixel(DispatchRaysIndex().xy);
+}
+#else
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void main(uint3 id: SV_DispatchThreadID) {
+    tracePixel(id.xy);
+}
+#endif

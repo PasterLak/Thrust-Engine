@@ -7,7 +7,7 @@ use crate::frame::{FrameData, PushData};
 use crate::paths::PathSettings;
 use thrust_asset::Backdrop;
 use thrust_core::Result;
-use thrust_gpu::{BufferId, BufferKind, Format, Gpu, ImageId, Resource, Usage};
+use thrust_gpu::{BufferId, BufferKind, Format, Gpu, Groups, ImageId, Resource, Usage};
 
 const PIXEL_BYTES: u64 = 16;
 const SHUTTER_SECONDS: f32 = 1.0 / 60.0;
@@ -209,10 +209,15 @@ impl Renderer {
             self.paths.first..self.paths.samples + 1
         };
         let groups = self.output.map(|side| side.div_ceil(8));
+        let launch = if self.pipelines.launched {
+            Groups::Rays(self.output)
+        } else {
+            Groups::Count(groups)
+        };
         for turn in turns {
             let push = PushData { source: turn, ..push };
             declaring
-                .tracing(PATH_PASS, Shader::Path, push, groups)
+                .tracing(PATH_PASS, Shader::Path, push, launch)
                 .reads(
                     Usage::Compute,
                     &[image(self.targets.fog_sum), Resource::Buffer(self.exposure)],

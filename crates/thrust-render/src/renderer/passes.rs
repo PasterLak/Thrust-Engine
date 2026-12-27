@@ -41,9 +41,9 @@ impl Declaring<'_> {
         name: &'static str,
         shader: Shader,
         push: PushData,
-        groups: [u32; 2],
+        groups: impl Into<Groups>,
     ) -> PassBuilder<'_, Work> {
-        let groups = Groups::Count(groups);
+        let groups = groups.into();
         self.graph.pass(name, Work::Dispatch { shader, push, groups })
     }
 
@@ -52,7 +52,7 @@ impl Declaring<'_> {
         name: &'static str,
         shader: Shader,
         push: PushData,
-        groups: [u32; 2],
+        groups: impl Into<Groups>,
     ) -> PassBuilder<'_, Work> {
         let world = self.world;
         self.compute(name, shader, push, groups)

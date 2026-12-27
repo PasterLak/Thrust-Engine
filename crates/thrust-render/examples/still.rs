@@ -29,6 +29,7 @@ struct Options {
     focus: Option<f32>,
     check: bool,
     validation: bool,
+    launch: bool,
 }
 
 fn wrong(what: impl std::fmt::Display) -> Error {
@@ -54,6 +55,7 @@ fn parse() -> Result<Options> {
         focus: None,
         check: false,
         validation: false,
+        launch: false,
     };
     let mut words = std::env::args().skip(1);
     while let Some(word) = words.next() {
@@ -81,6 +83,7 @@ fn parse() -> Result<Options> {
             "--focus" => options.focus = Some(number(text()?)?),
             "--check" => options.check = true,
             "--validation" => options.validation = true,
+            "--launch" => options.launch = true,
             _ if !word.starts_with("--") => options.model = Some(word.into()),
             _ => return Err(wrong(format!("unknown option {word}"))),
         }
@@ -272,12 +275,16 @@ fn main() -> Result<()> {
         Some((_, file)) => read_scene(&store, file)?,
         None => samples(),
     };
-    let mut gpu = Gpu::new(
-        GpuConfig {
-            validation: options.validation,
-        },
-        None::<&thrust_platform::Window>,
-    )?;
+    let config = GpuConfig {
+        validation: options.validation,
+    };
+    let window = None::<&thrust_platform::Window>;
+    let mut gpu = if options.launch {
+        Gpu::with_launches(config, window)?
+    } else {
+        Gpu::new(config, window)?
+    };
+    println!("{}, launches: {:?}", gpu.caps().name, gpu.caps().launches);
     let config = RendererConfig {
         output: options.size,
         target_milliseconds: 1000.0,

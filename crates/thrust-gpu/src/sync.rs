@@ -135,7 +135,16 @@ impl Commands<'_> {
         } else {
             vk::PipelineStageFlags2::MESH_SHADER_EXT
         };
-        let (from, to) = (before.stages() & !absent, after.stages() & !absent);
+        let stages = |usages: UsageSet| {
+            let stages = usages.stages() & !absent;
+            let computes = stages.contains(vk::PipelineStageFlags2::COMPUTE_SHADER);
+            if computes && self.gpu.context.launch.is_some() {
+                stages | vk::PipelineStageFlags2::RAY_TRACING_SHADER_KHR
+            } else {
+                stages
+            }
+        };
+        let (from, to) = (stages(before), stages(after));
         let written = before.writes();
         let accesses = after.accesses() & !unknown;
         let memory = [vk::MemoryBarrier2::default()

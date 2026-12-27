@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use thrust_asset::AssetStore;
 
 use thrust_core::{Error, Fnv, Result, bytemuck};
-use thrust_gpu::Gpu;
+use thrust_gpu::{Gpu, LaunchKind};
 use thrust_scene::{ScreenEffect, SurfaceShader};
 use thrust_shader::{Compiler, Frozen, ShaderWatcher, Stage};
 
@@ -291,6 +291,28 @@ pub(super) fn load(store: &AssetStore, own: Option<&str>, constants: &[u32; 6]) 
         store.embed(&name(pass), bytemuck::cast_slice(code).to_vec());
     }
     Ok(shaders)
+}
+
+pub(super) fn launched_path(
+    store: &AssetStore,
+    own: Option<&str>,
+    constants: &[u32; 6],
+    kind: LaunchKind,
+) -> Result<Vec<u32>> {
+    let pass = match kind {
+        LaunchKind::Plain => "path_launched",
+        LaunchKind::Sorted => "path_sorted",
+    };
+    let frozen = frozen(constants);
+    let name = format!("shaders/{:016x}/{pass}", frozen.mark());
+    if store.is_pack() {
+        return Ok(bytemuck::pod_collect_to_vec(&store.embedded(&name)?));
+    }
+    let code = shader_compiler(own)?
+        .with_frozen(frozen)
+        .compile(pass, Stage::Launch)?;
+    store.embed(&name, bytemuck::cast_slice(&code).to_vec());
+    Ok(code)
 }
 
 #[cfg(test)]

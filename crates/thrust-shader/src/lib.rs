@@ -29,6 +29,7 @@ pub enum Stage {
     Mesh,
     Vertex,
     Fragment,
+    Launch,
 }
 
 impl Stage {
@@ -38,6 +39,7 @@ impl Stage {
             Self::Mesh => "mesh",
             Self::Vertex => "vertex",
             Self::Fragment => "fragment",
+            Self::Launch => "raygeneration",
         }
     }
 }

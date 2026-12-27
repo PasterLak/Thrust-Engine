@@ -15,6 +15,7 @@ mod fsr;
 mod heap;
 mod host;
 mod latency;
+mod launch;
 mod memory;
 #[cfg(all(feature = "dlss", windows))]
 mod neural;
@@ -53,6 +54,7 @@ pub use extras::vendor_folder;
 pub use heap::{HeapId, ImageNeeds, ImagePlace};
 pub use host::{DeviceHost, HostImage, NativeDevice};
 pub use latency::{Latency, LowLatency, PresentRecord};
+pub use launch::LaunchKind;
 #[cfg(all(feature = "dlss", windows))]
 pub use neural::NeuralInputs;
 pub use pool::{PoolSize, PooledMesh, PooledPart};

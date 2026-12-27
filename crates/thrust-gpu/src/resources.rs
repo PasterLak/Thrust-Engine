@@ -172,7 +172,12 @@ impl Buffer {
                 } else {
                     vk::BufferUsageFlags::empty()
                 };
-                base | vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::INDIRECT_BUFFER | input
+                let table = if context.launch.is_some() {
+                    vk::BufferUsageFlags::SHADER_BINDING_TABLE_KHR
+                } else {
+                    vk::BufferUsageFlags::empty()
+                };
+                base | vk::BufferUsageFlags::STORAGE_BUFFER | input | table
             }
         };
         let coherent = vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;

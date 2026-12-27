@@ -1,6 +1,7 @@
 use crate::accel::{Accel, Refit};
 use crate::context::{Context, SharedWindow, Wish, validation_messages};
 use crate::failed;
+use crate::launch::{LaunchKind, Launched};
 use crate::memory::{Memory, Slice};
 use crate::pipeline_cache::KeptPipelines;
 use crate::pipelines::PipelineWork;
@@ -33,6 +34,7 @@ pub struct GpuCaps<'a> {
     pub name: &'a str,
     pub mesh_shaders: bool,
     pub rays: bool,
+    pub launches: Option<LaunchKind>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -62,6 +64,7 @@ pub struct Gpu {
     pub(crate) dlss: Option<crate::dlss::Dlss>,
     #[cfg(all(feature = "dlss", windows))]
     pub(crate) neural: Option<crate::neural::Neural>,
+    pub(crate) launched: Vec<Launched>,
     pub(crate) frames: Vec<FrameSlot>,
     pub(crate) frame: usize,
     pub(crate) pages_bound: bool,
@@ -112,6 +115,17 @@ impl Gpu {
         )?)
     }
 
+    pub fn with_launches<W: SharedWindow>(config: GpuConfig, window: Option<&W>) -> Result<Self> {
+        Self::on(Context::new(
+            window,
+            config.validation,
+            Wish {
+                launches: true,
+                ..Wish::ALL
+            },
+        )?)
+    }
+
     pub(crate) fn on(context: Context) -> Result<Self> {
         let device = &context.device;
         let repeat = vk::SamplerAddressMode::REPEAT;
@@ -143,6 +157,7 @@ impl Gpu {
             free_buffers: Vec::new(),
             pipelines: Vec::new(),
             work: PipelineWork::default(),
+            launched: Vec::new(),
             accels: Vec::new(),
             scopes: Scopes::default(),
             tlas: None,
@@ -178,6 +193,7 @@ impl Gpu {
             name: &self.context.name,
             mesh_shaders: self.context.mesh.is_some(),
             rays: self.context.rays,
+            launches: self.context.launch.as_ref().map(|launch| launch.kind),
         }
     }
 
