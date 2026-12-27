@@ -258,19 +258,28 @@ impl<V: Pod, I: Pod> MeshPool<V, I> {
     }
 
     pub fn draw<'a>(&self, gl: &Gl, pieces: impl Iterator<Item = (&'a Piece, u32)>) -> u32 {
+        self.draw_parts(
+            gl,
+            pieces.map(|(piece, instance)| (piece, 0..piece.index_count(), instance)),
+        )
+    }
+
+    pub fn draw_parts<'a>(&self, gl: &Gl, parts: impl Iterator<Item = (&'a Piece, Range<u32>, u32)>) -> u32 {
         let mut calls = 0;
+        let mut placed = None;
         unsafe {
             gl.raw.bind_vertex_array(Some(self.array));
             if !self.any_instance {
                 gl.raw.bind_buffer(glow::ARRAY_BUFFER, Some(self.instances));
             }
-            for (piece, instance) in pieces {
-                if piece.indices.is_empty() {
+            for (piece, part, instance) in parts {
+                let end = part.end.min(piece.index_count());
+                if part.start >= end {
                     continue;
                 }
                 calls += 1;
-                let count = piece.indices.len() as i32;
-                let offset = (piece.indices.start * INDEX) as i32;
+                let count = (end - part.start) as i32;
+                let offset = ((piece.indices.start + part.start) * INDEX) as i32;
                 let base = piece.vertices.start as i32;
                 if self.any_instance {
                     gl.raw.draw_elements_instanced_base_vertex_base_instance(
@@ -283,7 +292,10 @@ impl<V: Pod, I: Pod> MeshPool<V, I> {
                         instance,
                     );
                 } else {
-                    self.layouts[1].apply(gl, instance as usize * size_of::<I>(), 1);
+                    if placed != Some(instance) {
+                        self.layouts[1].apply(gl, instance as usize * size_of::<I>(), 1);
+                        placed = Some(instance);
+                    }
                     gl.raw.draw_elements_instanced_base_vertex(
                         glow::TRIANGLES,
                         count,
