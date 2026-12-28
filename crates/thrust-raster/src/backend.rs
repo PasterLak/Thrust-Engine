@@ -4,7 +4,7 @@ use thrust_asset::{TextureCoding, TextureKind};
 use thrust_core::math::Mat4;
 use thrust_core::{Error, HostLayer, Result};
 
-pub use crate::decals::Paint;
+pub use crate::decals::{Paint, overlap};
 pub use crate::flight::Speck;
 pub use crate::frame::{CASCADES, FAR, Frame, FrameData, NEAR};
 pub use crate::lamps::{CELLS, LampData};

@@ -1,4 +1,5 @@
 use thrust_asset::Mesh;
+use thrust_core::Ease;
 use thrust_core::math::{Affine3A, Vec2, Vec3, Vec3Swizzles};
 use thrust_scene::{Material, MaterialFlags, Motion, SceneDesc, Visibility};
 
@@ -94,11 +95,6 @@ fn spline(part: f32) -> [f32; 3] {
         0.75 - part * part,
         0.5 * (0.5 + part) * (0.5 + part),
     ]
-}
-
-fn ramp(from: f32, to: f32, value: f32) -> f32 {
-    let part = ((value - from) / (to - from)).clamp(0.0, 1.0);
-    part * part * (3.0 - 2.0 * part)
 }
 
 impl Shelter {
@@ -212,7 +208,7 @@ impl Shelter {
                     continue;
                 }
                 let column = &self.columns[cell.y as usize * self.size[0] + cell.x as usize];
-                covered += across * along * ramp(-0.1, 0.0, column.roof - point.y);
+                covered += across * along * (column.roof - point.y).eased_between(-0.1, 0.0);
             }
         }
         (1.0 - covered * 2.0).max(0.0)

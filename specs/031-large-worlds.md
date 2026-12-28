@@ -54,6 +54,7 @@ A world without edges. The picture and the physics are as exact a million kilome
 - A room is drawn at the centre, a million kilometres away and at the distance of Neptune: the three pictures are equal except for noise.
 - A flight through 100 shifts shows no jump: each frame differs from the one before no more than in a flight without shifts.
 - A stack of boxes sleeps and stays asleep through a shift.
+- Following an earth from 2 m above the ground costs 82 us a frame (`cargo run --release -p thrust-scene --example measure`), because directions of a patch are computed once.
 - Frames without a shift cost nothing more and allocate nothing. The cost of a shift is measured with 100 000 instances: 1.6 ms more in that frame for OpenGL (`shifting --measure`).
 - `cargo run --release -p thrust-render --example moving_origin` compares traced light and shadow maps by day, at night and in snow with and without a shift, with a guided and an added object, a lamp, a decal and particles. The mean difference stays below 0.3 of 255. With `--measure` a shift of 99 302 instances costs 0.04 ms on an RTX 3060 Ti.
 - `cargo run --release -p thrust-gl --example shifting` compares pictures with and without a shift. The mean difference is below 0.05 of 255, the scene itself changes by 0.5 to 1.7 in half a second.

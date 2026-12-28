@@ -72,7 +72,7 @@ use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, PassTiming, Scope, Upscale
 use thrust_graph::Graph;
 
 const LIGHT_LIMIT: usize = 64;
-const FRAME_COPIES: usize = 2;
+use crate::turns::COPIES as FRAME_COPIES;
 const SHADOW_RANGE: [f32; 2] = [0.0, 300.0];
 
 pub(crate) use eyes::Camera;

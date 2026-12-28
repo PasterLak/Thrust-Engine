@@ -1,8 +1,10 @@
-use std::f32::consts::{PI, TAU};
+mod support;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
-use thrust_asset::{AssetStore, Mesh, Vertex, encode_normal};
+use support::bumpy;
+use thrust_asset::AssetStore;
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gpu::{Gpu, GpuConfig};
@@ -18,33 +20,6 @@ const WARMUP: u32 = 40;
 const FRAMES: u32 = 200;
 const PRIMARY: [&str; 6] = ["clear", "clusters", "raster", "pyramid", "gbuffer", "animate"];
 
-fn ball(rings: u32, bumps: f32) -> Mesh {
-    let mut mesh = Mesh::default();
-    let columns = rings * 2;
-    for ring in 0..=rings {
-        for column in 0..=columns {
-            let (v, u) = (ring as f32 / rings as f32, column as f32 / columns as f32);
-            let (up, around) = (v * PI, u * TAU);
-            let normal = vec3(up.sin() * around.cos(), up.cos(), up.sin() * around.sin());
-            let reach = 1.0 + 0.1 * (around * bumps).sin() * up.sin();
-            mesh.vertices.push(Vertex {
-                position: (normal * reach).to_array(),
-                normal: encode_normal(normal.to_array()),
-                uv: [u, v],
-            });
-        }
-    }
-    for ring in 0..rings {
-        for column in 0..columns {
-            let corner = ring * (columns + 1) + column;
-            let below = corner + columns + 1;
-            mesh.indices
-                .extend([corner, corner + 1, below, corner + 1, below + 1, below]);
-        }
-    }
-    mesh
-}
-
 fn scene() -> SceneDesc {
     let colors = [[0.7, 0.3, 0.2], [0.2, 0.5, 0.7], [0.6, 0.6, 0.3], [0.5, 0.5, 0.5]];
     let materials: Vec<_> = colors
@@ -56,7 +31,7 @@ fn scene() -> SceneDesc {
         .collect();
     let meshes = (0..materials.len())
         .map(|material| SceneMesh {
-            parts: vec![(material, ball(RINGS, 2.0 + material as f32))],
+            parts: vec![(material, bumpy(RINGS, 2.0 + material as f32, 0.1))],
             flexible: false,
         })
         .collect();

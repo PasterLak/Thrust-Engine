@@ -1,6 +1,5 @@
 use ab_glyph::{Font, FontVec, GlyphId, PxScale, ScaleFont};
-use std::collections::HashMap;
-use thrust_core::{Error, Result};
+use thrust_core::{Error, QuickMap, Result};
 use thrust_text::{Line, Setter, Sign, TAB_SPACES, is_hidden, is_simple};
 
 pub(crate) const SIDE: usize = 1024;
@@ -20,7 +19,7 @@ pub(crate) struct Glyph {
 pub(crate) struct Glyphs {
     fonts: Vec<FontVec>,
     setter: Setter,
-    known: HashMap<(u32, u16), Glyph>,
+    known: QuickMap<(u32, u16), Glyph>,
     pixels: Vec<u8>,
     pen: [usize; 2],
     row: usize,
@@ -41,7 +40,7 @@ impl Glyphs {
         Ok(Self {
             fonts: vec![read(font)?],
             setter: Setter::default(),
-            known: HashMap::with_capacity(512),
+            known: QuickMap::with_capacity_and_hasher(512, Default::default()),
             pixels: Vec::new(),
             pen: [RESERVED, 0],
             row: RESERVED,

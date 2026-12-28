@@ -1,10 +1,11 @@
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Instant;
 use thrust_asset::{AssetStore, save_png};
 use thrust_core::math::{Quat, Vec3};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Gpu, GpuConfig};
-use thrust_platform::Window;
+use thrust_platform::{Flow, Window};
 use thrust_render::{Environment, Renderer, RendererConfig, SceneDesc, Style, View};
 
 pub const FIELD: f32 = 1.05;
@@ -24,6 +25,41 @@ pub struct Shown {
     readback: Option<BufferId>,
     pub time: f32,
     pub field: f32,
+}
+
+#[derive(Clone, Copy)]
+pub struct Beat {
+    last: Instant,
+    drawn: u32,
+}
+
+#[allow(dead_code)]
+impl Beat {
+    pub fn start() -> Self {
+        Self {
+            last: Instant::now(),
+            drawn: 0,
+        }
+    }
+
+    pub fn turn(
+        &mut self,
+        shown: &mut Shown,
+        window: &Window,
+        play: impl FnOnce(&mut Shown, f32) -> Result<()>,
+    ) -> Result<Flow> {
+        let delta = self.last.elapsed().as_secs_f32().min(0.05);
+        self.last = Instant::now();
+        if shown.follow(window)? {
+            play(shown, delta)?;
+            self.drawn += 1;
+        }
+        if number("--frames=") != Some(self.drawn) {
+            return Ok(Flow::Continue);
+        }
+        shown.finish()?;
+        Ok(Flow::Exit)
+    }
 }
 
 pub fn asked(name: &str) -> bool {

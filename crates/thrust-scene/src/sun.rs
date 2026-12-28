@@ -1,3 +1,4 @@
+use thrust_core::Ease;
 use thrust_core::math::Vec3;
 
 const EARTH: f32 = 6_360_000.0;
@@ -51,10 +52,10 @@ impl Environment {
 
     pub fn sky_toward(&self, sun: Vec3) -> Sky {
         let moon = self.moon.unwrap_or(Vec3::new(-0.48, 0.62, 0.42)).normalize();
-        let night = smooth(0.06, -0.09, sun.y);
+        let night = sun.y.eased_between(0.06, -0.09);
         let overcast = (1.0 - 0.96 * self.rain) * (1.0 - 0.8 * self.snowfall);
-        let sunlight =
-            overcast * transmittance(sun) * SUN_STRENGTH * smooth(-0.03, 0.02, sun.y) / std::f32::consts::PI;
+        let sunlight = overcast * transmittance(sun) * SUN_STRENGTH * sun.y.eased_between(-0.03, 0.02)
+            / std::f32::consts::PI;
         if sun.y > -0.03 {
             return Sky {
                 sun,
@@ -65,7 +66,7 @@ impl Environment {
                 night,
             };
         }
-        let strength = overcast * MOON_STRENGTH * smooth(-0.05, -0.2, sun.y);
+        let strength = overcast * MOON_STRENGTH * sun.y.eased_between(-0.05, -0.2);
         let light_color = Vec3::new(0.7, 0.85, 1.1) * strength;
         Sky {
             sun,
@@ -76,11 +77,6 @@ impl Environment {
             night,
         }
     }
-}
-
-fn smooth(from: f32, to: f32, value: f32) -> f32 {
-    let t = ((value - from) / (to - from)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 fn transmittance(direction: Vec3) -> Vec3 {

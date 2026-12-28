@@ -1,6 +1,4 @@
-float4 unpackColor(uint packed) {
-    return float4(uint4(packed, packed >> 8, packed >> 16, packed >> 24) & 255) / 255.0;
-}
+#include "mixing.slang"
 
 float4 cornerPaint(float2 uv, out float2 finish) {
     uint rest = uint(uv.y);

@@ -30,6 +30,18 @@ struct Panorama {
 }
 
 impl Backdrop {
+    pub fn direction(place: Vec2) -> Vec3 {
+        let p = place * 2.0 - 1.0;
+        let up = 1.0 - p.x.abs() - p.y.abs();
+        let back = f32::max(-up, 0.0);
+        vec3(p.x - back.copysign(p.x), up, p.y - back.copysign(p.y)).normalize()
+    }
+
+    pub fn color(packed: u32) -> Vec3 {
+        let part = |shift: u32| (packed >> shift & 511) as f32;
+        vec3(part(0), part(9), part(18)) * 2f32.powi((packed >> 27) as i32 - 24)
+    }
+
     pub fn load(path: &Path) -> Result<Self> {
         let bytes = std::fs::read(path).map_err(Error::wrap("asset.backdrop", path.display()))?;
         let picture = image::load_from_memory_with_format(&bytes, image::ImageFormat::Hdr)
@@ -175,20 +187,17 @@ impl Panorama {
             for x in 0..side {
                 let sum: Vec3 = [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)]
                     .into_iter()
-                    .map(|(right, down)| self.sample(unfold(vec2(x as f32 + right, y as f32 + down) * step)))
+                    .map(|(right, down)| {
+                        self.sample(Backdrop::direction(
+                            vec2(x as f32 + right, y as f32 + down) * step,
+                        ))
+                    })
                     .sum();
                 level.push(sum * 0.25);
             }
         }
         level
     }
-}
-
-fn unfold(place: Vec2) -> Vec3 {
-    let p = place * 2.0 - 1.0;
-    let up = 1.0 - p.x.abs() - p.y.abs();
-    let back = f32::max(-up, 0.0);
-    vec3(p.x - back.copysign(p.x), up, p.y - back.copysign(p.y)).normalize()
 }
 
 fn halve(level: &[Vec3], side: usize) -> Vec<Vec3> {
@@ -222,11 +231,6 @@ fn pack(color: Vec3) -> u32 {
 mod tests {
     use super::*;
 
-    fn unpack(packed: u32) -> Vec3 {
-        let part = |shift: u32| (packed >> shift & 511) as f32;
-        vec3(part(0), part(9), part(18)) * 2f32.powi((packed >> 27) as i32 - 24)
-    }
-
     fn shone(sun: Option<Vec3>) -> Panorama {
         let size = [512, 256];
         let mut panorama = Panorama {
@@ -251,7 +255,7 @@ mod tests {
             vec3(1e-4, 2e-4, 3e-4),
             Vec3::splat(511.9),
         ] {
-            let apart = (unpack(pack(color)) - color).abs().max_element();
+            let apart = (Backdrop::color(pack(color)) - color).abs().max_element();
             assert!(apart <= color.max_element() / 500.0, "{color} {apart}");
         }
         assert_eq!(pack(Vec3::ZERO), 0);
@@ -284,7 +288,7 @@ mod tests {
         let level = panorama.fold(side);
         for index in (0..level.len()).step_by(977) {
             let place = vec2((index % side) as f32 + 0.5, (index / side) as f32 + 0.5) / side as f32;
-            let expected = vec3(0.3, 0.5, 1.0) * (1.0 + unfold(place).y);
+            let expected = vec3(0.3, 0.5, 1.0) * (1.0 + Backdrop::direction(place).y);
             assert!((level[index] - expected).abs().max_element() < 0.02);
         }
         let backdrop = Backdrop::from_panorama([512, 256], panorama.pixels).unwrap();

@@ -1,3 +1,4 @@
+use thrust_core::Ease;
 use thrust_core::math::{Affine3A, Mat3A, Quat, Vec2, Vec3, Vec3A};
 use thrust_scene::Motion;
 
@@ -11,11 +12,6 @@ pub(crate) fn hash(x: f32, y: f32) -> f32 {
     let q = q + q.dot(Vec3::new(q.y, q.z, q.x) + 33.33);
     let value = (q.x + q.y) * q.z;
     value - value.floor()
-}
-
-pub(crate) fn smooth(from: f32, to: f32, value: f32) -> f32 {
-    let t = ((value - from) / (to - from)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 pub(crate) fn moves(motion: Motion) -> bool {
@@ -54,7 +50,7 @@ pub(crate) fn posed(base: &Affine3A, motion: Motion, time: f32, wind: f32, ancho
             let forward = Vec3A::new(-angle.sin(), 0.0, angle.cos()) * speed.signum();
             let up = (Vec3A::Y - outward * 0.35).normalize();
             let right = up.cross(forward);
-            let active = smooth(-0.2, 0.5, (time * 0.31 + phase * 7.0).sin());
+            let active = (time * 0.31 + phase * 7.0).sin().eased_between(-0.2, 0.5);
             let flap = wing * (0.12 + active * 0.55 * (time * 7.5 + phase * 13.0).sin());
             let size = base.matrix3.x_axis.length();
             Affine3A {
@@ -73,7 +69,7 @@ pub(crate) fn posed(base: &Affine3A, motion: Motion, time: f32, wind: f32, ancho
             wander,
         } => {
             let age = (time / life + phase).rem_euclid(1.0);
-            let size = smooth(0.0, 0.7, age) * (1.0 - smooth(0.85, 1.0, age));
+            let size = age.eased_between(0.0, 0.7) * (1.0 - age.eased_between(0.85, 1.0));
             let turn = time * turn * (0.4 + (phase * 37.0).rem_euclid(1.0));
             let (sin, cos) = turn.sin_cos();
             Affine3A {

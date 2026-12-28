@@ -1,6 +1,7 @@
 use super::super::{Relief, Rough};
 use super::*;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 const SIDE: usize = 35;
 

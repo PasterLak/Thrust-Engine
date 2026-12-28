@@ -2,7 +2,7 @@
 mod shown;
 mod support;
 
-use shown::{FONTS, Shown, asked, facing, number};
+use shown::{Beat, FONTS, Shown, asked, facing};
 use std::sync::Arc;
 use std::time::Instant;
 use support::{block, colored, floor, place, single};
@@ -33,8 +33,7 @@ struct Game {
     speaker: Option<Speaker>,
     time: f64,
     paused: bool,
-    last: Instant,
-    drawn: u32,
+    beat: Beat,
     painted: u32,
     worst: f64,
 }
@@ -92,8 +91,7 @@ impl Game {
             speaker: None,
             time: 0.0,
             paused: false,
-            last: Instant::now(),
-            drawn: 0,
+            beat: Beat::start(),
             painted: 0,
             worst: 0.0,
         })
@@ -187,7 +185,7 @@ impl Host for Game {
     fn start(&mut self, window: &Window) -> Result<()> {
         self.shown = Some(Shown::new(Some(window), "video", &scene(self.tall()))?);
         self.listen()?;
-        self.last = Instant::now();
+        self.beat = Beat::start();
         Ok(())
     }
 
@@ -195,21 +193,19 @@ impl Host for Game {
         let Some(mut shown) = self.shown.take() else {
             return Ok(Flow::Exit);
         };
-        let delta = self.last.elapsed().as_secs_f32().min(0.05);
-        self.last = Instant::now();
-        if shown.follow(window)? {
-            self.play(&mut shown, Some(window), input, delta)?;
-            self.drawn += 1;
-        }
-        let done = number("--frames=") == Some(self.drawn);
-        if done {
+        let mut beat = self.beat;
+        let flow = beat.turn(&mut shown, window, |shown, delta| {
+            self.play(shown, Some(window), input, delta)
+        })?;
+        self.beat = beat;
+        if matches!(flow, Flow::Exit) {
             println!(
                 "{} pictures in {:.2} s, {:.2} ms at most",
                 self.painted, self.time, self.worst
             );
         }
         self.shown = Some(shown);
-        Ok(if done { Flow::Exit } else { Flow::Continue })
+        Ok(flow)
     }
 }
 

@@ -34,11 +34,6 @@ ParticleLook lookOf(Particle particle, ParticleKind kind) {
     return look;
 }
 
-float3 unpackShine(uint packed) {
-    float scale = exp2(float(int(packed >> 27) - 24));
-    return float3(float(packed & 511), float((packed >> 9) & 511), float((packed >> 18) & 511)) * scale;
-}
-
 bool isResting(Particle particle) {
     return (particle.resting & 1) != 0;
 }

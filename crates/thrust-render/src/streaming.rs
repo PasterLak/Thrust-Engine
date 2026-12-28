@@ -1,16 +1,14 @@
 use crate::feedback::{Feedback, UNSEEN};
-use crate::live::{Slots, limit, unknown};
+use crate::live::{limit, unknown};
 use crate::materials::{MaterialRecord, NO_TEXTURE, SCREEN, check_ground, collect_jobs};
 use crate::pages::{PAGED, Pages, wants_pages};
 use crate::residency::{Need, Residency};
 use crate::scene::{Material, MaterialFlags};
 use std::collections::VecDeque;
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
-use std::thread::{Builder, JoinHandle};
+use std::sync::Arc;
 use thrust_asset::{AssetStore, Texture, TextureJob, TextureKind, load_texture, load_textures};
 use thrust_core::bytemuck::{self, Zeroable};
-use thrust_core::{Error, Result};
+use thrust_core::{Error, Result, Slots, Workers};
 use thrust_gpu::{BufferId, BufferKind, Commands, Format, Gpu, ImageDesc, ImageId, ImageUpload, Uploader};
 
 const TAIL_SIDE: u32 = 128;
@@ -44,14 +42,12 @@ pub(crate) struct TextureStreamer {
     staging: [BufferId; 2],
     staging_bytes: u64,
     uploads: Vec<ImageUpload>,
-    requests: Option<Sender<Request>>,
-    loaded: Receiver<Result<Loaded>>,
+    workers: Workers<Request, Result<Loaded>>,
     waiting: VecDeque<Loaded>,
     pending: usize,
     releasing: u32,
     changed: bool,
     glassy: bool,
-    workers: Vec<JoinHandle<()>>,
 }
 
 pub(crate) fn format(kind: TextureKind) -> Format {
@@ -71,37 +67,6 @@ fn describe(texture: &Texture, format: Format) -> ImageDesc {
         mips: texture.mips,
         format,
     }
-}
-
-struct Workers {
-    requests: Sender<Request>,
-    loaded: Receiver<Result<Loaded>>,
-    threads: Vec<JoinHandle<()>>,
-}
-
-fn spawn_workers(jobs: Vec<TextureJob>, store: &Arc<AssetStore>) -> Result<Workers> {
-    let (requests, queue) = channel::<Request>();
-    let (results, loaded) = channel();
-    let (jobs, queue) = (Arc::new(jobs), Arc::new(Mutex::new(queue)));
-    let mut workers = Vec::with_capacity(WORKERS);
-    for _ in 0..WORKERS {
-        let (jobs, store, queue, results) = (jobs.clone(), store.clone(), queue.clone(), results.clone());
-        let work = move || {
-            while let Some((index, side)) = queue.lock().ok().and_then(|queue| queue.recv().ok()) {
-                let texture = load_texture(&jobs[index], &store, side);
-                if results.send(texture.map(|texture| (index, texture))).is_err() {
-                    return;
-                }
-            }
-        };
-        let worker = Builder::new().name("texture stream".into()).spawn(work);
-        workers.push(worker.map_err(Error::wrap("render.stream", "worker"))?);
-    }
-    Ok(Workers {
-        requests,
-        loaded,
-        threads: workers,
-    })
 }
 
 impl TextureStreamer {
@@ -163,11 +128,11 @@ impl TextureStreamer {
             buffer(staging_bytes, BufferKind::Upload)?,
         ];
         let feedback = Feedback::new(gpu, uploader)?;
-        let Workers {
-            requests,
-            loaded,
-            threads: workers,
-        } = spawn_workers(jobs, store)?;
+        let jobs = Arc::new(jobs);
+        let workers = Workers::new("render.stream", WORKERS, MAX_PENDING, || {
+            let (jobs, store) = (jobs.clone(), store.clone());
+            move |(index, side): Request| Ok((index, load_texture(&jobs[index], &store, side)?))
+        })?;
         let pages = (!paged.is_empty()).then(|| Pages::new(gpu, store, &paged, page_megabytes));
         Ok(Self {
             pages: pages.transpose()?,
@@ -185,8 +150,6 @@ impl TextureStreamer {
             staging,
             staging_bytes,
             uploads: Vec::with_capacity(MAX_PENDING),
-            requests: Some(requests),
-            loaded,
             waiting: VecDeque::with_capacity(MAX_PENDING),
             pending: 0,
             releasing: 0,
@@ -342,7 +305,7 @@ impl TextureStreamer {
     }
 
     fn receive(&mut self, gpu: &mut Gpu, slot: usize) -> Result<()> {
-        while let Ok(loaded) = self.loaded.try_recv() {
+        while let Some(loaded) = self.workers.take()? {
             self.waiting.push_back(loaded?);
         }
         self.uploads.clear();
@@ -395,11 +358,7 @@ impl TextureStreamer {
         while self.pending < MAX_PENDING
             && let Some((index, side)) = self.residency.next_request()
         {
-            let queue = self.requests.as_ref();
-            let sent = queue.is_some_and(|queue| queue.send((index, side)).is_ok());
-            if !sent {
-                return Err(Error::new("render.stream", "the texture workers stopped"));
-            }
+            self.workers.ask((index, side))?;
             self.pending += 1;
         }
         Ok(())
@@ -476,14 +435,5 @@ impl TextureStreamer {
         self.pages
             .as_mut()
             .map_or(Ok(()), |pages| pages.collect(commands))
-    }
-}
-
-impl Drop for TextureStreamer {
-    fn drop(&mut self) {
-        self.requests = None;
-        for worker in self.workers.drain(..) {
-            let _ = worker.join();
-        }
     }
 }

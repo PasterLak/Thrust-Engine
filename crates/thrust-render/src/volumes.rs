@@ -1,11 +1,11 @@
 use crate::frame::FrameData;
 use crate::smoke::Smokes;
+use crate::turns::COPIES;
 use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable, cast_slice};
 use thrust_core::math::{Vec2, Vec3};
 use thrust_gpu::{BufferId, BufferKind, Gpu};
 
-const COPIES: usize = 2;
 const MOST_VISIBLE: usize = 64;
 const BYTES: u64 = (MOST_VISIBLE * size_of::<VolumeRecord>()) as u64;
 const FARTHEST_RADII: f32 = 200.0;

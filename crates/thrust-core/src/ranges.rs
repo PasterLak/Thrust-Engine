@@ -5,10 +5,25 @@ pub struct Ranges {
 
 impl Ranges {
     pub fn new(size: u64) -> Self {
-        Self {
-            free: vec![(0, size)],
-            size,
-        }
+        let mut ranges = Self {
+            free: Vec::new(),
+            size: 0,
+        };
+        ranges.grow(size);
+        ranges
+    }
+
+    pub fn size(&self) -> u64 {
+        self.size
+    }
+
+    pub fn grow(&mut self, size: u64) {
+        let old = std::mem::replace(&mut self.size, size);
+        self.give(old, size - old);
+    }
+
+    pub fn used(&self) -> u64 {
+        self.size - self.available()
     }
 
     pub fn available(&self) -> u64 {
@@ -16,6 +31,9 @@ impl Ranges {
     }
 
     pub fn take(&mut self, size: u64, alignment: u64) -> Option<u64> {
+        if size == 0 {
+            return Some(0);
+        }
         let fits = |&(start, length): &(u64, u64)| {
             let offset = start.next_multiple_of(alignment);
             (offset + size <= start + length).then_some(offset)
@@ -43,6 +61,9 @@ impl Ranges {
     }
 
     pub fn give(&mut self, offset: u64, size: u64) {
+        if size == 0 {
+            return;
+        }
         let index = self.free.partition_point(|(start, _)| *start < offset);
         self.free.insert(index, (offset, size));
         if index + 1 < self.free.len() && offset + size == self.free[index + 1].0 {
@@ -56,7 +77,7 @@ impl Ranges {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.free == [(0, self.size)]
+        self.used() == 0
     }
 }
 
@@ -88,5 +109,37 @@ mod tests {
         ranges.give(0, 300);
         assert_eq!(ranges.take(200, 1), Some(0));
         assert_eq!(ranges.take(600, 1), Some(310));
+    }
+
+    #[test]
+    fn growing_adds_room_at_the_end() {
+        let mut ranges = Ranges::new(8);
+        assert_eq!(ranges.take(6, 1), Some(0));
+        assert_eq!(ranges.take(4, 1), None);
+        ranges.grow(16);
+        assert_eq!(ranges.take(10, 1), Some(6));
+        assert_eq!((ranges.size(), ranges.used()), (16, 16));
+        assert_eq!(ranges.take(0, 1), Some(0));
+    }
+
+    #[test]
+    fn random_use_never_hands_out_a_place_twice() {
+        let mut ranges = Ranges::new(4096);
+        let mut held: Vec<(u64, u64)> = Vec::new();
+        let mut random = crate::Random::new(7);
+        for _ in 0..5000 {
+            if held.is_empty() || random.unit() < 0.5 {
+                let size = 1 + random.index(59) as u64;
+                if let Some(start) = ranges.take(size, 1) {
+                    let apart = |(other, long): &(u64, u64)| other + long <= start || start + size <= *other;
+                    assert!(held.iter().all(apart));
+                    held.push((start, size));
+                }
+            } else {
+                let (start, size) = held.swap_remove(random.index(held.len()));
+                ranges.give(start, size);
+            }
+        }
+        assert_eq!(ranges.used(), held.iter().map(|(_, size)| size).sum::<u64>());
     }
 }

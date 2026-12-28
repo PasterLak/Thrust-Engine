@@ -1,7 +1,6 @@
-use std::collections::HashMap;
 use thrust_asset::{Mesh, Vertex, encode_normal};
 use thrust_core::math::{DVec2, Vec3, vec3};
-use thrust_core::{Error, Result};
+use thrust_core::{Ease, Error, QuickMap, Result};
 
 const STEP: f64 = 4.0;
 const CELL: f64 = 64.0;
@@ -42,7 +41,7 @@ struct Near {
 #[derive(Default)]
 pub struct Roads {
     ways: Vec<Way>,
-    cells: HashMap<[i64; 2], Vec<[u32; 2]>>,
+    cells: QuickMap<[i64; 2], Vec<[u32; 2]>>,
 }
 
 fn curve(points: &[DVec2], index: usize, share: f64) -> DVec2 {
@@ -92,11 +91,6 @@ fn even(points: &[DVec2]) -> Vec<DVec2> {
     posts
 }
 
-fn soft(share: f64) -> f64 {
-    let share = share.clamp(0.0, 1.0);
-    share * share * (3.0 - 2.0 * share)
-}
-
 impl Roads {
     pub fn add(&mut self, road: &Road, ground: &impl Fn(DVec2) -> f64) -> Result<usize> {
         let apart = road
@@ -131,7 +125,7 @@ impl Roads {
         };
         let height = |index: usize| {
             let steps = joins.iter().map(|join| join.abs_diff(index)).min();
-            let join = steps.map_or(0.0, |steps| 1.0 - soft(steps as f64 * STEP / JOIN));
+            let join = steps.map_or(0.0, |steps| 1.0 - (steps as f64 * STEP / JOIN).eased());
             mean(index) + (raw[index] - mean(index)) * join
         };
         let mut along = 0.0;
@@ -227,11 +221,11 @@ impl Roads {
         for near in self.near(at) {
             let way = &self.ways[near.way];
             let out = near.away - way.half - margin;
-            let weight = 1.0 - soft(out / way.shoulder);
+            let weight = 1.0 - (out / way.shoulder).eased();
             sum += near.height * weight;
             weights += weight;
             most = most.max(weight);
-            sunk = sunk.max(1.0 - soft(out / (way.shoulder * 0.3)));
+            sunk = sunk.max(1.0 - (out / (way.shoulder * 0.3)).eased());
         }
         if weights <= 0.0 {
             return ground;

@@ -1,7 +1,7 @@
 use super::Renderer;
 use crate::globes::Globes;
-use crate::guides::COPIES;
 use crate::soil::Soil;
+use crate::turns::COPIES;
 use thrust_core::math::Vec3;
 use thrust_core::{Error, Result};
 use thrust_gpu::Gpu;

@@ -7,7 +7,7 @@ use thrust_core::{HostLayer, Result};
 use thrust_raster::Quality;
 use thrust_raster::backend::{
     Batch, FAR_SHADE_SIDE, Filter, Frame, GroundVertex, INFLUENCE, KindData, Paint, Part, Pixels,
-    ShownSplats, Speck, Step, TextureLayout, VERTEX,
+    ShownSplats, Speck, Step, TextureLayout, VERTEX, overlap,
 };
 
 const SMALL: u32 = 4;
@@ -60,13 +60,6 @@ impl Extras {
         device.delete_texture(self.probe);
         device.delete_texture(self.nothing);
     }
-}
-
-fn overlap(one: [i32; 4], other: [i32; 4]) -> [i32; 4] {
-    let start = [0, 1].map(|axis| one[axis].max(other[axis]));
-    let end = [0, 1].map(|axis| (one[axis] + one[axis + 2]).min(other[axis] + other[axis + 2]));
-    let [width, height] = [0, 1].map(|axis| (end[axis] - start[axis]).max(0));
-    [start[0], start[1], width, height]
 }
 
 impl OpenGl {

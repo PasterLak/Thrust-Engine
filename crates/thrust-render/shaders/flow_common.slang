@@ -32,9 +32,7 @@ int2 flowOffset(uint flow) {
 }
 
 float2 projectNow(Frame* frame, float3 position) {
-    float4 clip = transform(frame->viewProjection, position);
-    if (clip.w <= 0.0) return float2(-1.0);
-    return float2(clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5);
+    return screenPlace(transform(frame->viewProjection, position));
 }
 
 float3 withPanel(Frame* frame, uint2 panel, uint2 pixel, float3 color) {

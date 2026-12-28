@@ -3,74 +3,11 @@ use crate::loading::{GeometryRecord, InstanceRecord};
 use crate::scene::{Instance, SceneMesh, SceneRoom};
 use thrust_asset::{Vertex, bounding_sphere};
 use thrust_core::bytemuck::{self, Pod, Zeroable};
-use thrust_core::{Error, Result};
-use thrust_gpu::{BufferId, Gpu, PoolSize, PooledPart, Ranges};
+use thrust_core::{Error, Ranges, Result, Slots};
+use thrust_gpu::{BufferId, Gpu, PoolSize, PooledPart};
 
 const MEGABYTE: u64 = 1 << 20;
 const LEAST_PATCH: u64 = 1 << 16;
-
-pub(crate) struct Slots {
-    first: usize,
-    generations: Vec<u32>,
-    used: Vec<bool>,
-    vacant: Vec<u32>,
-    highest: usize,
-    limit: usize,
-}
-
-impl Slots {
-    pub fn new(first: usize, limit: usize) -> Self {
-        Self {
-            first,
-            generations: Vec::with_capacity(limit),
-            used: Vec::with_capacity(limit),
-            vacant: Vec::with_capacity(limit),
-            highest: 0,
-            limit,
-        }
-    }
-
-    pub fn take(&mut self) -> Option<(usize, usize)> {
-        let slot = match self.vacant.pop() {
-            Some(slot) => slot as usize,
-            None if self.generations.len() < self.limit => {
-                self.generations.push(0);
-                self.used.push(false);
-                self.generations.len() - 1
-            }
-            None => return None,
-        };
-        self.generations[slot] = self.generations[slot].wrapping_add(1).max(1);
-        self.used[slot] = true;
-        self.highest = self.highest.max(slot + 1);
-        Some((
-            slot,
-            (self.first + slot) | ((self.generations[slot] as usize) << 32),
-        ))
-    }
-
-    pub fn find(&self, id: usize) -> Option<usize> {
-        let slot = (id & 0xffff_ffff).checked_sub(self.first)?;
-        let known = self.generations.get(slot).copied()? as usize == id >> 32;
-        (known && self.used[slot]).then_some(slot)
-    }
-
-    pub fn give(&mut self, slot: usize) {
-        self.used[slot] = false;
-        self.vacant.push(slot as u32);
-        while self.highest > 0 && !self.used[self.highest - 1] {
-            self.highest -= 1;
-        }
-    }
-
-    pub fn first(&self) -> usize {
-        self.first
-    }
-
-    pub fn highest(&self) -> usize {
-        self.highest
-    }
-}
 
 pub(crate) struct Table<T> {
     buffer: BufferId,
@@ -197,7 +134,7 @@ impl Live {
     }
 
     pub fn instance_count(&self) -> usize {
-        self.slots.first + self.slots.highest()
+        self.slots.first() + self.slots.highest()
     }
 
     pub fn add_mesh(
@@ -336,7 +273,7 @@ impl Live {
     }
 
     pub fn is_live(&self, id: usize) -> bool {
-        id & 0xffff_ffff >= self.slots.first
+        self.slots.is_live(id)
     }
 
     pub fn remove_instance(&mut self, id: usize) -> Result<()> {
@@ -383,30 +320,4 @@ fn sound(part: &thrust_asset::Mesh) -> bool {
             .indices
             .iter()
             .all(|index| (*index as usize) < part.vertices.len())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn slots_are_reused_but_old_ids_stay_dead() {
-        let mut slots = Slots::new(10, 2);
-        let (first, a) = slots.take().unwrap();
-        let (_, b) = slots.take().unwrap();
-        assert!(slots.take().is_none());
-        assert_eq!(
-            (slots.find(a), slots.find(b), slots.highest()),
-            (Some(0), Some(1), 2)
-        );
-        slots.give(first);
-        assert_eq!((slots.find(a), slots.highest()), (None, 2));
-        let (_, c) = slots.take().unwrap();
-        assert_eq!((slots.find(a), slots.find(c)), (None, Some(0)));
-        assert_ne!(a, c);
-        slots.give(1);
-        slots.give(0);
-        assert_eq!(slots.highest(), 0);
-        assert_eq!((slots.find(3), slots.find(10)), (None, None));
-    }
 }

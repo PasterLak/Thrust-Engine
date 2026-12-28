@@ -1,20 +1,20 @@
+use crate::turns::Turns;
 use thrust_core::Result;
 use thrust_core::world::Place;
-use thrust_gpu::{BufferId, BufferKind, Gpu};
+use thrust_gpu::{BufferKind, Gpu};
 use thrust_scene::{GlobeData, GlobeTable, Space};
 
 pub(crate) struct Globes {
     table: GlobeTable,
-    buffers: [BufferId; 2],
+    buffers: Turns,
 }
 
 impl Globes {
     pub fn new(gpu: &mut Gpu) -> Result<Self> {
         let size = size_of::<GlobeData>() as u64;
-        let mut buffer = || gpu.create_buffer(size, BufferKind::Shared);
         Ok(Self {
             table: GlobeTable::default(),
-            buffers: [buffer()?, buffer()?],
+            buffers: Turns::new(gpu, size, BufferKind::Shared)?,
         })
     }
 
@@ -39,20 +39,17 @@ impl Globes {
     }
 
     pub fn upload(&mut self, gpu: &mut Gpu, eye: Place) -> Result<()> {
-        let slot = gpu.frame_slot();
         match self.table.arrange(eye) {
-            Some(bytes) => gpu.write(self.buffers[slot], 0, bytes),
+            Some(bytes) => gpu.write(self.buffers.now(gpu), 0, bytes),
             None => Ok(()),
         }
     }
 
     pub fn address(&self, gpu: &Gpu) -> Result<u64> {
-        gpu.address(self.buffers[gpu.frame_slot()])
+        self.buffers.address(gpu)
     }
 
     pub fn release(self, gpu: &mut Gpu) -> Result<()> {
-        self.buffers
-            .into_iter()
-            .try_for_each(|buffer| gpu.release_buffer(buffer))
+        self.buffers.release(gpu)
     }
 }

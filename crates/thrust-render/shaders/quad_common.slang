@@ -1,3 +1,5 @@
+#include "mixing.slang"
+
 struct Quad {
     float2 corner;
     float2 along;
@@ -36,10 +38,6 @@ struct Point {
     noperspective float2 place: PLACE;
     nointerpolation uint index: INDEX;
 };
-
-float4 unpackColor(uint color) {
-    return float4((uint4(color) >> uint4(0, 8, 16, 24)) & 255) / 255.0;
-}
 
 uint4 unpackPairs(uint2 pairs) {
     return uint4(pairs.x & 0xffff, pairs.x >> 16, pairs.y & 0xffff, pairs.y >> 16);

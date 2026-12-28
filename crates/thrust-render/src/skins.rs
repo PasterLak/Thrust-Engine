@@ -1,6 +1,7 @@
 use crate::guides::matrix_rows;
 use crate::loading::GeometryRecord;
 use crate::scene::{SceneDesc, Skin};
+use crate::turns::COPIES;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::ops::Range;
@@ -10,7 +11,6 @@ use thrust_core::math::Affine3A;
 use thrust_core::{Error, Result};
 use thrust_gpu::{BlasGeometry, BlasId, BufferId, BufferKind, Gpu, Uploader};
 
-const COPIES: usize = 2;
 const BONE_BYTES: usize = 48;
 const MORPH_BYTES: usize = 8;
 const GROUP: u32 = 64;

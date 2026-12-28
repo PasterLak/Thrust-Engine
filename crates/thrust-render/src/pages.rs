@@ -1,15 +1,12 @@
-mod workers;
-
 use crate::streaming::format;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use thrust_asset::{AssetStore, PAGE_BYTES, PageLayout, PagedTexture, TextureJob, TextureKind, open_pages};
 use thrust_core::bytemuck::{self, Pod, Zeroable};
-use thrust_core::{Result, parallel};
+use thrust_core::{Result, Workers, parallel};
 use thrust_gpu::{
     BufferId, BufferKind, Commands, Gpu, ImageDesc, ImageId, PageBind, PageCopy, PageMemory, PagedImage,
 };
-use workers::Workers;
 
 pub(crate) const PAGED: u32 = 1 << 15;
 const LEAST_SIDE: u32 = 4096;
@@ -27,6 +24,10 @@ const QUIET: u32 = 8;
 const IN_FLIGHT: u32 = 2;
 const HEADS: usize = 2048;
 const MOST_LEVELS: usize = 8;
+const WORKERS: usize = 3;
+
+type Asked = (Arc<PagedTexture>, u32, u32);
+type Read = Result<(u32, Vec<u8>)>;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -96,7 +97,7 @@ pub(crate) struct Pages {
     frame: u32,
     quiet: u32,
     waiting: usize,
-    workers: Workers,
+    workers: Workers<Asked, Read>,
     ready: Vec<(u32, Vec<u8>)>,
 }
 
@@ -206,7 +207,9 @@ impl Pages {
             frame: RECENT,
             quiet: 0,
             waiting: 0,
-            workers: Workers::new()?,
+            workers: Workers::new("render.pages", WORKERS, MOST_WAITING, || {
+                |(texture, page, entry): Asked| texture.read(page).map(|bytes| (entry, bytes))
+            })?,
             ready: Vec::with_capacity(MOST_WAITING),
         })
     }
@@ -259,7 +262,8 @@ impl Pages {
                 break;
             }
             let sheet = &self.sheets[self.sheet(*entry)];
-            self.workers.ask(&sheet.texture, entry - sheet.first, *entry)?;
+            self.workers
+                .ask((sheet.texture.clone(), entry - sheet.first, *entry))?;
             self.marks[*entry as usize].waiting = true;
             self.waiting += 1;
         }
@@ -283,7 +287,7 @@ impl Pages {
                 }
             }
         }
-        while let Some(loaded) = self.workers.take() {
+        while let Some(loaded) = self.workers.take()? {
             self.ready.push(loaded?);
         }
         self.binds.clear();

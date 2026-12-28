@@ -2,8 +2,8 @@ use crate::backend::Backend;
 use crate::cascades::{Eye, Volume};
 use crate::floors::{Bounds, seen};
 use crate::world::World;
-use std::collections::HashMap;
 use thrust_asset::{Mesh, decode_normal};
+use thrust_core::QuickMap;
 use thrust_core::math::{Vec3, Vec3A, Vec4};
 use thrust_scene::{Material, SceneMesh};
 
@@ -31,7 +31,7 @@ pub(crate) struct Mirror {
 pub(crate) struct Mirrors {
     wanted: bool,
     smooth: Vec<bool>,
-    shapes: HashMap<usize, Vec<(usize, Face)>>,
+    shapes: QuickMap<usize, Vec<(usize, Face)>>,
     faces: Vec<(usize, Face)>,
 }
 

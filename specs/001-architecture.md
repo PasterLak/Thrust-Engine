@@ -8,7 +8,7 @@ A crate may use only crates from lower layers.
 
 | Layer | Crates |
 |---|---|
-| L0 | `thrust-core` handles, arenas, math, errors, tracing. `thrust-jobs` scheduler |
+| L0 | `thrust-core` math, errors, slots with generations (`Slots`), free ranges (`Ranges`), worker threads with bounded queues (`Workers`), quick maps, easing. `thrust-jobs` scheduler |
 | L1 | `thrust-platform` window, input, files, time. `thrust-text` order and shape of letters. `thrust-gpu` Vulkan. `thrust-ecs` world. `thrust-spatial` spatial queries. `thrust-rules` facts and rules |
 | L2 | `thrust-app` optional main loop (`076-app.md`). `thrust-graph` render graph. `thrust-shader` Slang. `thrust-asset` loading. `thrust-reflect` type data. `thrust-navigation` ways and crowds. `thrust-ui` menus |
 | L2 to L3 | `thrust-scene` scene description, shared by all renderers. `thrust-raster` CPU side, passes and shader formulas of the raster renderers |
@@ -29,6 +29,7 @@ Crates in the same layer do not depend on each other. The exception inside a lay
 | Resource lifetime | Typed generational handles into pools, no reference counting in hot paths |
 | Rendering | Declarative render graph compiled to a command plan |
 | Simulation to renderer | Extract phase that copies compact render data into a frame snapshot |
+| Maps in frame code | `QuickMap` and `QuickSet` of `thrust-core`. The map of `std` only for keys that strangers choose, such as network addresses |
 | Frame memory | Bump arena per worker and per frame in flight |
 | Alternative vendors | Small trait chosen at start-up, called once per frame (upscaler, physics) |
 | Platform differences | `cfg` modules with identical signatures, no trait objects |

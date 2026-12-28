@@ -3,6 +3,7 @@ use crate::context::Context;
 use crate::device::{Gpu, PipelineId};
 use crate::failed;
 use crate::features::has_extension;
+use crate::pipelines::{constant_entries, shader_module};
 use crate::resources::{BufferId, BufferKind};
 use ash::{khr, vk};
 use std::ffi::{CStr, c_void};
@@ -149,20 +150,12 @@ impl Context {
 impl Gpu {
     pub fn create_launch_pipeline(&mut self, code: &[u32], constants: &[u32]) -> Result<PipelineId> {
         let launch = self.context.launch()?;
-        let entries: Vec<_> = (0..constants.len() as u32)
-            .map(|id| vk::SpecializationMapEntry {
-                constant_id: id,
-                offset: id * 4,
-                size: 4,
-            })
-            .collect();
+        let entries = constant_entries(constants.len());
         let special = vk::SpecializationInfo::default()
             .map_entries(&entries)
             .data(bytemuck::cast_slice(constants));
         let device = &self.context.device;
-        let module_info = vk::ShaderModuleCreateInfo::default().code(code);
-        let module =
-            unsafe { device.create_shader_module(&module_info, None) }.map_err(failed("create shader"))?;
+        let module = shader_module(device, code)?;
         let stages = [vk::PipelineShaderStageCreateInfo::default()
             .stage(vk::ShaderStageFlags::RAYGEN_KHR)
             .module(module)

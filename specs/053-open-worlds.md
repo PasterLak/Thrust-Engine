@@ -33,6 +33,8 @@ A `Rule` plants one kind of thing: spacing, share, limits for steepness, height 
 ## Measured
 RTX 3060 Ti and i7-12700K, 1280x720, example `wandering`: about 200 tiles, up to 69 000 instances, 43 MB for ground and roads with their structures. A frame takes 3.9 ms, 5.1 ms in 99 % and 9.8 ms at most. `follow` with the host takes 0.04 ms, 3.2 ms in 99 % and 8.0 ms at most, when many plants change at once. In a third of the frames some tile was still coarser than wanted.
 
+The choice of tiles alone, 352 tiles while new ones arrive every frame: 18 us a frame (`cargo run --release -p thrust-scene --example measure`). Tiles that stay until their replacement is ready are found from the shown tile up to its parents, never by a walk down the empty tree.
+
 ## Acceptance
 - Tests of `thrust-scene`: 3000 frames at 126 m/s with and without threads show exactly one tile at every place, also 5 million kilometres from the centre. Plants are equal for one large and 16 small tiles. Roads lie on the ground that they shape.
 - `cargo run --release -p thrust-render --example wandering`: 10 km along a road at 120 m/s through hills with woods, with constant memory. With `--measure` it fails when a frame takes longer than 16.7 ms.

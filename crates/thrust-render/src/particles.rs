@@ -3,12 +3,12 @@ use crate::guides::Shape;
 use crate::live::{limit, unknown};
 use crate::particle_extras::Extras;
 use crate::scene::{Burst, Impact, ParticleKind, ParticleRoom, Visibility};
+use crate::turns::COPIES;
 use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable, cast_slice};
 use thrust_core::math::Vec3;
 use thrust_gpu::{BufferId, BufferKind, Gpu};
 
-const COPIES: usize = 2;
 const GROUP: u32 = 64;
 const PARTICLE_BYTES: u64 = 48;
 const NO_SHARE: u32 = u32::MAX;

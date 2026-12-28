@@ -1,6 +1,7 @@
 #ifndef THRUST_SHEET_DRAW
 #define THRUST_SHEET_DRAW
 #include "common.slang"
+#include "mixing.slang"
 
 static const uint SHAPE = 0;
 static const uint CRISP = 2;
@@ -28,10 +29,6 @@ struct MarkCorner {
 
 Mark* sheetMarks() {
     return (Mark*)(uint64_t(push.source) | (uint64_t(push.target) << 32));
-}
-
-float4 unpackColor(uint packed) {
-    return float4(packed & 255, (packed >> 8) & 255, (packed >> 16) & 255, packed >> 24) / 255.0;
 }
 
 uint4 unpackSides(uint2 packed) {

@@ -1,10 +1,9 @@
 use crate::backend::{Backend, Filter, Pixels, TextureLayout};
-use std::collections::HashMap;
 use std::iter::repeat_n;
 use std::ops::Range;
 use thrust_asset::{Influence, MorphDelta};
 use thrust_core::math::{Affine3A, Vec3};
-use thrust_core::{Error, Result, bytemuck};
+use thrust_core::{Error, QuickMap, Result, bytemuck};
 use thrust_scene::{SceneDesc, Skin};
 
 const COPIES: usize = 3;
@@ -28,7 +27,7 @@ pub(crate) struct SkinPlace {
 pub(crate) struct Rest {
     pub influences: Vec<Influence>,
     deltas: Vec<MorphDelta>,
-    places: HashMap<(usize, usize), SkinPlace>,
+    places: QuickMap<(usize, usize), SkinPlace>,
 }
 
 struct Member {

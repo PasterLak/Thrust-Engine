@@ -5,7 +5,7 @@ pub use sight::Sight;
 use crate::{Footage, PackedClip, Pose};
 use thrust_asset::Skeleton;
 use thrust_core::math::{Affine3A, Vec3};
-use thrust_core::{Error, Result};
+use thrust_core::{Ease, Error, Result};
 
 const KEEP_OWN: f32 = 0.8;
 const LEAVE_OWN: f32 = 1.15;
@@ -87,11 +87,6 @@ pub struct Troupe<C = PackedClip> {
     poses: Vec<Pose>,
     spare: Pose,
     frame: u32,
-}
-
-fn smooth(share: f32) -> f32 {
-    let share = share.clamp(0.0, 1.0);
-    share * share * (3.0 - 2.0 * share)
 }
 
 fn rate<C: Footage>(desc: &TroupeDesc<C>, act: usize) -> f32 {
@@ -201,7 +196,7 @@ impl<C: Footage> Troupe<C> {
     }
 
     pub fn share(&self, member: usize) -> f32 {
-        self.members[member].own.map_or(0.0, |own| smooth(own.share))
+        self.members[member].own.map_or(0.0, |own| own.share.eased())
     }
 
     pub fn guise(&self, member: usize) -> Option<usize> {
@@ -405,7 +400,7 @@ impl<C: Footage> Troupe<C> {
             if member.changed < self.desc.fade {
                 std::mem::swap(&mut self.spare, &mut self.poses[0]);
                 self.sample(0, member.before);
-                let share = smooth(member.changed / self.desc.fade);
+                let share = (member.changed / self.desc.fade).eased();
                 self.poses[0].blend(&self.spare, share);
             }
             let share = self.share(index);

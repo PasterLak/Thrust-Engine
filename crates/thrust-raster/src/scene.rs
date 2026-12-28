@@ -10,11 +10,10 @@ use crate::meshes::{Batch, Meshes};
 use crate::mirrors::Mirrors;
 use crate::particles::Particles;
 use crate::quality::Quality;
-use crate::ranges::Slots;
 use crate::world::World;
 use thrust_asset::{AssetStore, Vertex};
 use thrust_core::math::{Affine3A, Vec3};
-use thrust_core::{Error, Result};
+use thrust_core::{Error, Result, Slots};
 use thrust_scene::{Decal, Instance, Material, ParticleRoom, SceneDesc, SceneMesh, SceneStats};
 
 pub(crate) const COPIES: usize = 3;
@@ -201,7 +200,7 @@ impl<B: Backend> Scene<B> {
     }
 
     pub fn add_decal(&mut self, decal: &Decal) -> Result<usize> {
-        let index = self.material_slots.find(decal.material);
+        let index = self.material_slots.place(decal.material);
         let index = index.filter(|index| self.materials.exists(*index));
         let decal = Decal {
             material: index.ok_or_else(|| unknown("material"))?,
@@ -217,7 +216,7 @@ impl<B: Backend> Scene<B> {
 
     fn instance(&self, id: usize) -> Option<usize> {
         self.instance_slots
-            .find(id)
+            .place(id)
             .filter(|index| self.alive.get(*index).copied().unwrap_or(false))
     }
 
@@ -238,9 +237,10 @@ impl<B: Backend> Scene<B> {
     }
 
     pub fn add_material(&mut self, device: &B, material: &Material) -> Result<usize> {
-        let (index, id) = self.material_slots.take().ok_or_else(|| full("material"))?;
+        let (slot, id) = self.material_slots.take().ok_or_else(|| full("material"))?;
+        let index = self.material_slots.first() + slot;
         if let Err(error) = self.materials.set(device, index, material) {
-            self.material_slots.give(index);
+            self.material_slots.release(index);
             return Err(error);
         }
         self.polish(index, material);
@@ -258,7 +258,7 @@ impl<B: Backend> Scene<B> {
     }
 
     pub fn set_material(&mut self, device: &B, id: usize, material: &Material) -> Result<()> {
-        let index = self.material_slots.find(id);
+        let index = self.material_slots.place(id);
         let index = index.filter(|index| self.materials.exists(*index));
         let index = index.ok_or_else(|| unknown("material"))?;
         self.materials.set(device, index, material)?;
@@ -268,7 +268,7 @@ impl<B: Backend> Scene<B> {
     }
 
     pub fn dress(&mut self, device: &B, id: usize, shader: u8, values: [f32; 8]) -> Result<()> {
-        let index = self.material_slots.find(id);
+        let index = self.material_slots.place(id);
         let index = index.filter(|index| self.materials.exists(*index));
         let index = index.ok_or_else(|| unknown("material"))?;
         self.materials.dress(device, index, shader, values)?;
@@ -279,27 +279,28 @@ impl<B: Backend> Scene<B> {
     pub fn remove_material(&mut self, id: usize) -> Result<()> {
         let index = self
             .material_slots
-            .find(id)
+            .place(id)
             .filter(|index| self.materials.exists(*index))
             .ok_or_else(|| unknown("material"))?;
         self.materials.clear(index);
-        self.material_slots.give(index);
+        self.material_slots.release(index);
         Ok(())
     }
 
     pub fn add_mesh(&mut self, device: &B, mesh: &SceneMesh) -> Result<usize> {
         let mut parts = Vec::with_capacity(mesh.parts.len());
         for (material, part) in &mesh.parts {
-            let index = self.material_slots.find(*material);
+            let index = self.material_slots.place(*material);
             parts.push((index.ok_or_else(|| unknown("material"))?, part.clone()));
         }
-        let (index, id) = self.mesh_slots.take().ok_or_else(|| full("mesh"))?;
+        let (slot, id) = self.mesh_slots.take().ok_or_else(|| full("mesh"))?;
+        let index = self.mesh_slots.first() + slot;
         let mesh = SceneMesh {
             parts,
             flexible: false,
         };
         if let Err(error) = self.meshes.place(device, index, &mesh, &self.materials, None) {
-            self.mesh_slots.give(index);
+            self.mesh_slots.release(index);
             return Err(error);
         }
         self.mirrors.learn(index, &mesh);
@@ -310,7 +311,7 @@ impl<B: Backend> Scene<B> {
     pub fn remove_mesh(&mut self, id: usize) -> Result<()> {
         let index = self
             .mesh_slots
-            .find(id)
+            .place(id)
             .filter(|index| self.meshes.shapes.get(*index).is_some_and(|shape| shape.alive))
             .ok_or_else(|| unknown("mesh"))?;
         if self.meshes.shapes[index].users > 0 {
@@ -318,20 +319,21 @@ impl<B: Backend> Scene<B> {
         }
         self.meshes.remove(index);
         self.mirrors.forget(index);
-        self.mesh_slots.give(index);
+        self.mesh_slots.release(index);
         Ok(())
     }
 
     pub fn add_instance(&mut self, instance: &Instance) -> Result<usize> {
         let mesh = self
             .mesh_slots
-            .find(instance.mesh)
+            .place(instance.mesh)
             .filter(|index| self.meshes.shapes.get(*index).is_some_and(|shape| shape.alive))
             .ok_or_else(|| unknown("mesh"))?;
         if self.actors.is_skinned(mesh) {
             return Err(Error::new("raster.scene", "actors belong to the loaded scene"));
         }
-        let (index, id) = self.instance_slots.take().ok_or_else(|| full("instance"))?;
+        let (slot, id) = self.instance_slots.take().ok_or_else(|| full("instance"))?;
+        let index = self.instance_slots.first() + slot;
         self.put(index, &Instance { mesh, ..*instance });
         Ok(id)
     }
@@ -342,7 +344,7 @@ impl<B: Backend> Scene<B> {
         self.mirrors.take(index);
         self.meshes.shapes[mesh].users -= 1;
         self.alive[index] = false;
-        self.instance_slots.give(index);
+        self.instance_slots.release(index);
         Ok(())
     }
 

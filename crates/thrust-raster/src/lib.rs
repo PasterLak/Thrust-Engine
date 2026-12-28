@@ -26,7 +26,6 @@ mod passes;
 mod pen;
 mod probe;
 mod quality;
-mod ranges;
 mod renderer;
 mod scene;
 pub mod shaders;

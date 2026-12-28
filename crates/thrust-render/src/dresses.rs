@@ -1,8 +1,7 @@
+use crate::turns::{COPIES, Turns};
 use thrust_core::bytemuck::{Pod, Zeroable, cast_slice};
 use thrust_core::{Error, Result};
-use thrust_gpu::{BufferId, BufferKind, Gpu};
-
-const COPIES: usize = 2;
+use thrust_gpu::{BufferKind, Gpu};
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -14,7 +13,7 @@ struct DressRecord {
 
 pub(crate) struct Dresses {
     records: Vec<DressRecord>,
-    buffers: [BufferId; COPIES],
+    buffers: Turns,
     stale: u8,
 }
 
@@ -23,10 +22,7 @@ impl Dresses {
         let records = vec![DressRecord::zeroed(); materials.max(1)];
         let bytes = size_of_val(records.as_slice()) as u64;
         Ok(Self {
-            buffers: [
-                gpu.create_buffer(bytes, BufferKind::Shared)?,
-                gpu.create_buffer(bytes, BufferKind::Shared)?,
-            ],
+            buffers: Turns::new(gpu, bytes, BufferKind::Shared)?,
             records,
             stale: COPIES as u8,
         })
@@ -42,13 +38,13 @@ impl Dresses {
 
     pub fn write(&mut self, gpu: &mut Gpu) -> Result<()> {
         if self.stale > 0 {
-            gpu.write(self.buffers[gpu.frame_slot()], 0, cast_slice(&self.records))?;
+            gpu.write(self.buffers.now(gpu), 0, cast_slice(&self.records))?;
             self.stale -= 1;
         }
         Ok(())
     }
 
     pub fn address(&self, gpu: &Gpu) -> Result<u64> {
-        gpu.address(self.buffers[gpu.frame_slot()])
+        self.buffers.address(gpu)
     }
 }

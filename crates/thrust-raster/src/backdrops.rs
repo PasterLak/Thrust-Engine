@@ -2,7 +2,7 @@ use crate::backend::{Backend, Filter, Pixels, TextureLayout};
 use crate::sky::luminance;
 use std::f32::consts::PI;
 use thrust_asset::Backdrop;
-use thrust_core::math::{Quat, Vec2, Vec3, vec3};
+use thrust_core::math::{Quat, Vec2, Vec3};
 use thrust_core::{Error, Result, bytemuck};
 use thrust_scene::Sky;
 
@@ -16,18 +16,6 @@ pub(crate) struct Shown<B: Backend> {
     sun: Option<(Vec3, Vec3)>,
     pub turn: f32,
     pub strength: f32,
-}
-
-fn unpack(code: u32) -> Vec3 {
-    let part = |shift: u32| (code >> shift & 511) as f32;
-    vec3(part(0), part(9), part(18)) * 2f32.powi((code >> 27) as i32 - 24)
-}
-
-fn unfold(place: Vec2) -> Vec3 {
-    let p = place * 2.0 - 1.0;
-    let up = 1.0 - p.x.abs() - p.y.abs();
-    let back = f32::max(-up, 0.0);
-    vec3(p.x - back.copysign(p.x), up, p.y - back.copysign(p.y)).normalize()
 }
 
 fn summed(backdrop: &Backdrop) -> [Vec3; 4] {
@@ -44,9 +32,9 @@ fn summed(backdrop: &Backdrop) -> [Vec3; 4] {
     for (index, code) in texels.iter().enumerate() {
         let index = index as u32;
         let place = Vec2::new((index % side) as f32 + 0.5, (index / side) as f32 + 0.5);
-        let direction = unfold(place / side as f32);
+        let direction = Backdrop::direction(place / side as f32);
         let weight = direction.abs().element_sum().powi(3);
-        let color = unpack(*code) * weight;
+        let color = Backdrop::color(*code) * weight;
         total += color;
         for (axis, sum) in slope.iter_mut().enumerate() {
             *sum += color * direction[axis];
@@ -132,7 +120,7 @@ mod tests {
     #[test]
     fn an_even_backdrop_lights_every_side_the_same() {
         let one = 256 | 256 << 9 | 256 << 18 | 16 << 27;
-        assert_eq!(unpack(one), Vec3::ONE);
+        assert_eq!(Backdrop::color(one), Vec3::ONE);
         let [mean, slopes @ ..] = summed(&even(one));
         assert!((mean - Vec3::ONE).abs().max_element() < 1e-4);
         assert!(slopes.iter().all(|slope| slope.abs().max_element() < 1e-4));
@@ -140,8 +128,8 @@ mod tests {
 
     #[test]
     fn unfolding_covers_the_whole_sphere() {
-        let center = unfold(Vec2::splat(0.5));
+        let center = Backdrop::direction(Vec2::splat(0.5));
         assert!((center - Vec3::Y).length() < 1e-6);
-        assert!((unfold(Vec2::splat(1.0)) - Vec3::NEG_Y).length() < 1e-5);
+        assert!((Backdrop::direction(Vec2::splat(1.0)) - Vec3::NEG_Y).length() < 1e-5);
     }
 }

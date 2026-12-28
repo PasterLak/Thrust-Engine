@@ -1,6 +1,7 @@
 use crate::commands::Commands;
 use crate::device::{Gpu, PipelineId};
 use crate::failed;
+use crate::pipelines::{constant_entries, shader_module};
 use crate::resources::{BufferId, Format, ImageId};
 use ash::vk;
 use bytemuck::Pod;
@@ -158,21 +159,14 @@ impl Gpu {
     fn compile_drawing(&self, desc: &Recipe<'_>) -> Result<vk::Pipeline> {
         self.progress.expect(1);
         let device = &self.context.device;
-        let module = |code: &[u32]| {
-            let info = vk::ShaderModuleCreateInfo::default().code(code);
-            unsafe { device.create_shader_module(&info, None) }.map_err(failed("create shader"))
-        };
-        let entries: Vec<_> = (0..desc.constants.len() as u32)
-            .map(|id| vk::SpecializationMapEntry {
-                constant_id: id,
-                offset: id * 4,
-                size: 4,
-            })
-            .collect();
+        let entries = constant_entries(desc.constants.len());
         let special = vk::SpecializationInfo::default()
             .map_entries(&entries)
             .data(bytemuck::cast_slice(desc.constants));
-        let modules = [module(desc.first.1)?, module(desc.fragment)?];
+        let modules = [
+            shader_module(device, desc.first.1)?,
+            shader_module(device, desc.fragment)?,
+        ];
         let stage = |flag, module| {
             vk::PipelineShaderStageCreateInfo::default()
                 .stage(flag)

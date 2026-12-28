@@ -1,9 +1,9 @@
 use crate::frame::PushData;
+use crate::turns::Turns;
 use thrust_core::bytemuck::{self, Pod, Zeroable, bytes_of};
 use thrust_core::{Error, Result};
-use thrust_gpu::{BufferId, BufferKind, Format, Gpu, ImageDesc, Scope};
+use thrust_gpu::{BufferKind, Format, Gpu, ImageDesc, Scope};
 
-const COPIES: usize = 2;
 const HEADER: u64 = 32;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -68,7 +68,7 @@ pub struct Sprites {
     glow: f32,
     haze: f32,
     noise: u32,
-    buffers: [BufferId; COPIES],
+    buffers: Turns,
 }
 
 fn with_mips(side: usize, noise: &[u8]) -> (u32, Vec<u8>) {
@@ -124,10 +124,7 @@ impl Sprites {
             glow: desc.glow,
             haze: 1.0,
             noise: noise.slot(),
-            buffers: [
-                gpu.create_buffer(bytes, BufferKind::Shared)?,
-                gpu.create_buffer(bytes, BufferKind::Shared)?,
-            ],
+            buffers: Turns::new(gpu, bytes, BufferKind::Shared)?,
         })
     }
 
@@ -165,7 +162,7 @@ impl Sprites {
         if self.list.is_empty() {
             return Ok(());
         }
-        let buffer = self.buffers[gpu.frame_slot()];
+        let buffer = self.buffers.now(gpu);
         let record = SpritesRecord {
             list: gpu.address(buffer)? + HEADER,
             noise: self.noise,
@@ -178,7 +175,7 @@ impl Sprites {
     }
 
     pub(crate) fn address(&self, gpu: &Gpu) -> Result<u64> {
-        gpu.address(self.buffers[gpu.frame_slot()])
+        self.buffers.address(gpu)
     }
 
     pub(crate) fn layers(&self, frame: u64) -> [Option<(&'static str, Layer)>; 2] {

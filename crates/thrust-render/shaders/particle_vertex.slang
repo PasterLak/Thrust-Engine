@@ -41,7 +41,7 @@ Corner drawTrail(Frame* frame, uint vertex) {
     if (dot(middle - frame->eye, frame->forward) <= NEAREST || dot(points[(vertex / 6) % SEGMENTS + 1] - frame->eye, frame->forward) <= NEAREST) return corner;
     corner.position = float4(clip.x + shift.x * clip.w, -clip.y + shift.y * clip.w, clip.w * 0.5, clip.w);
     corner.place = float2(float(place.x) * 2.0 - 1.0, along);
-    corner.color = look.tint * (kind.glow + (kind.model != 0 ? 0.0 : 1.0) * unpackShine(particle.light) * kind.opacity) * strength;
+    corner.color = look.tint * (kind.glow + (kind.model != 0 ? 0.0 : 1.0) * unpackLight(particle.light) * kind.opacity) * strength;
     corner.opacity = kind.opacity * strength;
     corner.distance = seenFrom(frame, frame->eye, position);
     corner.depth = max(shown, 0.02);
@@ -109,7 +109,7 @@ Corner main(uint vertex: SV_VulkanVertexID) {
     Corner corner;
     corner.position = seen ? float4(clip.x + shift.x * clip.w, -clip.y + shift.y * clip.w, clip.w * 0.5, clip.w) : float4(0.0, 0.0, 0.0, 1.0);
     corner.place = place;
-    corner.color = look.tint * (kind.glow + unpackShine(particle.light) * kind.opacity) * strength;
+    corner.color = look.tint * (kind.glow + unpackLight(particle.light) * kind.opacity) * strength;
     corner.opacity = kind.opacity * strength;
     corner.distance = distance;
     corner.depth = max(shown, 0.02);

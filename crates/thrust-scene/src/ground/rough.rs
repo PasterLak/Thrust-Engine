@@ -1,4 +1,5 @@
 use super::{GroundLook, Relief};
+use thrust_core::Ease;
 use thrust_core::math::{DVec3, I64Vec3, Vec3};
 
 const LAND_OCTAVES: u32 = 7;
@@ -44,16 +45,11 @@ fn noise(place: DVec3, seed: u64) -> f64 {
     mix(side(0), side(1), ease.z)
 }
 
-fn step(from: f64, to: f64, value: f64) -> f64 {
-    let share = ((value - from) / (to - from)).clamp(0.0, 1.0);
-    share * share * (3.0 - 2.0 * share)
-}
-
 impl Rough {
     fn sum(&self, place: DVec3, mut wide: f64, cell: f64, most: u32, seed: u64, ridged: bool) -> f64 {
         let (mut sum, mut share, mut carried) = (0.0, 0.5, 1.0);
         for octave in 0..u64::from(most) {
-            let fade = step(1.5, 4.0, wide / cell);
+            let fade = (wide / cell).eased_between(1.5, 4.0);
             if fade <= 0.0 {
                 break;
             }
@@ -80,9 +76,13 @@ impl Relief for Rough {
         if self.sea && land < -0.02 {
             return 0.0;
         }
-        let shore = if self.sea { step(0.0, 0.12, land) } else { 1.0 };
+        let shore = if self.sea {
+            land.eased_between(0.0, 0.12)
+        } else {
+            1.0
+        };
         let chains = noise(direction * 4.3, self.seed ^ 77) + noise(direction * 9.1, self.seed ^ 78) * 0.5;
-        let chains = step(-0.1, 0.55, chains) * shore;
+        let chains = chains.eased_between(-0.1, 0.55) * shore;
         let mut height = land * self.land;
         if chains > 0.0 {
             height += chains * self.mountains * self.sum(place, self.mountain_width, cell, 24, 200, true);
@@ -106,19 +106,19 @@ impl Relief for Rough {
         let place = direction * self.radius;
         let patchy = noise(place / 90_000.0, self.seed ^ 5) + noise(place / 1300.0, self.seed ^ 6) * 0.5;
         let share = height / self.highest() + patchy * 0.07;
-        let mut color = self.low.lerp(self.high, step(-0.5, 0.6, patchy) as f32);
+        let mut color = self.low.lerp(self.high, patchy.eased_between(-0.5, 0.6) as f32);
         color = color.lerp(
             self.rock,
-            step(0.1, 0.3, share).max(step(0.9, 0.72, level)) as f32,
+            share.eased_between(0.1, 0.3).max(level.eased_between(0.9, 0.72)) as f32,
         );
         if self.sea {
             let cold = direction.y.abs() * 0.6 - 0.32;
-            let snow = step(SNOW_FROM - 0.12, SNOW_FROM, share + cold.max(0.0) * 1.6);
-            color = color.lerp(self.peak, (snow * step(0.6, 0.8, level)) as f32);
-            let sand = step(14.0, 3.0, height + patchy * 4.0);
+            let snow = (share + cold.max(0.0) * 1.6).eased_between(SNOW_FROM - 0.12, SNOW_FROM);
+            color = color.lerp(self.peak, (snow * level.eased_between(0.6, 0.8)) as f32);
+            let sand = (height + patchy * 4.0).eased_between(14.0, 3.0);
             color = color.lerp(Vec3::new(0.42, 0.35, 0.22), sand as f32);
         } else {
-            color = color.lerp(self.peak, step(0.35, 0.8, share) as f32);
+            color = color.lerp(self.peak, share.eased_between(0.35, 0.8) as f32);
         }
         GroundLook { color, water: 0.0 }
     }

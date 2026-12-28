@@ -8,7 +8,6 @@ mod overlay;
 mod pool;
 mod post;
 mod program;
-mod spans;
 mod target;
 mod timer;
 

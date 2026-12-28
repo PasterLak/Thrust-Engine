@@ -1,7 +1,9 @@
-use std::f32::consts::{PI, TAU};
+mod support;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
+use support::bumpy;
 use thrust_asset::{AssetStore, Mesh, Vertex, encode_normal, save_png};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
@@ -21,33 +23,6 @@ const COLORS: [[f32; 3]; 5] = [
     [0.5, 0.5, 0.5],
     [0.25, 0.32, 0.2],
 ];
-
-fn ball(rings: u32, bumps: f32) -> Mesh {
-    let mut mesh = Mesh::default();
-    let columns = rings * 2;
-    for ring in 0..=rings {
-        for column in 0..=columns {
-            let (v, u) = (ring as f32 / rings as f32, column as f32 / columns as f32);
-            let (up, around) = (v * PI, u * TAU);
-            let normal = vec3(up.sin() * around.cos(), up.cos(), up.sin() * around.sin());
-            let reach = 1.0 + 0.1 * (around * bumps).sin() * up.sin();
-            mesh.vertices.push(Vertex {
-                position: (normal * reach).to_array(),
-                normal: encode_normal(normal.to_array()),
-                uv: [u, v],
-            });
-        }
-    }
-    for ring in 0..rings {
-        for column in 0..columns {
-            let corner = ring * (columns + 1) + column;
-            let below = corner + columns + 1;
-            mesh.indices
-                .extend([corner, corner + 1, below, corner + 1, below + 1, below]);
-        }
-    }
-    mesh
-}
 
 fn ground() -> Mesh {
     let mut mesh = Mesh::default();
@@ -95,7 +70,7 @@ fn scene(count: usize, moving: bool) -> SceneDesc {
         flexible: false,
     };
     let mut meshes: Vec<_> = (0..4)
-        .map(|kind| mesh(kind, ball(10, 2.0 + kind as f32)))
+        .map(|kind| mesh(kind, bumpy(10, 2.0 + kind as f32, 0.1)))
         .collect();
     meshes.push(mesh(4, ground()));
     let instance = |mesh, transform| Instance {

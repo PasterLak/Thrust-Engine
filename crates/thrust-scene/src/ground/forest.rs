@@ -1,13 +1,9 @@
 use super::patch::{Bounds, GroundVertex, Key, PATCH_VERTICES, Scratch};
 use super::{Ground, SPLIT_REACH};
 use bytemuck::Zeroable;
-use std::collections::HashMap;
 use std::f64::consts::FRAC_PI_2;
-use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, sync_channel};
-use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
 use thrust_core::math::DVec3;
-use thrust_core::{Error, Result};
+use thrust_core::{Error, QuickMap, Result, Workers};
 
 const WORKERS: usize = 3;
 const JOBS: usize = 12;
@@ -37,6 +33,8 @@ struct Job {
 struct Tree {
     key: Key,
     bounds: Bounds,
+    middle: DVec3,
+    along: DVec3,
     ready: bool,
     seen: u64,
 }
@@ -51,33 +49,16 @@ pub struct Forest {
     radius: f64,
     depth: u8,
     trees: Vec<Option<Tree>>,
-    slots: HashMap<Key, usize>,
+    slots: QuickMap<Key, usize>,
     wishes: Vec<Wish>,
     shown: Vec<ShownPatch>,
     spare: Vec<Vec<GroundVertex>>,
-    orders: Option<SyncSender<Job>>,
-    finished: Receiver<Job>,
-    workers: Vec<JoinHandle<()>>,
+    workers: Workers<Job, Job>,
     frame: u64,
     behind: bool,
     reach: f64,
+    sight: f64,
     starved: bool,
-}
-
-fn work(orders: &Mutex<Receiver<Job>>, finished: &SyncSender<Job>, ground: &Ground, radius: f64) {
-    let mut scratch = Scratch::new();
-    loop {
-        let Ok(next) = orders.lock().map(|orders| orders.recv()) else {
-            return;
-        };
-        let Ok(mut job) = next else {
-            return;
-        };
-        job.bounds = scratch.build(job.key, radius, job.size, &*ground.relief, &mut job.vertices);
-        if finished.send(job).is_err() {
-            return;
-        }
-    }
 }
 
 impl Forest {
@@ -89,32 +70,26 @@ impl Forest {
             ));
         }
         let levels = (radius * FRAC_PI_2 / 32.0 / ground.finest).log2().ceil();
-        let (orders, taken) = sync_channel::<Job>(JOBS);
-        let (done, finished) = sync_channel(JOBS);
-        let taken = Arc::new(Mutex::new(taken));
-        let mut workers = Vec::with_capacity(WORKERS);
-        for _ in 0..WORKERS {
-            let (taken, done, ground) = (taken.clone(), done.clone(), ground.clone());
-            let worker = std::thread::Builder::new()
-                .name("ground".into())
-                .spawn(move || work(&taken, &done, &ground, radius))
-                .map_err(Error::wrap("ground.thread", "start"))?;
-            workers.push(worker);
-        }
+        let workers = Workers::new("ground.thread", WORKERS, JOBS, || {
+            let (relief, mut scratch) = (ground.relief.clone(), Scratch::new());
+            move |mut job: Job| {
+                job.bounds = scratch.build(job.key, radius, job.size, &*relief, &mut job.vertices);
+                job
+            }
+        })?;
         Ok(Self {
             radius,
             depth: levels.clamp(0.0, f64::from(DEEPEST)) as u8,
             trees: vec![None; ground.patches],
-            slots: HashMap::with_capacity(ground.patches * 2),
+            slots: QuickMap::with_capacity_and_hasher(ground.patches * 2, Default::default()),
             wishes: Vec::with_capacity(MOST_WISHES),
             shown: Vec::with_capacity(ground.patches),
             spare: vec![vec![GroundVertex::zeroed(); PATCH_VERTICES]; JOBS],
-            orders: Some(orders),
-            finished,
             workers,
             frame: 0,
             behind: true,
             reach: SPLIT_REACH,
+            sight: 0.0,
             starved: false,
             ground,
         })
@@ -139,6 +114,7 @@ impl Forest {
     ) -> Result<()> {
         self.take(&mut write)?;
         self.frame += 1;
+        self.sight = self.horizon(eye.length());
         self.fit();
         self.shown.clear();
         self.wishes.clear();
@@ -179,10 +155,7 @@ impl Forest {
             if self.spare.len() == JOBS {
                 continue;
             }
-            let job = self
-                .finished
-                .recv()
-                .map_err(Error::wrap("ground.thread", "wait"))?;
+            let job = self.workers.wait()?;
             self.keep(job, &mut write)?;
         }
     }
@@ -197,15 +170,10 @@ impl Forest {
     }
 
     fn take(&mut self, write: &mut impl FnMut(usize, &[GroundVertex]) -> Result<()>) -> Result<()> {
-        loop {
-            match self.finished.try_recv() {
-                Ok(job) => self.keep(job, write)?,
-                Err(TryRecvError::Empty) => return Ok(()),
-                Err(TryRecvError::Disconnected) => {
-                    return Err(Error::new("ground.thread", "the ground workers stopped"));
-                }
-            }
+        while let Some(job) = self.workers.take()? {
+            self.keep(job, write)?;
         }
+        Ok(())
     }
 
     fn keep(&mut self, job: Job, write: &mut impl FnMut(usize, &[GroundVertex]) -> Result<()>) -> Result<()> {
@@ -232,21 +200,25 @@ impl Forest {
         })
     }
 
-    fn is_hidden(&self, key: Key, top: f64, eye: DVec3) -> bool {
-        let away = eye.length();
-        let horizon = |radius: f64| (self.radius / radius.max(self.radius)).acos();
-        let wide = self.size(key.level) * 0.9 / self.radius;
-        let seen = horizon(away) + horizon(top) + wide;
-        let angle = eye.angle_between(key.direction(0.5, 0.5));
-        angle > seen
+    fn horizon(&self, radius: f64) -> f64 {
+        (self.radius / radius.max(self.radius)).acos()
+    }
+
+    fn middle(&self, key: Key) -> DVec3 {
+        let tree = self.slots.get(&key).and_then(|slot| self.trees[*slot].as_ref());
+        tree.map_or_else(|| key.direction(0.5, 0.5), |tree| tree.middle)
+    }
+
+    fn is_hidden(&self, level: u8, middle: DVec3, top: f64, eye: DVec3) -> bool {
+        let wide = self.size(level) * 0.9 / self.radius;
+        eye.angle_between(middle) > self.sight + self.horizon(top) + wide
     }
 
     fn away(&self, tree: &Tree, eye: DVec3) -> f64 {
         let half = self.size(tree.key.level) * 0.5;
         let way = eye - tree.bounds.center;
         let up = tree.bounds.center.normalize();
-        let along = tree.key.direction(1.0, 0.5) - tree.key.direction(0.0, 0.5);
-        let along = (along - up * along.dot(up)).normalize();
+        let along = (tree.along - up * tree.along.dot(up)).normalize();
         let across = up.cross(along);
         let past = |way: f64, half: f64| (way.abs() - half).max(0.0);
         let flat = DVec3::new(
@@ -272,14 +244,15 @@ impl Forest {
             return;
         };
         let (size, top) = (self.size(key.level), tree.bounds.top);
-        if self.is_hidden(key, top, eye) {
+        if self.is_hidden(key.level, tree.middle, top, eye) {
             return;
         }
         let away = self.away(&tree, eye);
         if key.level < self.depth && away < self.reach * size {
             let mut whole = true;
             for child in key.children() {
-                if !self.is_hidden(child, top + size * 0.02, eye) && !self.is_ready(child) {
+                let hidden = self.is_hidden(child.level, self.middle(child), top + size * 0.02, eye);
+                if !hidden && !self.is_ready(child) {
                     whole = false;
                     self.wish(child, f64::from(key.level) + away.max(0.0) / size);
                 }
@@ -337,6 +310,8 @@ impl Forest {
             self.trees[slot] = Some(Tree {
                 key: wish.key,
                 bounds,
+                middle: wish.key.direction(0.5, 0.5),
+                along: wish.key.direction(1.0, 0.5) - wish.key.direction(0.0, 0.5),
                 ready: false,
                 seen: self.frame,
             });
@@ -347,18 +322,7 @@ impl Forest {
                 vertices,
                 bounds,
             };
-            if let Some(orders) = &self.orders {
-                let _ = orders.send(job);
-            }
-        }
-    }
-}
-
-impl Drop for Forest {
-    fn drop(&mut self) {
-        self.orders = None;
-        for worker in self.workers.drain(..) {
-            let _ = worker.join();
+            let _ = self.workers.ask(job);
         }
     }
 }
@@ -370,6 +334,7 @@ mod cracks;
 mod tests {
     use super::super::{Relief, Rough};
     use super::*;
+    use std::sync::Arc;
 
     const RADIUS: f64 = 6.371e6;
 

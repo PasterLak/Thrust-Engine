@@ -1,9 +1,9 @@
 use crate::frame::PushData;
+use crate::turns::Turns;
 use thrust_core::Result;
 use thrust_core::bytemuck::{self, Pod, Zeroable, bytes_of};
-use thrust_gpu::{BufferId, BufferKind, Format, Gpu, ImageDesc, ImageId, Scope};
+use thrust_gpu::{BufferKind, Format, Gpu, ImageDesc, ImageId, Scope};
 
-const COPIES: usize = 2;
 const HEADER: u64 = 64;
 
 #[derive(Clone, Copy, PartialEq, Debug, Pod, Zeroable)]
@@ -64,7 +64,7 @@ pub struct Ruts {
     drawn: bool,
     sending: [Option<u32>; 2],
     clearing: bool,
-    buffers: [BufferId; COPIES],
+    buffers: Turns,
 }
 
 impl Ruts {
@@ -101,10 +101,7 @@ impl Ruts {
             drawn: false,
             sending: [None; 2],
             clearing: false,
-            buffers: [
-                gpu.create_buffer(bytes, BufferKind::Shared)?,
-                gpu.create_buffer(bytes, BufferKind::Shared)?,
-            ],
+            buffers: Turns::new(gpu, bytes, BufferKind::Shared)?,
         })
     }
 
@@ -119,7 +116,7 @@ impl Ruts {
     }
 
     pub(crate) fn upload(&mut self, gpu: &mut Gpu) -> Result<()> {
-        let buffer = self.buffers[gpu.frame_slot()];
+        let buffer = self.buffers.now(gpu);
         self.record.list = gpu.address(buffer)? + HEADER;
         self.record.fade = self.fade.unwrap_or([1.0; 2]);
         gpu.write(buffer, 0, bytes_of(&self.record))?;
@@ -137,7 +134,7 @@ impl Ruts {
     }
 
     pub(crate) fn address(&self, gpu: &Gpu) -> Result<u64> {
-        gpu.address(self.buffers[gpu.frame_slot()])
+        self.buffers.address(gpu)
     }
 
     pub(crate) fn picture(&self) -> ImageId {

@@ -2,7 +2,7 @@
 mod shown;
 mod support;
 
-use shown::{Shown, asked, number};
+use shown::{Beat, Shown, asked};
 use std::time::Instant;
 use support::{Stage, ball, block, colored, floor, place, single};
 use thrust_asset::{Shard, seeds, shatter};
@@ -230,8 +230,7 @@ struct Game {
     fall: f32,
     view: [f32; 2],
     next: usize,
-    last: Instant,
-    drawn: u32,
+    beat: Beat,
 }
 
 impl Game {
@@ -243,8 +242,7 @@ impl Game {
             fall: 0.0,
             view: [0.0; 2],
             next: 0,
-            last: Instant::now(),
-            drawn: 0,
+            beat: Beat::start(),
         })
     }
 
@@ -331,7 +329,7 @@ impl Game {
 impl Host for Game {
     fn start(&mut self, window: &Window) -> Result<()> {
         self.shown = Some(Shown::new(Some(window), "breaking", &self.yard.scene())?);
-        self.last = Instant::now();
+        self.beat = Beat::start();
         Ok(())
     }
 
@@ -339,18 +337,13 @@ impl Host for Game {
         let Some(mut shown) = self.shown.take() else {
             return Ok(Flow::Exit);
         };
-        let delta = self.last.elapsed().as_secs_f32().min(0.05);
-        self.last = Instant::now();
-        if shown.follow(window)? {
-            self.play(&mut shown, Some(window), input, delta)?;
-            self.drawn += 1;
-        }
-        let done = number("--frames=") == Some(self.drawn);
-        if done {
-            shown.finish()?;
-        }
+        let mut beat = self.beat;
+        let flow = beat.turn(&mut shown, window, |shown, delta| {
+            self.play(shown, Some(window), input, delta)
+        })?;
+        self.beat = beat;
         self.shown = Some(shown);
-        Ok(if done { Flow::Exit } else { Flow::Continue })
+        Ok(flow)
     }
 }
 

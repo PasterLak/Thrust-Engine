@@ -14,11 +14,6 @@ float3 roomCorner(RoomRecord room) {
     return float3(room.size.x * -0.5, 0.0, 0.0) + 0.04;
 }
 
-float3 unpackLight(uint packed) {
-    float scale = exp2(float(packed >> 27) - 24.0);
-    return float3(packed & 511, (packed >> 9) & 511, (packed >> 18) & 511) * scale;
-}
-
 float3 bakedLight(uint* cells, uint3 cell, uint set, float3 weights, bool3 below) {
     uint at = roomCell(cell) + set * 6;
     return unpackLight(cells[at + uint(below.x)]) * weights.x + unpackLight(cells[at + 2 + uint(below.y)]) * weights.y +

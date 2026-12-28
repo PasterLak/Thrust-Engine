@@ -42,7 +42,7 @@ void sort(Frame* frame, uint id) {
     uint place;
     InterlockedAdd(head->drawn[list], 1, place);
     if (place >= head->limit / 2) return;
-    head->items[lampSlot(head, index, cutout, place)] = item;
+    head->items[listSlot(head->limit, index, cutout, place)] = item;
     if (place % DRAW_ROW == 0) InterlockedAdd(head->draws[list * 3 + 1], 1);
 }
 

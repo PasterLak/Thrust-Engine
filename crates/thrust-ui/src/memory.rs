@@ -1,8 +1,8 @@
 use crate::fields::Caret;
 use crate::ui::{Ui, holds};
 use crate::{Look, Pen, Rect, UiInput};
-use std::collections::HashMap;
 use std::hash::Hash;
+use thrust_core::QuickMap;
 
 const GLOW: f32 = 12.0;
 const MOVED: f32 = 1.5;
@@ -29,7 +29,7 @@ struct Kept<T> {
 }
 
 #[derive(Default)]
-pub(crate) struct Table<T>(HashMap<u64, Kept<T>>);
+pub(crate) struct Table<T>(QuickMap<u64, Kept<T>>);
 
 impl<T: Default> Table<T> {
     pub fn get(&mut self, id: u64) -> &mut T {

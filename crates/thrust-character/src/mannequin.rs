@@ -1,8 +1,8 @@
 use crate::gaits::{Body, RUN, WALK};
 use crate::solid::{bar, melt, solid};
 use thrust_asset::{Bind, Clip, Influence, Joint, Local, Mesh, RigPart, Skeleton};
-use thrust_core::Result;
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
+use thrust_core::{Ease, Result};
 use thrust_physics::Bone;
 use thrust_scene::{Material, SceneMesh, Skin, SkinPart};
 
@@ -312,12 +312,8 @@ fn inner(parts: &[Part]) -> (Mesh, SkinPart) {
         }
         let related = parts[nearest[0].1].parent == Some(nearest[1].1)
             || parts[nearest[1].1].parent == Some(nearest[0].1);
-        let gap = ((nearest[1].0 - nearest[0].0) / 0.06).clamp(0.0, 1.0);
-        let share = if related {
-            0.5 * (1.0 - gap * gap * (3.0 - 2.0 * gap))
-        } else {
-            0.0
-        };
+        let gap = (nearest[1].0 - nearest[0].0) / 0.06;
+        let share = if related { 0.5 * (1.0 - gap.eased()) } else { 0.0 };
         let second = (share * f32::from(u16::MAX)) as u16;
         Influence {
             binds: [nearest[0].1 as u16, nearest[1].1 as u16, 0, 0],

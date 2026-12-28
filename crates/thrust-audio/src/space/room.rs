@@ -1,5 +1,6 @@
 use super::{Bounce, Material, TAPS, Walls};
 use std::f32::consts::PI;
+use thrust_core::Ease;
 use thrust_core::math::Vec3;
 
 const WAYS: usize = 64;
@@ -129,8 +130,7 @@ impl Survey {
         let area = 6.6 * volume.powf(2.0 / 3.0);
         let absorb = absorb.map(|sum| sum / hits * (1.0 - open) + open);
         let mut room = Room::sealed(volume, area, absorb);
-        let inside = 1.0 - ((open - OPEN[0]) / (OPEN[1] - OPEN[0])).clamp(0.0, 1.0);
-        let inside = inside * inside * (3.0 - 2.0 * inside);
+        let inside = (1.0 - (open - OPEN[0]) / (OPEN[1] - OPEN[0])).eased();
         room.wet *= inside;
         for bounce in &mut bounces {
             bounce.level *= inside;

@@ -29,11 +29,6 @@ float roundedDistance(float2 at, float2 extent, float radius) {
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
 }
 
-float4 mixColors(float4 from, float4 to, float share) {
-    float alpha = lerp(from.a, to.a, share);
-    return float4(lerp(from.rgb * from.a, to.rgb * to.a, share) / max(alpha, 1e-5), alpha);
-}
-
 [shader("fragment")]
 float4 main(Point point): SV_Target {
     Quad quad = push.quads[point.index];

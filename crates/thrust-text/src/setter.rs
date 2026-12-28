@@ -2,10 +2,9 @@ use crate::faces::Face;
 use crate::{TAB_SPACES, is_hidden};
 use harfrust::{Buffer, Direction, Script, ShapeOptions, shape, unicode};
 use std::borrow::Cow;
-use std::collections::HashMap;
-use std::hash::{BuildHasher, RandomState};
+use std::hash::{BuildHasher, BuildHasherDefault};
 use std::ops::Range;
-use thrust_core::{Error, Result};
+use thrust_core::{Error, QuickHasher, QuickMap, Result};
 use unicode_bidi::{Level, ParagraphBidiInfo};
 
 const MOST_LINES: usize = 1024;
@@ -33,8 +32,8 @@ pub struct Line {
 pub struct Setter {
     faces: Vec<Face>,
     buffer: Buffer,
-    hasher: RandomState,
-    known: HashMap<u64, Known>,
+    hasher: BuildHasherDefault<QuickHasher>,
+    known: QuickMap<u64, Known>,
     signs: Vec<Sign>,
 }
 

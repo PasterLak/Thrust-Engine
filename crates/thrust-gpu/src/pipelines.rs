@@ -37,21 +37,27 @@ impl PipelineWork {
     }
 }
 
+pub(crate) fn constant_entries(count: usize) -> Vec<vk::SpecializationMapEntry> {
+    let entry = |id| vk::SpecializationMapEntry {
+        constant_id: id,
+        offset: id * 4,
+        size: 4,
+    };
+    (0..count as u32).map(entry).collect()
+}
+
+pub(crate) fn shader_module(device: &ash::Device, code: &[u32]) -> Result<vk::ShaderModule> {
+    let info = vk::ShaderModuleCreateInfo::default().code(code);
+    unsafe { device.create_shader_module(&info, None) }.map_err(failed("create shader"))
+}
+
 impl Compiler {
     fn compile(&self, code: &[u32], constants: &[u32]) -> Result<vk::Pipeline> {
-        let entries: Vec<_> = (0..constants.len() as u32)
-            .map(|id| vk::SpecializationMapEntry {
-                constant_id: id,
-                offset: id * 4,
-                size: 4,
-            })
-            .collect();
+        let entries = constant_entries(constants.len());
         let special = vk::SpecializationInfo::default()
             .map_entries(&entries)
             .data(bytemuck::cast_slice(constants));
-        let info = vk::ShaderModuleCreateInfo::default().code(code);
-        let module =
-            unsafe { self.device.create_shader_module(&info, None) }.map_err(failed("create shader"))?;
+        let module = shader_module(&self.device, code)?;
         let stage = vk::PipelineShaderStageCreateInfo::default()
             .stage(vk::ShaderStageFlags::COMPUTE)
             .module(module)

@@ -2,10 +2,9 @@ use crate::raster::NONE;
 use crate::scenery::{Hop, Scenery};
 use crate::shape::{Shape, moved};
 use crate::tile::{Builder, Tile};
-use std::collections::HashMap;
 use thrust_core::math::{DVec3, IVec2, Vec2, Vec3, vec3};
 use thrust_core::world::Shift;
-use thrust_core::{Error, Result, parallel};
+use thrust_core::{Error, QuickMap, Result, parallel};
 
 const BATCH: usize = 8;
 
@@ -49,7 +48,7 @@ pub struct Mesh {
     base: DVec3,
     slots: Vec<Slot>,
     free: Vec<u32>,
-    index: HashMap<IVec2, u32>,
+    index: QuickMap<IVec2, u32>,
     version: u32,
 }
 
@@ -94,7 +93,7 @@ impl Mesh {
             base: DVec3::ZERO,
             slots: Vec::new(),
             free: Vec::new(),
-            index: HashMap::new(),
+            index: QuickMap::default(),
             version: 0,
         })
     }

@@ -84,11 +84,6 @@ float boxCover(float2 half, float outside) {
     return min(saturate(0.5 - outside), thin.x * thin.y);
 }
 
-float4 mixColors(float4 from, float4 to, float share) {
-    float alpha = lerp(from.a, to.a, share);
-    return float4(lerp(from.rgb * from.a, to.rgb * to.a, share) / max(alpha, 1e-5), alpha);
-}
-
 float4 pictureColor(Mark mark, float2 local) {
     float4 source = float4(unpackSides(mark.source)) / 65535.0;
     float2 inner = saturate(local / (mark.half * 2.0) + 0.5);

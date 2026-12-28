@@ -63,7 +63,7 @@ Drifting throughParticles(Frame* frame, float3 origin, float3 direction, float l
             continue;
         }
         if (shines || glowOf(particle) == NO_GLOW) found.light += look.tint * (kind.glow * cover);
-        covering += look.tint * unpackShine(particle.light) * opacity;
+        covering += look.tint * unpackLight(particle.light) * opacity;
         covered += opacity;
     }
     if (covered > 0.0) found.light += covering * ((1.0 - found.open) / covered);

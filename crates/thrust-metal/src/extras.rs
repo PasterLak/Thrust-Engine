@@ -15,7 +15,9 @@ use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable};
 use thrust_core::math::Mat4;
 use thrust_raster::Quality;
-use thrust_raster::backend::{Backend, Filter, Frame, Paint, Part, Pixels, Step, Target, TextureLayout};
+use thrust_raster::backend::{
+    Backend, Filter, Frame, Paint, Part, Pixels, Step, Target, TextureLayout, overlap,
+};
 
 const SMALL: u32 = 4;
 const SLICES: [usize; 6] = [0, 1, 3, 2, 4, 5];
@@ -52,13 +54,6 @@ impl LensData {
             padding: [0; 3],
         }
     }
-}
-
-fn overlap(one: [i32; 4], other: [i32; 4]) -> [i32; 4] {
-    let start = [0, 1].map(|axis| one[axis].max(other[axis]));
-    let end = [0, 1].map(|axis| (one[axis] + one[axis + 2]).min(other[axis] + other[axis + 2]));
-    let [width, height] = [0, 1].map(|axis| (end[axis] - start[axis]).max(0));
-    [start[0], start[1], width, height]
 }
 
 impl Extras {

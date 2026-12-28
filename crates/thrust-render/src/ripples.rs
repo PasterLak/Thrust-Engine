@@ -1,8 +1,9 @@
 use crate::frame::FrameData;
+use crate::turns::Turns;
 use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable, cast_slice};
 use thrust_core::math::{Vec2, Vec3};
-use thrust_gpu::{BufferId, BufferKind, Format, Gpu, ImageDesc, ImageId};
+use thrust_gpu::{BufferKind, Format, Gpu, ImageDesc, ImageId};
 
 pub(crate) const SIDE: u32 = 512;
 const CELL: f32 = 0.1;
@@ -32,7 +33,7 @@ struct StirrerRecord {
 
 pub(crate) struct Ripples {
     images: [ImageId; 2],
-    buffers: [BufferId; 2],
+    buffers: Turns,
     pub(crate) stirrers: Vec<Stirrer>,
     pub(crate) earlier: Vec<Stirrer>,
     records: Vec<StirrerRecord>,
@@ -55,10 +56,7 @@ impl Ripples {
         };
         Ok(Self {
             images: [image()?, image()?],
-            buffers: [
-                gpu.create_buffer(bytes, BufferKind::Upload)?,
-                gpu.create_buffer(bytes, BufferKind::Upload)?,
-            ],
+            buffers: Turns::new(gpu, bytes, BufferKind::Upload)?,
             stirrers: Vec::with_capacity(MOST_WATCHED),
             earlier: Vec::with_capacity(MOST_WATCHED),
             records: Vec::with_capacity(MOST_STIRRERS),
@@ -98,7 +96,7 @@ impl Ripples {
         if self.records.is_empty() {
             return Ok(());
         }
-        gpu.write(self.buffers[gpu.frame_slot()], 0, cast_slice(&self.records))
+        gpu.write(self.buffers.now(gpu), 0, cast_slice(&self.records))
     }
 
     pub fn images(&self) -> [ImageId; 2] {
@@ -116,7 +114,7 @@ impl Ripples {
         data.ripples = self.images().map(ImageId::slot);
         data.ripple_center = self.center;
         data.ripple_before = self.before;
-        data.stirrers = gpu.address(self.buffers[gpu.frame_slot()])?;
+        data.stirrers = self.buffers.address(gpu)?;
         data.stirrer_count = self.records.len() as u32;
         Ok(())
     }

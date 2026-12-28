@@ -1,5 +1,6 @@
 use crate::frame::FrameData;
 use crate::live::{limit, unknown};
+use crate::turns::COPIES;
 use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable, cast_slice};
 use thrust_core::math::Vec3;
@@ -7,7 +8,6 @@ use thrust_gpu::{BufferId, BufferKind, Format, Gpu, ImageDesc, ImageId, Scope};
 
 pub const MOST_SMOKE_BOXES: usize = 4;
 pub const MOST_SMOKE_SOURCES: usize = 16;
-const COPIES: usize = 2;
 const MOST_CELLS: u64 = 1 << 21;
 const LONGEST_STEP: f32 = 1.0 / 30.0;
 const LONGEST_SIDE: u32 = 256;

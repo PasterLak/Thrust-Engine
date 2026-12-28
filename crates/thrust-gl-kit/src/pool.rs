@@ -1,11 +1,10 @@
 use crate::buffer::Layout;
 use crate::context::{Gl, missing};
-use crate::spans::Spans;
 use bytemuck::Pod;
 use glow::HasContext;
 use std::marker::PhantomData;
 use std::ops::Range;
-use thrust_core::{Error, Result};
+use thrust_core::{Error, Ranges, Result};
 
 const INDEX: u32 = 4;
 
@@ -29,7 +28,7 @@ impl Piece {
 
 struct Store {
     raw: glow::Buffer,
-    spans: Spans,
+    ranges: Ranges,
     unit: u32,
     least: u32,
     most: u32,
@@ -39,7 +38,7 @@ impl Store {
     fn new(gl: &Gl, unit: u32, [start, most]: [u32; 2]) -> Result<Self> {
         let store = Self {
             raw: unsafe { gl.raw.create_buffer() }.map_err(missing("pool buffer"))?,
-            spans: Spans::new(start),
+            ranges: Ranges::new(u64::from(start)),
             unit,
             least: start,
             most,
@@ -59,11 +58,28 @@ impl Store {
         }
     }
 
+    fn span(&mut self, len: u32) -> Option<Range<u32>> {
+        let start = self.ranges.take(u64::from(len), 1)? as u32;
+        Some(start..start + len)
+    }
+
+    fn give(&mut self, span: Range<u32>) {
+        self.ranges.give(u64::from(span.start), span.len() as u64);
+    }
+
+    fn used_bytes(&self) -> u64 {
+        self.ranges.used() * u64::from(self.unit)
+    }
+
+    fn held_bytes(&self) -> u64 {
+        self.ranges.size() * u64::from(self.unit)
+    }
+
     fn take(&mut self, gl: &Gl, len: u32) -> Result<(Range<u32>, bool)> {
-        if let Some(span) = self.spans.take(len) {
+        if let Some(span) = self.span(len) {
             return Ok((span, false));
         }
-        let old = self.spans.size();
+        let old = self.ranges.size() as u32;
         let size = (old + len).max(old.saturating_add(old / 4)).min(self.most);
         if size < old + len {
             return Err(Error::new("gl.capacity", "the mesh pool is full"));
@@ -83,29 +99,28 @@ impl Store {
             gl.raw.delete_buffer(self.raw);
         }
         self.raw = raw;
-        self.spans.grow(size);
+        self.ranges.grow(u64::from(size));
         let span = self
-            .spans
-            .take(len)
+            .span(len)
             .ok_or_else(|| Error::new("gl.capacity", "the mesh pool did not grow"))?;
         Ok((span, true))
     }
 
     fn is_loose(&self) -> bool {
-        self.spans.size() > self.least.saturating_mul(2) && self.spans.used() < self.spans.size() / 2
+        let size = self.ranges.size();
+        size > u64::from(self.least) * 2 && self.ranges.used() < size / 2
     }
 
     fn tighten<'a>(&mut self, gl: &Gl, held: impl Iterator<Item = &'a mut Range<u32>>) -> Result<()> {
-        let used = self.spans.used();
+        let used = self.ranges.used() as u32;
         let size = (used + used / 4).max(self.least);
         let raw = unsafe { gl.raw.create_buffer() }.map_err(missing("pool buffer"))?;
         self.reserve(gl, raw, size);
-        self.spans = Spans::new(size);
+        self.ranges = Ranges::new(u64::from(size));
         unsafe { gl.raw.bind_buffer(glow::COPY_READ_BUFFER, Some(self.raw)) };
         for span in held.filter(|span| span.start < span.end) {
             let place = self
-                .spans
-                .take(span.len() as u32)
+                .span(span.len() as u32)
                 .ok_or_else(|| Error::new("gl.capacity", "a mesh is not from this pool"))?;
             unsafe {
                 gl.raw.copy_buffer_sub_data(
@@ -193,7 +208,7 @@ impl<V: Pod, I: Pod> MeshPool<V, I> {
         let (order, order_moved) = match self.indices.take(gl, indices.len() as u32) {
             Ok(taken) => taken,
             Err(error) => {
-                self.vertices.spans.give(points);
+                self.vertices.give(points);
                 return Err(error);
             }
         };
@@ -214,8 +229,8 @@ impl<V: Pod, I: Pod> MeshPool<V, I> {
     }
 
     pub fn remove(&mut self, piece: Piece) {
-        self.vertices.spans.give(piece.vertices);
-        self.indices.spans.give(piece.indices);
+        self.vertices.give(piece.vertices);
+        self.indices.give(piece.indices);
     }
 
     pub fn is_loose(&self) -> bool {
@@ -232,17 +247,11 @@ impl<V: Pod, I: Pod> MeshPool<V, I> {
     }
 
     pub fn used_bytes(&self) -> u64 {
-        [&self.vertices, &self.indices]
-            .iter()
-            .map(|store| u64::from(store.spans.used()) * u64::from(store.unit))
-            .sum()
+        self.vertices.used_bytes() + self.indices.used_bytes()
     }
 
     pub fn held_bytes(&self) -> u64 {
-        [&self.vertices, &self.indices]
-            .iter()
-            .map(|store| u64::from(store.spans.size()) * u64::from(store.unit))
-            .sum()
+        self.vertices.held_bytes() + self.indices.held_bytes()
     }
 
     pub fn set_instances(&self, gl: &Gl, instances: &[I]) {

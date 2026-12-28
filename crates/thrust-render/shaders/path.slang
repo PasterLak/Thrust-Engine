@@ -5,19 +5,11 @@
 #include "panes.slang"
 #include "lights.slang"
 #include "glass_common.slang"
-#include "volumes.slang"
-#include "fogging.slang"
+#include "reflectance.slang"
 #include "skin_light.slang"
 #include "skin_detail.slang"
 #include "sweat.slang"
 #include "eye.slang"
-
-float3 lobeScale(float3 f0, float roughness, float facing) {
-    float4 r = roughness * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
-    float a = min(r.x * r.x, exp2(-9.28 * facing)) * r.x + r.y;
-    float2 ab = float2(-1.04, 1.04) * a + r.zw;
-    return f0 * ab.x + ab.y;
-}
 
 float3 roughNormal(float3 normal, float roughness, float2 u) {
     float a = roughness * roughness;
@@ -217,7 +209,7 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
         sum += found;
         if (!hit.valid) break;
 
-        float3 scale = lobeScale(f0, surface.roughness, saturate(-dot(surface.shading, direction)));
+        float3 scale = environmentScale(f0, surface.roughness, saturate(-dot(surface.shading, direction)));
         float3 base = surface.albedo * (1.0 - surface.metal);
         float chance = foliage ? 0.0 : clamp(luminance(scale) / max(luminance(scale) + luminance(base), 1e-4), 0.08, 0.95);
         float side = 1.0;

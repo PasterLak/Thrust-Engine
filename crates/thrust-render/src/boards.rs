@@ -3,6 +3,7 @@ use crate::frame::{FrameData, PushData};
 use crate::live::{limit, unknown};
 use crate::renderer::MAX_PANES;
 use crate::scene::Board;
+use crate::turns::Turns;
 use thrust_core::bytemuck::{Pod, Zeroable, cast_slice};
 use thrust_core::math::{Affine3A, Vec2, Vec3, Vec4, vec2};
 use thrust_core::{Error, Result};
@@ -49,7 +50,7 @@ struct Job {
 
 pub(crate) struct Boards {
     pub(crate) slots: Vec<Slot>,
-    records: [BufferId; 2],
+    records: Turns,
     jobs: [Vec<Job>; MAX_PANES],
 }
 
@@ -58,10 +59,7 @@ impl Boards {
         let bytes = (MAX_BOARDS * size_of::<BoardRecord>()) as u64;
         Ok(Self {
             slots: (0..MAX_BOARDS).map(|_| Slot::default()).collect(),
-            records: [
-                gpu.create_buffer(bytes, BufferKind::Upload)?,
-                gpu.create_buffer(bytes, BufferKind::Upload)?,
-            ],
+            records: Turns::new(gpu, bytes, BufferKind::Upload)?,
             jobs: std::array::from_fn(|_| Vec::with_capacity(MAX_BOARDS)),
         })
     }
@@ -146,7 +144,7 @@ impl Boards {
                 *record = BoardRecord::new(board, picture, gpu.address(picture.buffer)?);
             }
         }
-        let buffer = self.records[gpu.frame_slot()];
+        let buffer = self.records.now(gpu);
         gpu.write(buffer, 0, cast_slice(&records))?;
         gpu.address(buffer)
     }

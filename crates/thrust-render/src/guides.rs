@@ -1,10 +1,10 @@
 use crate::crowd::{Crowd, NEUTRAL_TINT};
+use crate::turns::{COPIES, Turns};
 use thrust_core::Result;
 use thrust_core::bytemuck::{self, Pod, Zeroable};
 use thrust_core::math::Affine3A;
-use thrust_gpu::{BufferId, BufferKind, Gpu};
+use thrust_gpu::{BufferKind, Gpu};
 
-pub(crate) const COPIES: u32 = 2;
 const HELD: u32 = 64;
 
 pub(crate) type Shape = (u64, u32);
@@ -46,8 +46,8 @@ pub(crate) struct Guides {
     guises: Vec<Shape>,
     spawned: usize,
     members: usize,
-    buffers: [BufferId; COPIES as usize],
-    pub(crate) stale: u32,
+    buffers: Turns,
+    pub(crate) stale: usize,
     used: usize,
 }
 
@@ -117,10 +117,7 @@ impl Guides {
             shapes,
             guises,
             list,
-            buffers: [
-                gpu.create_buffer(size, BufferKind::Shared)?,
-                gpu.create_buffer(size, BufferKind::Shared)?,
-            ],
+            buffers: Turns::new(gpu, size, BufferKind::Shared)?,
             stale: COPIES,
         })
     }
@@ -188,7 +185,7 @@ impl Guides {
     pub fn upload(&mut self, gpu: &mut Gpu) -> Result<()> {
         if self.stale > 0 {
             self.stale -= 1;
-            let buffer = self.buffers[gpu.frame_slot()];
+            let buffer = self.buffers.now(gpu);
             let count = self.members + self.used;
             gpu.write(buffer, 0, bytemuck::cast_slice(&self.list.records[..count]))?;
             self.list.pass_frame(count);
@@ -197,7 +194,7 @@ impl Guides {
     }
 
     pub fn address(&self, gpu: &Gpu) -> Result<u64> {
-        gpu.address(self.buffers[gpu.frame_slot()])
+        self.buffers.address(gpu)
     }
 }
 

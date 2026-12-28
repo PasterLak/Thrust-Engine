@@ -1,8 +1,7 @@
 use crate::cascades::Eye;
 use crate::floors::{Bounds, UNIT, seen};
-use crate::ranges::Slots;
 use thrust_core::math::{Affine3A, Mat4, Vec3, Vec3A};
-use thrust_core::{Error, Result};
+use thrust_core::{Error, Result, Slots};
 use thrust_scene::Decal;
 
 const MOST_RECEIVERS: usize = 16;
@@ -25,6 +24,13 @@ pub struct Paint {
     pub opacity: f32,
     pub material: u32,
     pub window: [i32; 4],
+}
+
+pub fn overlap(one: [i32; 4], other: [i32; 4]) -> [i32; 4] {
+    let start = [0, 1].map(|axis| one[axis].max(other[axis]));
+    let end = [0, 1].map(|axis| (one[axis] + one[axis + 2]).min(other[axis] + other[axis + 2]));
+    let [width, height] = [0, 1].map(|axis| (end[axis] - start[axis]).max(0));
+    [start[0], start[1], width, height]
 }
 
 fn unknown() -> Error {
@@ -93,13 +99,14 @@ impl Decals {
         receivers: impl Fn(&Bounds, &Affine3A, &mut Vec<u32>),
     ) -> Result<usize> {
         let taken = self.slots.take();
-        let (index, id) = taken.ok_or_else(|| Error::new("render.room", "no room for another decal"))?;
+        let (slot, id) = taken.ok_or_else(|| Error::new("render.room", "no room for another decal"))?;
+        let index = self.slots.first() + slot;
         self.put(index, decal, receivers);
         Ok(id)
     }
 
     fn find(&self, id: usize) -> Result<usize> {
-        let index = self.slots.find(id).ok_or_else(unknown)?;
+        let index = self.slots.place(id).ok_or_else(unknown)?;
         self.entries
             .get(index)
             .and_then(Option::as_ref)
@@ -127,7 +134,7 @@ impl Decals {
         let index = self.find(id)?;
         self.entries[index] = None;
         self.order.retain(|other| *other != index as u32);
-        self.slots.give(index);
+        self.slots.release(index);
         Ok(())
     }
 

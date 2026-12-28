@@ -2,11 +2,10 @@ use crate::commands::Commands;
 use crate::context::Context;
 use crate::device::{FRAMES, Gpu};
 use crate::memory::{Memory, Slice};
-use crate::ranges::Ranges;
 use crate::resources::{BufferId, Image, ImageDesc, ImageId};
 use crate::upload::{copy_regions, prepare_images};
 use ash::vk;
-use thrust_core::{Error, Result};
+use thrust_core::{Error, Ranges, Result};
 
 const CHUNK_BYTES: u64 = 32 << 20;
 const PATCH_REGIONS: usize = 64;

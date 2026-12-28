@@ -1179,17 +1179,18 @@ float pixelCone(Frame* frame, float distance, uint rows) {
     return frame->parallel != 0 ? cone / max(distance, 1e-2) : cone;
 }
 
-float2 projectPrevious(Frame* frame, float3 position) {
-    float4 clip = transform(frame->previousViewProjection, position);
+float3 unpackLight(uint packed) {
+    float scale = exp2(float(int(packed >> 27) - 24));
+    return float3(float(packed & 511), float((packed >> 9) & 511), float((packed >> 18) & 511)) * scale;
+}
+
+float2 screenPlace(float4 clip) {
     if (clip.w <= 0.0) return float2(-1.0);
     return float2(clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5);
 }
 
-float4 sampleScreen(uint slot, float2 uv, uint2 size) {
-    float2 extent;
-    textures[slot].GetDimensions(extent.x, extent.y);
-    float2 texel = clamp(uv * float2(size), 0.5, float2(size) - 0.5);
-    return textures[slot].SampleLevel(samplers[1], texel / extent, 0.0);
+float2 projectPrevious(Frame* frame, float3 position) {
+    return screenPlace(transform(frame->previousViewProjection, position));
 }
 
 float markMoving(float depth, bool moving) {

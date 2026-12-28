@@ -1,5 +1,6 @@
 use crate::shape::{BLOCKED, Shape, moved};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
+use thrust_core::QuickMap;
 use thrust_core::math::{DVec3, IVec2, Mat3, Vec2, Vec3, vec3};
 use thrust_core::world::Shift;
 
@@ -80,7 +81,7 @@ pub struct Scenery {
     base: DVec3,
     slots: Vec<Slot>,
     free: Vec<u32>,
-    tiles: HashMap<IVec2, Vec<u32>>,
+    tiles: QuickMap<IVec2, Vec<u32>>,
     changed: BTreeSet<(i32, i32)>,
 }
 
@@ -91,7 +92,7 @@ impl Scenery {
             base: DVec3::ZERO,
             slots: Vec::new(),
             free: Vec::new(),
-            tiles: HashMap::new(),
+            tiles: QuickMap::default(),
             changed: BTreeSet::new(),
         }
     }

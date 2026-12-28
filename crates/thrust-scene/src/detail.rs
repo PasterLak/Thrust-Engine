@@ -2,19 +2,18 @@
 mod tests;
 
 use std::cmp::Ordering;
-use std::collections::{BinaryHeap, HashMap};
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::thread::JoinHandle;
+use std::collections::BinaryHeap;
+use std::sync::Arc;
 use std::time::Duration;
 use thrust_asset::{Carving, Mesh};
 use thrust_core::math::{Affine3A, Vec2, Vec3};
-use thrust_core::{Error, Result};
+use thrust_core::{Error, QuickMap, Result, Workers};
 
 const NEAREST: f32 = 0.01;
 const UNSEEN_SHARE: f32 = 0.2;
 const PLANNED_SHARE: usize = 4;
 const LEAST_MEMORY: usize = 100_000;
+const JOBS_PER_THREAD: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DetailDesc {
@@ -80,7 +79,7 @@ struct Wish {
 pub struct Detail<H: DetailHost> {
     desc: DetailDesc,
     objects: Vec<Object>,
-    nodes: HashMap<Key, Node<H::Kept>>,
+    nodes: QuickMap<Key, Node<H::Kept>>,
     open: BinaryHeap<Wish>,
     plan: Vec<Wish>,
     old: Vec<Key>,
@@ -88,9 +87,7 @@ pub struct Detail<H: DetailHost> {
     resident: usize,
     waiting: usize,
     stats: DetailStats,
-    requests: Option<Sender<Asked>>,
-    read: Receiver<Read>,
-    threads: Vec<JoinHandle<()>>,
+    workers: Workers<Asked, Read>,
 }
 
 impl DetailView {
@@ -147,26 +144,16 @@ impl<H: DetailHost> Detail<H> {
         if !sound {
             return Err(Error::new("scene.detail", format!("{desc:?} cannot be used")));
         }
-        let (requests, queue) = channel::<Asked>();
-        let (sender, read) = channel();
-        let queue = Arc::new(Mutex::new(queue));
-        let start = |index: usize| {
-            let (queue, sender) = (queue.clone(), sender.clone());
-            let next = move || queue.lock().unwrap_or_else(PoisonError::into_inner).recv().ok();
-            let work = move || {
-                while let Some((key, carving)) = next() {
-                    if sender.send((key, carving.read(key.1))).is_err() {
-                        return;
-                    }
-                }
-            };
-            let named = std::thread::Builder::new().name(format!("detail {index}"));
-            named.spawn(work).map_err(Error::wrap("scene.detail", "thread"))
-        };
+        let workers = Workers::new(
+            "scene.detail",
+            desc.threads,
+            desc.threads * JOBS_PER_THREAD,
+            || |(key, carving): Asked| (key, carving.read(key.1)),
+        )?;
         Ok(Self {
             desc,
             objects: Vec::new(),
-            nodes: HashMap::new(),
+            nodes: QuickMap::default(),
             open: BinaryHeap::new(),
             plan: Vec::new(),
             old: Vec::new(),
@@ -174,9 +161,7 @@ impl<H: DetailHost> Detail<H> {
             resident: 0,
             waiting: 0,
             stats: DetailStats::default(),
-            requests: Some(requests),
-            read,
-            threads: (0..desc.threads).map(start).collect::<Result<_>>()?,
+            workers,
         })
     }
 
@@ -210,7 +195,7 @@ impl<H: DetailHost> Detail<H> {
 
     pub fn follow(&mut self, view: &DetailView, host: &mut H) -> Result<()> {
         self.frame += 1;
-        while let Ok((key, meshes)) = self.read.try_recv() {
+        while let Some((key, meshes)) = self.workers.take()? {
             self.waiting -= 1;
             if let Some(node) = self.nodes.get_mut(&key) {
                 node.meshes = meshes?;
@@ -368,7 +353,7 @@ impl<H: DetailHost> Detail<H> {
         self.old.retain(|key| self.nodes.contains_key(key));
         self.old
             .sort_unstable_by_key(|key| std::cmp::Reverse(self.nodes[key].wanted));
-        let most = self.desc.threads * 8;
+        let most = self.desc.threads * JOBS_PER_THREAD;
         for index in 0..self.plan.len() {
             let key = self.plan[index].key;
             let object = &self.objects[key.0 as usize];
@@ -389,10 +374,7 @@ impl<H: DetailHost> Detail<H> {
             if self.resident + triangles > self.desc.triangles && key.1 != carving.root() {
                 break;
             }
-            let queue = self.requests.as_ref();
-            if !queue.is_some_and(|queue| queue.send((key, carving)).is_ok()) {
-                return Err(Error::new("scene.detail", "the readers stopped"));
-            }
+            self.workers.ask((key, carving))?;
             self.resident += triangles;
             self.waiting += 1;
             if let Some(node) = self.nodes.get_mut(&key) {
@@ -425,21 +407,12 @@ impl<H: DetailHost> Detail<H> {
                 host.release(key.0 as usize, patch.kept)?;
             }
         }
-        while self.waiting > 0 && self.read.recv().is_ok() {
+        while self.waiting > 0 && self.workers.wait().is_ok() {
             self.waiting -= 1;
         }
         self.resident = 0;
         self.objects.clear();
         self.plan.clear();
         Ok(())
-    }
-}
-
-impl<H: DetailHost> Drop for Detail<H> {
-    fn drop(&mut self) {
-        self.requests = None;
-        for thread in self.threads.drain(..) {
-            let _ = thread.join();
-        }
     }
 }

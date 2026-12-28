@@ -1,7 +1,6 @@
 use fontdue::{Font, FontSettings, Metrics};
-use std::collections::HashMap;
 use std::sync::Mutex;
-use thrust_core::{Error, Result};
+use thrust_core::{Error, QuickMap, Result};
 use thrust_text::{Line, Setter, TAB_SPACES, is_hidden, is_simple};
 
 const LETTER_BYTES: usize = 1 << 18;
@@ -81,7 +80,7 @@ pub struct Canvas {
 
 #[derive(Default)]
 struct Letters {
-    known: HashMap<(usize, u16, u32), (Metrics, usize)>,
+    known: QuickMap<(usize, u16, u32), (Metrics, usize)>,
     coverage: Vec<u8>,
 }
 

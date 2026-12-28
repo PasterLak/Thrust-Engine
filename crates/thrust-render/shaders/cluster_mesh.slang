@@ -1,10 +1,5 @@
 #include "cluster_draw.slang"
 
-uint localIndex(uint* words, uint start, uint corner) {
-    uint place = start + corner;
-    return (words[place / 4] >> ((place & 3) * 8)) & 255;
-}
-
 [shader("mesh")]
 [numthreads(64, 1, 1)]
 [outputtopology("triangle")]

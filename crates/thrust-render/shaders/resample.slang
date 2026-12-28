@@ -35,11 +35,6 @@ uint packLight(float3 light) {
     return parts.r | (parts.g << 9) | (parts.b << 18) | (uint(scale + 15) << 27);
 }
 
-float3 unpackLight(uint packed) {
-    float scale = exp2(float(int(packed >> 27) - 24));
-    return float3(float(packed & 511), float((packed >> 9) & 511), float((packed >> 18) & 511)) * scale;
-}
-
 uint packDirection(float3 direction) {
     int2 bits = int2(round(clamp(encodeOct(direction), -1.0, 1.0) * 32767.0));
     return (uint(bits.x) & 0xffff) | (uint(bits.y) << 16);

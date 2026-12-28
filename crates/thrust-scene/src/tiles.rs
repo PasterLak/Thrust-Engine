@@ -1,11 +1,10 @@
-use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 use thrust_core::math::{DVec2, dvec2};
 use thrust_core::world::{Origin, Place};
-use thrust_core::{Error, Result};
+use thrust_core::{Error, QuickMap, QuickSet, Result};
 
 const LEAST_REACH: f64 = 1.0;
 const PLANNED: f64 = 0.125;
@@ -56,11 +55,13 @@ pub struct Tiles<H: TileHost> {
     orders: Arc<Orders>,
     threads: Vec<JoinHandle<()>>,
     made: Receiver<(TileSpot, H::Tile)>,
-    nodes: HashMap<TileSpot, State<H>>,
-    wanted: HashSet<TileSpot>,
-    split: HashSet<TileSpot>,
+    nodes: QuickMap<TileSpot, State<H>>,
+    wanted: QuickSet<TileSpot>,
+    split: QuickSet<TileSpot>,
     roots: Vec<TileSpot>,
-    cover: HashSet<TileSpot>,
+    chosen: Vec<TileSpot>,
+    gaps: Vec<TileSpot>,
+    cover: QuickSet<TileSpot>,
     planned: Option<DVec2>,
 }
 
@@ -78,6 +79,14 @@ impl TileSpot {
             level: self.level - 1,
             x: self.x * 2 + right,
             z: self.z * 2 + down,
+        })
+    }
+
+    fn with_parents(self, highest: u8) -> impl Iterator<Item = Self> {
+        (self.level..=highest).map(move |level| Self {
+            level,
+            x: self.x >> (level - self.level),
+            z: self.z >> (level - self.level),
         })
     }
 
@@ -143,11 +152,13 @@ impl<H: TileHost> Tiles<H> {
             orders,
             threads,
             made,
-            nodes: HashMap::with_capacity(desc.most),
-            wanted: HashSet::new(),
-            split: HashSet::new(),
+            nodes: QuickMap::with_capacity_and_hasher(desc.most, Default::default()),
+            wanted: QuickSet::default(),
+            split: QuickSet::default(),
             roots: Vec::new(),
-            cover: HashSet::new(),
+            chosen: Vec::new(),
+            gaps: Vec::new(),
+            cover: QuickSet::default(),
             planned: None,
         })
     }
@@ -310,42 +321,54 @@ impl<H: TileHost> Tiles<H> {
         matches!(self.nodes.get(&spot), Some(State::Ready { .. }))
     }
 
-    fn covers(&self, spot: TileSpot) -> bool {
-        self.is_ready(spot)
-            || self.split.contains(&spot) && spot.children().iter().all(|one| self.covers(*one))
-    }
-
-    fn choose(&self, spot: TileSpot, chosen: &mut HashSet<TileSpot>) {
+    fn choose(&mut self, spot: TileSpot) -> bool {
+        let first = [self.chosen.len(), self.gaps.len()];
         let split = self.split.contains(&spot);
-        let ready = self.is_ready(spot);
-        if ready && !(split && spot.children().iter().all(|one| self.covers(*one))) {
-            chosen.insert(spot);
-        } else if split {
+        if split {
+            let mut whole = true;
             for child in spot.children() {
-                self.choose(child, chosen);
+                whole &= self.choose(child);
             }
-        } else {
-            self.keep_shown(spot, chosen);
+            if whole {
+                return true;
+            }
         }
+        if self.is_ready(spot) {
+            self.chosen.truncate(first[0]);
+            self.gaps.truncate(first[1]);
+            self.chosen.push(spot);
+            return true;
+        }
+        if !split {
+            self.gaps.push(spot);
+        }
+        false
     }
 
-    fn keep_shown(&self, spot: TileSpot, chosen: &mut HashSet<TileSpot>) {
-        if let Some(State::Ready { shown: true, .. }) = self.nodes.get(&spot) {
-            chosen.insert(spot);
-        } else if spot.level > 0 {
-            for child in spot.children() {
-                self.keep_shown(child, chosen);
+    fn keep_shown(&mut self) {
+        if self.gaps.is_empty() {
+            return;
+        }
+        let place = |spot: &TileSpot| (spot.level, spot.x, spot.z);
+        self.gaps.sort_unstable_by_key(place);
+        let is_gap = |spot: TileSpot| self.gaps.binary_search_by_key(&place(&spot), place).is_ok();
+        let highest = self.desc.levels - 1;
+        for (spot, state) in &self.nodes {
+            if matches!(state, State::Ready { shown: true, .. }) && spot.with_parents(highest).any(is_gap) {
+                self.cover.insert(*spot);
             }
         }
     }
 
     fn swap(&mut self, host: &mut H) -> Result<()> {
-        let mut cover = std::mem::take(&mut self.cover);
-        cover.clear();
-        for root in &self.roots {
-            self.choose(*root, &mut cover);
+        self.chosen.clear();
+        self.gaps.clear();
+        for index in 0..self.roots.len() {
+            self.choose(self.roots[index]);
         }
-        self.cover = cover;
+        self.cover.clear();
+        self.cover.extend(self.chosen.iter().copied());
+        self.keep_shown();
         self.swap_to_cover(host)
     }
 

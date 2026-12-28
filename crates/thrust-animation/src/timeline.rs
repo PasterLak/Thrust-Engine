@@ -3,6 +3,7 @@ mod director;
 
 use crate::{Footage, Pose};
 use thrust_asset::Skeleton;
+use thrust_core::Ease as _;
 use thrust_core::math::{Affine3A, Mat3, Quat, Vec3};
 
 pub use curve::{Curve, Ease, Key, Mixed};
@@ -74,11 +75,6 @@ pub struct Timeline {
     pub values: Vec<Curve<f32>>,
 }
 
-fn eased(share: f32) -> f32 {
-    let share = share.clamp(0.0, 1.0);
-    share * share * (3.0 - 2.0 * share)
-}
-
 impl Take {
     pub fn cut(from: f32, eye: Curve<Vec3>, aim: Aim) -> Self {
         Self {
@@ -131,7 +127,7 @@ impl Play {
         } else if self.fade <= 0.0 {
             1.0
         } else {
-            eased((time - self.from) / self.fade)
+            ((time - self.from) / self.fade).eased()
         }
     }
 }
@@ -143,7 +139,7 @@ impl Timeline {
             let lens = take.lens(time);
             shown = Some(match shown {
                 Some(before) if time < take.from + take.blend => {
-                    let share = eased((time - take.from) / take.blend);
+                    let share = ((time - take.from) / take.blend).eased();
                     Lens {
                         eye: before.eye.lerp(lens.eye, share),
                         turn: before.turn.slerp(lens.turn, share),

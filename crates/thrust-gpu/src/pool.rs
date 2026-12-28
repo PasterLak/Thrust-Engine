@@ -1,11 +1,10 @@
 use crate::accel::{BLAS, TRACED, build_info, create_structure, ranges};
 use crate::commands::Commands;
 use crate::device::{FRAMES, Gpu};
-use crate::ranges::Ranges;
 use crate::resources::{BufferId, BufferKind};
 use ash::vk;
 use thrust_core::bytemuck;
-use thrust_core::{Error, Result};
+use thrust_core::{Error, Ranges, Result};
 
 const SHAPE_ALIGNMENT: u64 = 256;
 const DATA_ALIGNMENT: u64 = 16;

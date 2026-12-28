@@ -1,7 +1,7 @@
 use crate::backend::{Backend, Filter, Pixels, TextureLayout};
 use std::f32::consts::PI;
 use thrust_core::math::{Vec2, Vec3};
-use thrust_core::{Result, bytemuck};
+use thrust_core::{Ease, Result, bytemuck};
 use thrust_scene::{Environment, Sky};
 
 const SIDE: usize = 64;
@@ -44,11 +44,6 @@ pub(crate) struct SkyLight<B: Backend> {
 struct Mood {
     sun: Vec3,
     grey: f32,
-}
-
-fn smooth(from: f32, to: f32, value: f32) -> f32 {
-    let t = ((value - from) / (to - from)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 fn exponent(value: Vec3) -> Vec3 {
@@ -158,7 +153,7 @@ impl<B: Backend> SkyLight<B> {
         let rayleigh_phase = 3.0 / (16.0 * PI) * (1.0 + mu * mu);
         let mie_phase = 3.0 / (8.0 * PI) * ((1.0 - g * g) * (1.0 + mu * mu))
             / ((2.0 + g * g) * (1.0 + g * g - 2.0 * g * mu).powf(1.5));
-        let glow = smooth(-0.12, 0.3, mood.sun.y);
+        let glow = mood.sun.y.eased_between(-0.12, 0.3);
         let (mut depth, mut rayleigh, mut mie, mut multiple) =
             (Vec3::ZERO, Vec3::ZERO, Vec3::ZERO, Vec3::ZERO);
         let mut previous = 0.0;

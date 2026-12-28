@@ -1,10 +1,10 @@
-use crate::live::{Slots, limit, unknown};
+use crate::live::{limit, unknown};
 use crate::scene::{Decal, SceneDesc};
 use crate::tree::{Bounds, LampNode, Tree};
 use thrust_asset::encode_normal;
-use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable, cast_slice};
 use thrust_core::math::{Vec3, Vec3A};
+use thrust_core::{Result, Slots};
 use thrust_gpu::{BufferId, Commands, Gpu};
 
 pub(crate) const MAX_DECALS: usize = 1024;
@@ -98,10 +98,7 @@ impl Decals {
     }
 
     fn place(&self, id: usize) -> Option<usize> {
-        if id < self.slots.first() {
-            return Some(id);
-        }
-        self.slots.find(id).map(|slot| self.slots.first() + slot)
+        self.slots.place(id)
     }
 
     pub fn set(&mut self, id: usize, opacity: f32) -> Result<()> {

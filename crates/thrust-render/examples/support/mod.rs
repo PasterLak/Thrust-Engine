@@ -262,6 +262,10 @@ pub fn cube(material: usize) -> SceneMesh {
 }
 
 pub fn ball(rings: u32, bumps: f32) -> Mesh {
+    bumpy(rings, bumps, 0.2)
+}
+
+pub fn bumpy(rings: u32, bumps: f32, height: f32) -> Mesh {
     let mut mesh = Mesh::default();
     let columns = rings * 2;
     for ring in 0..=rings {
@@ -269,7 +273,7 @@ pub fn ball(rings: u32, bumps: f32) -> Mesh {
             let (v, u) = (ring as f32 / rings as f32, column as f32 / columns as f32);
             let (up, around) = (v * PI, u * TAU);
             let normal = vec3(up.sin() * around.cos(), up.cos(), up.sin() * around.sin());
-            let reach = 1.0 + 0.2 * (around * bumps).sin() * up.sin();
+            let reach = 1.0 + height * (around * bumps).sin() * up.sin();
             mesh.vertices.push(Vertex {
                 position: (normal * reach).to_array(),
                 normal: encode_normal(normal.to_array()),

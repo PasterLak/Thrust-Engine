@@ -2,10 +2,9 @@ use crate::actors::Rest;
 use crate::backend::{Backend, BufferKind, BufferUse};
 use crate::floors::Bounds;
 use crate::materials::{Look, Materials};
-use crate::ranges::Ranges;
 use thrust_asset::{Influence, Mesh, Vertex, bounding_sphere};
 use thrust_core::math::Vec3;
-use thrust_core::{Error, Result, bytemuck};
+use thrust_core::{Error, Ranges, Result, bytemuck};
 use thrust_scene::{SceneDesc, SceneMesh};
 
 pub const VERTEX: usize = size_of::<Vertex>();
@@ -109,8 +108,8 @@ impl<B: Backend> Meshes<B> {
             vertices: device.buffer(BufferKind::Vertices, vertex_count * VERTEX, usage(changes))?,
             indices: device.buffer(BufferKind::Indices, index_units * INDEX, usage(reserve > 0))?,
             influences: device.buffer(BufferKind::Vertices, influences.len(), BufferUse::Fixed)?,
-            free_vertices: Ranges::new(vertex_count as u32),
-            free_indices: Ranges::new(index_units as u32),
+            free_vertices: Ranges::new(vertex_count as u64),
+            free_indices: Ranges::new(index_units as u64),
             flexible: Vec::new(),
         };
         device.write_buffer(&output.influences, 0, influences)?;
@@ -182,14 +181,14 @@ impl<B: Backend> Meshes<B> {
         for (number, (material, part)) in mesh.parts.iter().enumerate() {
             let (wide, units) = units(part);
             let count = part.vertices.len() as u32;
-            let place = self.free_vertices.take(count);
-            let start = self.free_indices.take(units as u32);
+            let place = self.free_vertices.take(u64::from(count), 1);
+            let start = self.free_indices.take(units as u64, 1);
             let (Some(first_vertex), Some(first_index)) = (place, start) else {
                 if let Some(start) = place {
-                    self.free_vertices.give(start, count);
+                    self.free_vertices.give(start, u64::from(count));
                 }
                 if let Some(start) = start {
-                    self.free_indices.give(start, units as u32);
+                    self.free_indices.give(start, units as u64);
                 }
                 self.release(first);
                 return Err(Error::new("raster.memory", "no room for the vertices of a mesh"));
@@ -210,9 +209,9 @@ impl<B: Backend> Meshes<B> {
                     shader: 0,
                 }),
                 thin: materials.is_thin(*material),
-                first_vertex,
+                first_vertex: first_vertex as u32,
                 vertices: count,
-                first_index,
+                first_index: first_index as u32,
                 units: units as u32,
                 indices: if look.is_some() {
                     part.indices.len() as u32
@@ -248,8 +247,10 @@ impl<B: Backend> Meshes<B> {
 
     fn release(&mut self, first: usize) {
         for part in self.parts.drain(first..) {
-            self.free_vertices.give(part.first_vertex, part.vertices);
-            self.free_indices.give(part.first_index, part.units);
+            self.free_vertices
+                .give(u64::from(part.first_vertex), u64::from(part.vertices));
+            self.free_indices
+                .give(u64::from(part.first_index), u64::from(part.units));
         }
     }
 

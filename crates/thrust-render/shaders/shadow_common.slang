@@ -11,8 +11,4 @@ struct ShadowCorner {
     nointerpolation float footprint: TEXCOORD2;
 };
 
-uint shadowSlot(ShadowHead* head, uint view, bool cutout, uint index) {
-    return cutout ? (view + 1) * head->limit - 1 - index : view * head->limit + index;
-}
-
 #endif

@@ -1,5 +1,6 @@
 use crate::guides::{GuideRecord, matrix_rows};
 use crate::loading::GeometryRecord;
+use crate::turns::Turns;
 use thrust_asset::Vertex;
 use thrust_core::bytemuck::{Pod, Zeroable, bytes_of, cast_slice};
 use thrust_core::math::{Affine3A, Vec3};
@@ -52,7 +53,7 @@ pub(crate) struct Soil {
     forest: Option<Forest>,
     globe: usize,
     sources: BufferId,
-    records: [BufferId; 2],
+    records: Turns,
     addresses: [u64; 2],
     shapes: Vec<BlasId>,
     places: Vec<u64>,
@@ -117,10 +118,7 @@ impl Soil {
             .collect();
         let shapes = gpu.create_dynamic_shapes(parts.iter().map(|part| &part[..]))?;
         let size = HEAD + (room * size_of::<SoilJob>()) as u64;
-        let records = [
-            gpu.create_buffer(size, BufferKind::Shared)?,
-            gpu.create_buffer(size, BufferKind::Shared)?,
-        ];
+        let records = Turns::new(gpu, size, BufferKind::Shared)?;
         Ok(Self {
             forest: None,
             globe: 0,
@@ -248,7 +246,7 @@ impl Soil {
         if self.forest.is_none() || self.shown == 0 {
             return Ok(());
         }
-        let buffer = self.records[gpu.frame_slot()];
+        let buffer = self.records.now(gpu);
         let head = SoilHead {
             sources: self.addresses[0],
             targets: self.addresses[1],
@@ -263,7 +261,7 @@ impl Soil {
         if self.forest.is_none() || self.shown == 0 {
             return Ok(0);
         }
-        gpu.address(self.records[gpu.frame_slot()])
+        self.records.address(gpu)
     }
 }
 

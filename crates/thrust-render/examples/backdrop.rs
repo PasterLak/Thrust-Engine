@@ -2,45 +2,14 @@ mod support;
 
 use std::f32::consts::{PI, TAU};
 use std::path::Path;
-use support::{SIZE, Stage, Timing, colored, difference, floor};
-use thrust_asset::{Backdrop, Mesh, Vertex, encode_normal};
-use thrust_core::math::{Affine3A, Vec3, vec3};
+use support::{SIZE, Stage, Timing, ball, colored, difference, floor, place, single};
+use thrust_asset::Backdrop;
+use thrust_core::math::{Vec3, vec3};
 use thrust_core::{Error, Result};
-use thrust_render::{Instance, Motion, SceneDesc, SceneMesh, Visibility};
+use thrust_render::SceneDesc;
 
 const PANORAMA: [u32; 2] = [2048, 1024];
 const LIMIT: f32 = 3.0;
-
-fn ball(rings: u32, bumps: f32) -> Mesh {
-    let mut mesh = Mesh::default();
-    let columns = rings * 2;
-    for ring in 0..=rings {
-        for column in 0..=columns {
-            let (v, u) = (ring as f32 / rings as f32, column as f32 / columns as f32);
-            let (up, around) = (v * PI, u * TAU);
-            let normal = vec3(up.sin() * around.cos(), up.cos(), up.sin() * around.sin());
-            let reach = 1.0 + 0.2 * (around * bumps).sin() * up.sin();
-            mesh.vertices.push(Vertex {
-                position: (normal * reach).to_array(),
-                normal: encode_normal(normal.to_array()),
-                uv: [u, v],
-            });
-        }
-    }
-    for corner in (0..rings).flat_map(|ring| (0..columns).map(move |column| ring * (columns + 1) + column)) {
-        let below = corner + columns + 1;
-        mesh.indices
-            .extend([corner, corner + 1, below, corner + 1, below + 1, below]);
-    }
-    mesh
-}
-
-fn single(material: usize, mesh: Mesh) -> SceneMesh {
-    SceneMesh {
-        parts: vec![(material, mesh)],
-        flexible: false,
-    }
-}
 
 fn studio_sky(sun: Vec3) -> Vec<Vec3> {
     let [width, height] = PANORAMA.map(|side| side as usize);
@@ -66,15 +35,6 @@ fn studio_sky(sun: Vec3) -> Vec<Vec3> {
         }
     }
     pixels
-}
-
-fn place(mesh: usize, position: Vec3) -> Instance {
-    Instance {
-        mesh,
-        transform: Affine3A::from_translation(position),
-        visibility: Visibility::Solid,
-        motion: Motion::Still,
-    }
 }
 
 fn settle(stage: &mut Stage, frames: u32, name: &str) -> Result<(Vec<u8>, Timing)> {

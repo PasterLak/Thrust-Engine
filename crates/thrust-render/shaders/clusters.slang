@@ -143,4 +143,13 @@ bool behindPyramid(Frame* frame, float4 columns[4], float3 center, float radius)
     return NEAR_PLANE / nearest < farthest;
 }
 
+uint listSlot(uint limit, uint view, bool cutout, uint index) {
+    return cutout ? (view + 1) * limit - 1 - index : view * limit + index;
+}
+
+uint localIndex(uint* words, uint start, uint corner) {
+    uint place = start + corner;
+    return (words[place / 4] >> ((place & 3) * 8)) & 255;
+}
+
 #endif

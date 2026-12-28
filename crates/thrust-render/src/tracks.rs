@@ -1,3 +1,4 @@
+use crate::turns::Turns;
 use thrust_core::Result;
 use thrust_core::bytemuck::{self, Pod, Zeroable};
 use thrust_core::math::{Vec2, Vec3};
@@ -139,7 +140,7 @@ pub(crate) struct Pending {
 
 pub(crate) struct Tracks {
     pub(crate) data: TrackData,
-    buffers: [BufferId; 2],
+    buffers: Turns,
     pub(crate) lawns: Vec<Lawn>,
     pub(crate) slots: Vec<Slot>,
     pub(crate) searched: Vec2,
@@ -239,10 +240,7 @@ impl Tracks {
         let size = size_of::<TrackData>() as u64;
         Ok(Self {
             data,
-            buffers: [
-                gpu.create_buffer(size, BufferKind::Shared)?,
-                gpu.create_buffer(size, BufferKind::Shared)?,
-            ],
+            buffers: Turns::new(gpu, size, BufferKind::Shared)?,
             lawns,
             slots,
             searched: Vec2::splat(f32::MAX),
@@ -406,7 +404,7 @@ impl Tracks {
     }
 
     pub fn upload(&self, gpu: &mut Gpu) -> Result<()> {
-        gpu.write(self.buffers[gpu.frame_slot()], 0, bytemuck::bytes_of(&self.data))
+        gpu.write(self.buffers.now(gpu), 0, bytemuck::bytes_of(&self.data))
     }
 
     pub fn pending(&self) -> Option<Pending> {
@@ -414,7 +412,7 @@ impl Tracks {
     }
 
     pub fn address(&self, gpu: &Gpu) -> Result<u64> {
-        gpu.address(self.buffers[gpu.frame_slot()])
+        self.buffers.address(gpu)
     }
 }
 

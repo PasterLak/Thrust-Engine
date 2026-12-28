@@ -104,7 +104,7 @@ impl Guides {
             move_rows(&mut record.now, way);
             move_rows(&mut record.before, way);
         }
-        self.stale = crate::guides::COPIES + 1;
+        self.stale = crate::turns::COPIES + 1;
     }
 }
 

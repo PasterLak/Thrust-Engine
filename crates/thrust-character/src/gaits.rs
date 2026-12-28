@@ -2,7 +2,7 @@ use std::f32::consts::{PI, TAU};
 use thrust_animation::{Goal, Limb, Pose, joint_named};
 use thrust_asset::{Channel, Clip, Interpolation, Skeleton, Track};
 use thrust_core::math::{Quat, Vec3, vec3};
-use thrust_core::{Error, Result};
+use thrust_core::{Ease, Error, Result};
 
 use crate::mannequin::SOLE;
 
@@ -63,11 +63,6 @@ pub struct Body {
     fores: [usize; 2],
 }
 
-fn smooth(share: f32) -> f32 {
-    let share = share.clamp(0.0, 1.0);
-    share * share * (3.0 - 2.0 * share)
-}
-
 impl Body {
     pub fn of(skeleton: &Skeleton) -> Result<Self> {
         let find = |name: &str| {
@@ -123,12 +118,12 @@ impl Body {
                 let phase = (share + side as f32 * 0.5).fract();
                 let (ahead, lift, pitch) = if phase < gait.stance {
                     let part = phase / gait.stance;
-                    let strike = -0.26 * (1.0 - smooth(part / 0.2));
-                    let push = gait.push * smooth((part - 0.55) / 0.45);
+                    let strike = -0.26 * (1.0 - (part / 0.2).eased());
+                    let push = gait.push * ((part - 0.55) / 0.45).eased();
                     (length * (0.5 - part), push.sin() * TOE, strike + push)
                 } else {
                     let part = (phase - gait.stance) / (1.0 - gait.stance);
-                    let ease = smooth(part);
+                    let ease = part.eased();
                     let kick = (part * PI).sin();
                     let pitch = gait.push + (-0.26 - gait.push) * ease + kick * gait.lift * 2.0;
                     let toe = gait.push.sin() * TOE * (1.0 - ease);
