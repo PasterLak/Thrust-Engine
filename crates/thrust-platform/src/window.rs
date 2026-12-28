@@ -254,6 +254,8 @@ impl<H: Host> Runner<'_, H> {
             picture::blacken(&window);
             window.0.window.set_visible(true);
         }
+        #[cfg(target_os = "macos")]
+        crate::quit::attach();
         self.host.start(&window)?;
         window.0.window.request_redraw();
         self.window = Some(window);

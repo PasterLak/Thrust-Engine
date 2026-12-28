@@ -25,4 +25,12 @@ pub fn show_error(title: &str, text: &str) {
 #[cfg(not(any(windows, target_family = "wasm")))]
 pub fn show_error(title: &str, text: &str) {
     eprintln!("{title}: {text}");
+    #[cfg(target_os = "macos")]
+    if std::os::unix::process::parent_id() == 1 {
+        let _ = std::process::Command::new("/usr/bin/osascript")
+            .args(["-e", "on run words", "-e"])
+            .arg("display alert (item 1 of words) message (item 2 of words) as critical")
+            .args(["-e", "end run", "--", title, text])
+            .output();
+    }
 }

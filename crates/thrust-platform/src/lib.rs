@@ -35,6 +35,8 @@ mod metal;
 mod names;
 mod packaged;
 mod picture;
+#[cfg(target_os = "macos")]
+mod quit;
 mod saves;
 mod touch;
 mod typing;
