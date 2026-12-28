@@ -1,34 +1,3 @@
-struct Vertex {
-    packed_float3 position;
-    packed_short2 normal;
-    packed_float2 uv;
-};
-
-struct Influence {
-    ushort4 joints;
-    ushort4 weights;
-};
-
-struct Actor {
-    int4 morphs;
-    uint firstVertex;
-    uint influences;
-    uint padding[2];
-};
-
-struct MeshOut {
-    float4 position [[position, invariant]];
-    float2 uv;
-    float3 world;
-    float3 normal;
-    float2 origin [[flat]];
-};
-
-struct DepthOut {
-    float4 position [[position, invariant]];
-    float2 uv;
-};
-
 struct ScreenOut {
     float4 position [[position]];
     float2 corner;
@@ -53,64 +22,6 @@ struct Paint {
     float opacity;
 };
 
-struct Inputs {
-    constant Frame& frame [[buffer(0)]];
-    const device Vertex* vertices [[buffer(1)]];
-    const device uint* visible [[buffer(2)]];
-    const device Influence* influences [[buffer(3)]];
-    constant Actor* actor [[buffer(4), function_constant(SKINNED)]];
-    texture2d<float, access::read> instances [[texture(6)]];
-    texture2d<float, access::read> bones [[texture(7)]];
-    texture2d<float, access::read> morphs [[texture(8)]];
-};
-
-struct Maps {
-    constant Frame& frame [[buffer(0)]];
-    constant Surface& surface [[buffer(6)]];
-    constant Lamps& lamps [[buffer(7)]];
-    texture2d<float> albedo [[texture(0)]];
-    texture2d<float> arm [[texture(1)]];
-    texture2d<float> normal [[texture(2)]];
-    texture2d<float> sky [[texture(3)]];
-    depth2d_array<float> shadow [[texture(4)]];
-    texture2d<uint, access::read> cells [[texture(5)]];
-    texture2d<float, access::read> shelter [[texture(10)]];
-    texturecube<float> probe [[texture(11)]];
-    texture2d<float> mirror [[texture(12)]];
-    depth2d_array<float> lampShadow [[texture(13)]];
-    sampler repeated [[sampler(0)]];
-};
-
-static MeshOut placed(Inputs in, uint vertexId, uint instanceId) {
-    Place place = {in.frame, in.instances, in.bones, in.morphs};
-    Vertex source = in.vertices[vertexId];
-    Place::Shape shape;
-    shape.place = source.position;
-    shape.facing = place.decodeNormal(max(float2(short2(source.normal)) / 32767.0, -1.0));
-    Place::Joints joints = {};
-    if (SKINNED) {
-        joints.number = int(vertexId - in.actor->firstVertex);
-        Influence influence = in.influences[in.actor->influences + uint(joints.number)];
-        joints.bones = int4(influence.joints);
-        joints.weights = float4(influence.weights) / 65535.0;
-        joints.morphs = in.actor->morphs;
-    }
-    Place::Placed spot = place.placeVertex(PAINTED ? instanceId : in.visible[instanceId], shape, joints);
-    MeshOut out;
-    out.position = float4(spot.world, 1.0);
-    out.uv = source.uv;
-    out.world = VEIL ? spot.eye : spot.world;
-    out.normal = VEIL ? spot.local : spot.normal;
-    out.origin = spot.origin;
-    return out;
-}
-
-vertex MeshOut mesh_vertex(Inputs in, uint vertexId [[vertex_id]], uint instanceId [[instance_id]]) {
-    MeshOut out = placed(in, vertexId, instanceId);
-    out.position = seen(in.frame, out.position.xyz);
-    return out;
-}
-
 vertex DepthOut early_vertex(Inputs in, uint vertexId [[vertex_id]], uint instanceId [[instance_id]]) {
     MeshOut spot = placed(in, vertexId, instanceId);
     return {seen(in.frame, spot.position.xyz), spot.uv};
@@ -131,17 +42,6 @@ fragment void hole_fragment(DepthOut in [[stage_in]], constant Surface& surface 
                             texture2d<float> albedo [[texture(0)]], sampler repeated [[sampler(0)]]) {
     Holes holes = {surface, albedo, repeated, true};
     holes.cutHoles(in.uv);
-}
-
-template <typename Kind>
-static Kind lit(MeshOut in, Maps maps, bool front) {
-    return {maps.frame, upward(maps.frame, in.position), maps.sky, maps.lamps, maps.shadow, maps.cells, maps.shelter,
-            maps.lampShadow, maps.surface, maps.albedo, maps.repeated, front, maps.arm, maps.normal, maps.probe, maps.mirror};
-}
-
-fragment float4 surface_fragment(MeshOut in [[stage_in]], Maps maps, bool front [[front_facing]]) {
-    Shading shading = lit<Shading>(in, maps, front);
-    return shading.shadeSurface(in.uv, in.world, in.normal, in.origin);
 }
 
 fragment float4 paint_fragment(MeshOut in [[stage_in]], Maps maps, constant Paint& paint [[buffer(9)]], bool front [[front_facing]]) {
@@ -168,14 +68,16 @@ fragment float4 water_fragment(MeshOut in [[stage_in]], constant Frame& frame [[
                                texture2d<float> sky [[texture(3)]], depth2d_array<float> shadow [[texture(4)]],
                                texture2d<uint, access::read> cells [[texture(5)]],
                                texture2d<float, access::read> shelter [[texture(10)]],
-                               depth2d_array<float> lampShadow [[texture(13)]]) {
-    Water water = {frame, upward(frame, in.position), sky, lamps, shadow, cells, shelter, lampShadow};
+                               depth2d_array<float> lampShadow [[texture(13)]], depth2d_array<float> farShade [[texture(14)]],
+                               texture2d<float, access::read> occlusion [[texture(15)]]) {
+    Water water = {frame, upward(frame, in.position), sky, shadow, lamps, cells, shelter, lampShadow, farShade, occlusion};
     return water.shadeWater(in.uv, in.world);
 }
 
 fragment float4 sky_fragment(ScreenOut in [[stage_in]], constant Frame& frame [[buffer(0)]],
-                             constant Globes& globes [[buffer(12)]], texture2d<float> skyMap [[texture(3)]]) {
-    Sky sky = {frame, upward(frame, in.position), skyMap, globes};
+                             constant Globes& globes [[buffer(12)]], texture2d<float> skyMap [[texture(3)]],
+                             depth2d_array<float> shadow [[texture(4)]]) {
+    Sky sky = {frame, upward(frame, in.position), skyMap, shadow, globes};
     return sky.shadeSky(in.corner);
 }
 
@@ -200,6 +102,49 @@ fragment float4 board_fragment(ScreenOut in [[stage_in]], constant Frame& frame 
     return board.shadeBoard(in.corner, texel.x);
 }
 
+fragment float4 finish_fragment(ScreenOut in [[stage_in]], constant Frame& frame [[buffer(0)]], constant float4& texel [[buffer(8)]],
+                                texture2d<float> source [[texture(9)]], depth2d<float, access::read> depth [[texture(16)]]) {
+    Finish finish = {frame, float2(in.position.x, texel.w - in.position.y), source, depth};
+    return finish.finishPicture(in.corner * 0.5 + 0.5, texel.xy, texel.z);
+}
+
+static Contacts touching(ScreenOut in, constant Frame& frame, float4 texel, depth2d<float, access::read> depth,
+                         texture2d<float, access::read> occlusion) {
+    return {frame, float2(in.position.x, texel.w - in.position.y), depth, occlusion};
+}
+
+fragment float4 contacts_fragment(ScreenOut in [[stage_in]], constant Frame& frame [[buffer(0)]], constant float4& texel [[buffer(8)]],
+                                  depth2d<float, access::read> depth [[texture(16)]],
+                                  texture2d<float, access::read> occlusion [[texture(15)]]) {
+    return touching(in, frame, texel, depth, occlusion).findContacts();
+}
+
+fragment float4 smooth_fragment(ScreenOut in [[stage_in]], constant Frame& frame [[buffer(0)]], constant float4& texel [[buffer(8)]],
+                                depth2d<float, access::read> depth [[texture(16)]],
+                                texture2d<float, access::read> occlusion [[texture(15)]]) {
+    return touching(in, frame, texel, depth, occlusion).smoothContacts();
+}
+
+struct SplatOut {
+    float4 position [[position]];
+    float2 corner;
+    float4 tone;
+};
+
+vertex SplatOut splat_vertex(uint vertexId [[vertex_id]], uint instanceId [[instance_id]], constant Frame& frame [[buffer(0)]],
+                             const device uint* order [[buffer(2)]], constant float4& look [[buffer(8)]],
+                             constant float4x4& place [[buffer(10)]], texture2d<uint, access::read> splats [[texture(9)]]) {
+    Cloud cloud = {frame, splats};
+    Cloud::Blob blob = cloud.splatBlob(int(order[instanceId]), int(vertexId), place, look.xy);
+    if (blob.tone.a <= 0.0) return {float4(2.0, 2.0, 2.0, 1.0), blob.corner, blob.tone};
+    return {reversed(frame, blob.place), blob.corner, blob.tone};
+}
+
+fragment float4 splat_fragment(SplatOut in [[stage_in]]) {
+    Blot blot;
+    return blot.splatPicture(in.corner, in.tone);
+}
+
 static float4 signedPart(short4 value) {
     return max(float4(value) / 32767.0, -1.0);
 }
@@ -215,10 +160,22 @@ vertex SoilOut soil_vertex(uint vertexId [[vertex_id]], constant Frame& frame [[
     return {position, laid.world, laid.normal, float4(source.look) / 65535.0};
 }
 
+vertex DepthOut soil_cast_vertex(uint vertexId [[vertex_id]], constant Frame& frame [[buffer(0)]], constant Lens& lens [[buffer(5)]],
+                                 constant Paint& patch [[buffer(9)]], const device SoilVertex* vertices [[buffer(11)]]) {
+    SoilVertex source = vertices[vertexId];
+    Place place = {frame};
+    Place::Laid laid = place.layPatch(patch.rows[0], patch.rows[1], patch.rows[2].x, signedPart(source.place).xyz,
+                                      signedPart(source.slide).xyz, signedPart(source.normals));
+    float4 position = lens.matrix * float4(laid.world, 1.0);
+    position.z = (position.z + position.w) * 0.5;
+    return {position, float2(0.0)};
+}
+
 fragment float4 soil_fragment(SoilOut in [[stage_in]], constant Frame& frame [[buffer(0)]], constant Lamps& lamps [[buffer(7)]],
                               constant Globes& globes [[buffer(12)]], texture2d<float> sky [[texture(3)]],
                               depth2d_array<float> shadow [[texture(4)]], texture2d<uint, access::read> cells [[texture(5)]],
-                              texture2d<float, access::read> shelter [[texture(10)]], depth2d_array<float> lampShadow [[texture(13)]]) {
-    Soil soil = {frame, upward(frame, in.position), sky, lamps, shadow, cells, shelter, lampShadow, globes};
+                              texture2d<float, access::read> shelter [[texture(10)]], depth2d_array<float> lampShadow [[texture(13)]],
+                              depth2d_array<float> farShade [[texture(14)]], texture2d<float, access::read> occlusion [[texture(15)]]) {
+    Soil soil = {frame, upward(frame, in.position), sky, shadow, lamps, cells, shelter, lampShadow, farShade, occlusion, globes};
     return soil.shadeGround(in.world, in.normal, in.look);
 }

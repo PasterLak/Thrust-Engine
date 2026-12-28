@@ -6,7 +6,7 @@ use crate::pass::{
     Encoder, Slot, Unit, bind_material, draw_part, draw_quads, fragment_bytes, fragment_texture, screen,
     vertex_bytes,
 };
-use crate::targets::{Image, PassPlan, Probe, RawTexture, Shadows, image, shadow_format};
+use crate::targets::{DEPTH, Image, PassPlan, Probe, RawTexture, Shadows, image, shadow_format};
 use crate::transfer::{origin, size};
 use objc2_metal::{
     MTLBlitCommandEncoder, MTLCommandEncoder, MTLRenderCommandEncoder, MTLScissorRect, MTLTexture,
@@ -28,6 +28,9 @@ pub(crate) struct Extras {
     probe: Option<Probe>,
     no_probe: RawTexture,
     no_mirror: RawTexture,
+    no_depth: RawTexture,
+    pub far: Shadows,
+    pub far_side: u32,
     pub bytes: usize,
 }
 
@@ -73,6 +76,15 @@ impl Extras {
             probe,
             no_probe,
             no_mirror: image(gpu, &none)?,
+            no_depth: image(
+                gpu,
+                &Image {
+                    format: DEPTH,
+                    ..none
+                },
+            )?,
+            far: Shadows::with(gpu, shadow_format(quality), SMALL, 1)?,
+            far_side: SMALL,
         })
     }
 
@@ -85,6 +97,22 @@ impl Extras {
         fragment_texture(encoder, Unit::Probe, probe.unwrap_or(&self.no_probe));
         fragment_texture(encoder, Unit::Mirror, mirror.unwrap_or(&self.no_mirror));
         fragment_texture(encoder, Unit::LampShadow, &self.lamps.map);
+        fragment_texture(encoder, Unit::FarShade, &self.far.map);
+        fragment_texture(encoder, Unit::Occlusion, &self.no_mirror);
+    }
+
+    pub fn nothing(&self) -> &RawTexture {
+        &self.no_mirror
+    }
+
+    pub fn no_depth(&self) -> &RawTexture {
+        &self.no_depth
+    }
+
+    pub fn grow_far(&mut self, far: Shadows) {
+        self.bytes += far.bytes;
+        self.far_side = far.side;
+        self.far = far;
     }
 }
 
@@ -95,16 +123,15 @@ impl Metal {
             Target::Shadow(layer) => (&self.shadows.layers[layer], [self.shadows.side; 2]),
             Target::LampShadow(layer) => (&extras.lamps.layers[layer], [extras.lamp_side; 2]),
             Target::Mirror => (self.targets.mirror_scene(), self.targets.mirror_size()),
-            Target::Probe(_) | Target::Film | Target::Scene => {
-                match extras
-                    .probe
-                    .as_ref()
-                    .filter(|_| matches!(target, Target::Probe(_)))
-                {
-                    Some(probe) => (&probe.scene, [probe.side; 2]),
-                    None => (&self.targets.scene, self.targets.inner),
-                }
-            }
+            Target::Probe(_) => match &extras.probe {
+                Some(probe) => (&probe.scene, [probe.side; 2]),
+                None => (&self.targets.scene, self.targets.inner),
+            },
+            Target::Film => match &self.targets.film {
+                Some(film) => (&film.scene, film.size),
+                None => (&self.targets.scene, self.targets.inner),
+            },
+            Target::Scene => (&self.targets.scene, self.targets.inner),
         }
     }
 
@@ -184,6 +211,27 @@ impl Metal {
         }
         if probe.map.mipmapLevelCount() > 1 {
             copies.generateMipmapsForTexture(&probe.map);
+        }
+    }
+
+    pub(crate) fn copy_film(&self, picture: &Texture, area: [u32; 2]) {
+        let Some(film) = &self.targets.film else { return };
+        let Ok(copies) = self.recorder.borrow_mut().copies() else {
+            return;
+        };
+        let [width, height] = area.map(|side| side as usize);
+        unsafe {
+            copies.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
+                &film.picture,
+                0,
+                0,
+                origin(0, 0),
+                size(width, height),
+                &picture.raw,
+                0,
+                0,
+                origin(0, 0),
+            );
         }
     }
 

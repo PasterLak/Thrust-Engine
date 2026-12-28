@@ -35,8 +35,11 @@ impl Metal {
         vertex_bytes(encoder, Slot::Lens, &LensData::new(matrix, layer));
     }
 
-    pub(crate) fn skip_ground(&mut self) {
-        self.laying.indices = None;
+    pub(crate) fn start_ground_cast(&mut self, indices: &Buffer, lens: Mat4) {
+        self.laying.indices = Some(indices.raw.clone());
+        let Some(encoder) = &self.open else { return };
+        encoder.setRenderPipelineState(&self.pipelines.soil_cast);
+        vertex_bytes(encoder, Slot::Lens, &LensData::new(lens, NEAR_LAYER));
     }
 
     pub(crate) fn put_patch(&self, vertices: &Buffer, start: usize, rows: [[f32; 4]; 3], count: u32) {

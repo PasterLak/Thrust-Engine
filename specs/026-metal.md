@@ -58,11 +58,20 @@ On the built-in Intel UHD 630 the street takes 16.1 ms of GPU time, 21.1 ms with
 
 The Radeon changes its clock with load and heat: the same street took 2.9 ms of GPU time in one session and 5.3 ms in another. Compare two versions only in turns within one run. The OpenGL timer query on macOS can report more than the whole frame takes. With a locked screen macOS gives OpenGL without a window to the built-in GPU, which makes the comparison worthless.
 
+## Lighting effects
+They are those of `022-opengl.md`, from the same formulas. `Quality` sets macros in front of the library, so a change of one of them compiles it again.
+- Contact shadows need the depth before the lit pass. The pass is split: the first half keeps colour and depth and resolves depth from its first sample, two small passes find and smooth the shadows, the second half goes on. Apple GPUs keep these targets in memory when `Quality::occlusion` or `Quality::motion_blur` is set, else they stay memoryless.
+- Depth is reversed here. The shaders turn it round when they read it, so the shared formulas see the values of OpenGL.
+- Motion blur, contrast and saturation run in the pass that scales the picture. Without a window they need a picture of their own, made when first used.
+- Films are drawn from the top row down, those of OpenGL from the bottom up. `Backend::FILMS_FROM_TOP` tells the boards.
+- Own surface shaders: `source.rs` turns `inout Type` and `out Type` into references and leaves out `in`. Each text is a library of its own with two pipelines. Its errors are `metal.shader` with the line of the text.
+- Splats and shadows of planet ground use the shared `splat.glsl` and `patch.glsl`.
+
 ## Not there
-Ambient occlusion, soft shadows, light shafts, motion blur, contrast and saturation, splats, films on boards, own surface shaders, both eyes of a headset, and shadows thrown by the ground of a planet. `Limits` says so where a call depends on it, the others draw nothing.
+Both eyes of a headset, because macOS has no OpenXR runtime: `aim` returns `raster.eyes`.
 
 ## Not tested
-Decals, glass, lamp shadows, reflections, mirrors, roofs, the studio, boards, the overlay, planets and their ground come from the branch `metal-traced`, whose `metal_compare` measured 0.0 to 0.5, but up to 7.4 for planets and near ground on an Intel UHD 630, where `hash21` rounds differently. They were then joined with newer shared shaders, and since then only names and types were checked, never a picture. Particles with their shadows, lamps, trails and models, and baked light, have never run on a Mac. Apple GPUs, 120 Hz on iOS, a screen with another refresh rate than 60 Hz, moving a window between screens. What `thrust-gl` leaves out of a scene is left out here too (`022-opengl.md`).
+Apple GPUs, 120 Hz on iOS, a screen with another refresh rate than 60 Hz, moving a window between screens, baked light. What `thrust-gl` leaves out of a scene is left out here too (`022-opengl.md`). On an Intel UHD 630, OpenGL and Metal differ by up to 7.4 for planets and near ground, because `hash21` rounds differently there.
 
 ## Errors
 `metal.context`, `metal.shader`, `metal.memory`, `metal.call`, `metal.limit` (a texture format was asked for that the GPU lacks), `metal.picture`, `metal.surface`, and the shared `raster.scene`, `raster.memory`, `raster.limit` and `render.room`.
@@ -71,22 +80,24 @@ Decals, glass, lamp shadows, reflections, mirrors, roofs, the studio, boards, th
 Run with `MTL_DEBUG_LAYER=1`, which turns on Metal's own validation.
 - `cargo tree -p thrust-metal -e normal` contains neither `glow` nor `ash`.
 - `metal_village` renders with both GPUs (`--low-power`) and both qualities (`--phone`) without a problem.
-- `metal_compare` finds a mean difference below 1 of 255 to `thrust-gl`, over tiles of 16 pixels. Measured: 0.3 to 0.5.
+- `metal_compare` finds a mean difference below 1 of 255 to `thrust-gl`, over tiles of 16 pixels. Measured on a Radeon Pro 5300M: 0.00 to 0.75, effects, own shaders and splats 0.11 to 0.26.
 - The painters of both APIs differ by at most 1 of 255 in any pixel. Measured: 0. `metal_compare` checks this too.
 - `metal_moving` passes the checks of `moving`: memory is constant and frames allocate nothing.
 - `metal_embers` draws particles with the checks of `embers`.
+- `metal_looks` passes the checks of `lighting`, `splats`, `surfaces` and `screens` (`--lighting` and so on run one).
 - `metal_effects` passes the checks of `effects`: each effect changes the picture, 300 frames allocate nothing.
 - `metal_worlds` passes the checks of `solar_system`, `landing` and `shifting` (`--planets`, `--landing`, `--shifting` run one).
 - `metal_window 3300` runs for a minute with constant memory.
 
 ## To run on a Mac
-None of this has run since the join. Each line starts with `MTL_DEBUG_LAYER=1 cargo run --release -p thrust-metal --example`.
+Each line starts with `MTL_DEBUG_LAYER=1 cargo run --release -p thrust-metal --example`. All passed on 2026-12-28 on a MacBook Pro 16 with a Radeon Pro 5300M.
 
 | Example | Shows |
 |---|---|
 | `metal_village` | Four pictures in `.cache/metal-village`, `errors and debug messages: 0` |
 | `metal_embers` | Its checks pass, no heap allocations, 0 messages |
 | `metal_effects` | Five lines `no-..: mean difference` of at least 0.05, `heap allocations in 300 frames: 0`, 0 messages |
+| `metal_looks` | Each lighting effect changes the picture, walls of splats have the right order and colour, a broken shader is refused, a film equals its camera, 0 messages |
 | `metal_worlds` | Sizes of planets within 1.5 pixels, `largest change between two frames` below 6, shifts below 0.15, 0 messages |
-| `metal_compare` | Every line below 1.00 of 255. It also compares effects, overlay, roofs, studio, planets and ground with OpenGL. The ground of `landing` may be above, because only OpenGL has its shadows: the example then prints all lines and ends with `compare.picture` |
-| `metal_window 3300` | A window for a minute, constant memory |
+| `metal_compare` | Every line below 1.00 of 255. It takes a minute or two. Keep the screen on: with a locked one OpenGL runs on the built-in GPU, whose planets differ |
+| `metal_window 3300`, with `--effects` for the lighting effects | A window for a minute, constant memory |

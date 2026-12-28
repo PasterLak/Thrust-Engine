@@ -1,10 +1,10 @@
-use super::cache;
 use super::scene::{shots, village, write_textures};
+use super::{asked, cache};
 use std::time::Instant;
 use thrust_asset::AssetStore;
 use thrust_core::Result;
 use thrust_platform::{Flow, Host, Input, Window, WindowConfig};
-use thrust_raster::{Backend, Quality, Renderer, RendererConfig, View};
+use thrust_raster::{Backend, Effects, Quality, Renderer, RendererConfig, View};
 
 struct Game<B: Backend> {
     context: fn(&Window) -> Result<B::Context>,
@@ -19,13 +19,34 @@ impl<B: Backend> Host for Game<B> {
         let folder = cache("gl-village")?;
         write_textures(&folder)?;
         let context = (self.context)(window)?;
+        let effects = asked("--effects");
         let config = RendererConfig {
             output: window.size(),
-            quality: Quality::phone(),
+            quality: if effects {
+                Quality {
+                    occlusion: true,
+                    soft_shadows: true,
+                    shafts: 8,
+                    motion_blur: 8,
+                    ..Quality::desktop()
+                }
+            } else {
+                Quality::phone()
+            },
             coding: None,
         };
         let mut renderer = Renderer::new(context, &config)?;
         renderer.load_scene(&village(20_000, 600), &AssetStore::folder(&folder, &folder))?;
+        if effects {
+            renderer.set_effects(Effects {
+                occlusion: 1.0,
+                sun_radius: 0.03,
+                shafts: 0.4,
+                motion_blur: 0.5,
+                contrast: 1.1,
+                ..Effects::default()
+            });
+        }
         self.renderer = Some(renderer);
         Ok(())
     }

@@ -12,8 +12,8 @@ if [[ $# -eq 1 ]]; then
   grep -n '^## ' "$file" || true
   exit 0
 fi
-section="$(WANTED="${2,,}" awk '
-  /^## / { active = index(tolower($0), ENVIRON["WANTED"]) > 0 }
+section="$(WANTED="$2" awk '
+  /^## / { active = index(tolower($0), tolower(ENVIRON["WANTED"])) > 0 }
   active { print }
 ' "$file")"
 [[ -n "$section" ]] || die "no heading in $file matches '$2'"

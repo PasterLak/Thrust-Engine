@@ -5,6 +5,17 @@ mod source;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+const PASSES: &str =
+    "#define OCCLUSION 1\n#define SOFT_SHADOWS 1\n#define SHAFTS 12\n#define MOTION_BLUR 10\n";
+const DRESS: &str = "void soften(in vec3 from, inout vec3 color, out float left) {
+    color = mix(color, from, 0.5);
+    left = mod(from.x, 0.3);
+}
+
+void dressSurface(inout Dress dress) {
+    soften(vec3(1.0), dress.normal, dress.shade);
+    dress.color = vec3(fbm(dress.uv));
+}";
 const ANDROID: &str = "toolchains/llvm/prebuilt";
 
 fn compiler() -> Option<PathBuf> {
@@ -46,8 +57,11 @@ fn every_library_has_valid_names_and_types() {
     let folder = std::env::temp_dir().join(format!("thrust-metal-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     for (name, source) in [
-        ("library", source::library_source()),
-        ("flock", source::flock_source()),
+        ("library", source::library_source("")),
+        ("flock", source::flock_source("")),
+        ("every pass", source::library_source(PASSES)),
+        ("flock in shafts", source::flock_source(PASSES)),
+        ("dressed", source::dressed_source(PASSES, DRESS)),
     ] {
         let path = folder.join(format!("{name}.cpp"));
         std::fs::write(&path, plain(&source)).unwrap();
@@ -68,4 +82,11 @@ fn every_library_has_valid_names_and_types() {
         assert!(output.status.success(), "{name}: {text}");
     }
     std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn own_shaders_keep_everything_but_qualifiers() {
+    let source = "void f(inout vec3 a, in float b, out Dress c) { // in and out\n int inside = 1; }";
+    let wanted = "void f(thread vec3& a, float b, thread Dress& c) { // in and out\n int inside = 1; }";
+    assert_eq!(source::translated(source), wanted);
 }

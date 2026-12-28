@@ -25,6 +25,9 @@ pub(crate) struct Targets {
     pub copy: PassPlan,
     pub cover: PassPlan,
     mirror: Option<Mirror>,
+    pub film: Option<Mirror>,
+    room: Room,
+    pub on_screen: bool,
     pub bytes: usize,
 }
 
@@ -44,12 +47,22 @@ pub(crate) struct Image {
     pub levels: u32,
     pub cube: bool,
     pub passing: bool,
+    pub stored: bool,
 }
 
-struct Mirror {
-    size: [u32; 2],
-    picture: RawTexture,
-    scene: PassPlan,
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kept {
+    Color,
+    Depth,
+    Opening,
+    Rest,
+}
+
+pub(crate) struct Mirror {
+    pub size: [u32; 2],
+    pub picture: RawTexture,
+    pub scene: PassPlan,
+    bytes: usize,
 }
 
 pub(crate) struct Probe {
@@ -84,11 +97,12 @@ impl Image {
             levels: 1,
             cube: false,
             passing: false,
+            stored: false,
         }
     }
 }
 
-fn area(size: [u32; 2]) -> usize {
+pub(crate) fn area(size: [u32; 2]) -> usize {
     size[0] as usize * size[1] as usize * 4
 }
 
@@ -113,12 +127,12 @@ pub(crate) fn image(gpu: &Gpu, image: &Image) -> Result<RawTexture> {
         descriptor.setSampleCount(image.samples as usize);
         descriptor.setArrayLength(image.layers.max(1) as usize);
     }
-    if image.passing {
+    if image.passing && !image.stored {
         descriptor.setUsage(MTLTextureUsage::RenderTarget);
     } else {
         descriptor.setUsage(MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead);
     }
-    let tiled = image.passing && gpu.supportsFamily(MTLGPUFamily::Apple1);
+    let tiled = image.passing && !image.stored && gpu.supportsFamily(MTLGPUFamily::Apple1);
     descriptor.setStorageMode(if tiled {
         MTLStorageMode::Memoryless
     } else {
@@ -129,10 +143,11 @@ pub(crate) fn image(gpu: &Gpu, image: &Image) -> Result<RawTexture> {
 }
 
 impl Room {
-    fn new(gpu: &Gpu, size: [u32; 2], quality: &Quality) -> Result<Self> {
+    fn new(gpu: &Gpu, size: [u32; 2], quality: &Quality, stored: bool) -> Result<Self> {
         let passing = Image {
             samples: quality.samples,
             passing: true,
+            stored,
             ..Image::flat(size)
         };
         let depth = Image {
@@ -148,11 +163,18 @@ impl Room {
         })
     }
 
-    fn plan(&self, picture: &RawTexture) -> PassPlan {
+    fn plan(&self, picture: &RawTexture, kept: Kept, single: Option<&RawTexture>) -> PassPlan {
         let scene = MTLRenderPassDescriptor::new();
         let color = unsafe { scene.colorAttachments().objectAtIndexedSubscript(0) };
-        color.setLoadAction(MTLLoadAction::DontCare);
-        if let Some(many) = &self.many {
+        color.setLoadAction(if kept == Kept::Rest {
+            MTLLoadAction::Load
+        } else {
+            MTLLoadAction::DontCare
+        });
+        if let Some(many) = self.many.as_ref().filter(|_| kept == Kept::Opening) {
+            color.setTexture(Some(many));
+            color.setStoreAction(MTLStoreAction::Store);
+        } else if let Some(many) = &self.many {
             color.setTexture(Some(many));
             color.setResolveTexture(Some(picture));
             color.setStoreAction(MTLStoreAction::MultisampleResolve);
@@ -162,9 +184,20 @@ impl Room {
         }
         let below = scene.depthAttachment();
         below.setTexture(Some(&self.depth));
-        below.setLoadAction(MTLLoadAction::Clear);
+        below.setLoadAction(if kept == Kept::Rest {
+            MTLLoadAction::Load
+        } else {
+            MTLLoadAction::Clear
+        });
         below.setClearDepth(0.0);
-        below.setStoreAction(MTLStoreAction::DontCare);
+        let resolved = single.filter(|_| kept != Kept::Color);
+        below.setResolveTexture(resolved.map(|single| &**single));
+        below.setStoreAction(match (kept, resolved) {
+            (Kept::Color, _) => MTLStoreAction::DontCare,
+            (Kept::Opening, Some(_)) => MTLStoreAction::StoreAndMultisampleResolve,
+            (_, Some(_)) => MTLStoreAction::MultisampleResolve,
+            (_, None) => MTLStoreAction::Store,
+        });
         scene
     }
 }
@@ -178,13 +211,26 @@ impl Probe {
             ..flat
         };
         let (map, face) = (image(gpu, &map)?, image(gpu, &flat)?);
-        let room = Room::new(gpu, [side; 2], quality)?;
+        let room = Room::new(gpu, [side; 2], quality, false)?;
         Ok(Self {
             side,
-            scene: room.plan(&face),
+            scene: room.plan(&face, Kept::Color, None),
             bytes: room.bytes + area([side; 2]) * 9,
             face,
             map,
+        })
+    }
+}
+
+impl Mirror {
+    fn new(gpu: &Gpu, size: [u32; 2], quality: &Quality) -> Result<Self> {
+        let picture = image(gpu, &Image::flat(size))?;
+        let room = Room::new(gpu, size, quality, false)?;
+        Ok(Self {
+            size,
+            scene: room.plan(&picture, Kept::Color, None),
+            bytes: room.bytes + area(size),
+            picture,
         })
     }
 }
@@ -194,17 +240,15 @@ impl Targets {
         let output = output.map(|side| side.max(1));
         let inner = share(output, quality.render_scale);
         let picture = image(gpu, &Image::flat(inner))?;
-        let room = Room::new(gpu, inner, quality)?;
-        let scene = room.plan(&picture);
+        let looks = quality.occlusion || quality.motion_blur > 0;
+        let room = Room::new(gpu, inner, quality, looks)?;
+        let scene = room.plan(&picture, Kept::Color, None);
         let mut bytes = room.bytes + area(inner);
         let mut mirror = None;
         if quality.mirror_scale > 0.0 {
-            let size = share(inner, quality.mirror_scale);
-            let picture = image(gpu, &Image::flat(size))?;
-            let room = Room::new(gpu, size, quality)?;
-            bytes += room.bytes + area(size);
-            let scene = room.plan(&picture);
-            mirror = Some(Mirror { size, picture, scene });
+            let made = Mirror::new(gpu, share(inner, quality.mirror_scale), quality)?;
+            bytes += made.bytes;
+            mirror = Some(made);
         }
 
         let screen = if !windowed && inner != output {
@@ -238,11 +282,45 @@ impl Targets {
             screen,
             scene,
             copy,
+            room,
+            film: None,
+            on_screen: false,
         })
     }
 
     pub fn finished(&self) -> &RawTexture {
-        self.screen.as_ref().unwrap_or(&self.picture)
+        let screen = self.screen.as_ref().filter(|_| self.on_screen);
+        screen.unwrap_or(&self.picture)
+    }
+
+    pub fn plan(&self, kept: Kept, single: Option<&RawTexture>) -> PassPlan {
+        self.room.plan(&self.picture, kept, single)
+    }
+
+    pub fn depth(&self) -> &RawTexture {
+        &self.room.depth
+    }
+
+    pub fn prepare_screen(&mut self, gpu: &Gpu) -> Result<()> {
+        if self.screen.is_none() {
+            let screen = image(gpu, &Image::flat(self.output))?;
+            let color = unsafe { self.copy.colorAttachments().objectAtIndexedSubscript(0) };
+            color.setTexture(Some(&screen));
+            self.bytes += area(self.output);
+            self.screen = Some(screen);
+        }
+        Ok(())
+    }
+
+    pub fn prepare_film(&mut self, gpu: &Gpu, size: [u32; 2], quality: &Quality) -> Result<()> {
+        if self.film.as_ref().is_some_and(|film| film.size == size) {
+            return Ok(());
+        }
+        self.bytes -= self.film.take().map_or(0, |film| film.bytes);
+        let film = Mirror::new(gpu, size, quality)?;
+        self.bytes += film.bytes;
+        self.film = Some(film);
+        Ok(())
     }
 
     pub fn mirror_size(&self) -> [u32; 2] {

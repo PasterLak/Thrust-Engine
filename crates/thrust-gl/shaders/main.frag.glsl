@@ -46,10 +46,7 @@ void main() {
 #elif defined(BOARD)
     picture = shadeBoard(corner, texel.x);
 #elif defined(SPLAT)
-    float away = dot(corner, corner);
-    if (away > 8.0) discard;
-    float cover = tone.a * exp(-0.5 * away);
-    picture = vec4(tone.rgb * cover, cover);
+    picture = splatPicture(corner, tone);
 #elif defined(SPECK) && defined(DEPTH_ONLY)
     castSpeck(corner, opacity, form);
 #elif defined(SPECK)
@@ -71,7 +68,7 @@ void main() {
 #else
     picture = shadeSurface(surfaceUv, worldPosition, worldNormal, origin);
 #ifdef MOTION_BLUR
-    if (frame.passing.x <= 0.0) picture.a = still;
+    if (frame.passing.x <= 0.0 && frame.moved.w > 0.0) picture.a = still;
 #endif
 #endif
 }

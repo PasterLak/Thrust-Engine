@@ -361,6 +361,7 @@ impl<B: Backend> Renderer<B> {
                     effects: Effects {
                         occlusion: if is_eye && !films { effect.occlusion } else { 0.0 },
                         shafts: if is_probe { 0.0 } else { effect.shafts },
+                        motion_blur: if films { 0.0 } else { effect.motion_blur },
                         ..effect
                     },
                     backdrop: self.backdrop.as_ref().map_or([0.0; 4], Shown::place),

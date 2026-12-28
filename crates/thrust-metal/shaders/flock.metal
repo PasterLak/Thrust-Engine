@@ -52,13 +52,14 @@ vertex FlockOut speck_shadow_vertex(FlockIn in, constant Lens& lens [[buffer(5)]
     return shownSpot(spot, shadowed(in.frame, lens, spot.world));
 }
 
-fragment float4 speck_fragment(FlockOut in [[stage_in]], constant Frame& frame [[buffer(0)]], texture2d<float> sky [[texture(3)]]) {
-    Embers embers = {frame, in.position.xy, sky};
+fragment float4 speck_fragment(FlockOut in [[stage_in]], constant Frame& frame [[buffer(0)]], texture2d<float> sky [[texture(3)]],
+                               depth2d_array<float> shadow [[texture(4)]]) {
+    Embers embers = {frame, in.position.xy, sky, shadow};
     return embers.shadeSpeck(in.corner, in.glowing, in.lighted, in.opacity, in.form);
 }
 
 fragment void speck_shadow_fragment(FlockOut in [[stage_in]], constant Frame& frame [[buffer(0)]],
-                                    texture2d<float> sky [[texture(3)]]) {
-    Embers embers = {frame, in.position.xy, sky};
+                                    texture2d<float> sky [[texture(3)]], depth2d_array<float> shadow [[texture(4)]]) {
+    Embers embers = {frame, in.position.xy, sky, shadow};
     embers.castSpeck(in.corner, in.opacity, in.form);
 }

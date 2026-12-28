@@ -1,7 +1,7 @@
 use super::layers::balls;
 use super::scene::{ball, placed};
 use super::{Stage, cache};
-use super::{effects, landing, solar};
+use super::{effects, landing, lighting, solar, splats, surfaces};
 use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_platform::system_font;
@@ -10,11 +10,18 @@ use thrust_raster::{
     Studio,
 };
 
-pub const NAMES: [&str; 16] = [
+pub const NAMES: [&str; 23] = [
     "effects",
     "overlay",
     "roofs",
     "studio",
+    "contact shadows",
+    "soft shadows",
+    "light shafts",
+    "motion blur",
+    "color grading",
+    "own shaders",
+    "splats",
     "moon in the sky",
     "earth from orbit",
     "moon",
@@ -131,7 +138,12 @@ pub fn pictures<B: Backend>(stage: &mut Stage<B>, name: &str) -> Result<Vec<Vec<
         stage.draw(None)?;
     }
     output.push(stage.picture(&format!("studio-{name}"))?);
+    let (eye, target, environment) = (stage.eye, stage.target, stage.environment);
+    output.extend(lighting::pictures(stage, name)?);
     stage.renderer.change_quality(Quality::desktop())?;
+    output.push(surfaces::picture(stage, name)?);
+    output.push(splats::picture(stage, name)?);
+    (stage.eye, stage.target, stage.environment) = (eye, target, environment);
     output.extend(solar::pictures(stage, name)?);
     output.extend(landing::pictures(stage, name)?);
     Ok(output)

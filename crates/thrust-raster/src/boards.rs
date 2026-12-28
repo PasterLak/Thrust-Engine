@@ -188,7 +188,11 @@ impl<B: Backend> Boards<B> {
             if away.dot(board.transform.matrix3.z_axis.into()) <= 0.0 {
                 return None;
             }
-            let up = if slot.film.is_some() { -1.0 } else { 1.0 };
+            let up = if slot.film.is_some() && !B::FILMS_FROM_TOP {
+                -1.0
+            } else {
+                1.0
+            };
             let size = Vec3::new(board.size[0], board.size[1] * up, 1.0);
             let quad = Mat4::from(board.transform) * Mat4::from_scale(size);
             Some((&picture.texture, matrix * quad, board.opacity.min(1.0)))

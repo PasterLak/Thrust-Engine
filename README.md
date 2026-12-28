@@ -66,7 +66,7 @@
 | **OpenGL 3.3 / ES 3.0** | Older PCs, browsers through WebGL 2, and Android, so far tested only in the emulator |
 | **Metal** | Macs, tested on one Intel Mac |
 
-The OpenGL and Metal renderers are simpler and draw the same scenes. OpenGL adds HDRI skies, ambient occlusion, soft shadows, light shafts, motion blur and subsurface scattering, each of which can be turned off. On Windows, DLSS with Ray Reconstruction, FSR 3.1 and XeSS are optional, and their libraries are not included.
+The OpenGL and Metal renderers are simpler and draw the same scenes. Both have HDRI skies, ambient occlusion, soft shadows, light shafts, motion blur, subsurface scattering, Gaussian splats and own surface shaders, and what is not needed can be turned off. On Windows, DLSS with Ray Reconstruction, FSR 3.1 and XeSS are optional, and their libraries are not included.
 
 ## Gallery
 

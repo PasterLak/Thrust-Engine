@@ -5,12 +5,16 @@ pub mod embers;
 pub mod gallery;
 pub mod landing;
 pub mod layers;
+pub mod lighting;
 pub mod looks;
 pub mod moving;
 pub mod planets;
 pub mod scene;
+pub mod screens;
 pub mod shifting;
 pub mod solar;
+pub mod splats;
+pub mod surfaces;
 pub mod window;
 pub mod worlds;
 

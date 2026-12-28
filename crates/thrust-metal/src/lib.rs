@@ -5,6 +5,7 @@ mod canvas;
 mod context;
 mod extras;
 mod formats;
+mod looks;
 mod pass;
 mod pipelines;
 mod recorder;

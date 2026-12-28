@@ -2,6 +2,7 @@
 
 use crate::context::{Gpu, MetalContext, limits};
 use crate::extras::Extras;
+use crate::looks::{Finishing, Looks};
 use crate::pass::{
     Encoder, Slot, Unit, bind_frame, bind_material, draw_batch, fragment_bytes, fragment_texture, screen,
     throw_specks,
@@ -23,10 +24,10 @@ use thrust_core::math::Mat4;
 use thrust_core::{Error, Result};
 use thrust_platform::MetalSurface;
 use thrust_raster::backend::{
-    Backend, Batch, BufferKind, BufferUse, Frame, Limits, Look, Paint, Part, Pixels, Step, Target,
-    TextureLayout,
+    Backend, Batch, BufferKind, BufferUse, Frame, Limits, Look, Paint, Part, Pixels, ShownSplats, Step,
+    Target, TextureLayout,
 };
-use thrust_raster::{Quality, RendererConfig};
+use thrust_raster::{Quality, RendererConfig, SurfaceShader};
 
 const SHADOW_SLOPE: f32 = 1.6;
 const SHADOW_UNITS: f32 = 2.0;
@@ -54,6 +55,10 @@ pub struct Metal {
     pub(crate) shaders: Shaders,
     pub(crate) pipelines: Pipelines,
     pub(crate) targets: Targets,
+    pub(crate) looks: Option<Looks>,
+    pub(crate) finishing: Finishing,
+    pub(crate) uniforms: Option<RawBuffer>,
+    pub(crate) quality: Quality,
     pub(crate) shadows: Shadows,
     pub(crate) extras: Extras,
     pub(crate) overlay: Option<Texture>,
@@ -63,7 +68,8 @@ pub struct Metal {
     pub(crate) area: [u32; 2],
     pub(crate) window: Option<[i32; 4]>,
     pub(crate) hidden: bool,
-    pass: Target,
+    pub(crate) pass: Target,
+    failure: Option<Error>,
     drawable: Option<Retained<ProtocolObject<dyn CAMetalDrawable>>>,
 }
 
@@ -85,23 +91,46 @@ impl Metal {
             .ok_or_else(|| Error::new("metal.memory", "no render encoder"))
     }
 
+    pub(crate) fn open_pass(&self, frame: &Frame<Self>, target: Target, plan: &PassPlan) -> Result<Encoder> {
+        let encoder = self.encoder(plan)?;
+        bind_frame(&encoder, frame, &self.pipelines.sampler);
+        if !matches!(target, Target::Shadow(_) | Target::LampShadow(_)) {
+            fragment_texture(&encoder, Unit::Shadow, &self.shadows.map);
+            self.extras.bind(&encoder, target, self.targets.mirror_picture());
+        }
+        Ok(encoder)
+    }
+
     fn finish(&mut self) -> Result<()> {
+        if let Some(error) = self.failure.take() {
+            return Err(error);
+        }
+        let (_, changed) = self.finish_pipeline();
+        let scaled = self.targets.inner != self.targets.output;
+        self.targets.on_screen = self.surface.is_none() && (changed || scaled);
+        if self.targets.on_screen {
+            self.targets.prepare_screen(&self.gpu)?;
+        }
         if let Some(surface) = &self.surface {
             self.drawable = surface.layer().nextDrawable();
         }
         let color = unsafe { self.targets.copy.colorAttachments().objectAtIndexedSubscript(0) };
-        match (&self.drawable, &self.targets.screen) {
-            (Some(drawable), _) => color.setTexture(Some(&drawable.texture())),
-            (None, Some(_)) => {}
-            (None, None) => return self.cover_picture(),
+        match &self.drawable {
+            Some(drawable) => color.setTexture(Some(&drawable.texture())),
+            None if self.targets.on_screen => {}
+            None => return self.cover_picture(),
         }
         let encoder = self.encoder(&self.targets.copy)?;
         let [width, height] = self.targets.inner.map(|side| 1.0 / side as f32);
-        let scaled = self.targets.inner != self.targets.output;
         let sharpening = if scaled { SHARPENING } else { 0.0 };
-        fragment_bytes(&encoder, Slot::Texel, &[width, height, sharpening, 0.0]);
+        fragment_bytes(
+            &encoder,
+            Slot::Texel,
+            &[width, height, sharpening, self.targets.output[1] as f32],
+        );
         fragment_texture(&encoder, Unit::Source, &self.targets.picture);
-        screen(&encoder, &self.pipelines.copy);
+        self.bind_finish(&encoder);
+        screen(&encoder, self.finish_pipeline().0);
         self.cover(&encoder);
         encoder.endEncoding();
         if self.drawable.is_some() {
@@ -127,6 +156,7 @@ impl Backend for Metal {
     type Context = MetalContext;
     type Buffer = Buffer;
     type Texture = Texture;
+    const FILMS_FROM_TOP: bool = true;
 
     fn new(context: MetalContext, config: &RendererConfig) -> Result<Self> {
         autoreleasepool(|_| {
@@ -134,7 +164,7 @@ impl Backend for Metal {
             let limits = limits(&gpu, config.coding)?;
             let quality = config.quality.checked(limits.samples, limits.largest_texture);
             let quality = possible(&gpu, &quality);
-            let shaders = Shaders::new(&gpu)?;
+            let shaders = Shaders::new(&gpu, &quality)?;
             Ok(Self {
                 recorder: RefCell::new(Recorder::new(&gpu)?),
                 pipelines: Pipelines::new(&gpu, &shaders, &quality, surface.is_some())?,
@@ -149,6 +179,11 @@ impl Backend for Metal {
                 window: None,
                 hidden: false,
                 pass: Target::Scene,
+                failure: None,
+                looks: None,
+                finishing: Finishing::default(),
+                uniforms: None,
+                quality,
                 drawable: None,
                 shaders,
                 limits,
@@ -167,13 +202,20 @@ impl Backend for Metal {
             self.settle();
             let (gpu, windowed) = (&self.gpu, self.surface.is_some());
             let quality = possible(gpu, quality);
-            let pipelines = Pipelines::new(gpu, &self.shaders, &quality, windowed)?;
+            let shaders = self.shaders.changed(gpu, &quality)?;
+            let pipelines =
+                Pipelines::new(gpu, shaders.as_ref().unwrap_or(&self.shaders), &quality, windowed)?;
             let targets = Targets::new(gpu, self.targets.output, &quality, windowed)?;
             let extras = Extras::new(gpu, &quality)?;
             self.shadows = Shadows::new(gpu, &quality)?;
             self.extras = extras;
             self.pipelines = pipelines;
             self.targets = targets;
+            self.looks = None;
+            self.quality = quality;
+            if let Some(shaders) = shaders {
+                self.shaders = shaders;
+            }
             Ok(())
         })
     }
@@ -182,6 +224,8 @@ impl Backend for Metal {
         autoreleasepool(|_| {
             let quality = possible(&self.gpu, quality);
             self.targets = Targets::new(&self.gpu, output, &quality, self.surface.is_some())?;
+            self.looks = None;
+            self.quality = quality;
             if let Some(surface) = &self.surface {
                 surface.fit(output);
             }
@@ -198,7 +242,8 @@ impl Backend for Metal {
     }
 
     fn target_bytes(&self) -> usize {
-        self.targets.bytes + self.shadows.bytes + self.extras.bytes
+        let looks = self.looks.as_ref().map_or(0, |looks| looks.bytes);
+        self.targets.bytes + self.shadows.bytes + self.extras.bytes + looks
     }
 
     fn buffer(&self, _: BufferKind, size: usize, usage: BufferUse) -> Result<Buffer> {
@@ -297,17 +342,30 @@ impl Backend for Metal {
         Ok(())
     }
 
-    fn begin_drawing(&mut self, _: &Frame<Self>) {}
+    fn begin_drawing(&mut self, frame: &Frame<Self>) {
+        self.uniforms = Some(frame.frame().raw.clone());
+        self.finishing = Finishing {
+            blurs: frame.blurs(),
+            grades: frame.grades(),
+        };
+    }
 
     fn begin_target(&mut self, frame: &Frame<Self>, target: Target) -> Result<()> {
         autoreleasepool(|_| {
-            let (plan, area) = self.plan_of(target);
-            let encoder = self.encoder(plan)?;
-            bind_frame(&encoder, frame, &self.pipelines.sampler);
-            if !matches!(target, Target::Shadow(_) | Target::LampShadow(_)) {
-                fragment_texture(&encoder, Unit::Shadow, &self.shadows.map);
-                self.extras.bind(&encoder, target, self.targets.mirror_picture());
+            if target == Target::Scene && (frame.occludes() || frame.blurs()) {
+                self.prepare_looks()?;
             }
+            if target == Target::Film {
+                self.targets
+                    .prepare_film(&self.gpu, frame.size(), &self.quality)?;
+            }
+            let (plan, area) = self.plan_of(target);
+            let plan = if target == Target::Scene {
+                self.scene_plan(frame)
+            } else {
+                plan
+            };
+            let encoder = self.open_pass(frame, target, plan)?;
             self.area = area;
             self.laying.scene_lens = frame.matrix();
             self.pass = target;
@@ -400,8 +458,32 @@ impl Backend for Metal {
         self.start_ground(indices, lens);
     }
 
-    fn begin_ground_cast(&mut self, _: &Buffer, _: Mat4) {
-        self.skip_ground();
+    fn begin_ground_cast(&mut self, indices: &Buffer, lens: Mat4) {
+        self.start_ground_cast(indices, lens);
+    }
+
+    fn begin_far_shade(&mut self) -> Result<()> {
+        autoreleasepool(|_| self.open_far_shade())
+    }
+
+    fn occlude(&mut self, frame: &Frame<Self>) {
+        self.failure = autoreleasepool(|_| self.find_contacts(frame)).err();
+    }
+
+    fn keep_film(&mut self, picture: &Texture, size: [u32; 2]) {
+        autoreleasepool(|_| self.copy_film(picture, size));
+    }
+
+    fn draw_splats(&mut self, splats: &ShownSplats<Self>) {
+        self.put_splats(splats);
+    }
+
+    fn add_surface_shader(&mut self, shader: &SurfaceShader) -> Result<()> {
+        autoreleasepool(|_| {
+            let pipelines = self.shaders.dress(&self.gpu, &self.quality, shader)?;
+            self.pipelines.own.push(pipelines);
+            Ok(())
+        })
     }
 
     fn draw_patch(&mut self, vertices: &Buffer, start: usize, rows: [[f32; 4]; 3], count: u32) {

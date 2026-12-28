@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/lib/common.sh"
 status=0
-python="$(command -v python || command -v python3)"
+python="$(type -P python || type -P python3)"
 bash tools/comments.sh || status=1
 if ! has_workspace; then
   echo "skip cargo (no Cargo.toml)"

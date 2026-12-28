@@ -10,6 +10,7 @@ const MAPS: &str = include_str!("../shaders/maps.glsl");
 const MESH_VERTEX: &str = include_str!("../shaders/mesh.vert.glsl");
 const SCREEN_VERTEX: &str = include_str!("../shaders/screen.vert.glsl");
 const BOARD_VERTEX: &str = include_str!("../shaders/board.vert.glsl");
+const SPLAT_MAPS: &str = include_str!("../shaders/splat.maps.glsl");
 const SPLAT_VERTEX: &str = include_str!("../shaders/splat.vert.glsl");
 const SPECK_VERTEX: &str = include_str!("../shaders/speck.vert.glsl");
 const FRAGMENT: &str = include_str!("../shaders/main.frag.glsl");
@@ -267,13 +268,13 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
         &[BOARD_VERTEX],
         &board,
     ));
-    let cloud = [DIALECT, shaders::BLOCKS, SPLAT_VERTEX];
+    let cloud = [DIALECT, shaders::BLOCKS, SPLAT_MAPS, shaders::SPLAT, SPLAT_VERTEX];
     output.push(source(
         "splat".into(),
         embedded,
         &plain("SPLAT"),
         &cloud,
-        &[FRAGMENT],
+        &[shaders::BLOT, FRAGMENT],
     ));
     output.push(source("tint".into(), embedded, &plain("TINT"), &mesh, &glass));
     output.push(source("glass".into(), embedded, &plain("CLEAR"), &mesh, &glass));

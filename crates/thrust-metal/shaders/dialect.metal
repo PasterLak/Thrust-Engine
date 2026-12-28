@@ -9,6 +9,7 @@ using ivec3 = int3;
 using ivec4 = int4;
 using uvec3 = uint3;
 using uvec4 = uint4;
+using mat3 = float3x3;
 using mat4 = float4x4;
 
 #define GLOBES
@@ -23,6 +24,29 @@ using mat4 = float4x4;
 
 static float atan(float y, float x) {
     return atan2(y, x);
+}
+
+static float uintBitsToFloat(uint bits) {
+    return as_type<float>(bits);
+}
+
+static float3 uintBitsToFloat(uint3 bits) {
+    return as_type<float3>(bits);
+}
+
+template <typename Value, typename Span>
+static Value mod(Value value, Span span) {
+    return value - span * floor(value / span);
+}
+
+template <typename Value>
+static Value radians(Value degree) {
+    return degree * 0.017453293;
+}
+
+template <typename Value>
+static Value degrees(Value radian) {
+    return radian * 57.29578;
 }
 
 constant bool SKINNED [[function_constant(0)]];
@@ -44,4 +68,5 @@ constant float NEAR = 0.1;
 constant float FAR = 6000.0;
 
 constexpr sampler smoothly(filter::linear, mip_filter::linear, address::clamp_to_edge);
+constexpr sampler exactly(filter::nearest, address::clamp_to_edge);
 constexpr sampler compared(filter::linear, address::clamp_to_edge, compare_func::less_equal);

@@ -1,6 +1,6 @@
 # 031 Large worlds
 
-Status: places, physics, cloth, characters and `thrust-render` and the raster renderers are built, globes in the sky and landing on them too. The raster part is tested with OpenGL. Metal draws globes and ground without shadows of the ground (`026-metal.md`). Answers Q5 of `decisions.md`.
+Status: places, physics, cloth, characters and `thrust-render` and the raster renderers are built, globes in the sky and landing on them too. The raster part is tested with OpenGL and Metal. Answers Q5 of `decisions.md`.
 
 ## Goal
 A world without edges. The picture and the physics are as exact a million kilometres from the centre as at the centre, and a solar system fits at its true size.

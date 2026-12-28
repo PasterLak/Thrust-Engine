@@ -100,6 +100,7 @@ pub trait Backend: Sized {
     type Context;
     type Buffer;
     type Texture;
+    const FILMS_FROM_TOP: bool = false;
 
     fn new(context: Self::Context, config: &RendererConfig) -> Result<Self>;
     fn limits(&self) -> Limits;

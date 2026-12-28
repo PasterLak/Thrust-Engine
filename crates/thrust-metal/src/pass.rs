@@ -47,6 +47,9 @@ pub(crate) enum Unit {
     Probe,
     Mirror,
     LampShadow,
+    FarShade,
+    Occlusion,
+    Depth,
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]

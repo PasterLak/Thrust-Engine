@@ -56,7 +56,7 @@ A draw is one mesh part with all its visible instances. Parts are sorted by prog
 - `Quality::mirror_scale`, off by default, draws one flat mirror per frame a second time, at this share of the picture size and only inside its window. Mirrors are flat faces of smooth metal without normal maps, also of meshes, materials and instances added while the scene runs. The one that fills most of the view is chosen, others use the probe. Mirrors show no mirrors.
 
 ## Lighting effects
-`Quality` compiles a pass in, `Renderer::set_effects(Effects)` sets its strength at any time. A strength of 0 skips the pass, whose textures are made when it first runs, and the default `Effects` give exactly the picture without them. `thrust-metal` has the backdrop, exposure, warmth, tint and subsurface scattering, its other passes are missing.
+`Quality` compiles a pass in, `Renderer::set_effects(Effects)` sets its strength at any time. A strength of 0 skips the pass, whose textures are made when it first runs, and the default `Effects` give exactly the picture without them. `thrust-metal` has all of them (`026-metal.md`).
 - Backdrop: `set_backdrop` and `turn_backdrop` as in `004-rendering.md`. The map of the whole sphere replaces sky, clouds, stars and moon in the picture, reflections, fog and ambient light, and its sun becomes the sun. It works at every quality.
 - `Quality::occlusion`: 12 samples within 0.9 m of the depth pass, at half the picture size, smoothed and joined by depth. It darkens indirect light only. Leaves, grass and planet ground cast none.
 - `Quality::soft_shadows`: shadows of the sun widen with the distance to what casts them, for a sun of `Effects::sun_radius` radians. 8 texels look for casters, then 16 are compared, over at most 28 texels.

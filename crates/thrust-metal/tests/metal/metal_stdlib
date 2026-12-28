@@ -38,6 +38,16 @@ struct float4x4 {
     float4 operator[](int) const;
 };
 
+struct float3x3 {
+    float3 columns[3];
+    float3x3(float3, float3, float3);
+    float3 operator*(float3 other) const;
+    float3x3 operator*(float) const;
+    float3x3 operator*(float3x3) const;
+    float3 operator[](int) const;
+};
+float3x3 transpose(float3x3);
+
 #define FOR_FLOATS(use) use(float) use(float2) use(float3) use(float4)
 #define PLAIN(T)                                                   \
     T sin(T); T cos(T); T exp(T); T exp2(T); T log(T); T log2(T); T sqrt(T); T rsqrt(T); T abs(T); \
@@ -93,9 +103,15 @@ template <class T> struct texture2d_array {
     typedef typename FourOf<T>::type Four;
     Four sample(sampler, float2, uint) const;
 };
+template <class T, access::Kind A = access::sample> struct depth2d {
+    T read(uint2, uint = 0) const;
+    uint get_width(uint = 0) const;
+    uint get_height(uint = 0) const;
+};
 template <class T> struct depth2d_array {
     float sample_compare(sampler, float2, uint, float, level) const;
     float sample(sampler, float2, uint) const;
+    float sample(sampler, float2, uint, level) const;
 };
 template <class T> struct texturecube {
     typedef typename FourOf<T>::type Four;

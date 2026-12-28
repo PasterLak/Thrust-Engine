@@ -25,4 +25,6 @@ pub const BOARD: &str = include_str!("../shaders/board.glsl");
 pub const COPY: &str = include_str!("../shaders/copy.glsl");
 pub const KINDS: &str = include_str!("../shaders/kinds.glsl");
 pub const SPECK: &str = include_str!("../shaders/speck.glsl");
+pub const SPLAT: &str = include_str!("../shaders/splat.glsl");
+pub const BLOT: &str = include_str!("../shaders/blot.glsl");
 pub const EMBER: &str = include_str!("../shaders/ember.glsl");
