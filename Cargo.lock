@@ -3411,6 +3411,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "thrust-minds"
+version = "0.1.0"
+dependencies = [
+ "thrust-core",
+]
+
+[[package]]
 name = "thrust-navigation"
 version = "0.1.0"
 dependencies = [
@@ -3429,6 +3436,13 @@ dependencies = [
 [[package]]
 name = "thrust-ngx-relay"
 version = "0.1.0"
+
+[[package]]
+name = "thrust-patterns"
+version = "0.1.0"
+dependencies = [
+ "thrust-core",
+]
 
 [[package]]
 name = "thrust-physics"

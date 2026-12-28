@@ -159,3 +159,5 @@ What other large engines have and this one lacks, in the planned order:
 - [ ] X.125 | 002, 069 | Reports for a lost GPU with the last finished pass, and for native crashes on Linux | A forced loss names the pass, a bad pointer in a test process leaves a report
 - [ ] X.126 | 061 | Input methods for Chinese, Japanese and Korean, the clipboard on Linux, and a spec for accessibility | Text typed through an input method reaches a field
 - [ ] X.127 | 001 | Typed ids such as `LampId`, and the same call shapes in `thrust-render` and `thrust-raster` | One function sets up a scene for both
+- [x] X.128 | 080 | `thrust-minds`: behaviour of characters as text with conditions, wishes and deeds | 10 000 characters under 1 ms a step, errors with lines, a new text while the game runs
+- [x] X.129 | 081 | `thrust-patterns`: maps grown from a sample | Every small square of a new map occurs in the sample, fixed cells stay, equal seeds give equal maps

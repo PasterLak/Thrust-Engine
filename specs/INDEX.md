@@ -77,6 +77,8 @@
 | 077 | 077-splats.md | scanned places made of Gaussian splats |
 | 078 | 078-reordering.md | sorting the rays of path-traced pictures by material on cards that can |
 | 079 | 079-eyes.md | eyeballs with a bent view through the cornea, a pupil and lamp reflections |
+| 080 | 080-minds.md | behaviour of characters as text: conditions, wishes, deeds |
+| 081 | 081-patterns.md | new maps that look like a drawn one |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |
