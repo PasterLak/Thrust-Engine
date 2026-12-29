@@ -186,3 +186,52 @@ fn wrong_texts_name_their_line() {
     assert!(Formula::read(&"-".repeat(100_000)).is_err());
     assert!(Formula::read(&"a(".repeat(100_000)).is_err());
 }
+
+#[test]
+fn one_sign_sets_and_compares_and_waits_may_have_brackets() {
+    let text = "mind a { when mood = 2 { rest } mood = 1 + 1 wait(0) }";
+    let minds = read(text).unwrap();
+    let old = read("mind a { when mood == 2 { rest } set(mood, 1 + 1) wait 0 }").unwrap();
+    let (mut state, mut actor) = (State::default(), Actor::default());
+    actor.set("mood", 0.0);
+    actor.ends.insert("set".into(), Status::Done);
+    let [one, two] = [&minds[0], &old[0]].map(|mind| {
+        let deed = &mind.deeds()[1];
+        (
+            deed.name.clone(),
+            deed.text_of(0).to_owned(),
+            deed.text_of(1).to_owned(),
+        )
+    });
+    assert_eq!(one, two);
+    assert_eq!(turn(&minds[0], &mut state, &mut actor), "+mood = 1 + 1");
+    actor.set("mood", 2.0);
+    assert_eq!(turn(&minds[0], &mut state, &mut actor), "+rest");
+    for wrong in ["mind a { mood = }", "mind a { = 2 }", "mind a { near(b) = 2 }"] {
+        assert!(read(wrong).is_err(), "{wrong}");
+    }
+}
+
+#[test]
+fn the_running_line_is_known() {
+    let text = "mind a {\n when sees {\n  hit\n }\n repeat 2 {\n  step\n  wait 1\n }\n if rich {\n  buy\n }\n choose {\n  want 1 {\n   beg\n  }\n }\n}";
+    let minds = read(text).unwrap();
+    let mind = &minds[0];
+    let (mut state, mut actor) = (State::default(), Actor::default());
+    actor.set("sees", 0.0);
+    actor.set("rich", 1.0);
+    assert_eq!(mind.line(&state), None);
+    let mut lines = Vec::new();
+    actor.ends.insert("step".into(), Status::Done);
+    for _ in 0..4 {
+        turn(mind, &mut state, &mut actor);
+        lines.push(mind.line(&state));
+    }
+    assert_eq!(lines, [Some(7), None, Some(7), Some(10)]);
+    actor.ends.insert("buy".into(), Status::Done);
+    turn(mind, &mut state, &mut actor);
+    assert_eq!(mind.line(&state), Some(14));
+    actor.set("sees", 1.0);
+    turn(mind, &mut state, &mut actor);
+    assert_eq!(mind.line(&state), Some(3));
+}
