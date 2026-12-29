@@ -42,6 +42,7 @@ pub struct Ask {
     pub name: String,
     pub args: Vec<Arg>,
     pub text: String,
+    pub line: usize,
 }
 
 impl Ask {
@@ -66,6 +67,7 @@ const LEVELS: [&[(&str, Sum)]; 3] = [
         ("<=", Sum::LessOrEqual),
         (">=", Sum::MoreOrEqual),
         ("==", Sum::Equal),
+        ("=", Sum::Equal),
         ("!=", Sum::Different),
         ("<", Sum::Less),
         (">", Sum::More),
@@ -259,7 +261,7 @@ impl Formula {
 
 impl Ask {
     pub(crate) fn take(words: &mut Words, depth: usize) -> Result<Self> {
-        let start = words.place();
+        let (start, line) = (words.place(), words.line());
         let name = match words.peek() {
             Token::Word(name) if !KEYWORDS.contains(&name.as_str()) => name.clone(),
             _ => return Err(words.unfit("a name is missing before")),
@@ -276,7 +278,29 @@ impl Ask {
             }
         }
         let text = words.since(start).to_owned();
-        Ok(Self { name, args, text })
+        Ok(Self {
+            name,
+            args,
+            text,
+            line,
+        })
+    }
+
+    pub(crate) fn set(words: &mut Words) -> Result<Self> {
+        let (start, line) = (words.place(), words.line());
+        words.next();
+        let goal = Arg {
+            text: words.since(start).to_owned(),
+            formula: Formula::default(),
+        };
+        words.need("=")?;
+        let value = Arg::take(words, 0)?;
+        Ok(Self {
+            name: "set".to_owned(),
+            args: vec![goal, value],
+            text: words.since(start).to_owned(),
+            line,
+        })
     }
 }
 

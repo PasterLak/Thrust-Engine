@@ -1,6 +1,6 @@
 use crate::formula::{Ask, Formula};
 use crate::read::Reader;
-use crate::state::State;
+use crate::state::{LEVELS, State};
 use crate::words::{Token, Words, wrong};
 use crate::{Host, Status};
 use thrust_core::Result;
@@ -16,12 +16,13 @@ pub(crate) struct When {
     pub start: Formula,
     pub until: Option<Formula>,
     pub body: Block,
+    pub line: usize,
 }
 
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) enum Step {
     Deed(usize),
-    Wait(Formula),
+    Wait(Formula, usize),
     Repeat(Formula, Block),
     If(Vec<(Option<Formula>, Block)>),
     Choose(Vec<(Formula, Block)>),
@@ -67,6 +68,30 @@ impl Mind {
 
     pub fn doing(&self, state: &State) -> Option<&Ask> {
         self.deeds.get(state.deed().checked_sub(1)?)
+    }
+
+    pub fn line(&self, state: &State) -> Option<usize> {
+        self.line_in(&self.body, state, 0)
+    }
+
+    fn line_in(&self, block: &Block, state: &State, level: usize) -> Option<usize> {
+        let branch = (level < LEVELS).then(|| state.branch(level))?.checked_sub(1)?;
+        if let Some(when) = block.whens.get(branch) {
+            return self.line_in(&when.body, state, level + 1).or(Some(when.line));
+        }
+        let inner = || {
+            (level + 1 < LEVELS)
+                .then(|| state.branch(level + 1))?
+                .checked_sub(1)
+        };
+        let body = match block.steps.get(branch - block.whens.len())? {
+            Step::Deed(id) => return self.deeds.get(id.checked_sub(1)?).map(|deed| deed.line),
+            Step::Wait(_, line) => return Some(*line),
+            Step::Repeat(_, body) => body,
+            Step::If(arms) => &arms.get(inner()?)?.1,
+            Step::Choose(wants) => &wants.get(inner()?)?.1,
+        };
+        self.line_in(body, state, level + 2)
     }
 
     pub fn step(&self, state: &mut State, delta: f32, host: &mut impl Host) -> Result<()> {
@@ -152,7 +177,7 @@ impl<H: Host> Turn<'_, '_, H> {
     fn step(&mut self, step: &Step, level: usize) -> Result<Status> {
         match step {
             Step::Deed(id) => self.deed(*id),
-            Step::Wait(seconds) => {
+            Step::Wait(seconds, _) => {
                 let waited = self.state.timer() + self.delta;
                 self.state.set_timer(waited);
                 let over = waited >= seconds.value(self.host)?;

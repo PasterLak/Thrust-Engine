@@ -43,6 +43,7 @@ impl Reader<'_, '_> {
             if self.words.is("when") && block.whens.len() == MOST_WHENS {
                 return Err(self.words.unfit("a block has at most 16 lines with"));
             }
+            let line = self.words.line();
             if self.words.take("when") {
                 let start = Formula::take(self.words)?;
                 let until = self.words.take("until").then(|| Formula::take(self.words));
@@ -50,6 +51,7 @@ impl Reader<'_, '_> {
                     start,
                     until: until.transpose()?,
                     body: self.block(level + 1)?,
+                    line,
                 });
             } else {
                 block.steps.push(self.step(level + 1)?);
@@ -59,8 +61,13 @@ impl Reader<'_, '_> {
     }
 
     fn step(&mut self, level: usize) -> Result<Step> {
+        let line = self.words.line();
+        if self.words.sets() {
+            self.deeds.push(Ask::set(self.words)?);
+            return Ok(Step::Deed(self.deeds.len()));
+        }
         if self.words.take("wait") {
-            return Ok(Step::Wait(Formula::take(self.words)?));
+            return Ok(Step::Wait(Formula::take(self.words)?, line));
         }
         if self.words.take("repeat") {
             let count = Formula::take(self.words)?;

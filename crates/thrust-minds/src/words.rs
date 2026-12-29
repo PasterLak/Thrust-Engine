@@ -9,8 +9,8 @@ pub(crate) enum Token {
     End,
 }
 
-const SIGNS: [&str; 15] = [
-    "==", "!=", "<=", ">=", "<", ">", "+", "-", "*", "/", "(", ")", "{", "}", ",",
+const SIGNS: [&str; 16] = [
+    "==", "!=", "<=", ">=", "=", "<", ">", "+", "-", "*", "/", "(", ")", "{", "}", ",",
 ];
 
 pub(crate) fn wrong(line: usize, text: impl std::fmt::Display) -> Error {
@@ -75,6 +75,11 @@ impl<'t> Words<'t> {
         let token = self.peek().clone();
         self.at = (self.at + 1).min(self.tokens.len() - 1);
         token
+    }
+
+    pub fn sets(&self) -> bool {
+        let next = self.tokens.get(self.at + 1).map(|(token, ..)| token);
+        matches!(self.peek(), Token::Word(_)) && next == Some(&Token::Sign("="))
     }
 
     pub fn place(&self) -> usize {

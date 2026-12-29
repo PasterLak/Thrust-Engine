@@ -20,13 +20,15 @@ mind guard {
 - `choose` asks what each `want` is worth, takes the highest above 0 and stays with it until it is done.
 - `repeat 3 { }`, `wait 2`, `if a { } else if b { } else { }`. A mind that is through begins again.
 - Every other word is a deed of the game, with or without values: `hit`, `follow(player, 3)`.
-- A formula has `+ - * /`, `== != < <= > >=`, `and or not`, brackets, numbers, `true`, `false` and questions to the game such as `health` or `near(door, 3)`. What stands right of `and` and `or` is asked only if it matters. Division by 0 gives 0.
+- `mood = 2` is short for `set(mood, 2)`. In a formula one `=` compares like `==`, as in ThrustScript, and `wait(2)` is the same as `wait 2`.
+- A formula has `+ - * /`, `= == != < <= > >=`, `and or not`, brackets, numbers, `true`, `false` and questions to the game such as `health` or `near(door, 3)`. What stands right of `and` and `or` is asked only if it matters. Division by 0 gives 0.
 - `//` and `#` start notes. At most 12 blocks inside each other and 16 `when` in a block.
 
 ## Use
 - `read(text)` gives all minds of a file or an error `minds.text` with its line. `Formula::read` reads one formula, for links between values.
 - The game implements `Host`: `value` answers a question, `act` does a deed and tells `Busy`, `Done` or `Failed`, `leave` is called for a deed that was interrupted. `fresh` is true in the first step of a deed.
 - A deed that failed ends its block. A `when` that failed lets the next one run, and is tried again when that one is through or its condition was false in between.
+- `Mind::line` tells the line that a state is at, `Ask::line` where a question or deed stands.
 - `State` is 14 numbers, can be copied, and is all that has to be saved. After a new text it still fits or starts again, it never breaks.
 
 ## Cost
