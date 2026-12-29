@@ -4,7 +4,7 @@ use crate::rules::{Relation, Rules};
 use crate::solve::compares;
 use std::fmt::{Display, Formatter};
 
-const DEEPEST: usize = 16;
+pub(crate) const DEEPEST: usize = 16;
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Reason {
@@ -13,9 +13,9 @@ pub struct Reason {
     pub because: Vec<Reason>,
 }
 
-type Guess = [Option<Value>; MOST_VARIABLES];
+pub(crate) type Guess = [Option<Value>; MOST_VARIABLES];
 
-fn known(cell: Cell, guess: &Guess) -> Option<Value> {
+pub(crate) fn known(cell: Cell, guess: &Guess) -> Option<Value> {
     match cell {
         Cell::Known(value) => Some(value),
         Cell::Bound(slot) | Cell::Binds(slot) | Cell::Repeats(slot) => guess[slot],
@@ -23,7 +23,7 @@ fn known(cell: Cell, guess: &Guess) -> Option<Value> {
     }
 }
 
-fn agrees(pattern: &Pattern, row: &[Value], guess: &Guess) -> Option<Guess> {
+pub(crate) fn agrees(pattern: &Pattern, row: &[Value], guess: &Guess) -> Option<Guess> {
     let mut guess = *guess;
     for (cell, found) in pattern.cells.iter().zip(row) {
         match (known(*cell, &guess), cell) {
@@ -58,17 +58,35 @@ impl Rules {
     }
 
     fn reason(&self, relation: usize, row: &[Value], depth: usize) -> Option<Reason> {
-        let state = &self.relations[relation];
-        let place = Some(row).filter(|row| row.len() == state.now.width());
-        let place = place.and_then(|row| state.now.find(row))?;
-        let mut reason = Reason {
+        let mut reason = self.stated(relation, row)?;
+        if depth == DEEPEST {
+            return Some(reason);
+        }
+        if let Some((rule, taken)) = self.proof(relation, row) {
+            reason.line = Some(rule.line);
+            let parts = taken.iter().filter_map(|(input, place)| {
+                self.reason(*input, self.relations[*input].now.row(*place), depth + 1)
+            });
+            reason.because = parts.collect();
+        }
+        Some(reason)
+    }
+
+    pub(crate) fn stated(&self, relation: usize, row: &[Value]) -> Option<Reason> {
+        self.has(Relation(relation), row).then(|| Reason {
             fact: self.show(Relation(relation), row),
             line: None,
             because: Vec::new(),
-        };
-        if !state.derived || depth == DEEPEST {
-            return Some(reason);
+        })
+    }
+
+    pub(crate) fn proof(&self, relation: usize, row: &[Value]) -> Option<(&Rule, Vec<(usize, usize)>)> {
+        let state = &self.relations[relation];
+        if !state.derived {
+            return None;
         }
+        let place = Some(row).filter(|row| row.len() == state.now.width());
+        let place = place.and_then(|row| state.now.find(row))?;
         let stamp = state.now.rounds[place];
         for rule in self.rules.iter().filter(|rule| rule.head == relation) {
             let Some(guess) = agrees(&rule.whole.head, row, &[None; MOST_VARIABLES]) else {
@@ -76,16 +94,10 @@ impl Rules {
             };
             let mut taken = Vec::new();
             if self.proves(rule, 0, &guess, stamp, &mut taken) {
-                reason.line = Some(rule.line);
-                let parts = taken.iter();
-                let parts = parts.filter_map(|(input, place)| {
-                    self.reason(*input, self.relations[*input].now.row(*place), depth + 1)
-                });
-                reason.because = parts.collect();
-                break;
+                return Some((rule, taken));
             }
         }
-        Some(reason)
+        None
     }
 
     fn proves(

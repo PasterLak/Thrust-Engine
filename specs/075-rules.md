@@ -19,6 +19,7 @@ attacks(X, Y) :- near(X, Y), side(X, A), side(Y, B), war(A, B), health(X, H), H 
 - `put`, `remove`, `clear`, and `set`, which replaces the fact with the same first columns: `set(health, &[orc, 10.into()])`. `Value::Thing` holds the number of an entity.
 - `solve` computes what follows. `has`, `rows` and `find` read it, `changed` and `appeared` tell what the last `solve` did, so a quest can end once.
 - `explain` gives the facts and lines a result came from, as a tree that prints itself.
+- `explain_missing` tells why something is not true: what each rule for it lacks, the rule that came furthest first, and the same again for what it lacks. The line is that of the rule. A fact that forbids it comes with its own reason. What waits for itself ends there. `explain_whole` is `explain` with the `not` conditions as well. Both look at no more than 96 parts and 65 536 steps and run only when they are called, `solve` knows nothing of them.
 - `reload` takes a new text while the game runs and keeps facts, handles and results. A wrong text changes nothing.
 
 ## Design
@@ -34,4 +35,4 @@ Relations are ordered by what they need, and those that need each other share a 
 A level is computed whole, not row by row, so thousands of facts that change in each frame belong into ordinary code. One thread.
 
 ## Acceptance
-`cargo test -p thrust-rules`: ways through a graph of changing roads agree with a plain search over 400 rounds, each result can be explained, wrong texts name their line, limits hold.
+`cargo test -p thrust-rules`: ways through a graph of changing roads agree with a plain search over 400 rounds, each result can be explained, what is missing is named through several rules, circles end, wrong texts name their line, limits hold.

@@ -1,4 +1,5 @@
 mod explain;
+mod missing;
 mod plan;
 mod read;
 mod rules;
