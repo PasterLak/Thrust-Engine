@@ -89,9 +89,11 @@ impl MaterialFlags {
     const SPECIAL: u64 = Self::WINDOW.0 | Self::TERRAIN.0 | Self::SEA.0 | Self::PAINTED.0 | Self::LAYERED.0;
 
     pub fn needs(desc: &SceneDesc) -> Self {
-        if desc.room.materials > 0 {
-            return Self::ALL;
-        }
+        let later = match desc.later_flags {
+            _ if desc.room.materials == 0 => Self::NONE,
+            Some(flags) => flags,
+            None => return Self::ALL,
+        };
         let flags = desc.materials.iter().map(Material::traits);
         let parts = desc.meshes.iter().flat_map(|mesh| &mesh.parts);
         let drawn = parts.map(|(material, _)| desc.materials[*material].needs());
@@ -105,7 +107,9 @@ impl MaterialFlags {
         } else {
             Self::NONE
         };
-        flags.chain(drawn).fold(ground.with(paged), Self::bitor)
+        flags
+            .chain(drawn)
+            .fold(ground.with(paged).with(later), Self::bitor)
     }
 
     pub fn sieved(self) -> bool {
@@ -445,6 +449,7 @@ pub struct SceneDesc {
     pub ground_patches: usize,
     pub page_megabytes: u32,
     pub room: SceneRoom,
+    pub later_flags: Option<MaterialFlags>,
     pub particles: ParticleRoom,
     pub particle_extras: ParticleExtras,
     pub baked: Option<Arc<BakedLight>>,
@@ -456,4 +461,27 @@ pub struct SceneStats {
     pub instanced_triangles: usize,
     pub instances: usize,
     pub textures: usize,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn room_for_materials_needs_what_later_ones_may_use() {
+        let mut desc = SceneDesc {
+            materials: vec![Material {
+                flags: MaterialFlags::WET,
+                ..Material::default()
+            }],
+            later_flags: Some(MaterialFlags::GLASS),
+            ..SceneDesc::default()
+        };
+        assert_eq!(MaterialFlags::needs(&desc), MaterialFlags::WET);
+        desc.room.materials = 1;
+        let both = MaterialFlags::WET | MaterialFlags::GLASS;
+        assert_eq!(MaterialFlags::needs(&desc), both);
+        desc.later_flags = None;
+        assert_eq!(MaterialFlags::needs(&desc), MaterialFlags::ALL);
+    }
 }

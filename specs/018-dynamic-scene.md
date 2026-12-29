@@ -6,6 +6,7 @@ Meshes, materials and instances come and go while a scene runs, with a fixed mem
 ## Design
 - `SceneDesc::room` reserves places: instances, meshes, mesh parts, materials, megabytes for geometry and structures, megabytes uploaded per frame. Without room nothing is reserved and nothing can be added. A third of the megabytes holds geometry, the rest acceleration structures.
 - `Renderer::add_mesh`, `add_material` and `add_instance` return ids that work wherever the index of a loaded mesh, material or instance works. The upper 32 bits count reuses of the place, so an old id is refused instead of meaning something new.
+- `SceneDesc::later_flags` names the `MaterialFlags` that materials added later may use, so a renderer prepared for fewer flags takes a scene with room for materials. Without it such a scene needs all flags. `add_material` refuses others with `render.features`.
 - `remove_instance` also takes instances of the loaded scene. Their place is not used again.
 - `remove_mesh` is refused while instances use the mesh. A removed material must not be used by a mesh any more, this is not checked.
 - What is added is visible in the next `render`. Vertices are copied and the structure is built in that frame, before the top level.
