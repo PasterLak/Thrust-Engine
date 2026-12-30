@@ -19,6 +19,7 @@ mod quiet;
 mod ragdoll;
 mod rope;
 mod shifting;
+mod sinking;
 pub(crate) mod soft;
 mod solid;
 mod tiles;
@@ -109,6 +110,7 @@ pub struct RigidBodies {
     stale: bool,
     shifted: bool,
     pull: Vec3,
+    floor: Option<f32>,
     breakables: Vec<breaking::Breakable>,
     vehicles: Vec<driving::Vehicle>,
     softs: Vec<soft::Soft>,
@@ -188,6 +190,7 @@ impl RigidBodies {
             stale: false,
             shifted: false,
             pull: Vec3::Y * -GRAVITY,
+            floor: None,
             breakables: Vec::new(),
             vehicles: Vec::new(),
             softs: Vec::new(),
@@ -346,6 +349,7 @@ impl RigidBodies {
                     body.calm.follow(body.now, body.reach, state);
                 }
             }
+            self.stop_lost();
         }
     }
 

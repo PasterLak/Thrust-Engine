@@ -41,6 +41,9 @@ impl RigidBodies {
         if let Some(water) = &mut self.surroundings.water {
             *water -= way.y;
         }
+        if let Some(floor) = &mut self.floor {
+            *floor -= way.y;
+        }
         self.changed = true;
         self.shifted = true;
     }
