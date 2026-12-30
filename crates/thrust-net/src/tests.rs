@@ -107,3 +107,72 @@ fn a_hostile_player_cannot_break_the_line() {
         {}
     }
 }
+
+#[derive(Default)]
+struct Doors {
+    joined: Vec<u8>,
+    left: Vec<u8>,
+}
+
+impl crate::Authority for Doors {
+    fn join(&mut self, player: u8) {
+        self.joined.push(player);
+    }
+
+    fn leave(&mut self, player: u8) {
+        self.left.push(player);
+    }
+
+    fn command(&mut self, _: u8, _: &[u8]) {}
+
+    fn step(&mut self, _: u32) {}
+
+    fn show(&mut self, _: u8, _: &mut Shot) {}
+}
+
+#[test]
+fn one_address_has_one_seat_and_the_newest_session_keeps_it() -> thrust_core::Result<()> {
+    use crate::host::{HELLO_BYTES, say};
+    use crate::{Host, HostDesc, Link, LoopNet, kind};
+    let net = LoopNet::default();
+    let desc = HostDesc {
+        players: 2,
+        ..HostDesc::default()
+    };
+    let mut host = Host::new(net.link(), desc)?;
+    let mut doors = Doors::default();
+    let (mut client, mut other) = (net.link(), net.link());
+    let mut packet = Vec::new();
+    let mut buffer = [0; crate::PACKET_BYTES];
+    let mut joins = Vec::new();
+    for salt in 1..=5u64 {
+        packet.clear();
+        packet.push(kind::HELLO);
+        packet.extend(0u32.to_le_bytes());
+        packet.extend(salt.to_le_bytes());
+        packet.resize(HELLO_BYTES, 0);
+        let link = if salt == 5 { &mut other } else { &mut client };
+        link.send(0, &packet)?;
+        host.update(0.0, &mut doors)?;
+        let mut mark = 0;
+        while let Some((_, count)) = link.receive(&mut buffer)? {
+            let mut reader = Reader::new(&buffer[..count]);
+            if reader.byte()? == kind::CHALLENGE && reader.u64()? == salt {
+                mark = reader.u64()?;
+            }
+        }
+        say(&mut packet, kind::JOIN, &[salt, mark]);
+        link.send(0, &packet)?;
+        joins.push(packet.clone());
+        host.update(0.0, &mut doors)?;
+    }
+    assert_eq!(
+        (&doors.joined[..], &doors.left[..]),
+        (&[0, 0, 0, 0, 1][..], &[0; 3][..])
+    );
+    client.send(0, &joins[2])?;
+    client.send(0, &joins[3])?;
+    host.update(0.0, &mut doors)?;
+    assert_eq!((doors.joined.len(), host.players().count()), (5, 2));
+    Ok(())
+}

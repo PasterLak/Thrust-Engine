@@ -15,6 +15,7 @@ fn number(name: &str, default: u32) -> u32 {
 fn desc() -> BrokerDesc {
     let usual = BrokerDesc::default();
     BrokerDesc {
+        rooms_per_address: usual.rooms_per_address,
         rooms: number("--rooms", usual.rooms as u32) as usize,
         relayed_bytes_a_second: number("--relay", usual.relayed_bytes_a_second),
     }

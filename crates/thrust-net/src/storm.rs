@@ -49,6 +49,10 @@ impl<L: Link> Storm<L> {
 impl<L: Link> Link for Storm<L> {
     type Address = L::Address;
 
+    fn origin(&self, address: L::Address) -> u64 {
+        self.link.origin(address)
+    }
+
     fn pass_time(&mut self, now: f64) {
         self.now = now;
         self.link.pass_time(now);

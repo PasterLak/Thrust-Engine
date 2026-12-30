@@ -60,6 +60,7 @@ struct Order {
 
 struct Seat<A> {
     address: A,
+    before: Option<u64>,
     line: Line,
     orders: Vec<Order>,
     last: Vec<u8>,
@@ -322,10 +323,22 @@ impl<L: Link> Host<L> {
         };
         let mut place = self.seats.iter().position(own);
         if place.is_none() {
-            place = self.seats.iter().position(Option::is_none);
+            let same =
+                |seat: &Option<Seat<L::Address>>| seat.as_ref().is_some_and(|seat| seat.address == from);
+            let old = self.seats.iter().position(same);
+            let before = old.and_then(|old| self.seats[old].take());
+            if before.as_ref().is_some_and(|seat| seat.before == Some(mark)) {
+                self.seats[old.unwrap_or(0)] = before;
+                return Ok(());
+            }
+            if let Some(old) = old {
+                game.leave(old as u8);
+            }
+            place = old.or_else(|| self.seats.iter().position(Option::is_none));
             if let Some(free) = place {
                 self.seats[free] = Some(Seat {
                     address: from,
+                    before: before.map(|seat| seat.line.session),
                     line: Line::new(mark, now),
                     orders: (0..KEPT_COMMANDS).map(|_| Order::default()).collect(),
                     last: Vec::with_capacity(MOST_COMMAND_BYTES),

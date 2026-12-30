@@ -28,6 +28,7 @@ Players find each other: by a short code over the internet, by a list, or at onc
 
 ## Safety and limits
 - The broker sends a mark of 9 bytes for a question of 256, and everything else only to an address that has shown its mark. Answers carry the mark, so strangers cannot close a room.
+- 16 rooms per IP address (`rooms_per_address`), for IPv6 per network.
 - 1024 rooms and 256 KB/s of relayed bytes per player by default, 0 turns relaying off.
 - A code is not a password: whoever knows or guesses it can enter. The broker is not encrypted, so someone between a player and the broker could replace the key in `info`. Keys that matter come from somewhere else.
 - A search in the local network reaches the one network that the system uses for such calls.

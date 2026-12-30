@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
 use std::fmt::Debug;
-use std::hash::Hash;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use thrust_core::Result;
 
@@ -10,6 +11,19 @@ pub trait Link {
     fn pass_time(&mut self, _now: f64) {}
     fn send(&mut self, to: Self::Address, bytes: &[u8]) -> Result<()>;
     fn receive(&mut self, into: &mut [u8]) -> Result<Option<(Self::Address, usize)>>;
+
+    fn origin(&self, address: Self::Address) -> u64 {
+        let mut hash = DefaultHasher::new();
+        address.hash(&mut hash);
+        hash.finish()
+    }
+}
+
+pub(crate) fn network(ip: IpAddr) -> u64 {
+    match ip.to_canonical() {
+        IpAddr::V4(ip) => ip.to_bits().into(),
+        IpAddr::V6(ip) => (ip.to_bits() >> 64) as u64,
+    }
 }
 
 type Queue = VecDeque<(u32, Vec<u8>)>;
@@ -68,7 +82,7 @@ impl Link for LoopLink {
 
 #[cfg(not(target_family = "wasm"))]
 mod udp {
-    use super::Link;
+    use super::{Link, network};
     use std::io::ErrorKind;
     use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
     use thrust_core::{Error, Result};
@@ -109,6 +123,10 @@ mod udp {
 
     impl Link for UdpLink {
         type Address = SocketAddr;
+
+        fn origin(&self, address: SocketAddr) -> u64 {
+            network(address.ip())
+        }
 
         fn send(&mut self, to: SocketAddr, bytes: &[u8]) -> Result<()> {
             match self.socket.send_to(bytes, to) {

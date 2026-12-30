@@ -353,6 +353,24 @@ fn rooms_are_listed_filled_and_closed() -> Result<()> {
 }
 
 #[test]
+fn one_home_cannot_take_every_room() -> Result<()> {
+    let mut scene = Scene::new(BrokerDesc {
+        rooms_per_address: 3,
+        ..BrokerDesc::default()
+    });
+    let mut greedy: Vec<_> = (0..6).map(|n| scene.player(10, 1 + n, Kind::Cone)).collect();
+    let mut other = scene.player(11, 1, Kind::Cone);
+    for opener in greedy.iter_mut().chain([&mut other]) {
+        opener.open(&room(2, false))?;
+    }
+    let mut all: Vec<_> = greedy.iter_mut().chain([&mut other]).collect();
+    scene.wait(&mut all, 4.0);
+    let inside = greedy.iter().filter(|opener| opener.code().is_some());
+    assert_eq!((inside.count(), other.code().is_some()), (3, true));
+    Ok(())
+}
+
+#[test]
 fn one_room_can_follow_another_at_once() -> Result<()> {
     for seed in 0..20 {
         let mut scene = Scene::new(BrokerDesc::default());

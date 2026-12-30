@@ -11,6 +11,7 @@ mod room;
 #[cfg(not(target_family = "wasm"))]
 mod seal;
 mod seat;
+mod share;
 mod shot;
 mod storm;
 #[cfg(test)]

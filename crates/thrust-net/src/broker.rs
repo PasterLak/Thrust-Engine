@@ -1,3 +1,4 @@
+use crate::link::network;
 use crate::room::{ASK_BYTES, Place, RELAY_HEAD, put_address, put_info, read_address, read_info, say};
 use crate::wire::Reader;
 use crate::{Link, MOST_MEMBERS, PACKET_BYTES, RoomCode};
@@ -14,6 +15,7 @@ const LARGEST: usize = 2048;
 #[derive(Clone, Copy, Debug)]
 pub struct BrokerDesc {
     pub rooms: usize,
+    pub rooms_per_address: usize,
     pub relayed_bytes_a_second: u32,
 }
 
@@ -21,6 +23,7 @@ impl Default for BrokerDesc {
     fn default() -> Self {
         Self {
             rooms: 1024,
+            rooms_per_address: 16,
             relayed_bytes_a_second: 256 << 10,
         }
     }
@@ -203,7 +206,11 @@ impl<L: Link<Address = SocketAddr>> Broker<L> {
         if self.inside.contains_key(&from) {
             return self.keep(now, from);
         }
-        if self.rooms.len() >= self.desc.rooms || !(2..=MOST_MEMBERS as u8).contains(&seats) {
+        let home = network(from.ip());
+        let openers = self.rooms.values().filter_map(|room| room.members.first());
+        let own = openers.filter(|opener| network(opener.place.public.ip()) == home);
+        let full = self.rooms.len() >= self.desc.rooms || own.count() >= self.desc.rooms_per_address;
+        if full || !(2..=MOST_MEMBERS as u8).contains(&seats) {
             return self.refuse(from, self.mark(from));
         }
         let code = loop {

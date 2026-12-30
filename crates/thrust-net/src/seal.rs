@@ -1,3 +1,4 @@
+use crate::share::Shares;
 use crate::{Link, PACKET_BYTES};
 use snow::{Builder, HandshakeState, Keypair, StatelessTransportState};
 use std::hash::{BuildHasher, RandomState};
@@ -9,17 +10,19 @@ const PROLOGUE: &[u8] = b"thrust-net 1";
 const FIRST: u8 = 1;
 const REPLY: u8 = 2;
 const DATA: u8 = 3;
+const PROVE: u8 = 4;
 const TAG: usize = 16;
 const KEY: usize = 32;
 const FIRST_FILL: usize = 16;
 const FIRST_BYTES: usize = 1 + KEY + FIRST_FILL + TAG;
+const COOKIE: usize = 8;
+const PROVEN_BYTES: usize = FIRST_BYTES + COOKIE;
+const PROVE_BYTES: usize = 1 + COOKIE + COOKIE;
 const REPLY_BYTES: usize = 5 + KEY + 4 + TAG;
 const HEAD: usize = 13;
 const MOST_SESSIONS: usize = 256;
 const PER_ADDRESS: usize = 4;
 const MOST_ASKS: usize = 16;
-const ANSWERS_A_SECOND: f64 = 200.0;
-const MOST_ANSWERS: f64 = 50.0;
 const ASK_AGAIN: f64 = 0.25;
 const ASK_ANEW: f64 = 3.0;
 const SILENT: f64 = 3.0;
@@ -59,7 +62,8 @@ struct Ask<A> {
     begun: f64,
     sent: f64,
     shake: HandshakeState,
-    bytes: [u8; FIRST_BYTES],
+    bytes: [u8; PROVEN_BYTES],
+    length: usize,
 }
 
 pub struct Sealed<L: Link> {
@@ -67,7 +71,7 @@ pub struct Sealed<L: Link> {
     trust: Trust,
     now: f64,
     swept: f64,
-    answers: f64,
+    shares: Shares,
     answered: u64,
     numbers: (RandomState, u64),
     sessions: Vec<Session<L::Address>>,
@@ -141,7 +145,7 @@ impl<L: Link> Sealed<L> {
             trust,
             now: 0.0,
             swept: 0.0,
-            answers: MOST_ANSWERS,
+            shares: Shares::new(),
             answered: 0,
             numbers: (RandomState::new(), 0),
             sessions: Vec::new(),
@@ -198,7 +202,7 @@ impl<L: Link> Sealed<L> {
                 let mut shake = self.trust.shake(true)?;
                 let mut fill = [0; FIRST_FILL];
                 fill[..4].copy_from_slice(&own.to_le_bytes());
-                let mut bytes = [FIRST; FIRST_BYTES];
+                let mut bytes = [FIRST; PROVEN_BYTES];
                 shake.write_message(&fill, &mut bytes[1..]).map_err(failed)?;
                 self.asks.push(Ask {
                     address: to,
@@ -207,6 +211,7 @@ impl<L: Link> Sealed<L> {
                     sent: f64::NEG_INFINITY,
                     shake,
                     bytes,
+                    length: FIRST_BYTES,
                 });
                 self.asks.len() - 1
             }
@@ -214,7 +219,7 @@ impl<L: Link> Sealed<L> {
         let ask = &mut self.asks[place];
         if self.now - ask.sent >= ASK_AGAIN {
             ask.sent = self.now;
-            self.link.send(to, &ask.bytes)?;
+            self.link.send(to, &ask.bytes[..ask.length])?;
         }
         Ok(())
     }
@@ -243,20 +248,32 @@ impl<L: Link> Sealed<L> {
     }
 
     fn answer(&mut self, from: L::Address, count: usize) -> Result<()> {
-        if matches!(self.trust, Trust::Guest { .. }) || count != FIRST_BYTES {
+        if matches!(self.trust, Trust::Guest { .. }) || ![FIRST_BYTES, PROVEN_BYTES].contains(&count) {
             return Ok(());
         }
-        let message = &self.receiving[1..count];
+        let message = &self.receiving[1..FIRST_BYTES];
         let mut first = [0; KEY];
         first.copy_from_slice(&message[..KEY]);
         let known = |session: &&Session<_>| session.address == from && session.first == first;
         if let Some(session) = self.sessions.iter().find(known) {
             return self.link.send(from, &session.reply);
         }
-        if self.answers < 1.0 {
-            return Ok(());
+        let cookie = self.receiving[FIRST_BYTES..count].first_chunk::<COOKIE>();
+        let proven = cookie.is_some_and(|cookie| {
+            self.shares
+                .is_proven(self.now, &from, u64::from_le_bytes(*cookie))
+        });
+        if proven {
+            if !self.shares.take_proven(self.now, self.link.origin(from)) {
+                return Ok(());
+            }
+        } else if !self.shares.take_stranger(self.now) {
+            let mut packet = [PROVE; PROVE_BYTES];
+            packet[1..=COOKIE].copy_from_slice(&first[..COOKIE]);
+            let cookie = self.shares.cookie(self.now, &from);
+            packet[1 + COOKIE..].copy_from_slice(&cookie.to_le_bytes());
+            return self.link.send(from, &packet);
         }
-        self.answers -= 1.0;
         self.answered += 1;
         let mut shake = self.trust.shake(false)?;
         let mut fill = [0; FIRST_FILL];
@@ -286,6 +303,24 @@ impl<L: Link> Sealed<L> {
             reply,
         });
         self.link.send(from, &reply)
+    }
+
+    fn prove(&mut self, from: L::Address, count: usize) -> Result<()> {
+        if count != PROVE_BYTES {
+            return Ok(());
+        }
+        let (asked, cookie) = self.receiving[1..count].split_at(COOKIE);
+        let own = |ask: &&mut Ask<_>| ask.address == from && ask.bytes[1..=COOKIE] == *asked;
+        let Some(ask) = self.asks.iter_mut().find(own) else {
+            return Ok(());
+        };
+        if ask.length == PROVEN_BYTES && ask.bytes[FIRST_BYTES..] == *cookie {
+            return Ok(());
+        }
+        ask.bytes[FIRST_BYTES..].copy_from_slice(cookie);
+        ask.length = PROVEN_BYTES;
+        ask.sent = self.now;
+        self.link.send(from, &ask.bytes)
     }
 
     fn agree(&mut self, from: L::Address, count: usize) -> Result<()> {
@@ -341,8 +376,11 @@ impl<L: Link> Sealed<L> {
 impl<L: Link> Link for Sealed<L> {
     type Address = L::Address;
 
+    fn origin(&self, address: L::Address) -> u64 {
+        self.link.origin(address)
+    }
+
     fn pass_time(&mut self, now: f64) {
-        self.answers = (self.answers + (now - self.now).max(0.0) * ANSWERS_A_SECOND).min(MOST_ANSWERS);
         self.now = now;
         self.link.pass_time(now);
         if now - self.swept >= 1.0 {
@@ -386,6 +424,7 @@ impl<L: Link> Link for Sealed<L> {
         while let Some((from, count)) = self.link.receive(&mut self.receiving[..])? {
             match self.receiving[..count].first() {
                 Some(&FIRST) => drop(self.answer(from, count)),
+                Some(&PROVE) => drop(self.prove(from, count)),
                 Some(&REPLY) => drop(self.agree(from, count)),
                 Some(&DATA) => {
                     if let Some(size) = self.open(from, count, into) {

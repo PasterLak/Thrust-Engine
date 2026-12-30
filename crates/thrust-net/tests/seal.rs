@@ -7,6 +7,7 @@ mod ring;
 
 use arena::{Arena, Pilot};
 use ring::Ring;
+use std::collections::VecDeque;
 use std::time::Instant;
 use thrust_core::{Random, Result};
 use thrust_net::{
@@ -242,5 +243,101 @@ fn a_flood_of_strangers_is_bounded() -> Result<()> {
     }
     println!("2000 strangers in {:?}", start.elapsed());
     assert!(host.answered() <= 450, "{}", host.answered());
+    Ok(())
+}
+
+#[derive(Default)]
+struct Crowd {
+    coming: VecDeque<(u32, Vec<u8>)>,
+    sent: Vec<(u32, Vec<u8>)>,
+}
+
+impl Link for Crowd {
+    type Address = u32;
+
+    fn origin(&self, address: u32) -> u64 {
+        u64::from(address >> 16)
+    }
+
+    fn send(&mut self, to: u32, bytes: &[u8]) -> Result<()> {
+        self.sent.push((to, bytes.to_vec()));
+        Ok(())
+    }
+
+    fn receive(&mut self, into: &mut [u8]) -> Result<Option<(u32, usize)>> {
+        Ok(self.coming.pop_front().map(|(from, bytes)| {
+            into[..bytes.len()].copy_from_slice(&bytes);
+            (from, bytes.len())
+        }))
+    }
+}
+
+fn joins_beside(mut flood: impl FnMut(&mut Crowd, &[(u32, Vec<u8>)], u32)) -> Result<u64> {
+    const PLAYER: u32 = 7 << 16;
+    let keys = keys();
+    let private = keys.private;
+    let mut host = Sealed::new(Crowd::default(), Trust::Host { private });
+    let mut guest = Sealed::new(Crowd::default(), Trust::Guest { host: keys.public });
+    let mut buffer = [0; PACKET_BYTES];
+    for turn in 0..2000 {
+        let now = f64::from(turn) * 0.001;
+        host.pass_time(now);
+        guest.pass_time(now);
+        let answers = std::mem::take(&mut host.inner().sent);
+        flood(host.inner(), &answers, turn);
+        for (to, bytes) in answers {
+            if to == PLAYER {
+                guest.inner().coming.push_back((0, bytes));
+            }
+        }
+        if turn >= 1000 {
+            guest.send(0, b"hello")?;
+        }
+        guest.receive(&mut buffer)?;
+        for (_, bytes) in std::mem::take(&mut guest.inner().sent) {
+            host.inner().coming.push_back((PLAYER, bytes));
+        }
+        while host.receive(&mut buffer)?.is_some() {}
+    }
+    assert!(host.is_sealed(PLAYER) && guest.is_sealed(0));
+    Ok(host.answered())
+}
+
+fn first_packet() -> Result<Vec<u8>> {
+    let mut stranger = Sealed::new(Crowd::default(), Trust::Guest { host: keys().public });
+    stranger.send(0, b"")?;
+    Ok(stranger.inner().sent.remove(0).1)
+}
+
+#[test]
+fn forged_strangers_do_not_keep_a_player_out() -> Result<()> {
+    let first = first_packet()?;
+    let answered = joins_beside(|crowd, _, turn| {
+        for stranger in 0..40 {
+            crowd
+                .coming
+                .push_back(((1 << 31) + turn * 40 + stranger, first.clone()));
+        }
+    })?;
+    assert!(answered <= 460, "{answered}");
+    Ok(())
+}
+
+#[test]
+fn one_real_computer_with_many_ports_does_not_keep_a_player_out() -> Result<()> {
+    let first = first_packet()?;
+    let answered = joins_beside(|crowd, answers, turn| {
+        for port in 0..20 {
+            crowd
+                .coming
+                .push_back(((9 << 16) + turn * 20 + port, first.clone()));
+        }
+        for (to, bytes) in answers.iter().filter(|(_, bytes)| bytes[0] == 4) {
+            if to >> 16 == 9 {
+                crowd.coming.push_back((*to, [&first[..], &bytes[9..]].concat()));
+            }
+        }
+    })?;
+    assert!(answered <= 460 + 70, "{answered}");
     Ok(())
 }

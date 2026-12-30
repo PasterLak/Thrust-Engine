@@ -23,7 +23,8 @@ A secret has to be 32 random bytes. A word that players type is guessed quickly.
 
 ## Limits against floods
 - An answer is smaller than the question, so nobody can use a server to flood someone else.
-- 200 new sessions a second and 256 in all, four per address. A session that proves nothing within 3 s is dropped. A flood can keep new players out, but not those who play.
+- 200 new sessions a second for strangers and 256 in all, four per address. A session that proves nothing within 3 s is dropped. A flood cannot touch those who play.
+- When strangers come faster, the host answers with 17 bytes instead: the start of the question and a cookie for its address, for which it keeps nothing. Whoever sends the cookie back has shown the address and is served from a second supply of 200 a second, of which one computer (`Link::origin`, the IP address or the first half of an IPv6 one) gets 20. So neither forged addresses nor one computer keep new players out, only many real ones together. A program without cookies ignores the packet and is served as before.
 - Sizes and times of packets stay visible. A player's own program still sees everything it is sent.
 - Not in a browser: its links bring their own encryption.
 
