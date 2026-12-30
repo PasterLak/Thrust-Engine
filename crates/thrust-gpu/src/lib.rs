@@ -10,6 +10,7 @@ mod device;
 mod dlss;
 mod extras;
 mod features;
+mod foundation;
 #[cfg(all(feature = "upscalers", windows))]
 mod fsr;
 mod heap;

@@ -172,7 +172,8 @@ impl Memory {
                     .device
                     .map_memory(memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty())
             }
-            .map_err(failed("map memory"))?
+            .map_err(failed("map memory"))
+            .inspect_err(|_| unsafe { context.device.free_memory(memory, None) })?
             .cast()
         } else {
             std::ptr::null_mut()

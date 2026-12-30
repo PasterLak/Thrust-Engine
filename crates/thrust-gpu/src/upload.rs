@@ -12,16 +12,28 @@ impl Gpu {
             .command_buffer_count(1);
         let buffers =
             unsafe { device.allocate_command_buffers(&info) }.map_err(failed("allocate commands"))?;
-        let begin = vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
-        unsafe { device.begin_command_buffer(buffers[0], &begin) }.map_err(failed("begin commands"))?;
-        record(device, buffers[0]);
-        unsafe { device.end_command_buffer(buffers[0]) }.map_err(failed("end commands"))?;
-        let submit = [vk::SubmitInfo::default().command_buffers(&buffers)];
-        unsafe { device.queue_submit(self.context.queue, &submit, vk::Fence::null()) }
-            .map_err(failed("submit"))?;
-        unsafe { device.queue_wait_idle(self.context.queue) }.map_err(failed("wait for queue"))?;
+        let sent = self.send_once(buffers[0], record);
+        if sent.is_ok() {
+            unsafe { device.queue_wait_idle(self.context.queue) }.map_err(failed("wait for queue"))?;
+        }
         unsafe { device.free_command_buffers(self.transfer_pool, &buffers) };
-        Ok(())
+        sent
+    }
+
+    fn send_once(
+        &self,
+        commands: vk::CommandBuffer,
+        record: impl FnOnce(&ash::Device, vk::CommandBuffer),
+    ) -> Result<()> {
+        let device = &self.context.device;
+        let begin = vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
+        unsafe { device.begin_command_buffer(commands, &begin) }.map_err(failed("begin commands"))?;
+        record(device, commands);
+        unsafe { device.end_command_buffer(commands) }.map_err(failed("end commands"))?;
+        let commands = [commands];
+        let submit = [vk::SubmitInfo::default().command_buffers(&commands)];
+        unsafe { device.queue_submit(self.context.queue, &submit, vk::Fence::null()) }
+            .map_err(failed("submit"))
     }
 
     pub(crate) fn initialize_layout(&self, image: vk::Image, range: vk::ImageSubresourceRange) -> Result<()> {
@@ -40,19 +52,27 @@ impl Gpu {
 
     pub fn create_buffer_with(&mut self, bytes: &[u8]) -> Result<BufferId> {
         let target = self.create_buffer(bytes.len() as u64, BufferKind::Device)?;
-        let size = bytes.len() as u64;
         if bytes.is_empty() {
             return Ok(target);
         }
+        let filled = self.fill_buffer(target, bytes);
+        if filled.is_err() {
+            self.release_buffer(target)?;
+        }
+        filled.map(|()| target)
+    }
+
+    fn fill_buffer(&mut self, target: BufferId, bytes: &[u8]) -> Result<()> {
+        let size = bytes.len() as u64;
+        let raw = self.buffer(target)?.raw;
         let staging = Buffer::transient(&self.context, &mut self.memory, size, BufferKind::Upload)?;
         unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), staging.slice.mapped, bytes.len()) };
-        let raw = self.buffer(target)?.raw;
         let copied = self.submit_once(|device, commands| {
             let copy = [vk::BufferCopy::default().size(size)];
             unsafe { device.cmd_copy_buffer(commands, staging.raw, raw, &copy) };
         });
         staging.destroy(&self.context, &mut self.memory);
-        copied.map(|()| target)
+        copied
     }
 
     pub fn copy_buffer(&mut self, source: BufferId, target: BufferId, bytes: u64) -> Result<()> {
@@ -87,12 +107,19 @@ impl Gpu {
         let size = data.len() as u64;
         let staging = Buffer::transient(&self.context, &mut self.memory, size, BufferKind::Upload)?;
         unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), staging.slice.mapped, data.len()) };
-        let image = Image::target(&self.context, &mut self.memory, desc)?;
-        self.submit_once(|device, commands| {
-            prepare_images(device, commands, &image);
-            copy_regions(device, commands, &image, staging.raw, 0);
-        })?;
+        let image = Image::target(&self.context, &mut self.memory, desc);
+        let filled = image.and_then(|image| {
+            let copied = self.submit_once(|device, commands| {
+                prepare_images(device, commands, &image);
+                copy_regions(device, commands, &image, staging.raw, 0);
+            });
+            if copied.is_err() {
+                self.discard_image(&image);
+            }
+            copied.map(|()| image)
+        });
         staging.destroy(&self.context, &mut self.memory);
+        let image = filled?;
         let slot = self.stream.vacant_slot();
         self.add_image(image, slot)
     }
@@ -111,31 +138,43 @@ impl Gpu {
     }
 
     fn uploader(&mut self) -> Result<Uploader> {
-        let mut stage = || -> Result<Stage> {
-            let size = STAGE_BYTES as u64;
-            let buffer = Buffer::transient(&self.context, &mut self.memory, size, BufferKind::Upload)?;
-            let device = &self.context.device;
-            let info = vk::CommandBufferAllocateInfo::default()
-                .command_pool(self.transfer_pool)
-                .command_buffer_count(1);
-            let commands =
-                unsafe { device.allocate_command_buffers(&info) }.map_err(failed("allocate commands"))?[0];
-            let fence = unsafe { device.create_fence(&vk::FenceCreateInfo::default(), None) }
-                .map_err(failed("create fence"))?;
-            Ok(Stage {
-                buffer,
-                commands,
-                fence,
-            })
+        let first = self.stage()?;
+        let second = match self.stage() {
+            Ok(second) => second,
+            Err(error) => {
+                first.release(self);
+                return Err(error);
+            }
         };
         let uploader = Uploader {
-            stages: [stage()?, stage()?],
+            stages: [first, second],
             current: 0,
             used: 0,
             submitted: [false; 2],
         };
-        uploader.begin(self)?;
-        Ok(uploader)
+        match uploader.begin(self) {
+            Ok(()) => Ok(uploader),
+            Err(error) => {
+                uploader.release(self);
+                Err(error)
+            }
+        }
+    }
+
+    fn stage(&mut self) -> Result<Stage> {
+        let size = STAGE_BYTES as u64;
+        let mut stage = Stage {
+            buffer: Buffer::transient(&self.context, &mut self.memory, size, BufferKind::Upload)?,
+            commands: vk::CommandBuffer::null(),
+            fence: vk::Fence::null(),
+        };
+        match stage.fill(self) {
+            Ok(()) => Ok(stage),
+            Err(error) => {
+                stage.release(self);
+                Err(error)
+            }
+        }
     }
 }
 
@@ -182,6 +221,29 @@ struct Stage {
     buffer: Buffer,
     commands: vk::CommandBuffer,
     fence: vk::Fence,
+}
+
+impl Stage {
+    fn fill(&mut self, gpu: &Gpu) -> Result<()> {
+        let device = &gpu.context.device;
+        let info = vk::CommandBufferAllocateInfo::default()
+            .command_pool(gpu.transfer_pool)
+            .command_buffer_count(1);
+        self.commands =
+            unsafe { device.allocate_command_buffers(&info) }.map_err(failed("allocate commands"))?[0];
+        self.fence = unsafe { device.create_fence(&vk::FenceCreateInfo::default(), None) }
+            .map_err(failed("create fence"))?;
+        Ok(())
+    }
+
+    fn release(&self, gpu: &mut Gpu) {
+        unsafe {
+            let device = &gpu.context.device;
+            device.destroy_fence(self.fence, None);
+            device.free_command_buffers(gpu.transfer_pool, &[self.commands]);
+        }
+        self.buffer.destroy(&gpu.context, &mut gpu.memory);
+    }
 }
 
 pub struct Uploader {
@@ -293,12 +355,7 @@ impl Uploader {
 
     fn release(self, gpu: &mut Gpu) {
         for stage in &self.stages {
-            unsafe {
-                let device = &gpu.context.device;
-                device.destroy_fence(stage.fence, None);
-                device.free_command_buffers(gpu.transfer_pool, &[stage.commands]);
-            }
-            stage.buffer.destroy(&gpu.context, &mut gpu.memory);
+            stage.release(gpu);
         }
     }
 

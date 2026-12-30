@@ -273,14 +273,14 @@ impl Gpu {
             vendor_latency: self.pacer.reflex.is_some(),
             generates: self.pacer.presenter.is_some(),
         };
-        let new = Swapchain::new(&self.context, desc, old.as_deref())?;
+        let new = Swapchain::new(&self.context, desc, old.as_deref());
         if let Some(old) = old {
             old.destroy(&self.context);
         }
-        if let Some(reflex) = &self.pacer.reflex {
-            reflex.configure(new.raw, &self.pacer.latency)?;
+        self.swapchain = new?.map(Arc::new);
+        if let (Some(reflex), Some(chain)) = (&self.pacer.reflex, &self.swapchain) {
+            reflex.configure(chain.raw, &self.pacer.latency)?;
         }
-        self.swapchain = Some(Arc::new(new));
         Ok(())
     }
 }
@@ -303,7 +303,7 @@ impl Commands<'_> {
         let acquired = gpu.frames[gpu.frame].acquired;
         gpu.ensure_swapchain(size)?;
         let mut index = gpu.acquire(acquired)?;
-        if index.is_none() {
+        if index.is_none() && gpu.swapchain.is_some() {
             gpu.recreate_swapchain(size)?;
             index = gpu.acquire(acquired)?;
         }

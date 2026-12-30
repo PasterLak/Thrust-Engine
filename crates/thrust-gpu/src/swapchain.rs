@@ -68,12 +68,24 @@ pub(crate) fn wide_range_format(context: &Context) -> Result<Option<vk::SurfaceF
     }))
 }
 
+fn fitting([width, height]: [u32; 2], caps: &vk::SurfaceCapabilitiesKHR) -> Option<vk::Extent2D> {
+    let (least, most) = (caps.min_image_extent, caps.max_image_extent);
+    let extent = vk::Extent2D {
+        width: width.max(least.width).min(most.width),
+        height: height.max(least.height).min(most.height),
+    };
+    (extent.width > 0 && extent.height > 0).then_some(extent)
+}
+
 impl Swapchain {
-    pub fn new(context: &Context, desc: ChainDesc, old: Option<&Swapchain>) -> Result<Self> {
-        let (size, wide) = (desc.size, desc.wide);
+    pub fn new(context: &Context, desc: ChainDesc, old: Option<&Swapchain>) -> Result<Option<Self>> {
+        let wide = desc.wide;
         let (surface, instance) = (context.surface, &context.surface_loader);
         let caps = unsafe { instance.get_physical_device_surface_capabilities(context.physical, surface) }
             .map_err(failed("surface capabilities"))?;
+        let Some(extent) = fitting(desc.size, &caps) else {
+            return Ok(None);
+        };
         let wide = if wide { wide_range_format(context)? } else { None };
         let formats = surface_formats(context)?;
         let modes = unsafe { instance.get_physical_device_surface_present_modes(context.physical, surface) }
@@ -88,10 +100,6 @@ impl Swapchain {
             .or(plain)
             .ok_or_else(|| Error::new("gpu.surface_format", "no 8-bit surface format"))?;
         let mode = desc.pacing.mode(&modes);
-        let extent = vk::Extent2D {
-            width: size[0].clamp(caps.min_image_extent.width, caps.max_image_extent.width),
-            height: size[1].clamp(caps.min_image_extent.height, caps.max_image_extent.height),
-        };
         let maximum = if caps.max_image_count == 0 {
             u32::MAX
         } else {
@@ -117,25 +125,34 @@ impl Swapchain {
         }
         let loader = khr::swapchain::Device::new(&context.instance, &context.device);
         let raw = unsafe { loader.create_swapchain(&info, None) }.map_err(failed("create swapchain"))?;
-        let images = unsafe { loader.get_swapchain_images(raw) }.map_err(failed("swapchain images"))?;
-        let rendered = images
-            .iter()
-            .map(|_| unsafe {
-                context
-                    .device
-                    .create_semaphore(&vk::SemaphoreCreateInfo::default(), None)
-            })
-            .collect::<std::result::Result<Vec<_>, _>>()
-            .map_err(failed("create semaphore"))?;
-        Ok(Self {
+        let mut chain = Self {
             loader,
             raw,
-            images,
-            rendered,
+            images: Vec::new(),
+            rendered: Vec::new(),
             extent,
             gate: Mutex::new(()),
             stale: AtomicBool::new(false),
-        })
+        };
+        match chain.add_images(context) {
+            Ok(()) => Ok(Some(chain)),
+            Err(error) => {
+                chain.destroy(context);
+                Err(error)
+            }
+        }
+    }
+
+    fn add_images(&mut self, context: &Context) -> Result<()> {
+        self.images =
+            unsafe { self.loader.get_swapchain_images(self.raw) }.map_err(failed("swapchain images"))?;
+        let info = vk::SemaphoreCreateInfo::default();
+        for _ in &self.images {
+            let semaphore = unsafe { context.device.create_semaphore(&info, None) }
+                .map_err(failed("create semaphore"))?;
+            self.rendered.push(semaphore);
+        }
+        Ok(())
     }
 
     pub fn acquire(&self, signal: vk::Semaphore, shared: bool) -> Result<Option<u32>> {
@@ -195,6 +212,25 @@ impl Swapchain {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_minimized_window_gets_no_swapchain() {
+        let caps = |least, most| {
+            let [min_image_extent, max_image_extent] = [least, most].map(|side| vk::Extent2D {
+                width: side,
+                height: side,
+            });
+            vk::SurfaceCapabilitiesKHR {
+                min_image_extent,
+                max_image_extent,
+                ..Default::default()
+            }
+        };
+        let sides = |extent: Option<vk::Extent2D>| extent.map(|extent| [extent.width, extent.height]);
+        assert_eq!(sides(fitting([800, 600], &caps(0, 0))), None);
+        assert_eq!(sides(fitting([0, 600], &caps(0, 4096))), None);
+        assert_eq!(sides(fitting([800, 6000], &caps(1, 4096))), Some([800, 4096]));
+    }
 
     #[test]
     fn every_pacing_falls_back_to_the_mode_that_always_exists() {

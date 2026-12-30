@@ -102,7 +102,7 @@ impl StreamPool {
         self.vacant.pop()
     }
 
-    fn give(&mut self, context: &Context, memory: &mut Memory, slice: StreamSlice) {
+    pub fn give(&mut self, context: &Context, memory: &mut Memory, slice: StreamSlice) {
         let Some(chunk) = &mut self.chunks[slice.chunk] else {
             return;
         };

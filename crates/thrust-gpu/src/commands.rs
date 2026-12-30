@@ -1,5 +1,6 @@
-use crate::device::{FrameSlot, Gpu, MAX_PASSES, PUSH_BYTES, PipelineId};
+use crate::device::{Gpu, MAX_PASSES, PUSH_BYTES, PipelineId};
 use crate::failed;
+use crate::foundation::FrameSlot;
 use crate::resources::{BufferId, ImageId, color_layer};
 use ash::vk;
 use thrust_core::bytemuck::{Pod, bytes_of};

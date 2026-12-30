@@ -1,6 +1,7 @@
 use crate::accel::{Accel, Refit};
 use crate::context::{Context, SharedWindow, Wish, validation_messages};
 use crate::failed;
+use crate::foundation::{FrameSlot, SAMPLERS};
 use crate::launch::{LaunchKind, Launched};
 use crate::memory::{Memory, Slice};
 use crate::pipeline_cache::KeptPipelines;
@@ -13,7 +14,6 @@ use crate::scope::Scopes;
 use crate::streaming::StreamPool;
 use crate::swapchain::Swapchain;
 use ash::vk;
-use std::cell::RefCell;
 use std::sync::Arc;
 use thrust_core::{Error, Result};
 
@@ -21,9 +21,6 @@ pub(crate) const MAX_IMAGES: u32 = 2048;
 pub(crate) const PUSH_BYTES: u32 = 72;
 pub(crate) const MAX_PASSES: u32 = 64;
 pub(crate) const FRAMES: usize = 2;
-const BINDINGS: usize = 4;
-const ANISOTROPIES: [f32; 4] = [2.0, 4.0, 8.0, 16.0];
-const SAMPLERS: usize = 3 + ANISOTROPIES.len();
 
 pub struct GpuConfig {
     pub validation: bool,
@@ -39,16 +36,6 @@ pub struct GpuCaps<'a> {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct PipelineId(pub(crate) u32);
-
-pub(crate) struct FrameSlot {
-    pub pool: vk::CommandPool,
-    pub commands: vk::CommandBuffer,
-    pub fence: vk::Fence,
-    pub acquired: vk::Semaphore,
-    pub bound: vk::Semaphore,
-    pub queries: vk::QueryPool,
-    pub passes: RefCell<Vec<&'static str>>,
-}
 
 pub struct Gpu {
     pub(crate) buffers: Vec<Option<Buffer>>,
@@ -73,9 +60,9 @@ pub struct Gpu {
     pub(crate) wide_range: bool,
     pub(crate) layout: vk::PipelineLayout,
     pub(crate) set: vk::DescriptorSet,
-    set_layout: vk::DescriptorSetLayout,
-    descriptor_pool: vk::DescriptorPool,
-    samplers: [vk::Sampler; SAMPLERS],
+    pub(crate) set_layout: vk::DescriptorSetLayout,
+    pub(crate) descriptor_pool: vk::DescriptorPool,
+    pub(crate) samplers: [vk::Sampler; SAMPLERS],
     pub(crate) transfer_pool: vk::CommandPool,
     pub(crate) memory: Memory,
     pub(crate) stream: StreamPool,
@@ -127,31 +114,7 @@ impl Gpu {
     }
 
     pub(crate) fn on(context: Context) -> Result<Self> {
-        let device = &context.device;
-        let repeat = vk::SamplerAddressMode::REPEAT;
-        let mut samplers = [vk::Sampler::null(); SAMPLERS];
-        samplers[0] = create_sampler(&context, repeat, 1.0)?;
-        samplers[1] = create_sampler(&context, vk::SamplerAddressMode::CLAMP_TO_EDGE, 1.0)?;
-        for (sampler, anisotropy) in samplers[2..].iter_mut().zip(ANISOTROPIES) {
-            *sampler = create_sampler(&context, repeat, anisotropy)?;
-        }
-        samplers[SAMPLERS - 1] = create_shadow_sampler(&context)?;
-        let set_layout = create_set_layout(&context, &samplers)?;
-        let (descriptor_pool, set) = create_set(device, set_layout, context.rays)?;
-        let push = [vk::PushConstantRange::default()
-            .stage_flags(context.shader_stages())
-            .size(PUSH_BYTES)];
-        let set_layouts = [set_layout];
-        let layout_info = vk::PipelineLayoutCreateInfo::default()
-            .set_layouts(&set_layouts)
-            .push_constant_ranges(&push);
-        let layout = unsafe { device.create_pipeline_layout(&layout_info, None) }
-            .map_err(failed("create pipeline layout"))?;
-        let frames = (0..FRAMES)
-            .map(|_| create_frame(&context))
-            .collect::<Result<Vec<_>>>()?;
-        let transfer_pool = create_pool(&context)?;
-        Ok(Self {
+        let mut gpu = Self {
             buffers: Vec::new(),
             images: Vec::new(),
             free_buffers: Vec::new(),
@@ -166,18 +129,18 @@ impl Gpu {
             dlss: None,
             #[cfg(all(feature = "dlss", windows))]
             neural: None,
-            frames,
+            frames: Vec::with_capacity(FRAMES),
             frame: 0,
             pages_bound: false,
             swapchain: None,
             pacer: Pacer::default(),
             wide_range: false,
-            layout,
-            set,
-            set_layout,
-            descriptor_pool,
-            samplers,
-            transfer_pool,
+            layout: vk::PipelineLayout::null(),
+            set: vk::DescriptorSet::null(),
+            set_layout: vk::DescriptorSetLayout::null(),
+            descriptor_pool: vk::DescriptorPool::null(),
+            samplers: [vk::Sampler::null(); SAMPLERS],
+            transfer_pool: vk::CommandPool::null(),
             memory: Memory::new(&context),
             stream: StreamPool::default(),
             pool: None,
@@ -185,7 +148,9 @@ impl Gpu {
             kept: Arc::new(KeptPipelines::none(&context.device)),
             progress: Arc::default(),
             context,
-        })
+        };
+        gpu.lay_foundation()?;
+        Ok(gpu)
     }
 
     pub fn caps(&self) -> GpuCaps<'_> {
@@ -268,13 +233,13 @@ impl Gpu {
 
     pub fn create_image(&mut self, desc: ImageDesc) -> Result<ImageId> {
         let image = Image::new(&self.context, &mut self.memory, desc)?;
-        self.initialize_layout(image.raw, image.whole())?;
+        let image = self.initialized(image)?;
         self.add_scoped_image(image)
     }
 
     pub fn create_target(&mut self, desc: ImageDesc) -> Result<ImageId> {
         let image = Image::target(&self.context, &mut self.memory, desc)?;
-        self.initialize_layout(image.raw, image.whole())?;
+        let image = self.initialized(image)?;
         self.add_scoped_image(image)
     }
 
@@ -291,8 +256,28 @@ impl Gpu {
             self.memory.release(&self.context, slice);
         }
         let image = Image::target(&self.context, &mut self.memory, desc)?;
-        self.initialize_layout(image.raw, image.whole())?;
+        let image = self.initialized(image)?;
         self.add_image(image, Some(id)).map(|_| ())
+    }
+
+    fn initialized(&mut self, image: Image) -> Result<Image> {
+        match self.initialize_layout(image.raw, image.whole()) {
+            Ok(()) => Ok(image),
+            Err(error) => {
+                self.discard_image(&image);
+                Err(error)
+            }
+        }
+    }
+
+    pub(crate) fn discard_image(&mut self, image: &Image) {
+        image.destroy(&self.context);
+        if let Some(slice) = image.owned {
+            self.memory.release(&self.context, slice);
+        }
+        if let Some(slice) = image.streamed {
+            self.stream.give(&self.context, &mut self.memory, slice);
+        }
     }
 
     pub(crate) fn add_scoped_image(&mut self, image: Image) -> Result<ImageId> {
@@ -306,6 +291,7 @@ impl Gpu {
         let next = ImageId(self.images.len() as u32);
         let id = slot.unwrap_or(next);
         if id.0 >= MAX_IMAGES {
+            self.discard_image(&image);
             return Err(Error::new(
                 "gpu.image_limit",
                 format!("more than {MAX_IMAGES} images"),
@@ -387,11 +373,7 @@ impl Drop for Gpu {
                 device.destroy_pipeline(*pipeline, None);
             }
             for frame in &self.frames {
-                device.destroy_command_pool(frame.pool, None);
-                device.destroy_fence(frame.fence, None);
-                device.destroy_semaphore(frame.acquired, None);
-                device.destroy_semaphore(frame.bound, None);
-                device.destroy_query_pool(frame.queries, None);
+                frame.destroy(device);
             }
             device.destroy_command_pool(self.transfer_pool, None);
             device.destroy_pipeline_cache(self.kept.raw, None);
@@ -404,124 +386,4 @@ impl Drop for Gpu {
         }
         self.memory.destroy(&self.context);
     }
-}
-
-fn create_sampler(context: &Context, mode: vk::SamplerAddressMode, anisotropy: f32) -> Result<vk::Sampler> {
-    let info = vk::SamplerCreateInfo::default()
-        .mag_filter(vk::Filter::LINEAR)
-        .min_filter(vk::Filter::LINEAR)
-        .mipmap_mode(vk::SamplerMipmapMode::LINEAR)
-        .address_mode_u(mode)
-        .address_mode_v(mode)
-        .address_mode_w(mode)
-        .anisotropy_enable(anisotropy > 1.0)
-        .max_anisotropy(anisotropy.min(context.max_anisotropy))
-        .max_lod(vk::LOD_CLAMP_NONE);
-    unsafe { context.device.create_sampler(&info, None) }.map_err(failed("create sampler"))
-}
-
-fn create_shadow_sampler(context: &Context) -> Result<vk::Sampler> {
-    let edge = vk::SamplerAddressMode::CLAMP_TO_EDGE;
-    let info = vk::SamplerCreateInfo::default()
-        .mag_filter(vk::Filter::LINEAR)
-        .min_filter(vk::Filter::LINEAR)
-        .address_mode_u(edge)
-        .address_mode_v(edge)
-        .address_mode_w(edge)
-        .compare_enable(true)
-        .compare_op(vk::CompareOp::GREATER_OR_EQUAL);
-    unsafe { context.device.create_sampler(&info, None) }.map_err(failed("create shadow sampler"))
-}
-
-fn create_set_layout(context: &Context, samplers: &[vk::Sampler]) -> Result<vk::DescriptorSetLayout> {
-    let device = &context.device;
-    let used = BINDINGS - usize::from(!context.rays);
-    let binding = |index, kind, count| {
-        vk::DescriptorSetLayoutBinding::default()
-            .binding(index)
-            .descriptor_type(kind)
-            .descriptor_count(count)
-            .stage_flags(context.shader_stages())
-    };
-    let bindings = [
-        binding(0, vk::DescriptorType::SAMPLED_IMAGE, MAX_IMAGES),
-        binding(1, vk::DescriptorType::STORAGE_IMAGE, MAX_IMAGES),
-        binding(2, vk::DescriptorType::SAMPLER, SAMPLERS as u32).immutable_samplers(samplers),
-        binding(3, vk::DescriptorType::ACCELERATION_STRUCTURE_KHR, 1),
-    ];
-    let array = vk::DescriptorBindingFlags::PARTIALLY_BOUND | vk::DescriptorBindingFlags::UPDATE_AFTER_BIND;
-    let flags = [
-        array,
-        array,
-        vk::DescriptorBindingFlags::empty(),
-        vk::DescriptorBindingFlags::PARTIALLY_BOUND,
-    ];
-    let mut flags = vk::DescriptorSetLayoutBindingFlagsCreateInfo::default().binding_flags(&flags[..used]);
-    let info = vk::DescriptorSetLayoutCreateInfo::default()
-        .bindings(&bindings[..used])
-        .flags(vk::DescriptorSetLayoutCreateFlags::UPDATE_AFTER_BIND_POOL)
-        .push_next(&mut flags);
-    unsafe { device.create_descriptor_set_layout(&info, None) }.map_err(failed("create set layout"))
-}
-
-fn create_set(
-    device: &ash::Device,
-    layout: vk::DescriptorSetLayout,
-    rays: bool,
-) -> Result<(vk::DescriptorPool, vk::DescriptorSet)> {
-    let size = |ty, descriptor_count| vk::DescriptorPoolSize { ty, descriptor_count };
-    let sizes = [
-        size(vk::DescriptorType::SAMPLED_IMAGE, MAX_IMAGES),
-        size(vk::DescriptorType::STORAGE_IMAGE, MAX_IMAGES),
-        size(vk::DescriptorType::SAMPLER, SAMPLERS as u32),
-        size(vk::DescriptorType::ACCELERATION_STRUCTURE_KHR, 1),
-    ];
-    let info = vk::DescriptorPoolCreateInfo::default()
-        .max_sets(1)
-        .pool_sizes(&sizes[..BINDINGS - usize::from(!rays)])
-        .flags(vk::DescriptorPoolCreateFlags::UPDATE_AFTER_BIND);
-    let pool = unsafe { device.create_descriptor_pool(&info, None) }.map_err(failed("create pool"))?;
-    let layouts = [layout];
-    let info = vk::DescriptorSetAllocateInfo::default()
-        .descriptor_pool(pool)
-        .set_layouts(&layouts);
-    let sets = unsafe { device.allocate_descriptor_sets(&info) }.map_err(failed("allocate set"))?;
-    Ok((pool, sets[0]))
-}
-
-fn create_pool(context: &Context) -> Result<vk::CommandPool> {
-    let info = vk::CommandPoolCreateInfo::default()
-        .queue_family_index(context.family)
-        .flags(vk::CommandPoolCreateFlags::TRANSIENT | vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER);
-    unsafe { context.device.create_command_pool(&info, None) }.map_err(failed("create command pool"))
-}
-
-fn create_frame(context: &Context) -> Result<FrameSlot> {
-    let device = &context.device;
-    let pool = create_pool(context)?;
-    let info = vk::CommandBufferAllocateInfo::default()
-        .command_pool(pool)
-        .command_buffer_count(1);
-    let commands = unsafe { device.allocate_command_buffers(&info) }.map_err(failed("allocate commands"))?[0];
-    let fence_info = vk::FenceCreateInfo::default().flags(vk::FenceCreateFlags::SIGNALED);
-    let fence = unsafe { device.create_fence(&fence_info, None) }.map_err(failed("create fence"))?;
-    let semaphore = || {
-        unsafe { device.create_semaphore(&vk::SemaphoreCreateInfo::default(), None) }
-            .map_err(failed("create semaphore"))
-    };
-    let (acquired, bound) = (semaphore()?, semaphore()?);
-    let query_info = vk::QueryPoolCreateInfo::default()
-        .query_type(vk::QueryType::TIMESTAMP)
-        .query_count(MAX_PASSES * 2);
-    let queries =
-        unsafe { device.create_query_pool(&query_info, None) }.map_err(failed("create query pool"))?;
-    Ok(FrameSlot {
-        pool,
-        commands,
-        fence,
-        acquired,
-        bound,
-        queries,
-        passes: RefCell::new(Vec::with_capacity(MAX_PASSES as usize)),
-    })
 }

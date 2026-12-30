@@ -197,12 +197,14 @@ impl Buffer {
                 .ok(),
             _ => None,
         };
-        let slice = match near {
-            Some(slice) => slice,
-            None => memory.allocate(context, needs, flags, true, transient)?,
-        };
-        unsafe { context.device.bind_buffer_memory(raw, slice.memory, slice.offset) }
-            .map_err(failed("bind buffer"))?;
+        let slice = near.map_or_else(|| memory.allocate(context, needs, flags, true, transient), Ok);
+        let slice = slice.inspect_err(|_| unsafe { context.device.destroy_buffer(raw, None) })?;
+        let bound = unsafe { context.device.bind_buffer_memory(raw, slice.memory, slice.offset) };
+        if let Err(error) = bound {
+            unsafe { context.device.destroy_buffer(raw, None) };
+            memory.release(context, slice);
+            return Err(failed("bind buffer")(error));
+        }
         let address = unsafe {
             context
                 .device
@@ -224,25 +226,22 @@ impl Buffer {
 
 impl Image {
     pub fn new(context: &Context, memory: &mut Memory, desc: ImageDesc) -> Result<Self> {
-        let raw = create_raw(context, desc, vk::ImageCreateFlags::empty())?;
-        let needs = unsafe { context.device.get_image_memory_requirements(raw) };
-        let slice = memory.allocate(
-            context,
-            needs,
-            vk::MemoryPropertyFlags::DEVICE_LOCAL,
-            false,
-            false,
-        )?;
-        let mut image = Self::bind(context, raw, desc, slice, None)?;
-        image.owned = Some(slice);
-        Ok(image)
+        Self::place(context, memory, desc, false)
     }
 
     pub fn target(context: &Context, memory: &mut Memory, desc: ImageDesc) -> Result<Self> {
+        Self::place(context, memory, desc, true)
+    }
+
+    fn place(context: &Context, memory: &mut Memory, desc: ImageDesc, transient: bool) -> Result<Self> {
         let raw = create_raw(context, desc, vk::ImageCreateFlags::empty())?;
         let needs = unsafe { context.device.get_image_memory_requirements(raw) };
-        let slice = memory.allocate(context, needs, vk::MemoryPropertyFlags::DEVICE_LOCAL, false, true)?;
-        let mut image = Self::bind(context, raw, desc, slice, None)?;
+        let local = vk::MemoryPropertyFlags::DEVICE_LOCAL;
+        let slice = memory
+            .allocate(context, needs, local, false, transient)
+            .inspect_err(|_| unsafe { context.device.destroy_image(raw, None) })?;
+        let mut image =
+            Self::bind(context, raw, desc, slice, None).inspect_err(|_| memory.release(context, slice))?;
         image.owned = Some(slice);
         Ok(image)
     }
@@ -255,11 +254,14 @@ impl Image {
     ) -> Result<Option<Self>> {
         let raw = create_raw(context, desc, vk::ImageCreateFlags::empty())?;
         let needs = unsafe { context.device.get_image_memory_requirements(raw) };
-        let Some((streamed, slice)) = pool.take(context, memory, needs)? else {
+        let taken = pool.take(context, memory, needs);
+        let Ok(Some((streamed, slice))) = taken else {
             unsafe { context.device.destroy_image(raw, None) };
-            return Ok(None);
+            return taken.map(|_| None);
         };
-        Self::bind(context, raw, desc, slice, Some(streamed)).map(Some)
+        Self::bind(context, raw, desc, slice, Some(streamed))
+            .map(Some)
+            .inspect_err(|_| pool.give(context, memory, streamed))
     }
 
     pub fn vacant(desc: ImageDesc) -> Self {
@@ -288,27 +290,35 @@ impl Image {
         streamed: Option<StreamSlice>,
     ) -> Result<Self> {
         unsafe { context.device.bind_image_memory(raw, slice.memory, slice.offset) }
-            .map_err(failed("bind image"))?;
+            .map_err(failed("bind image"))
+            .inspect_err(|_| unsafe { context.device.destroy_image(raw, None) })?;
         let mut image = Self::view_of(context, raw, desc, None)?;
         image.streamed = streamed;
         Ok(image)
     }
 
     pub fn view_of(context: &Context, raw: vk::Image, desc: ImageDesc, owned: Option<Slice>) -> Result<Self> {
-        let view = create_view(context, raw, desc.format, desc.mips)?;
-        let storage_view = if desc.format.storage() {
-            create_view(context, raw, desc.format, 1)?
-        } else {
-            vk::ImageView::null()
-        };
-        Ok(Self {
+        let mut image = Self {
             raw,
-            view,
-            storage_view,
-            desc,
-            streamed: None,
             owned,
-        })
+            ..Self::vacant(desc)
+        };
+        match image.add_views(context) {
+            Ok(()) => Ok(image),
+            Err(error) => {
+                image.destroy(context);
+                Err(error)
+            }
+        }
+    }
+
+    fn add_views(&mut self, context: &Context) -> Result<()> {
+        let (raw, format) = (self.raw, self.desc.format);
+        self.view = create_view(context, raw, format, self.desc.mips)?;
+        if format.storage() {
+            self.storage_view = create_view(context, raw, format, 1)?;
+        }
+        Ok(())
     }
 
     pub fn destroy(&self, context: &Context) {
