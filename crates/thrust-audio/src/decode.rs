@@ -209,6 +209,19 @@ impl Track {
         self.bytes.len()
     }
 
+    pub fn decode(&self) -> Result<Vec<Frame>> {
+        let mut reader = self.reader()?;
+        let mut block = [[0.0; 2]; 1024];
+        let mut frames = Vec::with_capacity(self.frames.unwrap_or(0).min(1 << 25) as usize);
+        loop {
+            let count = reader.read(&mut block)?;
+            frames.extend_from_slice(&block[..count]);
+            if count < block.len() {
+                return Ok(frames);
+            }
+        }
+    }
+
     pub(crate) fn reader(&self) -> Result<Reader> {
         Reader::open(self.bytes.clone())
     }
