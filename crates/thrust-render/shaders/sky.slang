@@ -137,6 +137,7 @@ float3 backdropLight(Frame* frame, float3 direction, float lod) {
 
 float3 skyRadiance(Frame* frame, float3 direction, float lod) {
     if (STUDIO) return frame->studioAmbient;
+    if (hasOwnAir(frame)) return lerp(frame->studioSky, frame->studioAmbient, saturate(lod / 3.0));
     if (hasBackdrop(frame)) return backdropLight(frame, direction, lod);
     float3 sky = textures[frame->sky].SampleLevel(samplers[1], encodeSky(direction), lod > 0.0 ? lod + 1.585 : 0.0).rgb;
     float below = saturate(-direction.y * 6.0);
@@ -144,6 +145,7 @@ float3 skyRadiance(Frame* frame, float3 direction, float lod) {
 }
 
 float3 skyAmbient(Frame* frame, float3 normal) {
+    if (hasOwnAir(frame)) return frame->studioAmbient;
     if (hasBackdrop(frame)) return backdropLight(frame, normal, 7.0);
     float3 bent = normalize(normal + float3(0.0, 0.6, 0.0));
     float open = 0.5 + 0.5 * normal.y;
@@ -153,7 +155,7 @@ float3 skyAmbient(Frame* frame, float3 normal) {
 #include "globes.slang"
 
 float3 celestial(Frame* frame, float3 direction, bool discs) {
-    if (STUDIO) return frame->studioSky;
+    if (STUDIO || hasOwnAir(frame)) return frame->studioSky;
     float3 color = skyRadiance(frame, direction, 0.0);
     if (hasBackdrop(frame)) {
         float away = length(direction - frame->sunDirection) * 2.0 / frame->lightAngle;

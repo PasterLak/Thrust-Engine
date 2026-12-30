@@ -1,5 +1,5 @@
-use crate::Studio;
 use crate::frame::FrameData;
+use crate::{OwnAir, Studio};
 use thrust_core::bytemuck::{Pod, Zeroable};
 use thrust_core::math::Vec3;
 
@@ -29,6 +29,24 @@ pub(crate) fn plain(sky: Vec3, ambient: Vec3, exposure: f32) -> StudioData {
         exposure,
         ..StudioData::zeroed()
     }
+}
+
+pub(crate) fn breathe(air: &OwnAir, data: &mut FrameData) {
+    data.studio = StudioData {
+        pit_glow: air.haze,
+        haze_density: air.density,
+        ..plain(air.color, air.ambient, air.exposure)
+    };
+    let sky = air.sky();
+    data.light_direction = sky.light;
+    data.sun_direction = sky.sun;
+    data.moon_direction = sky.moon;
+    data.light_color = sky.light_color;
+    data.light_angle = sky.light_angle;
+    data.night = sky.night;
+    data.cloud_cover = 0.0;
+    data.aurora = 0.0;
+    data.rainbow = 0.0;
 }
 
 pub(crate) fn apply(studio: &Studio, data: &mut FrameData) {

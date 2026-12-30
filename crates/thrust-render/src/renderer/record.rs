@@ -84,7 +84,10 @@ impl Renderer {
             .as_ref()
             .is_some_and(|scene| scene.textures.notes_levels());
         let marked = data.decal_node_count > 0;
-        let fair = data.rainbow <= 0.0 && data.backdrop == NO_BACKDROP && data.globe_count == 0;
+        let fair = data.rainbow <= 0.0
+            && data.backdrop == NO_BACKDROP
+            && data.globe_count == 0
+            && self.own_air.is_none();
         let dry = data.rain <= 0.0 && data.snowfall <= 0.0 && data.tracks == 0;
         let quiet = match shader {
             Shader::Gbuffer => !marked && !listens,

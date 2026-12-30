@@ -6,6 +6,7 @@ static const float STORM_HEIGHT = 320.0;
 
 float3 fogged(Frame* frame, float3 color, float3 direction, float distance) {
     if (STUDIO) return color;
+    if (hasOwnAir(frame)) return lerp(frame->studioSky, color, exp(-distance * frame->hazeDensity));
     bool sky = distance >= FAR;
     float storm = (frame->rain * 0.0022 + frame->snowfall * 0.0012) * frame->air;
     if (sky && storm <= 0.0) return color;

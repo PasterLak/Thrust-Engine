@@ -13,6 +13,7 @@ vec2 encodeAround(vec3 d) {
 
 vec3 skyRadiance(vec3 direction, float lod) {
     if (STUDIO) return frame.studioSky;
+    if (frame.backdrop.w < 0.0) return mix(frame.studioSky, frame.studioAmbient, saturate(lod / 3.0));
     if (frame.backdrop.w > 0.0) {
         float level = min(lod, 1.0) * (frame.backdrop.w - 1.0) + lod;
         return skyTexel(encodeAround(direction), level) * (frame.backdrop.z * frame.space.y);
@@ -38,6 +39,7 @@ vec3 agx(vec3 color) {
 }
 
 vec3 applyFog(vec3 color, vec3 direction, float away, float height) {
+    if (frame.backdrop.w < 0.0) return mix(frame.studioSky, color, exp(-away * frame.hazeDensity));
     float density = (frame.space.z > 0.0 ? 0.00004 : 0.00047) + frame.mist * 0.00035 + frame.rain * 0.0057 + frame.snowfall * 0.0056;
     float slope = abs(direction.y) < 1e-3 ? 1e-3 : direction.y;
     float rise = clamp(away * slope / 7.0, -20.0, 20.0);

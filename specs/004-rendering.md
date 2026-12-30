@@ -67,6 +67,8 @@ Surfaces too rough for a reflection ray take the sky in the mirror direction. Wh
 - `cargo run --release -p thrust-render --example layers -- --validation` fails when layers add more than 1.0 to the mean difference to the path tracer.
 
 ## Environment maps
+`Renderer::set_own_air` closes the world off from the sky: caves, halls, an abyss, deep water. `OwnAir` holds the colour that everything fades into with distance (`1 - exp(-distance * density)`), the haze that lamps and the key light shine through, flat ambient light, one key light and a fixed exposure. All of it may change every frame, so each place has its own colours. Sky, clouds and weather haze are not computed, a backdrop is not shown. `thrust-raster` knows the same call without the haze. Switching it on or off starts the history again, changing values does not.
+
 `Backdrop::load` reads a Radiance `.hdr` panorama, `Renderer::set_backdrop` puts it in place of sky, clouds, stars and moon, `turn_backdrop` rotates and dims it. Rays that miss, ambient light, fog and the path tracer all read it through `skyRadiance`.
 - The panorama is folded into a square octahedral map of the whole sphere, half as wide and at most 2048, with mips, 4 bytes for each texel: 21 MB at 2048, 5 MB at 1024.
 - A bright spot of up to 0.05 radians around the brightest texel that gives a tenth of the other light becomes the sun: it is cut out of the map and returned as `BackdropSun`, so it is sampled like any sun and does not cause sparkles.

@@ -13,6 +13,7 @@ mod interior;
 mod lamps;
 #[cfg(test)]
 mod open_tests;
+mod own_air;
 mod particles;
 mod planting;
 mod roads;
@@ -40,6 +41,7 @@ pub use ground::{
 };
 pub use interior::Interior;
 pub use lamps::{Lamp, Panel, Spot};
+pub use own_air::OwnAir;
 pub use particles::{Burst, Impact, ParticleExtras, ParticleKind, ParticleRoom, ParticleShape};
 pub use planting::{Planted, Rule, rolling, turf};
 pub use roads::{Road, Roads};

@@ -30,7 +30,6 @@ mod surface;
 mod upscaling;
 mod vendor;
 
-use crate::Studio;
 use crate::backdrops::Shown;
 use crate::boards::Boards;
 use crate::frame::FrameData;
@@ -53,6 +52,7 @@ use crate::sprites::Sprites;
 use crate::sun::Environment;
 use crate::targets::Targets;
 use crate::volumes::{VolumeEmitter, Volumes};
+use crate::{OwnAir, Studio};
 use effects::{PATH_PASS, PathTracer};
 use eyes::{Moment, SecondEye, first_exposure, unusable};
 use pace::{SeaPace, SkyPace};
@@ -149,6 +149,7 @@ pub struct Renderer {
     headset: bool,
     boards: Boards,
     backdrop: Option<Shown>,
+    own_air: Option<OwnAir>,
     lines: Lines,
     sheet: Sheet,
     sheet_records: Option<u64>,
@@ -264,6 +265,7 @@ impl Renderer {
             headset: false,
             boards: Boards::new(gpu)?,
             backdrop: None,
+            own_air: None,
             lines: Lines::default(),
             sheet: Sheet::default(),
             sheet_records: None,
@@ -474,6 +476,9 @@ impl Renderer {
         }
         if let Some(backdrop) = &self.backdrop {
             backdrop.apply(&mut data);
+        }
+        if let Some(air) = self.own_air.as_ref().filter(|_| !self.confined()) {
+            crate::studio::breathe(air, &mut data);
         }
         self.apply_effects(gpu, &mut data)?;
         self.volumes.apply(gpu, &mut data)?;

@@ -2,6 +2,7 @@ use super::Renderer;
 use super::passes::{Declaring, image, images};
 use super::pipelines::Flat;
 use super::shaders::Shader;
+use crate::OwnAir;
 use crate::backdrops::Shown;
 use crate::frame::{FrameData, PushData};
 use crate::paths::PathSettings;
@@ -103,6 +104,11 @@ impl Renderer {
         }
         self.restart = true;
         Ok(())
+    }
+
+    pub fn set_own_air(&mut self, air: Option<OwnAir>) {
+        self.restart |= air.is_some() != self.own_air.is_some();
+        self.own_air = air.map(OwnAir::held);
     }
 
     pub fn turn_backdrop(&mut self, turn: f32, strength: f32) {

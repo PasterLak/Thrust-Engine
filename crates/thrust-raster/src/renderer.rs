@@ -24,7 +24,7 @@ use thrust_core::math::Affine3A;
 use thrust_core::world::{Origin, Shift};
 use thrust_core::{Error, HostLayer, Result, ScaleController, ScaleLimits, bytemuck};
 use thrust_scene::{
-    Board, Burst, Canvas, Decal, Film, Instance, Lamp, MOST_SURFACE_SHADERS, Material, ParticleKind,
+    Board, Burst, Canvas, Decal, Film, Instance, Lamp, MOST_SURFACE_SHADERS, Material, OwnAir, ParticleKind,
     SceneDesc, SceneMesh, SceneStats, Space, Studio, SurfaceShader,
 };
 
@@ -74,6 +74,7 @@ pub struct Renderer<B: Backend> {
     roll: f32,
     effects: Effects,
     backdrop: Option<Shown<B>>,
+    own_air: Option<OwnAir>,
     before: Option<Eye>,
 }
 
@@ -126,6 +127,7 @@ impl<B: Backend> Renderer<B> {
             roll: 0.0,
             effects: Effects::default(),
             backdrop: None,
+            own_air: None,
             before: None,
             scale: controller(&limits, &quality),
             shadows: Shadows::new(),
@@ -250,6 +252,10 @@ impl<B: Backend> Renderer<B> {
 
     pub fn set_studio(&mut self, studio: Studio) {
         self.studio = studio;
+    }
+
+    pub fn set_own_air(&mut self, air: Option<OwnAir>) {
+        self.own_air = air.map(OwnAir::held);
     }
 
     pub fn show_overlay(&mut self, canvas: Option<&Canvas>) -> Result<()> {

@@ -33,3 +33,21 @@ impl Drawing for Gpu {
         let _ = self.wait_idle();
     }
 }
+
+pub struct Apart;
+
+impl Drawing for Apart {
+    type Graphics = xr::Vulkan;
+    type Target = HostImage;
+    const SRGB: u32 = Gpu::SRGB;
+
+    fn target(image: &u64, layer: u32, size: [u32; 2]) -> HostImage {
+        Gpu::target(image, layer, size)
+    }
+
+    fn claim(&self) -> Result<()> {
+        Ok(())
+    }
+
+    fn settle(&self) {}
+}

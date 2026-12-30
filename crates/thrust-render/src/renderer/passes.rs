@@ -250,7 +250,7 @@ impl Renderer {
                 .compute("cloud_noise", Shader::CloudNoise, push, t.noise_groups())
                 .writes(Usage::Compute, &[image(t.cloud_noise)]);
         }
-        if data.backdrop != NO_BACKDROP {
+        if data.backdrop != NO_BACKDROP || self.own_air.is_some() {
             return;
         }
         declaring

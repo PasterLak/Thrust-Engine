@@ -1,3 +1,4 @@
+use crate::drawing::Apart;
 use crate::profiles::ask_for_controllers;
 use crate::session::Session;
 use crate::{failed, runtime};
@@ -5,7 +6,7 @@ use openxr as xr;
 use std::ffi::c_void;
 use std::mem::transmute;
 use thrust_core::{Error, Result};
-use thrust_gpu::{DeviceHost, GpuConfig};
+use thrust_gpu::{DeviceHost, Gpu, GpuConfig};
 
 type Loader = xr::sys::platform::VkGetInstanceProcAddr;
 
@@ -97,6 +98,10 @@ impl Headset {
 
     pub fn start(self, config: GpuConfig) -> Result<Session> {
         Session::new(self, config)
+    }
+
+    pub fn start_apart(self, config: GpuConfig) -> Result<(Session<Apart>, Gpu)> {
+        Session::apart(self, config)
     }
 
     pub(crate) fn check_vulkan(&self) -> Result<()> {

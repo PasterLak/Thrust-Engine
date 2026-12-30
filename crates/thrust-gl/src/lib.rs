@@ -13,7 +13,7 @@ pub use canvas::GlCanvas;
 pub use thrust_raster::{
     Actor, Beam, Board, Burst, Decal, Effects, Environment, Eyes, Film, FrameStats, Globe, Ground,
     GroundLook, GuiseRoom, Haze, Impact, Instance, Lamp, LightSource, Material, MaterialFlags, MemoryUse,
-    Motion, Overlay, ParticleExtras, ParticleKind, ParticleRoom, ParticleShape, Quality, Relief,
+    Motion, Overlay, OwnAir, ParticleExtras, ParticleKind, ParticleRoom, ParticleShape, Quality, Relief,
     RendererConfig, Ring, Room, Rough, SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Space,
     SplatPlace, Studio, SurfaceShader, View, Visibility, cook_textures,
 };

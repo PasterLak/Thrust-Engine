@@ -10,13 +10,15 @@ use crate::lamps::CELLS;
 use crate::particles::Around;
 use crate::passes;
 use crate::scene::COPIES;
+use crate::sky::luminance;
 use crate::soil::Soil;
 use crate::world::Moment;
 use thrust_core::math::{Mat4, Vec3, Vec3Swizzles, Vec4};
 use thrust_core::{Error, HostLayer, Result, bytemuck};
-use thrust_scene::{BakedMood, Environment, Eyes, Sky, View};
+use thrust_scene::{BakedMood, Environment, Eyes, Haze, OwnAir, Sky, Studio, View};
 
 const VACUUM_EXPOSURE: f32 = 0.2;
+const OWN_AIR: [f32; 4] = [0.0, 0.0, 0.0, -1.0];
 const DARK_EDGES: f32 = 0.45;
 const MOST_VIEWS: usize = 4 + CASCADES + FRESH_FACES;
 const MOST_ANGLES: usize = 6;
@@ -106,13 +108,18 @@ impl<B: Backend> Renderer<B> {
             Some(backdrop) => backdrop.shine(sky),
             None => sky,
         };
+        let sky = self.own_air.as_ref().map_or(sky, OwnAir::sky);
         let air = space.map_or(1.0, |space| space.air.clamp(0.0, 1.0));
         let lamps = scene.lamps.level(head, sky.night);
         let indoors = scene.shelter.indoors(head, shot.eyes[0].forward, lamps);
         let light = &mut self.sky;
-        match &self.backdrop {
-            Some(backdrop) => light.borrow(backdrop.ambient(), backdrop.average()),
-            None => light.update(&self.device, environment, &sky, shot.reset)?,
+        match (&self.own_air, &self.backdrop) {
+            (Some(own), _) => light.borrow(
+                [own.ambient, Vec3::ZERO, Vec3::ZERO, Vec3::ZERO],
+                luminance(own.ambient),
+            ),
+            (None, Some(backdrop)) => light.borrow(backdrop.ambient(), backdrop.average()),
+            (None, None) => light.update(&self.device, environment, &sky, shot.reset)?,
         }
         let exposure = light.expose(environment, &sky, indoors, shot.reset, shot.delta);
         let mood = BakedMood {
@@ -123,6 +130,9 @@ impl<B: Backend> Renderer<B> {
         };
         let scene = self.scene.as_mut().ok_or_else(no_scene)?;
         scene.shelter.update(&self.device, &scene.shelter_map, mood)?;
+        if let Some(own) = &self.own_air {
+            return Ok((sky, own.exposure));
+        }
         Ok((sky, exposure.powf(air) * VACUUM_EXPOSURE.powf(1.0 - air)))
     }
 
@@ -156,6 +166,18 @@ impl<B: Backend> Renderer<B> {
         self.follow_budget()?;
         self.index = (self.index + 1) % COPIES;
         let (sky, exposure) = self.light(shot, environment)?;
+        let studio = match &self.own_air {
+            Some(own) if !self.quality.studio => Studio {
+                sky: own.color,
+                ambient: own.ambient,
+                haze: Haze {
+                    density: own.density,
+                    ..Haze::default()
+                },
+                ..self.studio
+            },
+            _ => self.studio,
+        };
         self.emit(shot, environment, &sky)?;
         let eye = self.origin.place(shot.eyes[0].place);
         self.globes.write(&self.device, self.index, eye)?;
@@ -364,13 +386,16 @@ impl<B: Backend> Renderer<B> {
                         motion_blur: if films { 0.0 } else { effect.motion_blur },
                         ..effect
                     },
-                    backdrop: self.backdrop.as_ref().map_or([0.0; 4], Shown::place),
+                    backdrop: match &self.own_air {
+                        Some(_) => OWN_AIR,
+                        None => self.backdrop.as_ref().map_or([0.0; 4], Shown::place),
+                    },
                     before: before.matrix(NEAR, FAR),
                     moved: eye.place - before.place,
                 },
                 size: angle.size,
                 shadow_side: self.quality.shadow_side,
-                studio: &self.studio,
+                studio: &studio,
                 anchor: self.origin.anchor(),
                 far_shade: self.soil.as_ref().and_then(Soil::shade),
                 space: self.globes.place(self.soil.as_ref().map_or(0, Soil::globe)),

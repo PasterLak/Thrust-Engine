@@ -1,4 +1,4 @@
-use crate::drawing::Drawing;
+use crate::drawing::{Apart, Drawing};
 use crate::hands::{Hands, Side};
 use crate::{Head, Headset, eye, failed};
 use openxr as xr;
@@ -47,22 +47,34 @@ pub struct Session<D: Drawing = Gpu> {
 
 impl Session<Gpu> {
     pub(crate) fn new(mut headset: Headset, config: GpuConfig) -> Result<Self> {
-        headset.check_vulkan()?;
-        let gpu = Gpu::hosted(config, &mut headset)?;
-        let native = gpu.native();
-        let binding = xr::vulkan::SessionCreateInfo {
-            instance: native.instance,
-            physical_device: native.physical,
-            device: native.device,
-            queue_family_index: native.family,
-            queue_index: 0,
-        };
+        let (gpu, binding) = hosted(&mut headset, config)?;
         Self::open(headset, gpu, &binding)
     }
 
     pub fn gpu(&mut self) -> &mut Gpu {
         &mut self.owner
     }
+}
+
+impl Session<Apart> {
+    pub(crate) fn apart(mut headset: Headset, config: GpuConfig) -> Result<(Self, Gpu)> {
+        let (gpu, binding) = hosted(&mut headset, config)?;
+        Ok((Self::open(headset, Apart, &binding)?, gpu))
+    }
+}
+
+fn hosted(headset: &mut Headset, config: GpuConfig) -> Result<(Gpu, xr::vulkan::SessionCreateInfo)> {
+    headset.check_vulkan()?;
+    let gpu = Gpu::hosted(config, headset)?;
+    let native = gpu.native();
+    let binding = xr::vulkan::SessionCreateInfo {
+        instance: native.instance,
+        physical_device: native.physical,
+        device: native.device,
+        queue_family_index: native.family,
+        queue_index: 0,
+    };
+    Ok((gpu, binding))
 }
 
 impl<D: Drawing> Session<D> {

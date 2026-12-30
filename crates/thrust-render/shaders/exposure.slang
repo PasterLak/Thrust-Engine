@@ -37,8 +37,9 @@ float measured(Frame* frame) {
     float average = averageLight(frame);
     float target = clamp(0.4 * (1.0 + (0.7 + 0.8 * frame->rain) * frame->night) * pow(average, -0.72), 0.12, 20.0);
     if (frame->globeCount > 0) target = pow(target, frame->air) * pow(VACUUM_EXPOSURE, 1.0 - frame->air);
-    if (STUDIO) target = frame->studioExposure;
-    float current = STUDIO ? target : frame->exposure[0];
+    bool fixed = STUDIO || frame->studioExposure > 0.0;
+    if (fixed) target = frame->studioExposure;
+    float current = fixed ? target : frame->exposure[0];
     float rate = frame->reset != 0 ? 1.0 : 1.0 - exp(-frame->delta * 2.5);
     return lerp(current, target, rate);
 }

@@ -8,4 +8,8 @@ bool hasBackdrop(Frame* frame) {
     return !QUIET && frame->backdrop != NO_TEXTURE;
 }
 
+bool hasOwnAir(Frame* frame) {
+    return !STUDIO && !QUIET && frame->studioExposure > 0.0;
+}
+
 #endif

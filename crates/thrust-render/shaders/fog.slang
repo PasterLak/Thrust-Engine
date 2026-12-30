@@ -4,6 +4,7 @@
 float fogDensity(Frame* frame, float3 position) {
     float3 p = anchored(position);
     if (INTERIOR) return roomDensity(frame, p);
+    if (hasOwnAir(frame)) return frame->studioGlow;
     float2 drift = frame->windHeading * frame->time * (0.3 + frame->wind);
     float patches = valueNoise3(float3((p.x - drift.x) * 0.045, p.y * 0.12, (p.z - drift.y) * 0.045));
     patches = 0.35 + 1.3 * patches * patches;
@@ -79,7 +80,7 @@ void main(uint3 id: SV_DispatchThreadID) {
         visible *= cloudShadow(frame, position);
         light += frame->lightColor * PI * phase * visible;
     }
-    light += skyRadiance(frame, float3(0.0, 1.0, 0.0), 8.0) * 0.55;
+    light += hasOwnAir(frame) ? frame->studioSky : skyRadiance(frame, float3(0.0, 1.0, 0.0), 8.0) * 0.55;
     if (lampsLit(frame)) light += lampGlow(frame, position, direction, random);
     float4 result = float4(light * density, density);
     if (frame->reset == 0) {
