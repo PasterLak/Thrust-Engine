@@ -63,6 +63,12 @@ expect "pack an unknown program" 1 bash tools/pack.sh thrust-gl nothing --for li
 expect "pack icon and version" 0 python tools/lib/pack_files.py windows crates/thrust-platform/icon.ico Game 1.2.3 game "$work/game.res"
 expect "pack version code" 0 test "$(python tools/lib/pack_files.py code 1.2.3 | tr -d '\r')" = 1002003
 
+mkdir "$work/logs"
+printf 'a::b --- FAILED\nthread x panicked at a.rs:1:2:\n50%% off\n' >"$work/logs/test.log"
+expect "annotation" 0 grep -qx '::error title=test::a::b --- FAILED%0Athread x panicked at a.rs:1:2:%0A50%25 off' <(bash tools/annotate.sh "$work/logs")
+rm "$work/logs/test.log"
+expect "annotation of an unknown failure" 0 grep -q '^::error::a step failed' <(bash tools/annotate.sh "$work/logs")
+
 for script in tools/lib/*.sh; do
   expect "syntax of $script" 0 bash -n "$script"
 done

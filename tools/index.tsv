@@ -5,6 +5,7 @@ spec.sh [id] [heading]	Spec index, headings of one spec, or one section
 outline.sh [--pub] <path>	Rust item signatures with line numbers
 check.sh [crate]	Comment ban, crate layers, safety register, licences if cargo-deny is there, rustfmt, clippy with warnings denied
 test.sh [crate] [args]	Tests, only failures and totals shown
+annotate.sh [folder]	Failed tests and errors from the logs as one GitHub annotation per log
 comments.sh [files]	Find forbidden comments
 doctor.sh	Report missing toolchain parts
 setup-sdk.sh	Install the pinned Vulkan SDK into third_party
