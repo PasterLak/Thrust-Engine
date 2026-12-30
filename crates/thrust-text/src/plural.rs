@@ -98,6 +98,16 @@ impl Rule {
     }
 }
 
+pub fn forms(language: &str) -> &'static [Plural] {
+    Rule::of(language).forms()
+}
+
+pub fn form(language: &str, count: u64) -> usize {
+    let (rule, own) = (Rule::of(language), Rule::of(language).choose(count));
+    let place = rule.forms().iter().position(|form| *form == own);
+    place.unwrap_or(rule.forms().len() - 1)
+}
+
 pub(crate) fn marks(language: &str) -> [char; 2] {
     match language.split(['-', '_']).next().unwrap_or_default() {
         "de" | "es" | "it" | "nl" | "pt" | "id" | "tr" | "da" | "el" | "sr" | "hr" | "sl" | "ro" | "vi" => {
@@ -112,6 +122,14 @@ pub(crate) fn marks(language: &str) -> [char; 2] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_form_has_a_place_in_its_language() {
+        assert_eq!([1, 3, 5].map(|count| form("ru", count)), [0, 1, 2]);
+        assert_eq!([1, 3].map(|count| form("de", count)), [0, 1]);
+        assert_eq!(form("ja", 1), 0);
+        assert_eq!(forms("ru").len(), 3);
+    }
 
     #[test]
     fn numbers_choose_their_form() {

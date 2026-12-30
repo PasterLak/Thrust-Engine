@@ -15,6 +15,7 @@ apples = {count} яблоко | {count} яблока | {count} яблок
 - `Phrases::new(NAMES, "en", text)` reads the first language, which steps in where another one has a hole. `change("ru", text)` switches at any time. `missing` lists the holes for a test of the game.
 - `get(APPLES, &[("count", Value::Count(3))])` returns a text, `write` adds to one that is kept, without an allocation.
 - `Value::Count` is a whole number and chooses the form. `Value::Number(number, decimals)` and counts are written with the separators of the language, `Value::Text` as it is.
+- `form("ru", 5)` is the place of the form a number needs, `forms` lists them, for a game that keeps its own table.
 - `Phrases::choose(&languages(), &["en", "de", "pt-BR"])` finds the best offer for the player's system, an equal language in another country included.
 
 ## Rules
