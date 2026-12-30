@@ -37,19 +37,6 @@ jobs:
       - run: bash tools/test.sh
       - if: failure()
         run: bash tools/annotate.sh
-  macos:
-    runs-on: macos-latest
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup toolchain install stable --component clippy
-      - uses: Swatinem/rust-cache@v2
-      - run: |
-          mkdir -p .cache/logs
-          cargo clippy -p thrust-metal -p thrust-raster --all-targets -- -D warnings 2>&1 | tee .cache/logs/metal.log
-        shell: bash
-      - if: failure()
-        run: bash tools/annotate.sh
   miri:
     runs-on: ubuntu-latest
     steps:

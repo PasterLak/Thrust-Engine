@@ -1,0 +1,26 @@
+name: metal
+on:
+  push:
+    branches: [main]
+    paths: ["crates/thrust-metal/**", "crates/thrust-raster/**", ".github/workflows/metal.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: metal-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --component clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: |
+          mkdir -p .cache/logs
+          cargo clippy -p thrust-metal -p thrust-raster --all-targets -- -D warnings 2>&1 | tee .cache/logs/metal.log
+        shell: bash
+      - if: failure()
+        run: bash tools/annotate.sh
