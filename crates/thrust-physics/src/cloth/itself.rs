@@ -6,6 +6,11 @@ const NEAR: f32 = 0.03;
 const MOST: usize = 4;
 const MARGIN: f32 = 0.1;
 const EASE: f32 = 0.5;
+const SOFT: f32 = 0.1;
+const PATIENCE: f32 = 0.5;
+const RUBS: f32 = 0.25;
+const HASTE: f32 = 2.0;
+const SHOVE: f32 = 0.002;
 const EMPTY: u32 = u32::MAX;
 
 #[derive(Clone, Copy)]
@@ -13,6 +18,7 @@ struct Meeting {
     particle: u32,
     corners: [u32; 3],
     side: f32,
+    ease: f32,
 }
 
 #[derive(Default)]
@@ -21,6 +27,8 @@ pub(super) struct Itself {
     heads: Vec<u32>,
     next: Vec<u32>,
     meetings: Vec<Meeting>,
+    crossed: Vec<bool>,
+    tangled: Vec<f32>,
 }
 
 fn weights([a, b, c]: [Vec3; 3], point: Vec3) -> Option<([f32; 3], f32)> {
@@ -38,12 +46,23 @@ fn weights([a, b, c]: [Vec3; 3], point: Vec3) -> Option<([f32; 3], f32)> {
     ))
 }
 
+fn passes((shares, height): ([f32; 3], f32), (others, other): ([f32; 3], f32)) -> bool {
+    if height * other >= 0.0 {
+        return false;
+    }
+    let part = height / (height - other);
+    let mut pairs = shares.iter().zip(others);
+    pairs.all(|(share, other)| share + (other - share) * part >= 0.0)
+}
+
 impl Itself {
     pub fn turn_on(&mut self, particles: usize, cells: usize) {
         self.on = true;
         self.heads = vec![EMPTY; (cells * 2).next_power_of_two()];
         self.next = vec![EMPTY; cells];
         self.meetings = Vec::with_capacity(particles * MOST);
+        self.crossed = vec![false; particles];
+        self.tangled = vec![0.0; particles];
     }
 
     fn slot(&self, cell: [i32; 3]) -> usize {
@@ -60,7 +79,7 @@ impl Cloth {
         self.itself.turn_on(self.positions.len(), columns * rows);
     }
 
-    pub(super) fn find_meetings(&mut self) {
+    pub(super) fn find_meetings(&mut self, delta: f32) {
         if !self.itself.on {
             return;
         }
@@ -72,6 +91,7 @@ impl Cloth {
         let itself = &mut self.itself;
         itself.heads.fill(EMPTY);
         itself.meetings.clear();
+        itself.crossed.fill(false);
         for quad in 0..columns * rows {
             let corner = first(quad);
             let middle = (self.positions[corner] + self.positions[corner + stride + 1]) * 0.5;
@@ -83,6 +103,10 @@ impl Cloth {
             let own = [(particle % stride) as i32, (particle / stride) as i32];
             let home = cell_of(*place);
             let start = itself.meetings.len();
+            let nexts = [
+                (own[0] < columns as i32).then_some(particle + 1),
+                (own[1] < rows as i32).then_some(particle + stride),
+            ];
             let mut seen = [usize::MAX; 27];
             for turn in 0..27 {
                 let step = [turn % 3 - 1, turn / 3 % 3 - 1, turn / 9 - 1];
@@ -107,21 +131,61 @@ impl Cloth {
                     let (a, b) = (corner, corner + 1);
                     let (c, d) = (corner + stride, corner + stride + 1);
                     for corners in [[a, b, d], [a, d, c]] {
-                        let Some((shares, height)) =
-                            weights(corners.map(|corner| self.positions[corner]), *place)
-                        else {
+                        let places = corners.map(|corner| self.positions[corner]);
+                        let Some((shares, height)) = weights(places, *place) else {
                             continue;
                         };
+                        for next in nexts.into_iter().flatten() {
+                            let other = weights(places, self.positions[next]);
+                            if other.is_some_and(|other| passes((shares, height), other)) {
+                                let caught = [particle, next, corners[0], corners[1], corners[2]];
+                                caught.into_iter().for_each(|index| itself.crossed[index] = true);
+                            }
+                        }
                         let over = shares.iter().all(|share| *share > -MARGIN * 3.0);
                         if over && height.abs() < NEAR && itself.meetings.len() < start + MOST {
                             itself.meetings.push(Meeting {
                                 particle: particle as u32,
                                 corners: corners.map(|corner| corner as u32),
                                 side: height.signum(),
+                                ease: EASE,
                             });
                         }
                     }
                 }
+            }
+        }
+        for (time, crossed) in itself.tangled.iter_mut().zip(&itself.crossed) {
+            *time = if *crossed { *time + delta } else { 0.0 };
+        }
+        let tangled = &itself.tangled;
+        for meeting in &mut itself.meetings {
+            let mut corners = meeting.corners.iter().chain([&meeting.particle]);
+            if corners.any(|index| tangled[*index as usize] > PATIENCE) {
+                meeting.ease = SOFT;
+            }
+        }
+    }
+
+    pub(super) fn calm_tangles(&mut self) {
+        if !self.itself.on {
+            return;
+        }
+        let tangled = &self.itself.tangled;
+        if tangled.iter().all(|time| *time <= PATIENCE) {
+            return;
+        }
+        for link in &self.links[..self.threads] {
+            let (a, b) = (link.a as usize, link.b as usize);
+            if tangled[a].max(tangled[b]) > PATIENCE {
+                let rubbed = (self.velocities[b] - self.velocities[a]) * RUBS;
+                self.velocities[a] += rubbed * self.free[a];
+                self.velocities[b] -= rubbed * self.free[b];
+            }
+        }
+        for (velocity, time) in self.velocities.iter_mut().zip(tangled) {
+            if *time > PATIENCE {
+                *velocity = velocity.clamp_length_max(HASTE);
             }
         }
     }
@@ -149,7 +213,7 @@ impl Cloth {
             if whole < 1e-4 {
                 continue;
             }
-            let push = normal * (short / whole * EASE);
+            let push = normal * ((short * meeting.ease).min(SHOVE) / whole);
             self.positions[particle] += push * self.free[particle];
             for (corner, share) in corners.iter().zip(shares) {
                 self.positions[*corner] -= push * (share * self.free[*corner]);

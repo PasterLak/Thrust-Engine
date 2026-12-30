@@ -154,7 +154,7 @@ impl Cloth {
         self.pending += delta.clamp(0.0, LONGEST_FRAME);
         let whole = (self.pending / SUBSTEP).floor().max(1.0);
         let mut done = 0.0;
-        self.find_meetings();
+        self.find_meetings(delta);
         while self.pending >= SUBSTEP {
             self.pending -= SUBSTEP;
             done += 1.0;
@@ -199,6 +199,7 @@ impl Cloth {
         for index in 0..self.positions.len() {
             self.velocities[index] = (self.positions[index] - self.previous[index]) / SUBSTEP;
         }
+        self.calm_tangles();
     }
 
     fn solve_links(&mut self) {
