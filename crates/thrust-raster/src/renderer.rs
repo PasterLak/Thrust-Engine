@@ -320,6 +320,14 @@ impl<B: Backend> Renderer<B> {
         self.scene.as_mut().ok_or_else(no_scene)?.lamps.set(lamp, look)
     }
 
+    pub fn add_lamp(&mut self, lamp: &Lamp) -> Result<usize> {
+        self.scene.as_mut().ok_or_else(no_scene)?.lamps.add(lamp)
+    }
+
+    pub fn remove_lamp(&mut self, lamp: usize) -> Result<()> {
+        self.scene.as_mut().ok_or_else(no_scene)?.lamps.remove(lamp)
+    }
+
     pub fn paint_board(&mut self, index: usize, canvas: &Canvas) -> Result<()> {
         self.device.make_current()?;
         self.boards.paint(&self.device, index, canvas)

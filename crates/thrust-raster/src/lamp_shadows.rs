@@ -226,7 +226,7 @@ mod tests {
 
     #[test]
     fn faces_rest_until_something_moves_in_them() {
-        let lamps = Lamps::new(&[], &[panel(Vec3::ZERO), panel(Vec3::X * 40.0)], 0, 4);
+        let lamps = Lamps::new(&[], &[panel(Vec3::ZERO), panel(Vec3::X * 40.0)], 0, 0, 4);
         let eye = Eye::face(Vec3::new(20.0, 0.0, 60.0), 5, 1.0);
         let mut shadows = LampShadows::new(6);
         let mut update = |stirred: Option<&[[f32; 4]]>| {

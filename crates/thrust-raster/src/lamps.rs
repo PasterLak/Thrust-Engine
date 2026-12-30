@@ -3,7 +3,7 @@ use crate::floating::Fire;
 use crate::lamp_shadows::LampShadows;
 use thrust_core::bytemuck::{Pod, Zeroable};
 use thrust_core::math::Vec3;
-use thrust_core::{Error, Result};
+use thrust_core::{Error, Result, Slots};
 use thrust_scene::{Lamp, LightSource};
 
 pub(crate) const LAMPS: usize = 64;
@@ -27,6 +27,7 @@ pub(crate) struct Lamps {
     sources: Vec<Lamp>,
     first: usize,
     steady: usize,
+    slots: Slots,
     near: Vec<(f32, u32)>,
     counts: Vec<u8>,
     pub cells: Vec<u8>,
@@ -38,6 +39,17 @@ pub(crate) struct Lamps {
 pub(crate) fn slices() -> [f32; 2] {
     let scale = CELLS[2] as f32 / (FAR / NEAR).log2();
     [scale, -NEAR.log2() * scale]
+}
+
+fn unknown() -> Error {
+    Error::new("render.unknown", "unknown lamp")
+}
+
+fn dark() -> Lamp {
+    Lamp {
+        color: Vec3::ZERO,
+        ..Lamp::default()
+    }
 }
 
 fn by_night(light: &LightSource) -> Lamp {
@@ -87,18 +99,16 @@ impl Lamps {
         }
     }
 
-    pub fn new(lights: &[LightSource], lamps: &[Lamp], fires: usize, per_cell: u32) -> Self {
+    pub fn new(lights: &[LightSource], lamps: &[Lamp], room: usize, fires: usize, per_cell: u32) -> Self {
         let per_cell = per_cell as usize;
         let cells = CELLS.iter().product::<usize>();
         let steady = lights.iter().map(by_night).chain(lamps.iter().copied());
-        let dark = Lamp {
-            color: Vec3::ZERO,
-            ..Lamp::default()
-        };
+        let loaded = lights.len() + lamps.len();
         Self {
-            near: Vec::with_capacity(lights.len() + lamps.len() + fires),
-            sources: steady.chain(std::iter::repeat_n(dark, fires)).collect(),
-            steady: lights.len() + lamps.len(),
+            near: Vec::with_capacity(loaded + room + fires),
+            sources: steady.chain(std::iter::repeat_n(dark(), room + fires)).collect(),
+            steady: loaded + room,
+            slots: Slots::new(lamps.len(), room),
             first: lights.len(),
             counts: vec![0; cells],
             cells: vec![EMPTY; cells * per_cell],
@@ -109,8 +119,23 @@ impl Lamps {
     }
 
     pub fn set(&mut self, lamp: usize, look: &Lamp) -> Result<()> {
-        let place = self.sources[..self.steady].get_mut(self.first + lamp);
-        *place.ok_or_else(|| Error::new("render.unknown", "unknown lamp"))? = *look;
+        let place = self.slots.place(lamp).ok_or_else(unknown)?;
+        let source = self.sources[self.first..self.steady].get_mut(place);
+        *source.ok_or_else(unknown)? = *look;
+        Ok(())
+    }
+
+    pub fn add(&mut self, look: &Lamp) -> Result<usize> {
+        let taken = self.slots.take();
+        let (slot, id) = taken.ok_or_else(|| Error::new("render.room", "no room for another lamp"))?;
+        self.sources[self.first + self.slots.first() + slot] = *look;
+        Ok(id)
+    }
+
+    pub fn remove(&mut self, lamp: usize) -> Result<()> {
+        let slot = self.slots.find(lamp).ok_or_else(unknown)?;
+        self.sources[self.first + self.slots.first() + slot] = dark();
+        self.slots.give(slot);
         Ok(())
     }
 
@@ -228,6 +253,36 @@ mod tests {
         check([90.0, 40.0, -200.0], 30.0);
     }
 
+    #[test]
+    fn lamps_come_and_go_while_the_scene_runs() {
+        let light = |x: f32| LightSource {
+            position: [x, 0.0, 0.0],
+            radius: 5.0,
+            color: [1.0; 3],
+        };
+        let lamp = |x: f32| Lamp {
+            position: Vec3::X * x,
+            radius: 5.0,
+            color: Vec3::ONE,
+            ..Lamp::default()
+        };
+        let mut lamps = Lamps::new(&[light(0.0)], &[lamp(100.0)], 2, 1, 4);
+        let level = |lamps: &Lamps, x: f32| lamps.level(Vec3::X * x, 1.0);
+        let first = lamps.add(&lamp(200.0)).unwrap();
+        let second = lamps.add(&lamp(300.0)).unwrap();
+        assert_eq!(lamps.add(&lamp(0.0)).unwrap_err().code, "render.room");
+        assert!([0.0, 100.0, 200.0, 300.0].iter().all(|x| level(&lamps, *x) > 0.0));
+        lamps.set(first, &lamp(400.0)).unwrap();
+        assert!(level(&lamps, 200.0) == 0.0 && level(&lamps, 400.0) > 0.0);
+        lamps.remove(first).unwrap();
+        assert!(level(&lamps, 400.0) == 0.0 && level(&lamps, 300.0) > 0.0);
+        let third = lamps.add(&lamp(500.0)).unwrap();
+        assert!(lamps.set(first, &lamp(0.0)).is_err() && lamps.remove(first).is_err());
+        assert!(lamps.remove(0).is_err() && lamps.set(0, &lamp(600.0)).is_ok());
+        assert!(level(&lamps, 500.0) > 0.0 && level(&lamps, 600.0) > 0.0);
+        assert!(lamps.remove(second).is_ok() && lamps.remove(third).is_ok());
+    }
+
     fn check(position: [f32; 3], radius: f32) {
         let eye = Eye {
             place: Vec3::ZERO,
@@ -242,7 +297,7 @@ mod tests {
             radius,
             color: [1.0; 3],
         };
-        let mut lamps = Lamps::new(&[lamp], &[], 0, 4);
+        let mut lamps = Lamps::new(&[lamp], &[], 0, 0, 4);
         lamps.assign(&eye, &eye.volume(), 1.0, &LampShadows::new(0));
         let [scale, bias] = slices();
         let mut found = 0;
