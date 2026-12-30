@@ -4,6 +4,7 @@ use crate::system::{IntoSystem, System};
 use crate::world::World;
 use std::cell::UnsafeCell;
 use std::ops::Range;
+use std::time::{Duration, Instant};
 use thrust_core::{Error, Fnv, Result};
 use thrust_jobs::{JobGraph, Jobs, JobsError};
 
@@ -24,6 +25,7 @@ struct Node {
     commands: bool,
     tick: u64,
     outcome: Result<()>,
+    spent: Duration,
 }
 
 struct Slot<T>(UnsafeCell<T>);
@@ -51,6 +53,7 @@ pub struct Schedule {
     syncs: Box<[Slot<SyncPoint>]>,
     graph: JobGraph,
     world: u64,
+    measures: bool,
 }
 
 fn graph_error(error: JobsError) -> Error {
@@ -201,6 +204,7 @@ impl ScheduleBuilder {
                     commands: accesses[node as usize].commands,
                     tick: (index + stage[node as usize]) as u64 * TICKS_PER_NODE,
                     outcome: Ok(()),
+                    spent: Duration::ZERO,
                 })))
             })
             .collect();
@@ -209,6 +213,7 @@ impl ScheduleBuilder {
             graph: JobGraph::new(count + sync_count, &edges).map_err(graph_error)?,
             syncs: syncs.into(),
             world,
+            measures: false,
         })
     }
 }
@@ -216,6 +221,20 @@ impl ScheduleBuilder {
 impl Schedule {
     pub fn system_names(&mut self) -> impl Iterator<Item = &'static str> + '_ {
         self.nodes.iter_mut().map(|node| node.0.get_mut().system.name())
+    }
+
+    pub fn measure(&mut self, wanted: bool) {
+        self.measures = wanted && !cfg!(target_family = "wasm");
+        for node in &mut self.nodes {
+            node.0.get_mut().spent = Duration::ZERO;
+        }
+    }
+
+    pub fn times(&mut self) -> impl Iterator<Item = (&'static str, Duration)> + '_ {
+        self.nodes.iter_mut().map(|node| {
+            let node = node.0.get_mut();
+            (node.system.name(), node.spent)
+        })
     }
 
     pub fn run(&mut self, world: &mut World, jobs: &Jobs) -> Result<()> {
@@ -226,15 +245,24 @@ impl Schedule {
             ));
         }
         let Self {
-            nodes, syncs, graph, ..
+            nodes,
+            syncs,
+            graph,
+            measures,
+            ..
         } = self;
+        let measures = *measures;
         let first_tick = world.tick;
         world.runs += 1;
         let pointer = WorldPointer(world);
         jobs.run_graph(graph, |index| {
             if let Some(node) = nodes.get(index) {
                 let node = unsafe { &mut *node.0.get() };
+                let start = measures.then(Instant::now);
                 node.outcome = unsafe { node.system.run(pointer.get(), jobs, first_tick + node.tick) };
+                if let Some(start) = start {
+                    node.spent = start.elapsed();
+                }
             } else {
                 let sync = unsafe { &mut *syncs[index - nodes.len()].0.get() };
                 let world = unsafe { &mut *pointer.get() };
@@ -243,7 +271,11 @@ impl Schedule {
                 for node in &nodes[sync.systems.clone()] {
                     let node = unsafe { &mut *node.0.get() };
                     if node.commands {
+                        let start = measures.then(Instant::now);
                         let outcome = node.system.apply(world);
+                        if let Some(start) = start {
+                            node.spent += start.elapsed();
+                        }
                         sync.outcome = std::mem::replace(&mut sync.outcome, Ok(())).and(outcome);
                     }
                 }

@@ -25,6 +25,8 @@ Parameters: `Query`, `Res`, `ResMut`, `Commands`, `Local`, `RandomStream`, `&Job
 
 The schedule is built once from access sets and explicit ordering. Two systems that conflict without a declared order are an error at build time, not a silent choice. The valid schedules are those whose result is the same under any thread timing (`research.md`, Core ECS). Queries that `With` and `Without` make disjoint do not conflict.
 
+`Schedule::measure(true)` notes how long each system and its commands took in the last run, and `times` lists it in schedule order. Off, which is the default, no clock is read. In a browser it stays off.
+
 Commands are applied at a sync point placed before the first system ordered after them, and at the end of the run, in schedule order. `Commands::spawn` returns a `NewEntity`, valid only for commands of the same system run, because handing out real ids in parallel would depend on thread timing. Commands for a dead entity are skipped. If a system fails, the rest of the run finishes and the first error in schedule order is returned. A system that could not start, as without its resource, sees all changes since its last real run when it does.
 
 ## Jobs

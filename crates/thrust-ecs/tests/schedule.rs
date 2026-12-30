@@ -257,3 +257,25 @@ fn a_system_that_could_not_start_sees_the_changes_later() {
     }
     assert_eq!(world.resource::<Total>().unwrap().0, 5.0);
 }
+
+#[test]
+fn a_schedule_tells_the_time_of_each_system_only_when_asked() {
+    let mut world = World::default();
+    let mut builder = ScheduleBuilder::new();
+    let pause = std::time::Duration::from_millis(20);
+    builder.add(move || std::thread::sleep(pause));
+    builder.add(|mut commands: Commands| {
+        commands.spawn(Age(0));
+    });
+    let mut schedule = builder.build(&mut world).unwrap();
+    let jobs = pool(1);
+    schedule.run(&mut world, &jobs).unwrap();
+    assert!(schedule.times().all(|(_, time)| time.is_zero()));
+    schedule.measure(true);
+    schedule.run(&mut world, &jobs).unwrap();
+    let times: Vec<_> = schedule.times().collect();
+    assert_eq!(times.len(), 2);
+    assert_eq!(times.iter().filter(|(_, time)| *time >= pause).count(), 1);
+    schedule.measure(false);
+    assert!(schedule.times().all(|(_, time)| time.is_zero()));
+}
