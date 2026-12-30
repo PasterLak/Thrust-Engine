@@ -121,3 +121,30 @@ fn a_flight_never_opens_a_hole_and_stays_within_its_memory() {
     assert!(host.held.is_empty());
     std::fs::remove_file(&path).unwrap();
 }
+
+#[test]
+fn a_file_that_vanished_is_an_error_every_time_and_never_a_wait() {
+    let path = std::env::temp_dir().join(format!("thrust-vanished-{}.bin", std::process::id()));
+    std::fs::write(&path, carve(sheet()).unwrap()).unwrap();
+    let carving = Arc::new(Carving::open(&path).unwrap());
+    std::fs::remove_file(&path).unwrap();
+    let desc = DetailDesc {
+        pixels: 0.5,
+        triangles: 200_000,
+        threads: 2,
+        per_frame: 12,
+    };
+    let mut detail = Detail::new(desc).unwrap();
+    detail.add(carving, Affine3A::IDENTITY);
+    let view = DetailView {
+        eye: Vec3::new(32.0, 3000.0, 32.0),
+        forward: Vec3::NEG_Y,
+        half_angle: 0.7,
+        pixels_per_radian: 700.0,
+    };
+    for _ in 0..200 {
+        let error = detail.finish(&view, &mut Host::default()).unwrap_err();
+        assert_eq!(error.code, "asset.carving");
+        assert!(detail.resident <= detail.waiting * 5000);
+    }
+}

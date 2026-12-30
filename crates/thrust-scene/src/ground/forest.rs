@@ -3,7 +3,7 @@ use super::{Ground, SPLIT_REACH};
 use bytemuck::Zeroable;
 use std::f64::consts::FRAC_PI_2;
 use thrust_core::math::DVec3;
-use thrust_core::{Error, QuickMap, Result, Workers};
+use thrust_core::{Error, QuickMap, Result, Workers, caught};
 
 const WORKERS: usize = 3;
 const JOBS: usize = 12;
@@ -26,7 +26,7 @@ struct Job {
     slot: usize,
     size: f64,
     vertices: Vec<GroundVertex>,
-    bounds: Bounds,
+    bounds: Result<Bounds>,
 }
 
 #[derive(Clone, Copy)]
@@ -73,7 +73,9 @@ impl Forest {
         let workers = Workers::new("ground.thread", WORKERS, JOBS, || {
             let (relief, mut scratch) = (ground.relief.clone(), Scratch::new());
             move |mut job: Job| {
-                job.bounds = scratch.build(job.key, radius, job.size, &*relief, &mut job.vertices);
+                job.bounds = caught("ground.thread", || {
+                    scratch.build(job.key, radius, job.size, &*relief, &mut job.vertices)
+                });
                 job
             }
         })?;
@@ -132,8 +134,7 @@ impl Forest {
             }
         }
         self.behind = !self.wishes.is_empty() || self.spare.len() < JOBS;
-        self.order();
-        Ok(())
+        self.order()
     }
 
     pub fn finish(
@@ -177,13 +178,24 @@ impl Forest {
     }
 
     fn keep(&mut self, job: Job, write: &mut impl FnMut(usize, &[GroundVertex]) -> Result<()>) -> Result<()> {
-        write(job.slot, &job.vertices)?;
-        if let Some(tree) = &mut self.trees[job.slot] {
-            tree.bounds = job.bounds;
-            tree.ready = true;
-        }
+        let written = job
+            .bounds
+            .and_then(|bounds| write(job.slot, &job.vertices).map(|()| bounds));
         self.spare.push(job.vertices);
-        Ok(())
+        match written {
+            Ok(bounds) => {
+                if let Some(tree) = &mut self.trees[job.slot] {
+                    tree.bounds = bounds;
+                    tree.ready = true;
+                }
+                Ok(())
+            }
+            Err(error) => {
+                self.slots.remove(&job.key);
+                self.trees[job.slot] = None;
+                Err(error)
+            }
+        }
     }
 
     fn size(&self, level: u8) -> f64 {
@@ -287,18 +299,18 @@ impl Forest {
         Some(slot)
     }
 
-    fn order(&mut self) {
+    fn order(&mut self) -> Result<()> {
         self.wishes.sort_unstable_by(|a, b| b.rank.total_cmp(&a.rank));
         while !self.spare.is_empty() {
             let Some(wish) = self.wishes.pop() else {
-                return;
+                return Ok(());
             };
             let Some(slot) = self.free_slot() else {
                 self.starved = true;
-                return;
+                return Ok(());
             };
             let Some(vertices) = self.spare.pop() else {
-                return;
+                return Ok(());
             };
             let bounds = Bounds {
                 center: DVec3::ZERO,
@@ -320,10 +332,11 @@ impl Forest {
                 slot,
                 size: self.size(wish.key.level),
                 vertices,
-                bounds,
+                bounds: Ok(bounds),
             };
-            let _ = self.workers.ask(job);
+            self.workers.ask(job)?;
         }
+        Ok(())
     }
 }
 
@@ -332,7 +345,7 @@ mod cracks;
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Relief, Rough};
+    use super::super::{GroundLook, Relief, Rough};
     use super::*;
     use std::sync::Arc;
 
@@ -341,6 +354,47 @@ mod tests {
     #[test]
     fn a_landing_shows_every_place_once_and_stays_in_its_limit() {
         [1280, 512].into_iter().for_each(land);
+    }
+
+    struct Broken;
+
+    impl Relief for Broken {
+        fn height(&self, _: DVec3, _: f64) -> f64 {
+            panic!("no height here")
+        }
+
+        fn look(&self, _: DVec3, _: f64, _: f64) -> GroundLook {
+            panic!("no look here")
+        }
+
+        fn highest(&self) -> f64 {
+            0.0
+        }
+    }
+
+    #[test]
+    fn a_broken_relief_is_an_error_every_time_and_never_a_wait() {
+        let mut forest = Forest::new(Ground::new(0, Arc::new(Broken)), RADIUS).expect("forest");
+        for _ in 0..JOBS * 2 {
+            let error = forest.finish(DVec3::Y * RADIUS * 2.0, |_, _| Ok(())).unwrap_err();
+            assert_eq!(error.message, "no height here");
+        }
+    }
+
+    #[test]
+    fn a_patch_that_could_not_be_written_is_asked_for_again() {
+        let mut forest =
+            Forest::new(Ground::new(0, Arc::new(Rough::earth(RADIUS, 3))), RADIUS).expect("forest");
+        let eye = DVec3::Y * RADIUS * 3.0;
+        for _ in 0..JOBS * 2 {
+            assert!(
+                forest
+                    .finish(eye, |_, _| Err(Error::new("test", "full")))
+                    .is_err()
+            );
+        }
+        forest.finish(eye, |_, _| Ok(())).expect("patches");
+        assert!(!forest.shown().is_empty());
     }
 
     fn land(patches: usize) {

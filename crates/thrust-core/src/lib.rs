@@ -20,4 +20,4 @@ pub use optics::{Eye, Fov, HostLayer, Pose};
 pub use ranges::Ranges;
 pub use scale::{ScaleController, ScaleLimits};
 pub use slots::Slots;
-pub use workers::Workers;
+pub use workers::{Workers, caught};

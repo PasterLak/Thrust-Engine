@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use thrust_asset::{Carving, Mesh};
 use thrust_core::math::{Affine3A, Vec2, Vec3};
-use thrust_core::{Error, QuickMap, Result, Workers};
+use thrust_core::{Error, QuickMap, Result, Workers, caught};
 
 const NEAREST: f32 = 0.01;
 const UNSEEN_SHARE: f32 = 0.2;
@@ -148,7 +148,12 @@ impl<H: DetailHost> Detail<H> {
             "scene.detail",
             desc.threads,
             desc.threads * JOBS_PER_THREAD,
-            || |(key, carving): Asked| (key, carving.read(key.1)),
+            || {
+                |(key, carving): Asked| {
+                    let read = caught("scene.detail", || carving.read(key.1));
+                    (key, read.flatten())
+                }
+            },
         )?;
         Ok(Self {
             desc,
@@ -197,10 +202,19 @@ impl<H: DetailHost> Detail<H> {
         self.frame += 1;
         while let Some((key, meshes)) = self.workers.take()? {
             self.waiting -= 1;
-            if let Some(node) = self.nodes.get_mut(&key) {
-                node.meshes = meshes?;
-                node.meshes.reverse();
-                node.asked = false;
+            let Some(node) = self.nodes.get_mut(&key) else {
+                continue;
+            };
+            node.asked = false;
+            match meshes {
+                Ok(meshes) => {
+                    node.meshes = meshes;
+                    node.meshes.reverse();
+                }
+                Err(error) => {
+                    self.resident -= self.objects[key.0 as usize].triangles(key.1);
+                    return Err(error);
+                }
             }
         }
         self.choose(view);

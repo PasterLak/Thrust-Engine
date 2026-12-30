@@ -1,12 +1,17 @@
 use crate::{Error, Result};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, sync_channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{Builder, JoinHandle};
 
+pub fn caught<T>(code: &'static str, work: impl FnOnce() -> T) -> Result<T> {
+    catch_unwind(AssertUnwindSafe(work)).map_err(|payload| Error::panicked(code, &*payload))
+}
+
 pub struct Workers<Job, Done> {
     code: &'static str,
     jobs: Option<SyncSender<Job>>,
-    done: Receiver<Done>,
+    done: Receiver<Result<Done>>,
     threads: Vec<JoinHandle<()>>,
 }
 
@@ -25,7 +30,7 @@ impl<Job: Send + 'static, Done: Send + 'static> Workers<Job, Done> {
             let next = move || queue.lock().unwrap_or_else(PoisonError::into_inner).recv().ok();
             let run = move || {
                 while let Some(job) = next() {
-                    if sender.send(work(job)).is_err() {
+                    if sender.send(caught(code, || work(job))).is_err() {
                         return;
                     }
                 }
@@ -53,14 +58,14 @@ impl<Job: Send + 'static, Done: Send + 'static> Workers<Job, Done> {
 
     pub fn take(&self) -> Result<Option<Done>> {
         match self.done.try_recv() {
-            Ok(done) => Ok(Some(done)),
+            Ok(done) => done.map(Some),
             Err(TryRecvError::Empty) => Ok(None),
             Err(TryRecvError::Disconnected) => Err(self.stopped()),
         }
     }
 
     pub fn wait(&self) -> Result<Done> {
-        self.done.recv().map_err(|_| self.stopped())
+        self.done.recv().map_err(|_| self.stopped())?
     }
 }
 
@@ -87,6 +92,23 @@ mod tests {
         let mut done: Vec<_> = (0..8).filter_map(|_| workers.wait().ok()).collect();
         done.sort_unstable();
         assert_eq!(done, [0, 2, 4, 6, 8, 10, 12, 14]);
+        assert!(workers.take().unwrap().is_none());
+    }
+
+    #[test]
+    fn a_job_that_panics_answers_with_an_error_and_the_thread_goes_on() {
+        let work = |job: u32| if job == 1 { panic!("job {job} broke") } else { job };
+        let workers = Workers::new("test.workers", 1, 4, || work).unwrap();
+        for job in 0..3 {
+            workers.ask(job).unwrap();
+        }
+        assert_eq!(workers.wait().unwrap(), 0);
+        let error = workers.wait().unwrap_err();
+        assert_eq!(
+            (error.code, error.message.as_str()),
+            ("test.workers", "job 1 broke")
+        );
+        assert_eq!(workers.wait().unwrap(), 2);
         assert!(workers.take().unwrap().is_none());
     }
 

@@ -33,7 +33,7 @@ Commands are applied at a sync point placed before the first system ordered afte
 - Scoped parallel loops with grain size, ordered reductions, and `JobGraph` for jobs with dependencies. Nothing allocates while they run.
 - Each worker queues at most 64 jobs. When its queue is full, a job runs at once on the thread that made it.
 - A waiting worker runs other jobs. Idle workers spin briefly, then sleep.
-- A panic in a job reaches the caller after the other jobs end.
+- A panic in a job reaches the caller after the other jobs end. In the long-lived `Workers` of `thrust-core` it is the answer of that job as an error, and the thread goes on. Release builds of the engine abort on a panic instead.
 - Blocking file access uses separate I/O threads.
 
 ## Determinism
