@@ -1,3 +1,4 @@
+use crate::OUT_OF_MEMORY;
 use crate::commands::Commands;
 use crate::context::Context;
 use crate::device::{FRAMES, Gpu};
@@ -44,18 +45,33 @@ impl StreamPool {
         memory: &mut Memory,
         needs: vk::MemoryRequirements,
     ) -> Result<Option<(StreamSlice, Slice)>> {
+        let flags = vk::MemoryPropertyFlags::DEVICE_LOCAL;
+        self.take_with(needs, |whole| memory.allocate(context, whole, flags, false, true))
+    }
+
+    fn take_with(
+        &mut self,
+        needs: vk::MemoryRequirements,
+        mut allocate: impl FnMut(vk::MemoryRequirements) -> Result<Slice>,
+    ) -> Result<Option<(StreamSlice, Slice)>> {
+        let mut full = false;
         for index in 0..self.limit {
-            if self.chunks[index].is_none() {
+            if self.chunks[index].is_none() && !full {
                 let whole = vk::MemoryRequirements {
                     size: CHUNK_BYTES,
                     ..needs
                 };
-                let flags = vk::MemoryPropertyFlags::DEVICE_LOCAL;
-                self.chunks[index] = Some(Chunk {
-                    slice: memory.allocate(context, whole, flags, false, true)?,
-                    memory_type_bits: needs.memory_type_bits,
-                    ranges: Ranges::new(CHUNK_BYTES),
-                });
+                match allocate(whole) {
+                    Ok(slice) => {
+                        self.chunks[index] = Some(Chunk {
+                            slice,
+                            memory_type_bits: needs.memory_type_bits,
+                            ranges: Ranges::new(CHUNK_BYTES),
+                        });
+                    }
+                    Err(error) if error.code == OUT_OF_MEMORY => full = true,
+                    Err(error) => return Err(error),
+                }
             }
             if let Some(chunk) = &mut self.chunks[index]
                 && chunk.memory_type_bits == needs.memory_type_bits
@@ -283,5 +299,59 @@ impl Commands<'_> {
         }
         self.full_barrier();
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::failed;
+
+    fn pool(chunks: usize) -> StreamPool {
+        StreamPool {
+            chunks: (0..chunks).map(|_| None).collect(),
+            limit: chunks,
+            ..StreamPool::default()
+        }
+    }
+
+    fn needs(size: u64) -> vk::MemoryRequirements {
+        vk::MemoryRequirements {
+            size,
+            alignment: 256,
+            memory_type_bits: 1,
+        }
+    }
+
+    fn slice() -> Slice {
+        Slice {
+            memory: vk::DeviceMemory::null(),
+            offset: 0,
+            mapped: std::ptr::null_mut(),
+        }
+    }
+
+    #[test]
+    fn a_full_graphics_card_means_no_room_and_older_chunks_still_serve() {
+        let mut pool = pool(3);
+        let mut tries = 0;
+        let mut refuse = |_| {
+            tries += 1;
+            Err(failed("allocate memory")(vk::Result::ERROR_OUT_OF_DEVICE_MEMORY))
+        };
+        assert!(pool.take_with(needs(1 << 20), &mut refuse).unwrap().is_none());
+        assert_eq!(tries, 1);
+        assert!(pool.take_with(needs(1 << 20), |_| Ok(slice())).unwrap().is_some());
+        pool.chunks.swap(0, 2);
+        let refuse = |_| Err(failed("allocate memory")(vk::Result::ERROR_OUT_OF_DEVICE_MEMORY));
+        let (streamed, _) = pool.take_with(needs(1 << 20), refuse).unwrap().unwrap();
+        assert_eq!(streamed.chunk, 2);
+    }
+
+    #[test]
+    fn other_failures_are_still_errors() {
+        let lost = |_| Err(failed("allocate memory")(vk::Result::ERROR_DEVICE_LOST));
+        let error = pool(1).take_with(needs(1 << 20), lost).err().unwrap();
+        assert_eq!(error.code, "gpu.device_lost");
     }
 }

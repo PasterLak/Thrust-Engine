@@ -72,12 +72,14 @@ pub use upscaler::{UpscalerInputs, UpscalerQuality, UpscalerVendor};
 use ash::vk;
 use thrust_core::Error;
 
+pub(crate) const OUT_OF_MEMORY: &str = "gpu.out_of_memory";
+
 pub(crate) fn failed(context: &'static str) -> impl FnOnce(vk::Result) -> Error {
     move |result| {
-        let code = if result == vk::Result::ERROR_DEVICE_LOST {
-            "gpu.device_lost"
-        } else {
-            "gpu.vulkan"
+        let code = match result {
+            vk::Result::ERROR_DEVICE_LOST => "gpu.device_lost",
+            vk::Result::ERROR_OUT_OF_DEVICE_MEMORY => OUT_OF_MEMORY,
+            _ => "gpu.vulkan",
         };
         Error::new(code, format!("{context}: {result:?}"))
     }
