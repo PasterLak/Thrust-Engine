@@ -47,7 +47,8 @@ pub struct Session<D: Drawing = Gpu> {
 
 impl Session<Gpu> {
     pub(crate) fn new(mut headset: Headset, config: GpuConfig) -> Result<Self> {
-        let (gpu, binding) = hosted(&mut headset, config)?;
+        let gpu = headset.make_gpu(config)?;
+        let binding = binding(&gpu);
         Self::open(headset, gpu, &binding)
     }
 
@@ -57,24 +58,20 @@ impl Session<Gpu> {
 }
 
 impl Session<Apart> {
-    pub(crate) fn apart(mut headset: Headset, config: GpuConfig) -> Result<(Self, Gpu)> {
-        let (gpu, binding) = hosted(&mut headset, config)?;
-        Ok((Self::open(headset, Apart, &binding)?, gpu))
+    pub(crate) fn apart(headset: Headset, gpu: &Gpu) -> Result<Self> {
+        Self::open(headset, Apart, &binding(gpu))
     }
 }
 
-fn hosted(headset: &mut Headset, config: GpuConfig) -> Result<(Gpu, xr::vulkan::SessionCreateInfo)> {
-    headset.check_vulkan()?;
-    let gpu = Gpu::hosted(config, headset)?;
+fn binding(gpu: &Gpu) -> xr::vulkan::SessionCreateInfo {
     let native = gpu.native();
-    let binding = xr::vulkan::SessionCreateInfo {
+    xr::vulkan::SessionCreateInfo {
         instance: native.instance,
         physical_device: native.physical,
         device: native.device,
         queue_family_index: native.family,
         queue_index: 0,
-    };
-    Ok((gpu, binding))
+    }
 }
 
 impl<D: Drawing> Session<D> {

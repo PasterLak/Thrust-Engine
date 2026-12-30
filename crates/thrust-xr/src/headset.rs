@@ -100,8 +100,13 @@ impl Headset {
         Session::new(self, config)
     }
 
-    pub fn start_apart(self, config: GpuConfig) -> Result<(Session<Apart>, Gpu)> {
-        Session::apart(self, config)
+    pub fn make_gpu(&mut self, config: GpuConfig) -> Result<Gpu> {
+        self.check_vulkan()?;
+        Gpu::hosted(config, self)
+    }
+
+    pub fn start_apart(self, gpu: &Gpu) -> Result<Session<Apart>> {
+        Session::apart(self, gpu)
     }
 
     pub(crate) fn check_vulkan(&self) -> Result<()> {
