@@ -12,6 +12,7 @@ pub(crate) struct Need {
     seen: u32,
     loading: bool,
     refused_until: u32,
+    unreadable: bool,
 }
 
 impl Need {
@@ -30,6 +31,7 @@ impl Need {
             seen: 0,
             loading: false,
             refused_until: 0,
+            unreadable: false,
         }
     }
 
@@ -113,7 +115,10 @@ impl Residency {
     }
 
     fn lacking(&self, need: &Need) -> bool {
-        !need.loading && need.resident > need.target(self.bias) && need.refused_until <= self.frame
+        !need.loading
+            && !need.unreadable
+            && need.resident > need.target(self.bias)
+            && need.refused_until <= self.frame
     }
 
     pub fn satisfied(&self) -> bool {
@@ -148,6 +153,11 @@ impl Residency {
     pub fn refuse(&mut self, index: usize) {
         self.needs[index].loading = false;
         self.needs[index].refused_until = self.frame + REFUSED_FRAMES;
+    }
+
+    pub fn give_up(&mut self, index: usize) {
+        self.needs[index].loading = false;
+        self.needs[index].unreadable = true;
     }
 
     pub fn victim(&self, asking: usize) -> Option<usize> {
@@ -193,6 +203,23 @@ mod tests {
         }
         residency.advance();
         assert_eq!(residency.next_request(), Some((3, 512)));
+    }
+
+    #[test]
+    fn an_unreadable_texture_is_asked_for_once_and_keeps_its_tail() {
+        let mut residency = residency(2, 100_000);
+        residency.observe(0, Some(0));
+        residency.advance();
+        assert_eq!(residency.next_request(), Some((0, 1024)));
+        residency.give_up(0);
+        for _ in 0..REFUSED_FRAMES * 2 {
+            residency.observe(0, Some(0));
+            residency.advance();
+            assert_eq!(residency.next_request(), None);
+            assert!(residency.satisfied());
+        }
+        residency.observe(1, Some(0));
+        assert_eq!(residency.next_request(), Some((1, 1024)));
     }
 
     #[test]

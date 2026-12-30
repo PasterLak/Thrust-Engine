@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use thrust_asset::{AssetStore, PAGE_BYTES, PageLayout, PagedTexture, TextureJob, TextureKind, open_pages};
 use thrust_core::bytemuck::{self, Pod, Zeroable};
-use thrust_core::{Result, Workers, parallel};
+use thrust_core::{Error, Result, Workers, caught, parallel};
 use thrust_gpu::{
     BufferId, BufferKind, Commands, Gpu, ImageDesc, ImageId, PageBind, PageCopy, PageMemory, PagedImage,
 };
@@ -27,7 +27,7 @@ const MOST_LEVELS: usize = 8;
 const WORKERS: usize = 3;
 
 type Asked = (Arc<PagedTexture>, u32, u32);
-type Read = Result<(u32, Vec<u8>)>;
+type Read = (u32, Result<Vec<u8>>);
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -56,12 +56,20 @@ struct Sheet {
     first: u32,
     head: Head,
     stale: bool,
+    reported: bool,
 }
 
 #[derive(Clone, Copy, Default)]
 struct Mark {
     seen: u32,
     waiting: bool,
+    unreadable: bool,
+}
+
+impl Mark {
+    fn may_ask(self) -> bool {
+        !self.waiting && !self.unreadable
+    }
 }
 
 struct Cooling {
@@ -158,6 +166,7 @@ impl Pages {
                 first,
                 head,
                 stale: false,
+                reported: false,
             });
             first += layout.count();
         }
@@ -208,7 +217,9 @@ impl Pages {
             quiet: 0,
             waiting: 0,
             workers: Workers::new("render.pages", WORKERS, MOST_WAITING, || {
-                |(texture, page, entry): Asked| texture.read(page).map(|bytes| (entry, bytes))
+                |(texture, page, entry): Asked| {
+                    (entry, caught("render.pages", || texture.read(page)).flatten())
+                }
             })?,
             ready: Vec::with_capacity(MOST_WAITING),
         })
@@ -249,7 +260,7 @@ impl Pages {
                 break;
             }
             mark.seen = self.frame;
-            if !mark.waiting && self.entries[entry as usize] == NOTHING && count < missing.len() {
+            if mark.may_ask() && self.entries[entry as usize] == NOTHING && count < missing.len() {
                 missing[count] = entry;
                 count += 1;
             }
@@ -270,6 +281,17 @@ impl Pages {
         Ok(())
     }
 
+    fn give_up(&mut self, entry: u32, error: &Error) {
+        let mark = &mut self.marks[entry as usize];
+        mark.waiting = false;
+        mark.unreadable = true;
+        self.waiting -= 1;
+        let index = self.sheet(entry);
+        if !std::mem::replace(&mut self.sheets[index].reported, true) {
+            eprintln!("[streaming] a page stays blurred: {error}");
+        }
+    }
+
     fn age(&self, entry: u32) -> u32 {
         self.frame.wrapping_sub(self.marks[entry as usize].seen)
     }
@@ -287,8 +309,11 @@ impl Pages {
                 }
             }
         }
-        while let Some(loaded) = self.workers.take()? {
-            self.ready.push(loaded?);
+        while let Some((entry, loaded)) = self.workers.take()? {
+            match loaded {
+                Ok(bytes) => self.ready.push((entry, bytes)),
+                Err(error) => self.give_up(entry, &error),
+            }
         }
         self.binds.clear();
         self.copies.clear();

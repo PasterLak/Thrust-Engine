@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use thrust_asset::{AssetStore, Texture, TextureJob, TextureKind, load_texture, load_textures};
 use thrust_core::bytemuck::{self, Zeroable};
-use thrust_core::{Error, Result, Slots, Workers};
+use thrust_core::{Error, Result, Slots, Workers, caught};
 use thrust_gpu::{BufferId, BufferKind, Commands, Format, Gpu, ImageDesc, ImageId, ImageUpload, Uploader};
 
 const TAIL_SIDE: u32 = 128;
@@ -42,7 +42,7 @@ pub(crate) struct TextureStreamer {
     staging: [BufferId; 2],
     staging_bytes: u64,
     uploads: Vec<ImageUpload>,
-    workers: Workers<Request, Result<Loaded>>,
+    workers: Workers<Request, (usize, Result<Texture>)>,
     waiting: VecDeque<Loaded>,
     pending: usize,
     releasing: u32,
@@ -131,7 +131,10 @@ impl TextureStreamer {
         let jobs = Arc::new(jobs);
         let workers = Workers::new("render.stream", WORKERS, MAX_PENDING, || {
             let (jobs, store) = (jobs.clone(), store.clone());
-            move |(index, side): Request| Ok((index, load_texture(&jobs[index], &store, side)?))
+            move |(index, side): Request| {
+                let load = || load_texture(&jobs[index], &store, side);
+                (index, caught("render.stream", load).flatten())
+            }
         })?;
         let pages = (!paged.is_empty()).then(|| Pages::new(gpu, store, &paged, page_megabytes));
         Ok(Self {
@@ -305,8 +308,11 @@ impl TextureStreamer {
     }
 
     fn receive(&mut self, gpu: &mut Gpu, slot: usize) -> Result<()> {
-        while let Some(loaded) = self.workers.take()? {
-            self.waiting.push_back(loaded?);
+        while let Some((index, loaded)) = self.workers.take()? {
+            match loaded {
+                Ok(texture) => self.waiting.push_back((index, texture)),
+                Err(error) => self.give_up(index, &error),
+            }
         }
         self.uploads.clear();
         self.releasing = self.releasing.saturating_sub(1);
@@ -316,10 +322,10 @@ impl TextureStreamer {
             let bytes = texture.data.len() as u64;
             if used + bytes > self.staging_bytes {
                 if used == 0 {
-                    return Err(Error::new(
-                        "render.stream",
-                        "a texture exceeds the staging buffer",
-                    ));
+                    self.waiting.pop_front();
+                    let error = Error::new("render.stream", "a texture exceeds the staging buffer");
+                    self.give_up(index, &error);
+                    continue;
                 }
                 break;
             }
@@ -352,6 +358,12 @@ impl TextureStreamer {
             self.changed = true;
         }
         Ok(())
+    }
+
+    fn give_up(&mut self, index: usize, error: &Error) {
+        eprintln!("[streaming] {} stays blurred: {error}", self.known[index].path);
+        self.pending -= 1;
+        self.residency.give_up(index);
     }
 
     fn request(&mut self) -> Result<()> {
