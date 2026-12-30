@@ -52,7 +52,7 @@ vec3 scattered(vec3 position, vec3 normal, vec3 view, float depth, float facing,
 }
 
 vec4 shadeSurface(vec2 surfaceUv, vec3 worldPosition, vec3 worldNormal, vec2 origin) {
-    if (STUDIO && CUTOUT && (surface.flags & SHELL) != 0u && frontFacing) discard;
+    if (CUTOUT && (surface.flags & SHELL) != 0u && frontFacing) discard;
     vec2 uv = surfaceUv * surface.uvScale;
     if ((surface.flags & (BLENDED | TERRAIN)) != 0u) uv = worldPosition.zx * surface.uvScale + fract(frame.anchor.zx * surface.uvScale);
     vec4 base = albedoTexel(uv);

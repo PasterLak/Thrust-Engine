@@ -330,7 +330,8 @@ impl<B: Backend> Materials<B> {
                 water: material.flags.contains(MaterialFlags::SEA),
                 veil: has(MaterialFlags::VEIL) || has(MaterialFlags::PORTAL),
                 skinned: false,
-                cutout: material.cutout && textures[0].is_some() || has(MaterialFlags::SHELL),
+                cutout: material.cutout && textures[0].is_some()
+                    || material.flags.contains(MaterialFlags::SHELL),
                 bumpy: textures[2].is_some(),
                 glass,
                 layered: !glass && data.layers != [0.0; 3],
