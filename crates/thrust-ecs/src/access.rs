@@ -50,6 +50,7 @@ pub struct SystemAccess {
     pub(crate) resource_writes: IdSet,
     pub(crate) exclusive: bool,
     pub(crate) commands: bool,
+    pub(crate) streams: u64,
 }
 
 impl SystemAccess {

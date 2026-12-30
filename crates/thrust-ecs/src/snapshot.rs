@@ -225,6 +225,7 @@ impl World {
         for _ in 0..take_u32(input)? {
             self.read_sparse(&types, input)?;
         }
+        self.check_families()?;
         for codec in &codecs.resources {
             (codec.remove)(self);
         }

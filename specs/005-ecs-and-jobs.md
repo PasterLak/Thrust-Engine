@@ -25,7 +25,7 @@ Parameters: `Query`, `Res`, `ResMut`, `Commands`, `Local`, `RandomStream`, `&Job
 
 The schedule is built once from access sets and explicit ordering. Two systems that conflict without a declared order are an error at build time, not a silent choice. The valid schedules are those whose result is the same under any thread timing (`research.md`, Core ECS). Queries that `With` and `Without` make disjoint do not conflict.
 
-Commands are applied at a sync point placed before the first system ordered after them, and at the end of the run, in schedule order. `Commands::spawn` returns a `NewEntity`, valid only for commands of the same system run, because handing out real ids in parallel would depend on thread timing. Commands for a dead entity are skipped. If a system fails, the rest of the run finishes and the first error in schedule order is returned.
+Commands are applied at a sync point placed before the first system ordered after them, and at the end of the run, in schedule order. `Commands::spawn` returns a `NewEntity`, valid only for commands of the same system run, because handing out real ids in parallel would depend on thread timing. Commands for a dead entity are skipped. If a system fails, the rest of the run finishes and the first error in schedule order is returned. A system that could not start, as without its resource, sees all changes since its last real run when it does.
 
 ## Jobs
 - One worker per logical processor by default, `JobsConfig::workers` changes it. The calling thread is one of them. Work stealing. Rapier with the feature `cores`, streaming, baking and `thrust_core::parallel` still have threads of their own, M2.3 moves the last one here. Workers and the thread that makes `Jobs` register with the deque at the start, so the first steal in a later frame does not allocate. Other guests do it at their first steal.
@@ -37,7 +37,7 @@ Commands are applied at a sync point placed before the first system ordered afte
 - Blocking file access uses separate I/O threads.
 
 ## Determinism
-- Fixed-step simulation with seeded random streams per system. Each run starts a stream from `WorldLimits::seed`, the system name and the number of schedule runs of the world, so a restored world repeats the same numbers.
+- Fixed-step simulation with seeded random streams per system. Each run starts a stream from `WorldLimits::seed`, the system name and the number of schedule runs of the world, so a restored world repeats the same numbers. Several streams of one system differ.
 - Iteration order does not depend on thread timing.
 - Parallel reductions combine in a fixed order.
 - Two levels. `local`: same binary, same machine type, always on. `portable`: same result on every supported platform, required for lockstep and rollback between different systems. It is planned and not built: today such games need the same program on the same system.
@@ -47,7 +47,7 @@ Commands are applied at a sync point placed before the first system ordered afte
 Components get type data for snapshots, agent queries and hot reload checks with the macro `reflect!` in `thrust-reflect`. It has no cost when unused.
 
 ## Snapshots
-`World::save` and `World::load` take `Codecs`, one encoder and decoder per type. They keep entity ids, the free list and row order, so a restored world continues exactly like the original. `World::state_hash` does not depend on storage order. A damaged snapshot is an error and leaves the world empty.
+`World::save` and `World::load` take `Codecs`, one encoder and decoder per type. They keep entity ids, the free list and row order, so a restored world continues exactly like the original. `World::state_hash` does not depend on storage order. A damaged snapshot, also one whose families form a loop, is an error and leaves the world empty.
 
 A snapshot names every type once, together with the text of its layout. `Registry` takes that text from `Reflect::kind`. When a type has changed since, its old values are read by the old layout and fitted with `Reflect::adapt`, as in a hot reload: fields may be added, removed, reordered or change their number type, and a new field starts at zero. Types registered by hand have an empty layout unless `component_with` or `resource_with` gives one, and a mismatch is `ecs.changed_type`. A type that was renamed or no longer exists is `ecs.unknown_type`. After loading, everything counts as changed.
 

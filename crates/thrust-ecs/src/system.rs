@@ -68,9 +68,10 @@ unsafe impl<Marker, F: SystemFunction<Marker>> System for ParamSystem<Marker, F>
             world: unsafe { &*world },
             jobs,
             tick,
-            last_run: std::mem::replace(&mut self.last_run, tick),
+            last_run: self.last_run,
         };
         let param = unsafe { F::Param::fetch(state, context) }?;
+        self.last_run = tick;
         self.function.call(param).outcome()
     }
 

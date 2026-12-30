@@ -227,3 +227,33 @@ fn systems_see_changes_since_their_last_run() {
     }
     assert_eq!(world.resource::<Seen>().unwrap().0, [5, 0, 5, 0]);
 }
+
+#[test]
+fn two_random_streams_of_one_system_differ() {
+    let mut world = World::default();
+    let mut builder = ScheduleBuilder::new();
+    builder.add(|mut one: RandomStream, mut other: RandomStream| {
+        assert_ne!([(); 4].map(|()| one.unit()), [(); 4].map(|()| other.unit()));
+    });
+    let mut schedule = builder.build(&mut world).unwrap();
+    schedule.run(&mut world, &pool(1)).unwrap();
+}
+
+#[test]
+fn a_system_that_could_not_start_sees_the_changes_later() {
+    let mut world = World::default();
+    world.spawn_batch((0..5).map(Age)).unwrap();
+    let mut builder = ScheduleBuilder::new();
+    builder.add(|ages: Query<&Age, Changed<Age>>, mut total: ResMut<Total>| {
+        total.0 += ages.iter().count() as f32;
+    });
+    let mut schedule = builder.build(&mut world).unwrap();
+    let jobs = pool(1);
+    let error = schedule.run(&mut world, &jobs).unwrap_err();
+    assert_eq!(error.code, "ecs.missing_resource");
+    world.insert_resource(Total(0.0));
+    for _ in 0..2 {
+        schedule.run(&mut world, &jobs).unwrap();
+    }
+    assert_eq!(world.resource::<Total>().unwrap().0, 5.0);
+}

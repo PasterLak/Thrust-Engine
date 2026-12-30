@@ -216,7 +216,15 @@ unsafe impl SystemParam for RandomStream<'_> {
     type State = (u64, Random);
     type Item<'w> = RandomStream<'w>;
 
-    fn init(_: &mut World, _: &mut SystemAccess, seed: u64) -> Result<(u64, Random)> {
+    fn init(_: &mut World, access: &mut SystemAccess, seed: u64) -> Result<(u64, Random)> {
+        let seed = match access.streams {
+            0 => seed,
+            stream => {
+                let hash = Fnv::default().write(&seed.to_le_bytes());
+                hash.write(&stream.to_le_bytes()).finish()
+            }
+        };
+        access.streams += 1;
         Ok((seed, Random::new(seed)))
     }
 
