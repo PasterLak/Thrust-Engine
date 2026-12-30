@@ -299,6 +299,7 @@ pub fn carve(mut mesh: Mesh) -> Result<Vec<u8>> {
     if mesh.indices.is_empty() {
         return Err(Error::new("asset.carving", "the mesh has no triangles"));
     }
+    mesh.check()?;
     snap(&mut mesh);
     let welded = weld(&mesh);
     let sides = sides(&mesh);

@@ -31,6 +31,9 @@ pub(crate) fn compact_from(mesh: &Mesh, indices: &[u32]) -> (Mesh, Vec<u32>) {
 }
 
 pub fn simplify_surface(mesh: &Mesh, error: f32) -> Mesh {
+    if mesh.check().is_err() {
+        return mesh.clone();
+    }
     reduce(mesh, 0, error, meshopt::SimplifyOptions::LockBorder)
 }
 

@@ -60,6 +60,7 @@ fn pack_words(corners: &[u16], triangles: &[u8], words: &mut Vec<u32>) {
 }
 
 pub fn build_clusters(mesh: &Mesh) -> Option<Clusters> {
+    mesh.check().ok()?;
     let bytes = bytemuck::cast_slice(&mesh.vertices);
     let positions = meshopt::VertexDataAdapter::new(bytes, size_of::<Vertex>(), 0).ok()?;
     let mut result = Clusters {
@@ -74,7 +75,10 @@ pub fn build_clusters(mesh: &Mesh) -> Option<Clusters> {
 
 pub fn add_coarse(mesh: &Mesh, clusters: &mut Clusters, paint: Option<Paint>) {
     let bytes = bytemuck::cast_slice(&mesh.vertices);
-    if mesh.triangle_count() < WORTH_REDUCING || clusters.coarse != clusters.clusters.len() {
+    if mesh.triangle_count() < WORTH_REDUCING
+        || clusters.coarse != clusters.clusters.len()
+        || mesh.check().is_err()
+    {
         return;
     }
     let Ok(positions) = meshopt::VertexDataAdapter::new(bytes, size_of::<Vertex>(), 0) else {

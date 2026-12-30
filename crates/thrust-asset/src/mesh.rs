@@ -1,4 +1,5 @@
 use bytemuck::{Pod, Zeroable};
+use thrust_core::{Error, Result};
 
 #[derive(Clone, Copy, Default, Pod, Zeroable, Debug, PartialEq)]
 #[repr(C)]
@@ -17,6 +18,21 @@ pub struct Mesh {
 impl Mesh {
     pub fn triangle_count(&self) -> usize {
         self.indices.len() / 3
+    }
+
+    pub fn check(&self) -> Result<()> {
+        let (vertices, indices) = (self.vertices.len(), self.indices.len());
+        if !indices.is_multiple_of(3) {
+            let text = format!("{indices} indices do not make whole triangles");
+            return Err(Error::new("asset.mesh", text));
+        }
+        match self.indices.iter().find(|index| **index as usize >= vertices) {
+            Some(index) => {
+                let text = format!("index {index} is beyond the {vertices} vertices");
+                Err(Error::new("asset.mesh", text))
+            }
+            None => Ok(()),
+        }
     }
 
     pub fn append(&mut self, other: &Mesh) {

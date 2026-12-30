@@ -19,6 +19,7 @@ mod rig;
 mod shatter;
 mod simplify;
 mod splats;
+mod stamp;
 mod store;
 mod strands;
 mod texture;

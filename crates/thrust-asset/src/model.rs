@@ -149,10 +149,19 @@ pub(crate) fn read_primitive(
     let reader = primitive.reader(|buffer| buffers.get(buffer.index()).map(Vec::as_slice));
     let positions = reader.read_positions().ok_or_else(|| missing("positions"))?;
     let normals = reader.read_normals().ok_or_else(|| missing("normals"))?;
+    let count = positions.len();
+    if normals.len() != count {
+        let text = format!("{count} positions have {} normals", normals.len());
+        return Err(Error::new("asset.gltf", text));
+    }
     let uvs: Vec<[f32; 2]> = match reader.read_tex_coords(0) {
         Some(coordinates) => coordinates.into_f32().collect(),
         None => positions.clone().map(|[x, y, z]| [x + z, y]).collect(),
     };
+    if uvs.len() != count {
+        let text = format!("{count} positions have {} texture coordinates", uvs.len());
+        return Err(Error::new("asset.gltf", text));
+    }
     let mut indices: Vec<u32> = reader
         .read_indices()
         .ok_or_else(|| missing("indices"))?
@@ -185,7 +194,9 @@ pub(crate) fn read_primitive(
             uv: map_texture(uv, mapped),
         })
         .collect();
-    Ok(Mesh { vertices, indices })
+    let mesh = Mesh { vertices, indices };
+    mesh.check()?;
+    Ok(mesh)
 }
 
 fn map_texture(uv: [f32; 2], (offset, rotation, scale): ([f32; 2], f32, [f32; 2])) -> [f32; 2] {
@@ -383,5 +394,71 @@ mod tests {
             (3, &mesh.vertices)
         );
         assert!(decode(&bytes[..bytes.len() - 4], "").is_none());
+    }
+
+    fn triangle(name: &str, [positions, normals]: [usize; 2], indices: &[u32]) -> Result<Model> {
+        let root = std::env::temp_dir().join(format!("thrust-{name}-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let mut bytes = vec![0; (positions + normals) * 12];
+        bytes.extend_from_slice(bytemuck::cast_slice(indices));
+        fs::write(root.join("a.bin"), &bytes).unwrap();
+        let (first, second) = (positions * 12, normals * 12);
+        let (third, whole, count) = (indices.len() * 4, bytes.len(), indices.len());
+        let text = format!(
+            r#"{{"asset":{{"version":"2.0"}},"buffers":[{{"uri":"a.bin","byteLength":{whole}}}],
+            "bufferViews":[{{"buffer":0,"byteLength":{first}}},
+            {{"buffer":0,"byteOffset":{first},"byteLength":{second}}},
+            {{"buffer":0,"byteOffset":{},"byteLength":{third}}}],
+            "accessors":[{{"bufferView":0,"componentType":5126,"count":{positions},"type":"VEC3",
+            "min":[0,0,0],"max":[0,0,0]}},
+            {{"bufferView":1,"componentType":5126,"count":{normals},"type":"VEC3"}},
+            {{"bufferView":2,"componentType":5125,"count":{count},"type":"SCALAR"}}],
+            "meshes":[{{"primitives":[{{"attributes":{{"POSITION":0,"NORMAL":1}},"indices":2}}]}}],
+            "nodes":[{{"mesh":0}}]}}"#,
+            first + second
+        );
+        fs::write(root.join("a.gltf"), text).unwrap();
+        let store = AssetStore::folder(&root, &root.join("cache"));
+        let model = load_model(&store, "a.gltf", Detail::Simplified(0.5));
+        fs::remove_dir_all(&root).unwrap();
+        model
+    }
+
+    #[test]
+    fn a_broken_primitive_is_an_error_that_says_what_is_wrong() {
+        assert!(triangle("sound", [3, 3], &[0, 1, 2]).is_ok());
+        for (name, counts, indices, text) in [
+            (
+                "beyond",
+                [3, 3],
+                &[0, 1, 3][..],
+                "index 3 is beyond the 3 vertices",
+            ),
+            (
+                "part",
+                [3, 3],
+                &[0, 1, 2, 0],
+                "4 indices do not make whole triangles",
+            ),
+            ("few", [3, 2], &[0, 1, 2], "3 positions have 2 normals"),
+        ] {
+            let error = triangle(name, counts, indices).err().unwrap();
+            assert_eq!(error.message, text);
+        }
+    }
+
+    #[test]
+    fn broken_meshes_never_reach_native_code() {
+        let mesh = Mesh {
+            vertices: vec![Vertex::default(); 3],
+            indices: (0..600).collect(),
+        };
+        assert_eq!(crate::simplify_surface(&mesh, 0.1).indices, mesh.indices);
+        assert!(crate::build_clusters(&mesh).is_none());
+        let mut clusters = crate::Clusters::default();
+        crate::add_coarse(&mesh, &mut clusters, None);
+        assert!(clusters.clusters.is_empty());
+        #[cfg(not(target_family = "wasm"))]
+        assert_eq!(crate::carve(mesh).unwrap_err().code, "asset.mesh");
     }
 }

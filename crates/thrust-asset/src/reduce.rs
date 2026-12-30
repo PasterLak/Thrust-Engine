@@ -129,7 +129,7 @@ fn simpler(mesh: &Mesh, error: f32) -> (Mesh, Vec<u32>) {
     let Ok(positions) = meshopt::VertexDataAdapter::new(bytes, size_of::<Vertex>(), 0) else {
         return every();
     };
-    if error <= 0.0 || mesh.indices.is_empty() {
+    if error <= 0.0 || mesh.indices.is_empty() || mesh.check().is_err() {
         return every();
     }
     let normals: Vec<f32> = mesh

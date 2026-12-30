@@ -1,3 +1,4 @@
+use crate::stamp::stamp;
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
@@ -324,19 +325,6 @@ pub(crate) fn key(source: &str, settings: &str) -> u64 {
         .write(&[0])
         .write(settings.as_bytes())
         .finish()
-}
-
-fn stamp(key: u64, file: &Path) -> Result<u64> {
-    let metadata = fs::metadata(file).map_err(Error::wrap("asset.missing", file.display()))?;
-    let modified = metadata
-        .modified()
-        .ok()
-        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok());
-    let modified = modified.map_or(0, |time| time.as_nanos());
-    let hash = Fnv::default()
-        .write(&key.to_le_bytes())
-        .write(&metadata.len().to_le_bytes());
-    Ok(hash.write(&modified.to_le_bytes()).finish())
 }
 
 fn write_atomically(target: &Path, bytes: &[u8]) -> Result<()> {
