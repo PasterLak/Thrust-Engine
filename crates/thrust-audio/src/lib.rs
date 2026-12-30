@@ -1,6 +1,8 @@
 mod clip;
 #[cfg(feature = "music")]
 mod decode;
+#[cfg(not(target_family = "wasm"))]
+mod keeper;
 #[cfg(feature = "music")]
 mod music;
 #[cfg_attr(target_family = "wasm", path = "output_web.rs")]

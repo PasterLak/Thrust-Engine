@@ -63,6 +63,7 @@ About 0.4 ms per voice and second, so 48 voices take 2 % of one core.
 ## Limits
 - One listener. The echo is that of the listener's room, not of the source's.
 - Head and ears are average ones. Distance below one metre changes only the level.
+- An `Output` that loses its device drops it, and reopens on the default device after at most a second with the same `Source`; it tries again each second while there is none. `Output::is_lost` tells the state. A thread that sleeps otherwise does this, so the callback takes no lock and allocates nothing. While lost, the source stands still.
 - An output whose rate is not 48 kHz keeps the right decay and pitch, only the echo's colour changes.
 
 ## Acceptance

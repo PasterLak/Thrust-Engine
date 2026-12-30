@@ -143,6 +143,10 @@ impl Output {
         self.wake.as_ref().unchecked_ref()
     }
 
+    pub fn is_lost(&self) -> bool {
+        self.player.context.state() == AudioContextState::Closed
+    }
+
     pub fn set_playing(&self, playing: bool) -> Result<()> {
         self.player.wanted.set(playing);
         if playing {
