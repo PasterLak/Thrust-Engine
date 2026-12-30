@@ -123,7 +123,7 @@ With OpenGL ES, `GL_EXT_multisampled_render_to_texture` replaces the multisample
 - `cargo tree -p thrust-gl -e normal` contains neither `ash` nor `thrust-gpu` nor `thrust-shader`.
 - `village` renders without a window with both contexts (`--es`, `--phone`, `--etc2`, `--plain`) and reports no OpenGL errors.
 - `compare` finds a mean difference below 28 of 255 to `thrust-render`, over tiles of 16 pixels. Measured: 18 to 22.
-- Every shader variant passes `glslangValidator` for both languages.
+- Every shader variant passes `glslangValidator` for both languages. It is looked for in `VULKAN_SDK` and `PATH`. Without it the test is skipped, but with `CI` set it fails, except on Windows.
 - `Painter`: unit tests for letters and ellipsis, `picture` returns the drawn colours without a window.
 - `effects`: turning off each effect changes the picture, and 300 frames with all of them allocate nothing.
 - `lighting`: each lighting effect changes the picture, compiled in but off changes no pixel, and 200 frames with all of them allocate nothing. `--measure` times each of them.

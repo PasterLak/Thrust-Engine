@@ -6,17 +6,44 @@ fn looks_without_normal_maps_lie_close() {
     let places = looks.iter().map(|index| index % 4 + index / 8 * 4);
     assert!(places.eq(0..looks.len()));
 }
-use std::path::{Path, PathBuf};
+use std::ffi::OsString;
+use std::path::PathBuf;
 use std::process::Command;
 
 const CHECKERS: usize = 6;
 
+fn found(sdk: Option<OsString>, path: Option<OsString>) -> Option<PathBuf> {
+    let sdk = sdk.map(PathBuf::from);
+    let sdk = sdk.iter().flat_map(|sdk| [sdk.join("Bin"), sdk.join("bin")]);
+    let path = path.iter().flat_map(std::env::split_paths);
+    let name = format!("glslangValidator{}", std::env::consts::EXE_SUFFIX);
+    sdk.chain(path)
+        .map(|folder| folder.join(&name))
+        .find(|file| file.is_file())
+}
+
 fn validator() -> Option<PathBuf> {
-    let sdk = std::env::var_os("VULKAN_SDK")?;
-    ["Bin/glslangValidator.exe", "bin/glslangValidator"]
-        .map(|name| Path::new(&sdk).join(name))
-        .into_iter()
-        .find(|path| path.is_file())
+    let found = found(std::env::var_os("VULKAN_SDK"), std::env::var_os("PATH"));
+    let needed = std::env::var_os("CI").is_some() && !cfg!(windows);
+    assert!(found.is_some() || !needed, "the checks need glslangValidator");
+    found
+}
+
+#[test]
+fn the_validator_is_found_in_the_sdk_and_in_the_path() {
+    let folder = std::env::temp_dir().join(format!("thrust-gl-find-{}", std::process::id()));
+    let (sdk, other) = (folder.join("sdk"), folder.join("other"));
+    let name = format!("glslangValidator{}", std::env::consts::EXE_SUFFIX);
+    for place in [&sdk.join("bin"), &other] {
+        std::fs::create_dir_all(place).expect("folder");
+        std::fs::write(place.join(&name), "").expect("file");
+    }
+    let path = std::env::join_paths([folder.join("nothing"), other.clone()]).ok();
+    let both = found(Some(sdk.clone().into()), path.clone()).expect("found");
+    assert!(both.starts_with(&sdk));
+    assert_eq!(found(None, path), Some(other.join(&name)));
+    assert_eq!(found(Some(folder.clone().into()), None), None);
+    std::fs::remove_dir_all(&folder).expect("clean");
 }
 
 #[test]
