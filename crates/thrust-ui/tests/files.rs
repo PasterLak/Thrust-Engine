@@ -30,6 +30,7 @@ fn whole() -> Tree {
         Kind::Window([40.0, 60.0], 300.0),
         Kind::Sideways(80.0, 900.0),
         Kind::Shade,
+        Kind::Rows(90.0),
         Kind::Scroll(120.0),
         Kind::Rest,
         Kind::Fold("More".into()),

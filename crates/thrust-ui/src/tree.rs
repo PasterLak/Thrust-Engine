@@ -28,6 +28,7 @@ pub enum Kind {
     #[default]
     Column,
     Row,
+    Rows(f32),
     Grid(usize),
     Tiles(f32),
     Aligned(f32, Align),

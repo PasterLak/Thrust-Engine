@@ -77,6 +77,12 @@ impl Tree {
                 let (cells, parts, count) = self.cells(id);
                 ui.columns(&parts[..count], |ui, index| self.draw(ui, cells[index], own));
             }
+            Kind::Rows(height) => {
+                let (cells, parts, count) = self.cells(id);
+                ui.rows(*height, &parts[..count], |ui, index| {
+                    self.draw(ui, cells[index], own)
+                });
+            }
             Kind::Grid(columns) => {
                 let (shown, mut from) = (self.count(id), 0);
                 ui.grid(shown, *columns, |ui, _| {

@@ -56,6 +56,7 @@ fn kind_name(kind: &Kind) -> &'static str {
         Kind::Window(..) => "window",
         Kind::Sideways(..) => "sideways",
         Kind::Shade => "shade",
+        Kind::Rows(_) => "rows",
         Kind::Scroll(_) => "scroll",
         Kind::Rest => "rest",
         Kind::Fold(_) => "fold",
@@ -95,7 +96,7 @@ fn kind(out: &mut String, kind: &Kind, picture: &dyn Fn(PictureId) -> String) {
         Kind::Panel(own) => panel(out, own),
         Kind::Window([x, y], width) => drop(write!(out, " at={x},{y} width={width}")),
         Kind::Sideways(height, width) => drop(write!(out, " height={height} width={width}")),
-        Kind::Scroll(height) | Kind::Gap(height) | Kind::Own(height) => {
+        Kind::Rows(height) | Kind::Scroll(height) | Kind::Gap(height) | Kind::Own(height) => {
             let _ = write!(out, " height={height}");
         }
         Kind::Pages(page) => drop(write!(out, " page={page}")),

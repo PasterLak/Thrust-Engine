@@ -53,6 +53,31 @@ impl Ui<'_> {
         (self.flow.left, self.flow.width, self.flow.y) = (before.left, before.width, bottom);
     }
 
+    pub fn rows(&mut self, height: f32, parts: &[Part], mut fill: impl FnMut(&mut Ui<'_>, usize)) {
+        let height = if height > 0.0 { height } else { self.rest() };
+        let gap = self.look.px(self.look.gap);
+        let [_, top, _, tall] = self.space(height);
+        let (mut fixed, mut shares) = (gap * (parts.len().max(1) - 1) as f32, 0.0);
+        for part in parts {
+            match part {
+                Part::Share(share) => shares += share,
+                Part::Fixed(height) => fixed += self.look.px(*height),
+            }
+        }
+        let room = (tall - fixed).max(0.0) / if shares > 0.0 { shares } else { 1.0 };
+        let (before, mut y) = (self.flow, top);
+        for (index, part) in parts.iter().enumerate() {
+            let own = match part {
+                Part::Share(share) => room * share,
+                Part::Fixed(height) => self.look.px(*height),
+            };
+            (self.flow.y, self.flow.bottom) = (y.round(), (y + own).round());
+            fill(self, index);
+            y += own + gap;
+        }
+        self.flow = before;
+    }
+
     pub fn grid(&mut self, count: usize, columns: usize, mut fill: impl FnMut(&mut Ui<'_>, usize)) {
         let columns = columns.max(1);
         let gap = self.look.px(self.look.gap);

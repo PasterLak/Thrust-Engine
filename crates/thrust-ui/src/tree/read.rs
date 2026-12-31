@@ -185,6 +185,7 @@ impl Line<'_> {
             "window" => Kind::Window(self.pair("at", [100.0; 2])?, self.get("width", 400.0)?),
             "sideways" => Kind::Sideways(self.get("height", 200.0)?, self.get("width", 1000.0)?),
             "shade" => Kind::Shade,
+            "rows" => Kind::Rows(self.get("height", 0.0)?),
             "scroll" => Kind::Scroll(self.get("height", 200.0)?),
             "rest" => Kind::Rest,
             "fold" => Kind::Fold(text()),

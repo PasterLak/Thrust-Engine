@@ -29,7 +29,7 @@ memory.frame(pen, &Look::for_screen(&Screen::of(window, input.finger)), &input, 
 | `menu_button`, `menu` | list of orders, the second for the other mouse button or a long press |
 | `field`, `area` | text of one or many lines with a caret, a chosen part, copying and undo. Returns whether the text changed. `accepted` is Enter, `finished` is the end of writing, Escape brings the old text back |
 | `panel`, `panel_with`, `hud`, `window` | stand on the screen. A `hud` never takes the pointer, a `window` is moved by its title, `stretched` is a window that also changes its size by its corner. `at` fills a place that the program chose |
-| `row`, `columns`, `grid`, `tiles`, `aligned`, `split`, `styled`, `enabled`, `shade`, `tip` | arrange |
+| `row`, `columns` (shares or fixed widths side by side), `rows` (the same for a height, 0 takes what is left), `grid`, `tiles`, `aligned`, `split`, `styled`, `enabled`, `shade`, `tip` | arrange |
 | `ask` (yes or no over everything), `say` (notices that leave by themselves), `appear`, `faded`, `ease` | come and go |
 | `rich` (`[accent]`, `[#ff8800]`, `[/]`, `[key:E]`, `[pic:3]` inside of a text), `hints`, `binding`, `bind` (with `Actions`) | keys and their signs, a key that is asked for |
 | `stick`, `round_button` (several fingers at once), `wheel`, `marker`, `map`, `letters_board`, `Slot::wait` | play |

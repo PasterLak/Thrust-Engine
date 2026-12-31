@@ -1,7 +1,7 @@
 mod support;
 
 use support::{Notes, SIZE, Stage};
-use thrust_ui::{Cursor, Memory, Number, Place, Ui};
+use thrust_ui::{Cursor, Memory, Number, Part, Place, Tree, Ui};
 
 #[test]
 fn widgets_stand_in_a_place_given_by_the_program() {
@@ -120,4 +120,33 @@ fn numbers_calculate_and_widgets_choose_the_cursor() {
     stage.point([1.0, 1.0], &mut show);
     assert_eq!(stage.memory.cursor(), Cursor::Arrow);
     assert_eq!(value, 14.0);
+}
+
+#[test]
+fn rows_share_the_height_as_columns_share_the_width() {
+    let mut stage = Stage::new();
+    let mut show = |ui: &mut Ui<'_>| {
+        ui.at("side", [0.0, 0.0, 200.0, 416.0], |ui| {
+            let parts = [Part::Fixed(100.0), Part::Share(1.0), Part::Share(2.0)];
+            ui.rows(0.0, &parts, |ui, index| {
+                ui.button(["top", "middle", "low"][index]);
+                if index == 2 {
+                    let rest = ui.rest();
+                    ui.scroll("list", rest, |ui| {
+                        ui.button("in the list");
+                    });
+                }
+            });
+        });
+    };
+    stage.run(2, &mut show);
+    let top = |stage: &Stage, name: &str| stage.widget(name)[1];
+    assert_eq!(
+        ["top", "middle", "low"].map(|name| top(&stage, name)),
+        [0.0, 108.0, 216.0]
+    );
+    let text = "panel menu height=440 width=300\n  rows all height=400\n    button a text=\"a\"\n    button b text=\"b\"\n";
+    let mut tree = Tree::load(text).unwrap();
+    stage.run(2, &mut |ui| tree.show(ui));
+    assert_eq!(top(&stage, "b") - top(&stage, "a"), 204.0);
 }
