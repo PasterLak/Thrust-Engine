@@ -1,6 +1,6 @@
 use crate::panels::{Panel, Place};
 use crate::ui::{Role, Ui};
-use crate::{Rect, Tile, look::faded};
+use crate::{Edit, Rect, Tile, look::faded};
 
 const TIP_WAIT: f32 = 0.5;
 const TIP_WIDTH: f32 = 480.0;
@@ -17,6 +17,12 @@ pub(crate) struct List {
     fresh: bool,
     pub alive: bool,
     picked: Option<(u64, usize)>,
+    typed: String,
+}
+
+fn has(name: &str, typed: &str) -> bool {
+    let small = |text: &str| text.chars().flat_map(char::to_lowercase).collect::<String>();
+    typed.is_empty() || small(name).contains(&small(typed))
 }
 
 impl Ui<'_> {
@@ -29,6 +35,7 @@ impl Ui<'_> {
             kept.push_str(name.as_ref());
         }
         (list.owner, list.near, list.count, list.chosen) = (owner, near, names.len(), chosen);
+        list.typed.clear();
         (list.open, list.fresh, list.picked) = (!names.is_empty(), true, None);
         self.memory.unsettle();
     }
@@ -51,7 +58,13 @@ impl Ui<'_> {
             let mut taken = None;
             let widest = list.names[..list.count].iter().fold(0.0_f32, |wide, name| {
                 let size = self.letters();
-                wide.max(self.text_width(name, size))
+                let (name, keys) = name.split_once('\t').unwrap_or((name, ""));
+                let keys = if keys.is_empty() {
+                    0.0
+                } else {
+                    self.text_width(keys, size) + size * 2.0
+                };
+                wide.max(self.text_width(name, size) + keys)
             });
             let scale = self.look.scale;
             let panel = Panel {
@@ -60,23 +73,44 @@ impl Ui<'_> {
                 most: Some(MOST_HIGH),
                 ..Panel::default()
             };
+            let mut first = false;
+            for edit in &self.input.edits {
+                match edit {
+                    Edit::Write(letter) => list.typed.push(*letter),
+                    Edit::Erase if !list.typed.is_empty() => drop(list.typed.pop()),
+                    _ => continue,
+                }
+                (first, self.memory.by_keys) = (true, true);
+            }
             let look = self.look;
             (self.look.margin, self.look.gap) = (6.0, 3.0);
             self.panel_with("list of choices", &panel, |ui| {
+                if !list.typed.is_empty() {
+                    let place = ui.space(ui.look.row * 0.7);
+                    let accent = ui.look.paint.accent;
+                    ui.write(&list.typed, ui.inside(place), 0.0, ui.letters(), accent);
+                }
                 for index in 0..list.count {
                     let name = &list.names[index];
+                    if !has(name, &list.typed) {
+                        continue;
+                    }
+                    let (name, keys) = name.split_once('\t').unwrap_or((name, ""));
                     let place = ui.space(ui.look.row * 0.85);
                     let id = ui.id((index, "choice"));
                     let touch = ui.touch(id, place);
                     ui.note(Role::Button, name, place, false, 0.0);
                     let chosen = list.chosen == Some(index);
-                    if list.fresh && (chosen || list.chosen.is_none() && index == 0) {
+                    let start = list.fresh && (chosen || list.chosen.is_none() && index == 0);
+                    if start || std::mem::take(&mut first) {
                         ui.memory.wanted = Some(id);
+                        ui.memory.reveal(id);
                     }
                     ui.body(id, place, touch);
                     let paint = ui.look.paint;
                     let color = if chosen { paint.accent } else { paint.text };
                     ui.write(name, ui.inside(place), 0.0, ui.letters(), color);
+                    ui.write(keys, ui.inside(place), 1.0, ui.letters(), paint.faint);
                     if touch.clicked {
                         taken = Some(index);
                     }

@@ -2,7 +2,7 @@ use crate::painter::{Canvas, Painter, Quad, wide};
 use thrust_core::Result;
 use thrust_ui::{Color, Pen, Picture, Rect, Tile};
 
-const MOST_RADIUS: f32 = 64.0;
+const MOST_DRAWN: u16 = 64;
 
 impl<C: Canvas> Painter<C> {
     fn corners(
@@ -12,9 +12,11 @@ impl<C: Canvas> Painter<C> {
         [radius, border]: [u16; 2],
     ) -> Result<()> {
         let canvas = &self.canvas;
-        let disc = self.glyphs.disc(radius, border, |place, pixels| {
-            canvas.write_letters(place, pixels)
-        })?;
+        let drawn = radius.min(MOST_DRAWN);
+        let border = (f32::from(border) * f32::from(drawn) / f32::from(radius)).ceil() as u16;
+        let disc = self
+            .glyphs
+            .disc(drawn, border, |place, pixels| canvas.write_letters(place, pixels))?;
         if disc.source[2] == 0 {
             return Ok(());
         }
@@ -25,10 +27,10 @@ impl<C: Canvas> Painter<C> {
             self.push(Quad {
                 place: [left + (width - side) * x, top + (height - side) * y, side, side],
                 source: [
-                    disc.source[0] + across * radius,
-                    disc.source[1] + down * radius,
-                    radius,
-                    radius,
+                    disc.source[0] + across * drawn,
+                    disc.source[1] + down * drawn,
+                    drawn,
+                    drawn,
                 ],
                 color: wide(color),
             });
@@ -39,7 +41,7 @@ impl<C: Canvas> Painter<C> {
     fn shape(&mut self, tile: &Tile) -> Result<()> {
         let place = tile.place.map(f32::round);
         let [left, top, width, height] = place;
-        let most = (width.min(height) * 0.5).clamp(0.0, MOST_RADIUS);
+        let most = (width.min(height) * 0.5).max(0.0);
         let radius = tile.radius.min(most).floor();
         let border = tile.border.round().clamp(0.0, (width.min(height) * 0.5).max(0.0));
         let inner = width - radius * 2.0;

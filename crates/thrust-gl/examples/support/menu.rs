@@ -1,13 +1,25 @@
 use thrust_ui::{
-    Align, Kind, Look, Memory, Node, NodeId, Number, Paint, Part, Pen, PictureId, Place, Slide, Slot, Tone,
-    Tree, Ui, UiInput,
+    Align, Ask, Column, Curve, Dot, Kind, Look, Memory, Menu as Orders, Node, NodeId, Number, Paint, Part,
+    Pen, PictureId, Place, Rows, Sign, Slide, Slot, Tone, Tree, Ui, UiInput,
 };
 
 pub const ICON: u32 = 64;
 const LANGUAGES: [&str; 4] = ["English", "Deutsch", "Русский", "Español"];
 const QUALITIES: [&str; 4] = ["Low", "Middle", "High", "Highest"];
 const LOOKS: [&str; 3] = ["Dark", "Light", "High contrast"];
-const PAGES: [&str; 5] = ["Game", "Sound", "Saves", "Bag", "Tools"];
+const PAGES: [&str; 7] = ["Game", "Sound", "Saves", "Bag", "Tools", "Keys", "Data"];
+const FILES: [[&str; 3]; 6] = [
+    ["harbour.scene", "Scene", "412 KB"],
+    ["lamp.mesh", "Mesh", "88 KB"],
+    ["rope.png", "Picture", "1.2 MB"],
+    ["tide.wav", "Sound", "3.4 MB"],
+    ["boat.mesh", "Mesh", "640 KB"],
+    ["night.scene", "Scene", "207 KB"],
+];
+const SPEEDS: [f32; 12] = [
+    58.0, 60.0, 59.0, 44.0, 52.0, 60.0, 60.0, 57.0, 38.0, 55.0, 60.0, 59.0,
+];
+const BLUE: [u8; 4] = [90, 160, 240, 255];
 const SLOTS: [&str; 12] = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"];
 
 pub struct Menu {
@@ -30,6 +42,9 @@ pub struct Menu {
     erase: NodeId,
     notes: String,
     mass: f64,
+    rows: Rows,
+    pub windows: bool,
+    pub wheel: bool,
     asks: bool,
     pub leaves: bool,
 }
@@ -98,6 +113,13 @@ impl Default for Menu {
             erase,
             notes: "Bring rope and two lamps.\nThe tide turns at nine.".into(),
             mass: 12.5,
+            rows: Rows {
+                count: FILES.len(),
+                chosen: Some(2),
+                ..Rows::default()
+            },
+            windows: false,
+            wheel: false,
             asks: false,
             leaves: false,
         }
@@ -123,7 +145,14 @@ impl Menu {
         let mut look = *look;
         look.paint = [Paint::default(), Paint::light(), Paint::contrast()][self.look];
         memory.frame(pen, &look, &input, size, |ui| {
-            self.main(ui);
+            if self.windows {
+                self.apart(ui);
+            } else if self.wheel {
+                ui.wheel(&["Rope", "Lamp", "Map", "Knife", "Bread"], 230.0, [0.6, -0.5]);
+                ui.marker("Harbour", [2000.0, 300.0], true, BLUE);
+            } else {
+                self.main(ui);
+            }
             if self.asks {
                 self.question(ui);
             }
@@ -140,7 +169,9 @@ impl Menu {
                 1 => self.sounds(ui),
                 2 => self.list(ui),
                 3 => self.things(ui),
-                _ => self.workshop(ui),
+                4 => self.workshop(ui),
+                5 => self.keys(ui),
+                _ => self.data(ui),
             }
             ui.line();
             ui.row(&[1.0, 1.0], |ui, column| {
@@ -233,18 +264,70 @@ impl Menu {
         ui.paragraph("Ten days of catch", Align::Middle, ui.look().paint.faint);
     }
 
-    fn question(&mut self, ui: &mut Ui<'_>) {
-        ui.shade();
-        ui.panel("question", Place::Middle, 420.0, |ui| {
-            ui.text("Leave the game? What happened since the last save will be lost.");
-            ui.row(&[1.0, 1.0], |ui, column| {
-                if column == 0 && ui.button_in("Leave", Tone::Danger) {
-                    self.leaves = true;
-                }
-                if column == 1 && ui.button("Stay") || ui.back() {
-                    self.asks = false;
-                }
-            });
+    fn keys(&mut self, ui: &mut Ui<'_>) {
+        ui.binding(
+            "Jump",
+            &[Sign::Key("Space"), Sign::Round("A", [96, 178, 80, 255])],
+            None,
+        );
+        ui.binding("Light", &[Sign::Key("L")], None);
+        ui.rich("Hold [key:Left Shift] to [accent]run[/]. Running is [danger]loud[/], and wolves hear well.");
+        ui.hints(&[(Sign::Key("Enter"), "Choose"), (Sign::Key("Esc"), "Back")]);
+    }
+
+    fn data(&mut self, ui: &mut Ui<'_>) {
+        ui.menu_bar(&[
+            Orders {
+                name: "File",
+                items: &["Open\tCtrl+O", "Save\tCtrl+S"],
+            },
+            Orders {
+                name: "Edit",
+                items: &["Undo\tCtrl+Z", "Redo\tCtrl+Y"],
+            },
+        ]);
+        let columns = [("Name", 2.0), ("Kind", 1.0), ("Size", 1.0)].map(|(name, share)| Column {
+            name,
+            part: Part::Share(share),
         });
+        ui.table("files", 190.0, &columns, &mut self.rows, |ui, row, column| {
+            ui.cell(FILES[row][column]);
+        });
+        let curve = Curve {
+            name: "Frames a second",
+            values: &SPEEDS,
+            color: BLUE,
+        };
+        ui.graph(130.0, 0.0..=80.0, &[curve]);
+    }
+
+    fn apart(&mut self, ui: &mut Ui<'_>) {
+        ui.window("Bag", [180.0, 160.0], 460.0, |ui| self.things(ui));
+        ui.window("Map", [560.0, 330.0], 360.0, |ui| {
+            let dots = [([0.3, 0.4], BLUE), ([0.7, 0.6], [232, 158, 62, 255])];
+            let dots = dots.map(|(at, color)| Dot {
+                at,
+                size: 12.0,
+                color,
+            });
+            ui.map(300.0, None, [0.0, 0.0, 1.0, 1.0], &dots);
+            let mut boat = |ui: &mut Ui<'_>| {
+                ui.branch("Boat", false, None);
+            };
+            ui.branch("Harbour", true, Some(&mut boat));
+        });
+    }
+
+    fn question(&mut self, ui: &mut Ui<'_>) {
+        let ask = Ask {
+            title: "Leave the game?",
+            text: "What happened since the last save will be lost.",
+            yes: "Leave",
+            no: "Stay",
+            danger: true,
+        };
+        if let Some(leaves) = ui.ask(&ask) {
+            (self.leaves, self.asks) = (leaves, false);
+        }
     }
 }

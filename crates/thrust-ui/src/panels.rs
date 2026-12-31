@@ -1,9 +1,9 @@
-use crate::memory::{Layer, View, mark};
+use crate::memory::{View, mark};
 use crate::ui::{Flow, Role, Ui, common};
 use crate::{Rect, look::faded};
 
 const SCROLL_ROWS: f32 = 1.5;
-const BAR: f32 = 6.0;
+pub(crate) const BAR: f32 = 6.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Place {
@@ -56,7 +56,7 @@ fn beside(start: f32, side: f32, size: f32, [low, high]: [f32; 2], gap: f32) -> 
     }
 }
 
-fn arrange(place: Place, [width, height]: [f32; 2], safe: Rect, margin: f32) -> [f32; 2] {
+pub(crate) fn arrange(place: Place, [width, height]: [f32; 2], safe: Rect, margin: f32) -> [f32; 2] {
     let [x, y, wide, tall] = safe;
     let middle = [x + (wide - width) * 0.5, y + (tall - height) * 0.5];
     let (left, top) = (x + margin, y + margin);
@@ -124,7 +124,7 @@ impl Ui<'_> {
         let [left, top] = arrange(panel.place, [width, height], safe, margin);
         let full = [left, top, width, height];
         if !panel.passive {
-            self.memory.layers.push(Layer { id, place: full });
+            self.layer(id, full);
         }
         if known && !panel.bare {
             self.panel_back(full);
@@ -141,6 +141,7 @@ impl Ui<'_> {
             parent: id,
             layer: if panel.passive { before.layer } else { id },
             scroll: None,
+            side: None,
             clip,
             left: left + pad,
             y: top + pad,
@@ -182,35 +183,38 @@ impl Ui<'_> {
     ) -> bool {
         let id = mark(self.flow.parent, (name, "window"));
         let frame = self.memory.frame;
-        let moved = *self.memory.moved.get(id, frame);
-        let start = [0, 1].map(|axis| self.look.px(start[axis]) + moved[axis]);
+        let moved = *self.memory.moved.hold(id, frame);
+        let start = [0, 1].map(|axis| self.look.px(start[axis] + moved[axis]));
         let mut closed = false;
-        self.panel(name, Place::At(start), width, |ui| {
-            let bar = ui.space(ui.look.row * 0.8);
-            let close = [bar[0] + bar[2] - bar[3], bar[1], bar[3], bar[3]];
-            let grip = [bar[0], bar[1], bar[2] - bar[3], bar[3]];
-            let held = ui.grip(mark(id, "bar"), grip);
-            if let Some([x, y]) = held {
-                let safe = ui.look.safe(ui.size);
-                let slack = ui.look.px(ui.look.margin);
-                let moved = ui.memory.moved.get(id, frame);
-                let low = [safe[0] - start[0] + moved[0], safe[1] - start[1] + moved[1]];
-                let high = [low[0] + safe[2] - slack * 4.0, low[1] + safe[3] - slack * 4.0];
-                *moved = [
-                    (moved[0] + x).clamp(low[0], high[0].max(low[0])),
-                    (moved[1] + y).clamp(low[1], high[1].max(low[1])),
-                ];
-                ui.memory.unsettle();
-            }
-            let text = ui.look.paint.text;
-            ui.write(name, grip, 0.0, ui.letters() * 1.1, text);
-            let id = ui.id("close window");
-            let touch = ui.touch(id, close);
-            ui.note(Role::Button, "close window", close, false, 0.0);
-            ui.body(id, close, touch);
-            ui.write("×", close, 0.5, ui.letters() * 1.2, text);
-            closed = touch.clicked;
-            fill(ui);
+        self.apart(id, |ui| {
+            ui.panel(name, Place::At(start), width, |ui| {
+                let bar = ui.space(ui.look.row * 0.8);
+                let close = [bar[0] + bar[2] - bar[3], bar[1], bar[3], bar[3]];
+                let grip = [bar[0], bar[1], bar[2] - bar[3], bar[3]];
+                let held = ui.grip(mark(id, "bar"), grip);
+                if let Some([x, y]) = held {
+                    let scale = ui.look.scale;
+                    let safe = ui.look.safe(ui.size);
+                    let slack = ui.look.px(ui.look.margin);
+                    let moved = ui.memory.moved.hold(id, frame);
+                    for (axis, by) in [x, y].into_iter().enumerate() {
+                        let low = safe[axis];
+                        let high = (low + safe[axis + 2] - slack * 4.0).max(low);
+                        let wanted = (start[axis] + by).clamp(low, high);
+                        moved[axis] += (wanted - start[axis]) / scale;
+                    }
+                    ui.memory.unsettle();
+                }
+                let text = ui.look.paint.text;
+                ui.write(name, grip, 0.0, ui.letters() * 1.1, text);
+                let id = ui.id("close window");
+                let touch = ui.touch(id, close);
+                ui.note(Role::Button, "close window", close, false, 0.0);
+                ui.body(id, close, touch);
+                ui.write("×", close, 0.5, ui.letters() * 1.2, text);
+                closed = touch.clicked;
+                fill(ui);
+            })
         });
         closed
     }
@@ -253,28 +257,29 @@ impl Ui<'_> {
             offset = most;
         }
         let pushed = self.memory.pushes(id, self.input);
-        if self.memory.wheel == Some(id) && self.on_top() && self.input.scroll != 0.0 {
+        if self.memory.wheel == Some(id) && self.on_top() && self.input.scroll != 0.0 && !self.input.shift {
             offset -= self.input.scroll * self.look.px(self.look.row) * SCROLL_ROWS;
         }
         offset += pushed;
-        if self.memory.by_keys
-            && let Some(focus) = self.memory.focus
-            && let mut spots = self.memory.shown.iter()
-            && let Some(spot) = spots.find(|spot| spot.id == focus && spot.scroll == Some(id))
-        {
+        let mut followed = self.memory.followed.iter();
+        if let Some((_, spot)) = followed.find(|(view, _)| *view == id) {
             let margin = self.look.px(self.look.gap);
-            offset += (spot.place[1] + spot.place[3] + margin - top - height).max(0.0);
-            offset -= (top + margin - spot.place[1]).max(0.0);
+            offset += (spot[1] + spot[3] + margin - top - height).max(0.0);
+            offset -= (top + margin - spot[1]).max(0.0);
         }
         if most > 0.0 {
-            self.memory.views.push(View {
-                id,
-                layer: self.flow.layer,
-                place: common(area, self.flow.clip),
-            });
             offset = self.drag_bar(id, area, content, offset);
         }
         let offset = offset.clamp(0.0, most).round();
+        self.memory.views.push(View {
+            id,
+            layer: self.flow.layer,
+            place: common(area, self.flow.clip),
+            area,
+            parent: self.flow.scroll,
+            offset,
+            most,
+        });
         if std::mem::replace(self.memory.scrolls.get(id, frame), [offset, most])[0] != offset {
             self.memory.unsettle();
         }

@@ -4,6 +4,7 @@ use crate::ui::{Role, Ui};
 use thrust_text::Align;
 
 const MOST_PARTS: usize = 16;
+const NUDGE: f32 = 0.02;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Part {
@@ -129,7 +130,7 @@ impl Ui<'_> {
         let touch = self.touch(id, place);
         self.note(Role::Button, name, place, false, 0.0);
         let frame = self.memory.frame;
-        let open = self.memory.opened.get(mark(id, "open"), frame);
+        let open = self.memory.opened.hold(mark(id, "open"), frame);
         *open ^= touch.clicked;
         let open = *open;
         self.body(id, place, touch);
@@ -164,13 +165,7 @@ impl Ui<'_> {
         let bar = self.look.px(self.look.gap);
         let at = (width * *share).round();
         let grip: Rect = [left + at - bar * 0.5, top, bar, tall];
-        if self.grip(id, grip).is_some()
-            && let Some([x, _]) = self.input.pointer
-        {
-            *share = ((x - left) / width.max(1.0)).clamp(0.1, 0.9);
-            self.memory.unsettle();
-        }
-        let lit = self.memory.grabbed == Some(id) || !self.memory.by_keys && self.is_over(grip);
+        let lit = self.divide(id, grip, share, [left, width, 0.0]);
         let paint = self.look.paint;
         let color = if lit { paint.accent } else { paint.edge };
         let thin = self.look.px(2.0).max(1.0);
@@ -180,5 +175,52 @@ impl Ui<'_> {
             let area = [start, top, own.max(0.0), tall];
             self.view(mark(id, index), area, false, |ui| fill(ui, index));
         }
+    }
+
+    pub fn split_down(
+        &mut self,
+        name: &str,
+        share: &mut f32,
+        height: f32,
+        mut fill: impl FnMut(&mut Ui<'_>, usize),
+    ) {
+        let id = mark(self.flow.parent, (name, "split"));
+        let [left, top, width, tall] = self.space(height);
+        let bar = self.look.px(self.look.gap);
+        let at = (tall * *share).round();
+        let grip: Rect = [left, top + at - bar * 0.5, width, bar];
+        let lit = self.divide(id, grip, share, [top, tall, 1.0]);
+        let paint = self.look.paint;
+        let color = if lit { paint.accent } else { paint.edge };
+        let thin = self.look.px(2.0).max(1.0);
+        self.tile([left, top + at - thin * 0.5, width, thin], 0.0, color);
+        for (index, (start, own)) in [(top, at - bar), (top + at + bar, tall - at - bar)]
+            .into_iter()
+            .enumerate()
+        {
+            let area = [left, start, width, own.max(0.0)];
+            self.view(mark(id, index), area, false, |ui| fill(ui, index));
+        }
+    }
+
+    fn divide(&mut self, id: u64, grip: Rect, share: &mut f32, [start, room, down]: [f32; 3]) -> bool {
+        let axis = usize::from(down > 0.0);
+        let touch = self.sense(id, grip, axis == 0);
+        self.last = None;
+        let before = *share;
+        if self.grip(id, grip).is_some()
+            && let Some(pointer) = self.input.pointer
+            && !touch.pressed
+        {
+            *share = (pointer[axis] - start) / room.max(1.0);
+        }
+        if touch.focused {
+            *share += self.input.step[0] as f32 * NUDGE;
+        }
+        *share = share.clamp(0.1, 0.9);
+        if *share != before {
+            self.memory.unsettle();
+        }
+        touch.hovered || touch.held || touch.focused
     }
 }

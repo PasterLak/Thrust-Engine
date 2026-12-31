@@ -1,19 +1,23 @@
 use crate::fields::Writing;
+use crate::notices::Notices;
 use crate::popups::List;
+use crate::sheets::Sheets;
+use crate::sideways::Slip;
+use crate::table::Table;
 use crate::texts::Texts;
 use crate::ui::{Seen, Ui, holds};
 use crate::{Look, Pen, PictureId, Rect, UiInput};
+use std::fmt::Write;
 use std::hash::{Hash, Hasher};
 use thrust_core::{QuickHasher, QuickMap};
 
 const GLOW: f32 = 12.0;
 const MOVED: f32 = 1.5;
 const SWIPE: f32 = 8.0;
-const LONG_PRESS: f32 = 0.5;
 const TWICE: f32 = 0.35;
 const SWEEP: u32 = 64;
-const SLOWING: f32 = 4.0;
-const STANDSTILL: f32 = 12.0;
+const MOST_KEPT: usize = 256;
+const REVEALS: u8 = 4;
 pub(crate) const EVERYTHING: u64 = u64::MAX;
 pub(crate) const NOTHING: u64 = u64::MAX;
 
@@ -24,12 +28,16 @@ pub(crate) struct Spot {
     pub level: u32,
     pub sideways: bool,
     pub scroll: Option<u64>,
+    pub side: Option<u64>,
+    pub window: u64,
 }
 
 #[derive(Clone, Copy)]
 pub(crate) struct Layer {
     pub id: u64,
     pub place: Rect,
+    pub window: u64,
+    pub turn: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -37,46 +45,29 @@ pub(crate) struct View {
     pub id: u64,
     pub layer: u64,
     pub place: Rect,
+    pub area: Rect,
+    pub parent: Option<u64>,
+    pub offset: f32,
+    pub most: f32,
 }
 
-#[derive(Default)]
-struct Kept<T> {
-    value: T,
-    frame: u32,
-}
-
-pub(crate) struct Table<T>(QuickMap<u64, Kept<T>>);
-
-impl<T> Default for Table<T> {
-    fn default() -> Self {
-        Self(QuickMap::default())
-    }
-}
-
-impl<T: Default> Table<T> {
-    pub fn get(&mut self, id: u64, frame: u32) -> &mut T {
-        let kept = self.0.entry(id).or_default();
-        if frame.wrapping_sub(kept.frame) > 1 {
-            kept.value = T::default();
-        }
-        kept.frame = frame;
-        &mut kept.value
-    }
-
-    pub fn known(&self, id: u64) -> bool {
-        self.0.contains_key(&id)
-    }
-
-    pub fn sweep(&mut self, frame: u32) {
-        self.0.retain(|_, kept| frame.wrapping_sub(kept.frame) <= 1);
-    }
+pub(crate) fn rolling(views: &[View], under: u64, pointer: [f32; 2], way: f32) -> Option<u64> {
+    let near = views.iter().rev();
+    let mut near = near.filter(|view| view.most > 0.0 && view.layer == under && holds(view.place, pointer));
+    let moves = |view: &&View| match way {
+        way if way > 0.0 => view.offset > 0.5,
+        way if way < 0.0 => view.offset < view.most - 0.5,
+        _ => true,
+    };
+    let first = near.clone().next();
+    near.find(moves).or(first).map(|view| view.id)
 }
 
 #[derive(Clone, Copy)]
 pub(crate) struct Swipe {
-    view: u64,
-    start: [f32; 2],
-    last: f32,
+    pub view: u64,
+    pub start: [f32; 2],
+    pub last: f32,
     pub active: bool,
 }
 
@@ -95,11 +86,17 @@ pub struct Memory {
     pub(crate) layers: Vec<Layer>,
     pub(crate) below: Vec<Layer>,
     pub(crate) views: Vec<View>,
+    pub(crate) followed: Vec<(u64, Rect)>,
+    pub(crate) sheets: Sheets,
+    pub(crate) deaf: bool,
+    pub(crate) listens: bool,
+    reveal: Option<(u64, u8)>,
     pub(crate) level: u32,
     pub(crate) top_level: u32,
     pub(crate) under: u64,
     pub(crate) wheel: Option<u64>,
     pub(crate) swipe: Option<Swipe>,
+    pub(crate) slip: Option<Slip>,
     pub(crate) pushed: f32,
     pub(crate) fling: Option<(u64, f32)>,
     pub(crate) focus: Option<u64>,
@@ -113,7 +110,7 @@ pub struct Memory {
     pub(crate) fresh: bool,
     pub(crate) second: bool,
     pub(crate) twice: bool,
-    held_time: f32,
+    pub(crate) held_time: f32,
     since_press: f32,
     pressed_at: [f32; 2],
     pub(crate) carried: Option<Carried>,
@@ -123,6 +120,9 @@ pub struct Memory {
     pub(crate) scrolls: Table<[f32; 2]>,
     pub(crate) moved: Table<[f32; 2]>,
     pub(crate) opened: Table<bool>,
+    pub(crate) eased: Table<Option<f32>>,
+    pub(crate) notices: Notices,
+    pub(crate) cells: Table<f32>,
     pub(crate) texts: Texts,
     pub(crate) list: List,
     pub(crate) tip: String,
@@ -134,7 +134,7 @@ pub struct Memory {
     was_down: bool,
     was_second: bool,
     pub(crate) pointer: Option<[f32; 2]>,
-    settled: bool,
+    pub(crate) settled: bool,
 }
 
 pub(crate) fn mark(parent: u64, name: impl Hash) -> u64 {
@@ -156,7 +156,9 @@ impl Memory {
         self.begin(input, look);
         let mut ui = Ui::new(self, pen, look, input, size);
         fill(&mut ui);
+        ui.flush();
         ui.show_list();
+        ui.show_notices();
         ui.show_carried();
         ui.show_tip();
         self.end(input);
@@ -211,6 +213,7 @@ impl Memory {
 
     fn begin(&mut self, input: &UiInput, look: &Look) {
         self.frame = self.frame.wrapping_add(1);
+        self.sheets.begin();
         self.fresh = input.down && !self.was_down;
         self.second = input.second && !self.was_second;
         self.since_press += input.delta;
@@ -235,11 +238,12 @@ impl Memory {
             self.pointer = input.pointer;
         }
         self.accepts = self.by_keys;
-        if input.tab != 0 {
+        self.deaf = std::mem::take(&mut self.listens);
+        if input.tab != 0 && !self.deaf {
             self.writing.left = self.writing.id.take().or(self.writing.left);
             self.by_keys = true;
             self.next_spot(input.tab);
-        } else if self.writing.id.is_none() && (input.step != [0; 2] || input.accept) {
+        } else if !self.deaf && self.writing.id.is_none() && (input.step != [0; 2] || input.accept) {
             let was = std::mem::replace(&mut self.by_keys, true);
             if was || self.focus.is_none() {
                 self.walk(input.step);
@@ -251,10 +255,14 @@ impl Memory {
         let over = |place: Rect| input.pointer.is_some_and(|pointer| holds(place, pointer));
         let top = self.below.iter().rev().find(|layer| over(layer.place));
         self.under = top.map_or(0, |layer| layer.id);
-        let mut views = self.views.iter().rev();
-        self.wheel = views
-            .find(|view| view.layer == self.under && over(view.place))
-            .map(|view| view.id);
+        let window = top.map_or(0, |layer| layer.window);
+        self.wheel = input
+            .pointer
+            .and_then(|pointer| rolling(&self.views, self.under, pointer, input.scroll));
+        if self.fresh {
+            self.sheets.raise(window);
+        }
+        self.follow();
         self.swipe(input, look);
         self.spots.clear();
         self.layers.clear();
@@ -267,72 +275,6 @@ impl Memory {
         (self.settled, self.backed) = (true, false);
         self.list.alive = false;
         self.tip_near = None;
-    }
-
-    fn swipe(&mut self, input: &UiInput, look: &Look) {
-        self.pushed = 0.0;
-        if let Some(pointer) = input.pointer.filter(|_| input.finger && self.fresh) {
-            self.swipe = self.wheel.map(|view| Swipe {
-                view,
-                start: pointer,
-                last: pointer[1],
-                active: false,
-            });
-        }
-        if input.finger && input.down {
-            self.held_time += input.delta;
-        }
-        let far = look.px(SWIPE);
-        if let (Some(swipe), Some(pointer)) = (&mut self.swipe, input.pointer) {
-            let way = [0, 1].map(|axis| (pointer[axis] - swipe.start[axis]).abs());
-            if !swipe.active && way[1] > far && way[1] >= way[0] {
-                swipe.active = true;
-                self.grabbed = None;
-            } else if !swipe.active && way[0] > far {
-                self.swipe = None;
-            }
-        }
-        if let (Some(swipe), Some(pointer)) = (&mut self.swipe, input.pointer)
-            && swipe.active
-        {
-            self.pushed = pointer[1] - std::mem::replace(&mut swipe.last, pointer[1]);
-            if input.down {
-                let speed = self.pushed / input.delta.max(1e-3);
-                let before = self.fling.map_or(speed, |(_, speed)| speed);
-                self.fling = Some((swipe.view, before + (speed - before) * 0.4));
-            }
-        }
-        let still = self.swipe.is_none_or(|swipe| !swipe.active);
-        if input.finger && input.down && still && self.grabbed.is_some() && self.held_time > LONG_PRESS {
-            let near = input.pointer.is_some_and(|pointer| {
-                let away = [0, 1].map(|axis| (pointer[axis] - self.grabbed_at[axis]).abs());
-                away[0].max(away[1]) < far
-            });
-            let before = self.held_time - input.delta <= LONG_PRESS;
-            self.second |= near && before;
-        }
-        if !input.down {
-            self.swipe = None;
-        }
-    }
-
-    pub(crate) fn pushes(&mut self, view: u64, input: &UiInput) -> f32 {
-        if self.swipe.is_some_and(|swipe| swipe.active && swipe.view == view) {
-            return -self.pushed;
-        }
-        match self.fling {
-            Some((thrown, speed)) if thrown == view && !input.down => {
-                let left = speed * (-SLOWING * input.delta).exp();
-                self.fling = (left.abs() > STANDSTILL).then_some((view, left));
-                self.settled = false;
-                -speed * input.delta
-            }
-            _ => 0.0,
-        }
-    }
-
-    pub(crate) fn may_swipe(&self) -> bool {
-        self.swipe.is_some()
     }
 
     fn end(&mut self, input: &UiInput) {
@@ -354,8 +296,10 @@ impl Memory {
             self.glow.sweep(self.frame);
             self.heights.sweep(self.frame);
             self.scrolls.sweep(self.frame);
-            self.moved.sweep(self.frame);
-            self.opened.sweep(self.frame);
+            self.moved.trim(MOST_KEPT, self.frame);
+            self.opened.trim(MOST_KEPT, self.frame);
+            self.eased.sweep(self.frame);
+            self.cells.sweep(self.frame);
             self.texts.sweep(self.frame);
         }
         self.settled &= self.level == self.top_level && self.wanted.is_none();
@@ -374,6 +318,80 @@ impl Memory {
         if self.focus.is_none() && self.by_keys {
             self.walk([0; 2]);
         }
+    }
+
+    fn follow(&mut self) {
+        self.followed.clear();
+        let revealed = match &mut self.reveal {
+            Some((id, left)) => {
+                *left -= 1;
+                Some(*id)
+            }
+            None => None,
+        };
+        self.reveal = self.reveal.filter(|(_, left)| *left > 0);
+        let Some(wanted) = revealed.or(self.focus.filter(|_| self.by_keys)) else {
+            return;
+        };
+        let Some(spot) = self.shown.iter().find(|spot| spot.id == wanted) else {
+            return;
+        };
+        if self.by_keys {
+            self.sheets.raise(spot.window);
+        }
+        let (mut target, mut next) = (spot.place, spot.scroll);
+        while let Some(view) = next.and_then(|id| self.views.iter().find(|view| view.id == id)) {
+            self.followed.push((view.id, target));
+            let [_, top, _, height] = view.area;
+            let low = target[1].clamp(top, (top + height - target[3]).max(top));
+            target = [target[0], low, target[2], target[3].min(height)];
+            next = view.parent;
+        }
+    }
+
+    pub(crate) fn reveal(&mut self, id: u64) {
+        self.reveal = Some((id, REVEALS));
+        self.settled = false;
+    }
+
+    pub fn save(&self) -> String {
+        let mut text = String::new();
+        for (id, [x, y]) in self.moved.each().filter(|(_, moved)| **moved != [0.0; 2]) {
+            let _ = writeln!(text, "moved {id} {x} {y}");
+        }
+        for (id, _) in self.opened.each().filter(|(_, open)| **open) {
+            let _ = writeln!(text, "open {id}");
+        }
+        text
+    }
+
+    pub fn load(&mut self, text: &str) {
+        for line in text.lines().take(MOST_KEPT * 2) {
+            let mut words = line.split(' ');
+            let (kind, id) = (words.next(), words.next().and_then(|id| id.parse().ok()));
+            let mut number = || words.next()?.parse().ok().filter(|value: &f32| value.is_finite());
+            match (kind, id) {
+                (Some("moved"), Some(id)) => {
+                    if let (Some(x), Some(y)) = (number(), number()) {
+                        self.moved.put(id, self.frame, [x, y]);
+                    }
+                }
+                (Some("open"), Some(id)) => self.opened.put(id, self.frame, true),
+                _ => {}
+            }
+        }
+    }
+
+    pub(crate) fn ease(&mut self, id: u64, target: f32, delta: f32) -> f32 {
+        let eased = self.eased.get(id, self.frame);
+        let value = eased.get_or_insert(target);
+        *value += (target - *value) * (delta * GLOW).min(1.0);
+        if (target - *value).abs() < 0.01 {
+            *value = target;
+        } else {
+            self.settled = false;
+        }
+        *value
     }
 
     pub(crate) fn unsettle(&mut self) {

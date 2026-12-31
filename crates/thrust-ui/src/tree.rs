@@ -2,7 +2,9 @@ use crate::memory::mark;
 use crate::{Color, Memory, Paint, Panel, Part, PictureId, Place, Tone};
 use thrust_text::Align;
 
+mod read;
 mod show;
+mod write;
 
 const WIDGET: &str = "node";
 
@@ -18,6 +20,7 @@ pub enum Event {
     Changed,
     Accepted,
     Dropped(u64),
+    Closed,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -29,6 +32,8 @@ pub enum Kind {
     Tiles(f32),
     Aligned(f32, Align),
     Panel(Panel),
+    Window([f32; 2], f32),
+    Sideways(f32, f32),
     Shade,
     Scroll(f32),
     Rest,
@@ -37,6 +42,7 @@ pub enum Kind {
     Title(String),
     Label(String),
     Text(String, Align, Option<Color>),
+    Rich(String),
     Line,
     Gap(f32),
     Button(String, Tone),

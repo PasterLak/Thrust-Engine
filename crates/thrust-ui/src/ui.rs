@@ -46,6 +46,7 @@ pub(crate) struct Flow {
     pub parent: u64,
     pub layer: u64,
     pub scroll: Option<u64>,
+    pub side: Option<u64>,
     pub clip: Rect,
     pub left: f32,
     pub y: f32,
@@ -62,7 +63,9 @@ pub struct Ui<'a> {
     pub(crate) flow: Flow,
     pub(crate) enabled: bool,
     pub(crate) last: Option<(u64, Rect)>,
-    key: Option<u64>,
+    pub(crate) key: Option<u64>,
+    pub(crate) part: f32,
+    pub(crate) asleep: bool,
 }
 
 pub(crate) fn holds([left, top, width, height]: Rect, [x, y]: [f32; 2]) -> bool {
@@ -99,6 +102,7 @@ impl<'a> Ui<'a> {
                 parent: 0,
                 layer: 0,
                 scroll: None,
+                side: None,
                 clip: [0.0, 0.0, size[0], size[1]],
                 left,
                 y,
@@ -108,6 +112,8 @@ impl<'a> Ui<'a> {
             enabled: true,
             last: None,
             key: None,
+            part: 1.0,
+            asleep: false,
         }
     }
 
@@ -141,9 +147,19 @@ impl<'a> Ui<'a> {
 
     pub fn back(&mut self) -> bool {
         let editing = self.memory.writing.id.is_some() || self.memory.writing.left.is_some();
-        let back = self.input.back && self.on_top() && !editing && !self.memory.backed;
+        let back = self.input.back
+            && !self.asleep
+            && !self.memory.deaf
+            && self.on_top()
+            && !editing
+            && !self.memory.backed;
         self.memory.backed |= back;
         back
+    }
+
+    pub fn shortcut(&self, letter: char) -> bool {
+        let edits = self.memory.writing.id.is_some() && "acvxyz".contains(letter);
+        self.on_top() && !edits && !self.memory.deaf && self.input.shortcuts.contains(&letter)
     }
 
     pub fn pressed_outside(&self) -> bool {
@@ -311,7 +327,8 @@ impl<'a> Ui<'a> {
     }
 
     pub(crate) fn is_over(&self, place: Rect) -> bool {
-        self.on_top()
+        !self.asleep
+            && self.on_top()
             && self.memory.under == self.flow.layer
             && self
                 .input
@@ -331,7 +348,7 @@ impl<'a> Ui<'a> {
         if over {
             memory.hovered = Some(id);
         }
-        if !self.enabled {
+        if !self.enabled || self.asleep {
             return Touch::default();
         }
         memory.spots.push(Spot {
@@ -340,6 +357,8 @@ impl<'a> Ui<'a> {
             level: memory.level,
             sideways,
             scroll: self.flow.scroll,
+            side: self.flow.side,
+            window: memory.sheets.now,
         });
         if !on_top {
             return Touch::default();
@@ -359,7 +378,7 @@ impl<'a> Ui<'a> {
             memory.grabbed = None;
         }
         let held = memory.grabbed == Some(id) && !second;
-        let focused = memory.by_keys && memory.focus == Some(id);
+        let focused = memory.by_keys && !memory.deaf && memory.focus == Some(id);
         let by_key = focused && self.input.accept && memory.accepts && memory.writing.id.is_none();
         Touch {
             hovered,
@@ -404,13 +423,33 @@ impl<'a> Ui<'a> {
         self.enabled = before;
     }
 
+    pub(crate) fn layer(&mut self, id: u64, place: Rect) {
+        if !self.asleep {
+            let (window, turn) = (self.memory.sheets.now, self.memory.layers.len() as u32);
+            self.memory.layers.push(Layer {
+                id,
+                place,
+                window,
+                turn,
+            });
+        }
+    }
+
+    pub fn reveal(&mut self) {
+        if let Some((id, _)) = self.last {
+            self.memory.reveal(id);
+        }
+    }
+
     pub fn raise(&mut self) {
         let [width, height] = self.size;
+        if self.memory.sheets.now == 0 {
+            self.flush();
+        } else {
+            self.memory.sheets.cover();
+        }
         self.memory.level += 1;
-        self.memory.layers.push(Layer {
-            id: EVERYTHING,
-            place: [0.0, 0.0, width, height],
-        });
+        self.layer(EVERYTHING, [0.0, 0.0, width, height]);
     }
 
     pub fn shade(&mut self) {

@@ -97,6 +97,15 @@ impl Tree {
             }
             Kind::Aligned(width, align) => ui.aligned(*width, *align, |ui| self.each(ui, id, own)),
             Kind::Panel(panel) => ui.panel_with(&node.name, panel, |ui| self.each(ui, id, own)),
+            Kind::Window(start, width) => {
+                if ui.window(&node.name, *start, *width, |ui| self.each(ui, id, own)) {
+                    node.shown = false;
+                    self.events.push((id, Event::Closed));
+                }
+            }
+            Kind::Sideways(height, width) => {
+                ui.sideways(&node.name, *height, *width, |ui| self.each(ui, id, own));
+            }
             Kind::Shade => {
                 ui.shade();
                 self.each(ui, id, own);
@@ -128,6 +137,7 @@ impl Tree {
                 let color = color.unwrap_or(ui.look.paint.text);
                 ui.paragraph(text, *align, color);
             }
+            Kind::Rich(text) => ui.rich(text),
             Kind::Line => ui.line(),
             Kind::Gap(height) => ui.gap(*height),
             Kind::Button(text, tone) => {
@@ -213,6 +223,7 @@ impl Tree {
                     label: "",
                     chosen: *chosen,
                     side: *side,
+                    wait: 0.0,
                 };
                 let touch: Touch = ui.key(WIDGET).slot(&node.name, &slot);
                 happened = event(touch.clicked, Event::Pressed);

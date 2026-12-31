@@ -12,6 +12,7 @@ pub struct Slot<'a> {
     pub label: &'a str,
     pub chosen: bool,
     pub side: f32,
+    pub wait: f32,
 }
 
 fn middle([left, top, width, height]: Rect, [wide, high]: [f32; 2]) -> Rect {
@@ -70,6 +71,11 @@ impl Ui<'_> {
         if let Some(picture) = slot.picture {
             let inner = (side * 0.8).round();
             self.draw(&Picture::new(picture, middle(place, [inner; 2])));
+        }
+        if slot.wait > 0.0 {
+            let high = (side * slot.wait.min(1.0)).round();
+            self.tile([place[0], place[1], side, high], 0.0, self.look.paint.shade);
+            self.memory.unsettle();
         }
         if slot.chosen {
             self.boxed(place, [0; 4], self.look.paint.accent, 2.0);

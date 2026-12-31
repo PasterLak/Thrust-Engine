@@ -24,6 +24,12 @@ pub enum Step {
     Down,
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Finger {
+    pub start: [f32; 2],
+    pub place: [f32; 2],
+}
+
 #[derive(Clone, Default, Debug)]
 pub struct UiInput {
     pub pointer: Option<[f32; 2]>,
@@ -31,6 +37,10 @@ pub struct UiInput {
     pub second: bool,
     pub finger: bool,
     pub rested: [f32; 2],
+    pub short: bool,
+    pub shift: bool,
+    pub fingers: Vec<Finger>,
+    pub shortcuts: Vec<char>,
     pub scroll: f32,
     pub tab: i32,
     pub step: [i32; 2],
@@ -52,16 +62,30 @@ impl UiInput {
         self.tab = 0;
         let moved = std::mem::replace(&mut self.rested, input.cursor) != input.cursor;
         let touched = !input.touches.is_empty();
-        let lifted = self.finger && !touched && !moved;
-        self.finger = touched || lifted;
-        self.down = input.held(Key::Click);
+        let short = std::mem::take(&mut self.short);
+        let lifted = self.finger && !touched && !moved && !short && !input.pressed(Key::Click);
+        self.finger = touched || lifted || self.finger && short;
+        self.short = input.pressed(Key::Click) && !input.held(Key::Click);
+        self.down = input.held(Key::Click) || self.short;
+        self.shift = input.held_modifiers().shift;
+        self.shortcuts.clear();
+        self.fingers.clear();
+        let there = |[x, y]: [f32; 2]| [x * size[0], y * size[1]];
+        let held = input.touches.iter().filter(|touch| !touch.ended);
+        self.fingers.extend(held.map(|touch| Finger {
+            start: there(touch.start),
+            place: there(touch.place),
+        }));
         let place = [input.cursor[0] * size[0], input.cursor[1] * size[1]];
         self.pointer = (!input.captured && !lifted).then_some(place);
-        self.second = input.held(Key::SecondClick);
+        self.second = input.held(Key::SecondClick) || input.pressed(Key::SecondClick);
         self.scroll = input.scroll;
         self.accept = input.pressed(Key::Accept);
         self.back = input.pressed(Key::Escape);
         for stroke in &input.typed {
+            if let Typed::Shortcut(letter) = stroke.typed {
+                self.shortcuts.push(letter);
+            }
             let word = stroke.modifiers.control || stroke.modifiers.alt;
             let go = |near: Step, far: Step| {
                 let step = if word { far } else { near };

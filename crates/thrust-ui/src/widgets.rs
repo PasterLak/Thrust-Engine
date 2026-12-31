@@ -67,7 +67,7 @@ impl Ui<'_> {
         self.toned(id, place, touch, Tone::Plain)
     }
 
-    fn toned(&mut self, id: u64, place: Rect, touch: Touch, tone: Tone) -> f32 {
+    pub(crate) fn toned(&mut self, id: u64, place: Rect, touch: Touch, tone: Tone) -> f32 {
         if self.is_hidden(place) {
             return 0.0;
         }

@@ -2,7 +2,13 @@ use crate::Color;
 use crate::Rect;
 use crate::memory::mark;
 use crate::ui::{Role, Ui};
-use crate::widgets::Slide;
+use crate::widgets::{Slide, Tone};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Menu<'a> {
+    pub name: &'a str,
+    pub items: &'a [&'a str],
+}
 
 impl Ui<'_> {
     pub fn choice(&mut self, text: &str, value: &mut usize, names: &[impl AsRef<str>]) -> bool {
@@ -104,15 +110,15 @@ impl Ui<'_> {
         let area = [left + name, top, (width - name - letters * 1.5).max(0.0), height];
         self.write(shown, area, 0.0, letters, color);
         let sign = [left + width - letters, top, letters, height];
-        self.arrow(sign);
+        self.arrow(sign, false);
         *value != before
     }
 
-    fn arrow(&mut self, [left, top, width, height]: Rect) {
+    pub(crate) fn arrow(&mut self, [left, top, width, height]: Rect, up: bool) {
         let step = self.look.px(1.0);
         let middle = [left + width * 0.5, top + height * 0.5];
         for row in 0..5 {
-            let half = (5 - row) as f32 * step;
+            let half = if up { row + 1 } else { 5 - row } as f32 * step;
             let line = middle[1] + (row as f32 - 2.5) * step;
             let place = [middle[0] - half, line, half * 2.0, step];
             self.tile(place, 0.0, self.look.paint.faint);
@@ -130,6 +136,29 @@ impl Ui<'_> {
             self.offer(id, place, items, None);
         }
         self.picked(id)
+    }
+
+    pub fn menu_bar(&mut self, menus: &[Menu<'_>]) -> Option<[usize; 2]> {
+        let area = self.space(self.look.row);
+        let mut left = area[0];
+        let mut taken = None;
+        for (index, menu) in menus.iter().enumerate() {
+            let size = self.letters();
+            let wide = self.text_width(menu.name, size).ceil() + self.look.px(self.look.gap * 1.5) * 2.0;
+            let wide = wide.max(area[3]);
+            let place = [left, area[1], wide.min(area[0] + area[2] - left), area[3]];
+            let id = self.id((menu.name, "menu"));
+            let touch = self.touch(id, place);
+            self.note(Role::Button, menu.name, place, false, 0.0);
+            self.toned(id, place, touch, Tone::Bare);
+            self.write(menu.name, self.inside(place), 0.5, size, self.text_color());
+            if touch.clicked {
+                self.offer(id, place, menu.items, None);
+            }
+            taken = self.picked(id).map(|item| [index, item]).or(taken);
+            left += wide;
+        }
+        taken
     }
 
     pub fn menu(&mut self, items: &[impl AsRef<str>]) -> Option<usize> {

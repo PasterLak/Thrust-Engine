@@ -1,5 +1,5 @@
 use thrust_counting::allocations_here;
-use thrust_ui::{Kind, Node};
+use thrust_ui::{Column, Curve, Kind, Node, Part, Rows};
 use thrust_ui::{Look, Memory, Place, Ruler, Slide, Tree, Ui, UiInput};
 
 const SIZE: [f32; 2] = [1920.0, 1080.0];
@@ -33,6 +33,38 @@ fn an_interface_at_rest_allocates_nothing() {
                     ui.entry(row, "value");
                 }
             });
+        });
+    });
+    assert_eq!(count, 0);
+}
+
+#[test]
+fn windows_and_tables_at_rest_allocate_nothing() {
+    let mut rows = Rows {
+        count: 900,
+        ..Rows::default()
+    };
+    let columns = ["Name", "Size"].map(|name| Column {
+        name,
+        part: Part::Share(1.0),
+    });
+    let curve = Curve {
+        name: "Speed",
+        values: &[0.2, 0.8, 0.5],
+        color: [255; 4],
+    };
+    let count = allocated(&mut |ui| {
+        for name in ["One", "Two"] {
+            ui.window(name, [90.0, 90.0], 500.0, |ui| {
+                ui.rich("Press [key:E] to [accent]open[/] it, then go through the door");
+                ui.table("files", 300.0, &columns, &mut rows, |ui, _, column| {
+                    ui.cell(["file", "size"][column]);
+                });
+                ui.graph(100.0, 0.0..=1.0, &[curve]);
+            });
+        }
+        ui.appear("box", true, |ui| {
+            ui.panel("menu", Place::Top, 300.0, |ui| ui.label("x"))
         });
     });
     assert_eq!(count, 0);

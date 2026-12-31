@@ -105,7 +105,7 @@ fn folder() -> Result<PathBuf> {
 
 type Page = (&'static str, fn(&mut Menu));
 
-fn pages() -> [Page; 7] {
+fn pages() -> [Page; 11] {
     [
         ("game", |menu| menu.memory.focus("settings", "Quality")),
         ("sound", |menu| menu.turn(1)),
@@ -117,6 +117,10 @@ fn pages() -> [Page; 7] {
             menu.turn(4);
         }),
         ("question", Menu::ask),
+        ("keys", |menu| menu.turn(5)),
+        ("data", |menu| menu.turn(6)),
+        ("windows", |menu| menu.windows = true),
+        ("wheel", |menu| menu.wheel = true),
     ]
 }
 

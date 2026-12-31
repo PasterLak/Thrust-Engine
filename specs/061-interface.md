@@ -29,6 +29,11 @@ memory.frame(pen, &Look::for_screen(&Screen::of(window, input.finger)), &input, 
 | `field`, `area` | text of one or many lines with a caret, a chosen part, copying and undo. Returns whether the text changed. `accepted` is Enter, `finished` is the end of writing, Escape brings the old text back |
 | `panel`, `panel_with`, `hud`, `window` | stand on the screen. A `hud` never takes the pointer, a `window` is moved by its title |
 | `row`, `columns`, `grid`, `tiles`, `aligned`, `split`, `styled`, `enabled`, `shade`, `tip` | arrange |
+| `ask` (yes or no over everything), `say` (notices that leave by themselves), `appear`, `faded`, `ease` | come and go |
+| `rich` (`[accent]`, `[#ff8800]`, `[/]`, `[key:E]`, `[pic:3]` inside of a text), `hints`, `binding`, `bind` (with `Actions`) | keys and their signs, a key that is asked for |
+| `stick`, `round_button` (several fingers at once), `wheel`, `marker`, `map`, `letters_board`, `Slot::wait` | play |
+| `table`, `cell`, `branch`, `graph`, `menu_bar`, `shortcut` | programs |
+| `split_down`, `sideways` | arrange further |
 | `scroll`, `list` (builds only the rows that are seen), `journal` (stays at its end) | long contents |
 | `touch`, `tile`, `write`, `draw`, `nine`, `space`, `pen` | a widget of the program's own |
 
@@ -45,7 +50,19 @@ if tree.pressed(play) { start(); }
 - A `NodeId` of a removed node finds nothing, also when its place is used again.
 - A row shows up to 16 nodes. `Pages` shows one child, a node with `shown = false` takes no room.
 
+## Tree as a file
+`tree.save()` writes one line a node, two spaces deeper for each parent, and `Tree::load(text)` reads it. `save_with` and `load_with` turn pictures into names and back. An error names its line.
+```
+panel menu place=middle width=640
+  title head text="Pause"
+  button play text="Play" tone=accent hint="Go on"
+```
+
 ## Rules
+- Windows are drawn after the panels, the pressed one in front. A question called inside of a window comes to the front with it. Places of windows and open folds are kept, up to 256 of each, and `Memory::save` and `load` carry them over to the next start.
+- A list at its end gives the wheel and the finger to the list around it. `reveal` brings the last widget into view.
+- Letters typed while a list of choices is open search in it. Shift and the wheel move what is `sideways`.
+- What leaves with `appear` cannot be pressed.
 - Lengths are for a height of 1080 and are multiplied by `Look::scale`. `Look::for_screen` also looks at the density of the screen, makes rows at least 40 points high for fingers, keeps away from notches and holds the interface together on very wide screens.
 - Colours are a `Paint` (dark, `light`, `contrast` or own), sizes are in `Look`, and a `Skin` puts pictures of nine parts behind panels and widgets. `styled` changes them for a part of a panel.
 - A widget is known by its name inside its panel. Two of the same name are told apart by their order. `key` gives a name to the next widget whose text changes, `within` to a group.
@@ -65,12 +82,12 @@ A `PictureId` belongs to its pen. On Vulkan it is `picture_id(image)` of a loade
 
 ## Limits
 - Joined scripts are drawn right, but widgets are not mirrored for them, and the caret of a field counts from the left.
-- No input windows of Asian languages, no scrolling sideways, one font per pen, windows do not come to the front when pressed, and a `Tree` has no file format.
+- No input windows of Asian languages, one font per pen, and signs of gamepad buttons have the letters of Xbox. `rich` texts are written from the left only.
 - The clipboard of the system works on Windows. Browsers take what a game copies, but give nothing back. Elsewhere it lasts only inside the game.
-- On OpenGL and Metal the largest radius is 64 pixels and pictures have no round corners.
+- On OpenGL and Metal corners with a radius over 64 pixels are stretched, so their edge shows steps, and pictures have no round corners.
 - `format!` in the program allocates, widgets at rest do not.
 
 ## Acceptance
 - `cargo test -p thrust-ui --features window` uses the widgets with a pointer, a finger and keys, headless, and counts allocations.
 - `cargo run --release -p thrust-ui --example costs`, on the machine of `specs/009-quality.md`: 100 buttons 5 µs a frame, 1000 buttons 55 µs, 1000 nodes in the grid of a tree 80 µs, a list of 100 000 rows 1 µs.
-- `cargo run --release -p thrust-gl --example interface` opens a settings menu. `-- --try` draws its seven pages with both renderers: 0.1 to 0.3 of 255 apart, 8 to 16 µs of CPU time a frame, no allocation, no validation message.
+- `cargo run --release -p thrust-gl --example interface` opens a settings menu. `-- --try` draws its eleven pages with both renderers: 0.1 to 0.3 of 255 apart, 8 to 16 µs of CPU time a frame, no allocation, no validation message.
