@@ -1,6 +1,6 @@
-const float REACH = 2.8284271;
-const float SOFTEST = 0.15;
-const float WIDEST = 1024.0;
+HELD const float REACH = 2.8284271;
+HELD const float SOFTEST = 0.15;
+HELD const float WIDEST = 1024.0;
 
 vec2 parts(uint both) {
     return max(vec2(ivec2(int(both << 16), int(both)) >> 16) / 32767.0, -1.0);

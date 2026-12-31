@@ -3623,6 +3623,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "thrust-webgpu"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "js-sys",
+ "thrust-asset",
+ "thrust-audio",
+ "thrust-core",
+ "thrust-gl",
+ "thrust-platform",
+ "thrust-raster",
+ "thrust-shader",
+ "thrust-spatial",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "thrust-world"
 version = "0.1.0"
 dependencies = [

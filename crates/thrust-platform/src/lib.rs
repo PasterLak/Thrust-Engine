@@ -22,6 +22,8 @@ mod gl;
 #[cfg(all(feature = "gl", target_family = "wasm"))]
 #[path = "gl_web.rs"]
 mod gl;
+#[cfg(all(feature = "webgpu", target_family = "wasm"))]
+mod gpu_web;
 mod handles;
 mod headset;
 #[cfg(windows)]
@@ -66,6 +68,8 @@ pub use gamepad::{Button, GAMEPADS, Gamepad, GamepadState, Rumble};
 pub use gestures::{Drag, Gesture, Gestures, Pair, Side};
 #[cfg(feature = "gl")]
 pub use gl::{GlConfig, GlContext, GlFlavor, GlHelper};
+#[cfg(all(feature = "webgpu", target_family = "wasm"))]
+pub use gpu_web::WebGpuSurface;
 pub use headset::headset_runtime;
 pub use input::{Input, Key, Press};
 pub use languages::languages;

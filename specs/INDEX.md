@@ -40,7 +40,7 @@
 | 038 | 038-vendor-upscalers.md | FSR and XeSS: libraries, inputs, render sizes, measured cost |
 | 039 | 039-pacing.md | low latency, frame limit, frame generation |
 | 040 | 040-android.md | Android: entry, life cycle, package script, emulator, tile-based GPUs |
-| 041 | 041-web.md | programs in a browser: WebAssembly, WebGL 2, downloads, packs, what is missing |
+| 041 | 041-web.md | programs in a browser: WebAssembly, WebGL 2, WebGPU, downloads, packs, what is missing |
 | 042 | 042-breaking.md | shards, seams, breakable walls, panes and crates |
 | 043 | 043-rooms.md | closed rooms at night: finishes, torch, lamp shadow maps |
 | 044 | 044-screen-effects.md | full-screen effects written by the game |

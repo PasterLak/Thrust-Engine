@@ -64,7 +64,7 @@ vec3 unpackLight(vec3 code) {
     return square / (max(1.0 - square, 0.004) * frame.exposure);
 }
 
-float seenAway;
+HELD float seenAway;
 
 vec3 toned(vec3 color) {
     return agx(color * vec3(frame.gain.rgb) * frame.exposure);

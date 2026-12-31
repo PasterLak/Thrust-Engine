@@ -172,17 +172,11 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
     ];
     let screen = [SCREEN_VERTEX];
     let painted = |parts: &[&'static str]| {
-        let start = [
-            DIALECT,
-            FAR_SHADE,
-            shaders::BLOCKS,
-            shaders::NOISE,
-            MAPS,
-            shaders::SHAFTS,
-        ];
+        let start = [DIALECT, FAR_SHADE, shaders::BLOCKS, shaders::NOISE, MAPS];
         [&start[..], parts, &[FRAGMENT]].concat()
     };
     let solid = painted(&[
+        shaders::SHAFTS,
         shaders::SHADE,
         shaders::STUDIO,
         shaders::LIGHT,
@@ -191,6 +185,7 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
         shaders::SURFACE,
     ]);
     let glass = painted(&[
+        shaders::SHAFTS,
         shaders::SHADE,
         shaders::STUDIO,
         shaders::LIGHT,
@@ -198,14 +193,15 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
         shaders::REFLECT,
         shaders::GLASS,
     ]);
-    let speck = painted(&[shaders::SHADE, shaders::EMBER]);
+    let speck = painted(&[shaders::SHAFTS, shaders::SHADE, shaders::EMBER]);
     let veil = painted(&[shaders::VEIL]);
     let overlay = painted(&[]);
     let board = painted(&[shaders::BOARD]);
     let paint = [&solid[..solid.len() - 1], &[shaders::PAINT, FRAGMENT]].concat();
     let depth = painted(&[shaders::CUTOUT]);
-    let water = painted(&[shaders::SHADE, shaders::LIGHT, shaders::WATER]);
+    let water = painted(&[shaders::SHAFTS, shaders::SHADE, shaders::LIGHT, shaders::WATER]);
     let sky = painted(&[
+        shaders::SHAFTS,
         shaders::SHADE,
         shaders::STUDIO,
         GLOBES,
@@ -214,6 +210,7 @@ pub(crate) fn sources(embedded: bool, quality: &Quality) -> Vec<Source> {
         shaders::SKY,
     ]);
     let ground = painted(&[
+        shaders::SHAFTS,
         shaders::SHADE,
         shaders::STUDIO,
         shaders::LIGHT,

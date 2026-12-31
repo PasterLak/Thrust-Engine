@@ -313,6 +313,9 @@ impl<B: Backend> Renderer<B> {
             } else {
                 0.0
             },
+            occlusion: self.effects.occlusion * f32::from(u8::from(self.quality.occlusion)),
+            shafts: self.effects.shafts * f32::from(u8::from(self.quality.shafts > 0)),
+            sun_radius: self.effects.sun_radius * f32::from(u8::from(self.quality.soft_shadows)),
             ..self.effects
         };
         let before = before.unwrap_or(shot.eyes[0]);

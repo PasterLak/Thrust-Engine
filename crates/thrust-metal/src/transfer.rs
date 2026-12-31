@@ -1,7 +1,7 @@
 #![allow(unsafe_code)]
 
 use crate::backend::{Metal, Texture};
-use crate::formats::{format, pack_color, row_bytes, stored_bytes};
+use crate::formats::{format, row_bytes, stored_bytes};
 use crate::recorder::{fill, memory};
 use objc2_metal::{
     MTLBlitCommandEncoder, MTLBuffer, MTLDevice, MTLOrigin, MTLResourceOptions, MTLSize, MTLStorageMode,
@@ -9,7 +9,7 @@ use objc2_metal::{
 };
 use std::ptr::NonNull;
 use thrust_core::{Error, Result, bytemuck};
-use thrust_raster::backend::{Backend, Pixels, TextureLayout};
+use thrust_raster::backend::{Backend, Pixels, TextureLayout, pack_color};
 
 pub(crate) fn size(width: usize, height: usize) -> MTLSize {
     MTLSize {

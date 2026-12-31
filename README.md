@@ -64,9 +64,10 @@
 |---|---|
 | **Vulkan** | Windows and Linux with ray tracing. Cards with mesh shaders but no ray tracing draw open worlds with virtual shadow maps and bounced light from the screen |
 | **OpenGL 3.3 / ES 3.0** | Older PCs, browsers through WebGL 2, and Android, so far tested only in the emulator |
+| **WebGPU** | Browsers that have it, with WebGL 2 for the others |
 | **Metal** | Macs, tested on one Intel Mac |
 
-The OpenGL and Metal renderers are simpler and draw the same scenes. Both have HDRI skies, ambient occlusion, soft shadows, light shafts, motion blur, subsurface scattering, Gaussian splats and own surface shaders, and what is not needed can be turned off. On Windows, DLSS with Ray Reconstruction, FSR 3.1 and XeSS are optional, and their libraries are not included.
+The OpenGL, Metal and WebGPU renderers are simpler and draw the same scenes. All have HDRI skies, ambient occlusion, soft shadows, light shafts, motion blur, subsurface scattering, Gaussian splats and, except WebGPU, own surface shaders, and what is not needed can be turned off. On Windows, DLSS with Ray Reconstruction, FSR 3.1 and XeSS are optional, and their libraries are not included.
 
 ## Gallery
 
@@ -161,10 +162,11 @@ On a Mac only the raster renderers run. They need nothing but Rust and the comma
 cargo run --release -p thrust-metal --example metal_window
 ```
 
-For browsers, `web.sh` builds an example and serves it on `http://localhost:8080`. It needs the Rust target `wasm32-unknown-unknown`, `wasm-bindgen`, `wasm-opt`, `brotli` and Node.js ([web](specs/041-web.md)):
+For browsers, `web.sh` builds an example and serves it on `http://localhost:8080`. It needs the Rust target `wasm32-unknown-unknown`, `wasm-bindgen`, `wasm-opt`, `brotli` and Node.js, and for WebGPU `slangc` of the Vulkan SDK ([web](specs/041-web.md)):
 
 ```bash
 bash tools/web.sh browser
+bash tools/web.sh webgpu_street
 ```
 
 `pack.sh` packs a game with its assets, icon, version and the licences of its parts into one file for players. Windows packages can also be built on Linux with MinGW ([packing](specs/070-packing.md)):
@@ -191,7 +193,7 @@ Small crates in layers. A crate depends only on the layers below it.
 
 | Area | Crates |
 |---|---|
-| **Pictures** | `thrust-render` ray-traced renderer · `thrust-gl` OpenGL · `thrust-metal` Metal · `thrust-raster` what those two share · `thrust-gl-kit` OpenGL building blocks · `thrust-graph` render graph · `thrust-gpu` Vulkan · `thrust-shader` Slang and shader cache · `thrust-ngx-relay` helper for NVIDIA NGX |
+| **Pictures** | `thrust-render` ray-traced renderer · `thrust-gl` OpenGL · `thrust-metal` Metal · `thrust-webgpu` WebGPU · `thrust-raster` what those three share · `thrust-gl-kit` OpenGL building blocks · `thrust-graph` render graph · `thrust-gpu` Vulkan · `thrust-shader` Slang and shader cache · `thrust-ngx-relay` helper for NVIDIA NGX |
 | **Simulation** | `thrust-physics` bodies and cloth · `thrust-animation` skeletons · `thrust-character` third-person character · `thrust-navigation` ways and crowds · `thrust-voxel` ground that is dug |
 | **Content** | `thrust-scene` scene description · `thrust-asset` models and textures · `thrust-audio` sound and music · `thrust-video` AV1 clips · `thrust-text` scripts and translations · `thrust-ui` widgets |
 | **Devices and network** | `thrust-platform` windows and input · `thrust-xr` headsets · `thrust-net` multiplayer |
@@ -210,7 +212,7 @@ Still open:
 - [ ] Metal on Apple GPUs. Tested on one Intel Mac so far
 - [ ] OpenGL renderer on old PCs and phones. Android packages build with `bash tools/android.sh build thrust-gl phone` and run in the emulator, a real phone is still missing
 - [ ] Packed games on Windows and Android. The Linux package was started in a clean sandbox, the Windows one was only built, on Linux
-- [ ] More for browsers: WebGPU, phones and Safari
+- [ ] More for browsers: compute shaders on WebGPU, phones and Safari
 - [ ] A longer VR test while worn. The session starts on a Quest 3 over Link
 - [ ] Multiplayer between real homes. So far tested on one PC and with simulated networks and routers
 

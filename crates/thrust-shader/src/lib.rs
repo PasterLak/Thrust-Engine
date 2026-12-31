@@ -70,21 +70,23 @@ fn find_compiler(sdk: &Path) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
+pub fn slangc(root: &Path) -> PathBuf {
+    [root.join("third_party/sdk/vulkan")]
+        .into_iter()
+        .chain(env::var_os("VULKAN_SDK").map(PathBuf::from))
+        .find_map(|sdk| find_compiler(&sdk))
+        .unwrap_or(COMPILER.into())
+}
+
 const MOST_COMPILERS: usize = 8;
 const MOST_KEPT: usize = 24;
 
 impl Compiler {
     pub fn new(root: &Path, sources: &Path) -> Result<Self> {
-        let bundled = Some(root.join("third_party/sdk/vulkan"));
-        let slangc = bundled
-            .into_iter()
-            .chain(env::var_os("VULKAN_SDK").map(PathBuf::from))
-            .find_map(|sdk| find_compiler(&sdk))
-            .unwrap_or(COMPILER.into());
         let cache = root.join(".cache/shaders");
         fs::create_dir_all(&cache).map_err(Error::wrap("shader.cache", cache.display()))?;
         Ok(Self {
-            slangc,
+            slangc: slangc(root),
             sources: sources.to_owned(),
             cache,
             addition: None,

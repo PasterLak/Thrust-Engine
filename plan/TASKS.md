@@ -134,7 +134,7 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.99 | 029, 020, 006 | Sheets, particles and debug lines without mesh shaders | The same pictures from vertex shaders, no slower on the RTX 3060 Ti
 - [x] X.116 | 002, 004 | Faster first start: work kept while compiling, longest shaders first, unused branches cut before the driver, playing before all is ready | Time to the first picture and to all effects without any cache, before and after
 - [~] X.100 | 070 | One command packs a game for Windows, Linux and Android, with its assets, icon and version | A packed example starts from a clean folder
-- [ ] X.101 | 071 | Steam behind a feature: achievements, saves in the cloud, invitations | The test application of Valve answers, a game without Steam runs unchanged
+- [x] X.101 | 071 | Steam, left to the game (D126) | The engine names no shop
 - [ ] X.102 | 072 | Small updates and mods: signed patches of packs, sandboxed code | A patch carries only changed parts, a hostile mod can neither read files nor hang the game
 - [x] X.103 | 067 | Digging: kinds that blend, coarser chunks far away, cut off pieces that fall | No hard edges and no gaps between levels, a cut pillar falls as a body
 - [x] X.104 | 020 | Particles with shadows and light, mirrored everywhere, trails and models as particles | Pictures with and without each, measured cost
@@ -146,7 +146,7 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.110 | 008 | Large scenes: thousands of bodies on several cores | Measured with 1000, 5000 and 20000 bodies, the same result in each run
 - [ ] X.111 | 049 | Water that feels cloth and soft bodies, on several cores | Cloth floats and gets carried, faster than on one core
 - [x] X.112 | 066 | Ropes that touch themselves and each other | A rope laid over another holds it
-- [ ] X.113 | 041 | WebGPU for browsers, WebGL 2 as fallback | The village street in Chrome beside WebGL 2, measured
+- [x] X.113 | 041 | WebGPU for browsers, WebGL 2 as fallback | The village street in Chrome beside WebGL 2, measured
 - [ ] X.115 | 004, 024 | Realism: what gives a picture away beside photographs and the path tracer, in light, materials, air and lens | Pairs of pictures before and after, each change smaller in error against the path tracer
 - [ ] X.114 | 009 | Search for errors and slow places in the whole engine, after X.99 to X.113 | Each finding fixed or written down, budgets measured again
 - [x] X.118 | 020, 022, 026 | Particles in OpenGL and Metal cast shadows, light the scene, leave trails and fly as models; Metal is checked without a Mac | `embers` shows each extra and allocates nothing, `tools/apple.sh` and the shader test pass
@@ -177,3 +177,4 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.143 | 075, 080 | Faster rules and minds, names resolved once | Benchmarks before and after, same results in all tests
 - [x] X.144 | 075, 080 | One way to attach a script language to the engine | A small new language is attached in a test without touching the others
 - [x] X.145 | 061 | Interface for games and programs: tree, pictures, themes, touch, inventory, lists, layout check | Headless tests of every reported fault, no allocation, same picture with OpenGL and Vulkan
+- [ ] X.146 | 041 | Compute shaders on WebGPU: culling, skinning, particles, and pipelines made without stopping the page | CPU time per frame of a crowded scene in Chrome falls, measured before and after

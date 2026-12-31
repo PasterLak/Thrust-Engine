@@ -75,8 +75,11 @@ try {
   let shot, size, keys, touch, evaluate, load;
   if (firefox) {
     await send("session.new", { capabilities: {} });
-    const { contexts } = await send("browsingContext.getTree");
-    const context = contexts[0].context;
+    let context;
+    for (let tries = 0; !context && tries < 100; tries++) {
+      context = (await send("browsingContext.getTree")).contexts[0]?.context;
+      if (!context) await pause(100);
+    }
     listeners.add(({ method, params }) => {
       if (method === "log.entryAdded") heard(params.level, params.text ?? "");
     });

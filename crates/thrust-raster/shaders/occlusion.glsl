@@ -1,7 +1,7 @@
-const float NEAR = 0.1;
-const float FAR = 6000.0;
-const float CONTACT = 0.9;
-const int CONTACT_RAYS = 12;
+HELD const float NEAR = 0.1;
+HELD const float FAR = 6000.0;
+HELD const float CONTACT = 0.9;
+HELD const int CONTACT_RAYS = 12;
 
 float depthOf(float code) {
     return 2.0 * NEAR * FAR / (FAR + NEAR - (code * 2.0 - 1.0) * (FAR - NEAR));

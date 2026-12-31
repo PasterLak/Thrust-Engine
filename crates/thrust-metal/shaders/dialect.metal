@@ -16,6 +16,7 @@ using mat4 = float4x4;
 #define BLOCK(name) struct name
 #define NAMED(name)
 #define PACKED packed_float3
+#define HELD
 #define discard discard_fragment()
 #define dFdx dfdx
 #define dFdy dfdy

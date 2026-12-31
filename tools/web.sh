@@ -25,6 +25,11 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
+squeeze() {
+  find "$1" -type f ! -name '*.br' -print0 | xargs -0 -n 1 -P 4 brotli -q 11 -k -f
+}
+
+find_vulkan
 web="$ROOT/.cache/web"
 page="$web/$example"
 package="$(grep -l . crates/*/examples/"$example".rs 2>/dev/null | head -n 1 | cut -d/ -f2)"
@@ -36,7 +41,8 @@ shrink="$(command -v wasm-opt || echo "$web/binaryen/bin/wasm-opt.exe")"
 
 if [[ "$mode" != try || ! -f "$page/program.wasm.br" ]]; then
   if [[ ! -d "$web/assets" ]]; then
-    run_step web-assets '^error' cargo run -q --release -p "$package" --example "$example" -- export
+    run_step web-assets '^error' cargo run -q --release -p thrust-gl --example browser -- export
+    squeeze "$web/assets"
   fi
   export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128,+bulk-memory,+sign-ext,+nontrapping-fptoint,+mutable-globals,+multivalue,+reference-types"
   run_step web-build '^error' cargo build -q --profile web --target wasm32-unknown-unknown -p "$package" --example "$example"
@@ -50,12 +56,12 @@ if [[ "$mode" != try || ! -f "$page/program.wasm.br" ]]; then
     "$page/program_bg.wasm" -o "$page/program.wasm"
   rm "$page/program_bg.wasm"
   cp crates/thrust-platform/web/* "$page"
+  squeeze "$page"
   cp -r "$web/assets" "$page/assets"
-  find "$page" -type f ! -name '*.br' -exec brotli -q 11 -k -f {} +
   echo "$example: $(cat "$page"/program.wasm.br | wc -c) bytes of program, $(cat "$page"/{index.html,boot.js,program.js}.br | wc -c) of page, with Brotli"
 fi
 
 case "$mode" in
   serve) exec node tools/lib/web_serve.mjs "$page" "$port" ;;
-  try) exec node tools/lib/web_try.mjs "$page" "$browser" "$query" "$web/$example-$browser.png" ;;
+  try) exec node tools/lib/web_try.mjs "$page" "$browser" "$query" "$web/$example-$browser${query:+-${query//[^a-z0-9]/-}}.png" ;;
 esac

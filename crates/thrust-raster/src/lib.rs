@@ -20,6 +20,7 @@ mod materials;
 mod meshes;
 mod mirrors;
 mod motion;
+mod packing;
 mod painter;
 mod particles;
 mod passes;

@@ -1,4 +1,4 @@
-float turnSpread;
+HELD float turnSpread;
 
 float probeReach(vec3 toward) {
     float code = probeTexel(toward, 4.0).a;

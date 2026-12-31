@@ -5,9 +5,9 @@ vec3 graded(vec3 color) {
 }
 
 #ifdef MOTION_BLUR
-const float NEAR = 0.1;
-const float FAR = 6000.0;
-const float LONGEST_BLUR = 0.06;
+HELD const float NEAR = 0.1;
+HELD const float FAR = 6000.0;
+HELD const float LONGEST_BLUR = 0.06;
 
 vec3 blurred(vec2 uv, vec3 color) {
     float code = depthTexel(ivec2(min(uv, 0.99999) * frame.size));

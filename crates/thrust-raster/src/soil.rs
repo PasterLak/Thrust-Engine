@@ -219,3 +219,39 @@ impl<B: Backend> Soil<B> {
         device.delete_buffer(self.indices);
     }
 }
+
+pub fn reversed(lens: Mat4) -> Mat4 {
+    let mut rows = lens.transpose();
+    rows.z_axis = (rows.w_axis - rows.z_axis) * 0.5;
+    rows.transpose()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use thrust_core::math::{Vec3, vec4};
+
+    fn lens(near: f32, far: f32) -> Mat4 {
+        let span = near - far;
+        Mat4::from_cols(
+            vec4(1.0, 0.0, 0.0, 0.0),
+            vec4(0.0, 1.0, 0.0, 0.0),
+            vec4(0.0, 0.0, (far + near) / span, -1.0),
+            vec4(0.0, 0.0, 2.0 * far * near / span, 0.0),
+        )
+    }
+
+    #[test]
+    fn far_ground_is_nearer_with_more_depth() {
+        let lens = lens(3000.0, 400_000.0);
+        let depth = |away: f32| {
+            let place = reversed(lens) * vec4(0.0, 0.0, -away, 1.0);
+            place.z / place.w
+        };
+        assert!((depth(3000.0) - 1.0).abs() < 1e-4);
+        assert!(depth(400_000.0).abs() < 1e-4);
+        assert!(depth(5000.0) > depth(50_000.0));
+        let spot = Vec3::new(1.0, 2.0, -9000.0).extend(1.0);
+        assert_eq!((reversed(lens) * spot).w, (lens * spot).w);
+    }
+}

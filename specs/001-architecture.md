@@ -12,14 +12,14 @@ A crate may use only crates from lower layers.
 | L1 | `thrust-platform` window, input, files, time. `thrust-text` order and shape of letters. `thrust-gpu` Vulkan. `thrust-ecs` world. `thrust-spatial` spatial queries. `thrust-rules` facts and rules. `thrust-minds` behaviour of characters as text. `thrust-patterns` maps that look like a sample |
 | L2 | `thrust-app` optional main loop (`076-app.md`). `thrust-graph` render graph. `thrust-shader` Slang. `thrust-asset` loading. `thrust-reflect` type data. `thrust-navigation` ways and crowds. `thrust-ui` menus |
 | L2 to L3 | `thrust-scene` scene description, shared by all renderers. `thrust-raster` CPU side, passes and shader formulas of the raster renderers |
-| L3 | `thrust-render`, `thrust-gl`, `thrust-metal`, `thrust-gl-kit`, `thrust-rt`, `thrust-upscale`, `thrust-audio`, `thrust-video`, `thrust-physics`, `thrust-animation`, `thrust-net`, `thrust-xr`, `thrust-voxel`, `thrust-agent`, `thrust-reload` |
+| L3 | `thrust-render`, `thrust-gl`, `thrust-metal`, `thrust-webgpu`, `thrust-gl-kit`, `thrust-rt`, `thrust-upscale`, `thrust-audio`, `thrust-video`, `thrust-physics`, `thrust-animation`, `thrust-net`, `thrust-xr`, `thrust-voxel`, `thrust-agent`, `thrust-reload` |
 | L3 to L4 | `thrust-character` third-person person from animation and physics. `thrust-world` shows entities in any renderer |
 | L4 | `thrust` facade with features and prelude |
 | Binaries | `thrust-cook` asset cooker, `thrust-mcp` agent bridge, `thrust-ngx-relay` library that DLSS loads |
 
 `thrust-rt`, `thrust-upscale`, `thrust` and `thrust-cook` do not exist yet. Until then ray tracing and upscaling live in `thrust-render` and `thrust-gpu`, and cooking in `thrust-asset`.
 
-Crates in the same layer do not depend on each other. The exception inside a layer is `thrust-raster -> thrust-scene`. `[dev-dependencies]` may point anywhere, because tests and examples join what a game joins. `tools/check.sh` compares this table with `cargo metadata`. When they exist, `thrust-rt` and `thrust-upscale` add passes through types defined in `thrust-graph`, never through `thrust-render`. `thrust-scene` uses `thrust-asset` and is used by L3. `thrust-raster` uses `thrust-scene` and is used by `thrust-gl` and `thrust-metal`. Crates are created when their milestone starts, not before.
+Crates in the same layer do not depend on each other. The exception inside a layer is `thrust-raster -> thrust-scene`. `[dev-dependencies]` may point anywhere, because tests and examples join what a game joins. `tools/check.sh` compares this table with `cargo metadata`. When they exist, `thrust-rt` and `thrust-upscale` add passes through types defined in `thrust-graph`, never through `thrust-render`. `thrust-scene` uses `thrust-asset` and is used by L3. `thrust-raster` uses `thrust-scene` and is used by `thrust-gl`, `thrust-metal` and `thrust-webgpu`. Crates are created when their milestone starts, not before.
 
 ## Patterns
 | Problem | Pattern |

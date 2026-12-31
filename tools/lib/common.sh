@@ -14,6 +14,17 @@ die() {
   exit 1
 }
 
+find_vulkan() {
+  local main sdk
+  main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+  for sdk in "$ROOT/third_party/sdk/vulkan" "${VULKAN_SDK:-}" "$main/third_party/sdk/vulkan"; do
+    [[ -n "$sdk" && -d "$sdk" ]] || continue
+    export VULKAN_SDK="$sdk" VK_ADD_LAYER_PATH="$sdk/Bin"
+    [[ -d "$VK_ADD_LAYER_PATH" ]] || export VK_ADD_LAYER_PATH="$sdk/share/vulkan/explicit_layer.d"
+    return 0
+  done
+}
+
 has_workspace() {
   [[ -f "$ROOT/Cargo.toml" ]]
 }

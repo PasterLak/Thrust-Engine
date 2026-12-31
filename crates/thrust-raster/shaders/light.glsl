@@ -1,6 +1,6 @@
 #ifdef SOFT_SHADOWS
-const int SEARCHES = 8;
-const float WIDEST_SHADOW = 28.0;
+HELD const int SEARCHES = 8;
+HELD const float WIDEST_SHADOW = 28.0;
 
 float softShadow(int layer, vec3 spot, float facing) {
     vec3 deep = vec3(frame.cascades[layer][0][2], frame.cascades[layer][1][2], frame.cascades[layer][2][2]);
@@ -133,7 +133,7 @@ vec3 skyLight(vec3 normal) {
     return max(frame.ambient[0].rgb + frame.ambient[1].rgb * normal.x + frame.ambient[2].rgb * normal.y + frame.ambient[3].rgb * normal.z, 0.0);
 }
 
-vec3 bounced;
+HELD vec3 bounced;
 
 float coverAt(vec2 cell, float height) {
     if (cell.x < 0.0 || cell.y < 0.0 || cell.x >= frame.shelterSize.y || cell.y >= frame.shelterSize.z) return 0.0;
@@ -232,7 +232,7 @@ vec3 lampLight(vec3 position, vec3 normal, float depth, bool leafy) {
     return sum;
 }
 
-float opened;
+HELD float opened;
 
 ivec2 bakedSpot(ivec3 probe) {
     ivec3 size = ivec3(frame.shelterSize.xyz);
