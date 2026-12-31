@@ -18,7 +18,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     Hit hit = {};
     if (!isHidden(frame, uv)) hit = primaryHit(frame, id.xy, eye, direction, spread);
     float distance = hit.valid ? hit.distance : FAR;
-    spread = pixelCone(frame, distance, frame->size.y);
+    spread = pixelCone(frame, distance, frame->fovea > 0.0 ? frame->outputSize.y : frame->size.y);
     float3 position = eye + direction * distance;
     bool moving = false;
     float3 earlier = hit.valid ? earlierPoint(frame, hit, position, moving) : position;
