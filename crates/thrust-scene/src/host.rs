@@ -1,6 +1,6 @@
 use crate::{
-    Board, Burst, Canvas, Decal, Ground, Instance, Lamp, Material, OwnAir, ParticleKind, SceneDesc,
-    SceneMesh, SceneStats, Space, Studio,
+    Board, Burst, Canvas, Decal, DecalId, Ground, Instance, InstanceId, Lamp, LampId, Material, MaterialId,
+    MeshId, OwnAir, ParticleKind, SceneDesc, SceneMesh, SceneStats, Space, Studio,
 };
 use std::sync::Arc;
 use thrust_asset::{AssetStore, Backdrop, Vertex};
@@ -16,24 +16,24 @@ pub struct Actor<'a> {
 pub trait SceneHost {
     fn load_scene(&mut self, desc: &SceneDesc, store: &Arc<AssetStore>) -> Result<SceneStats>;
 
-    fn add_mesh(&mut self, mesh: &SceneMesh) -> Result<usize>;
-    fn remove_mesh(&mut self, mesh: usize) -> Result<()>;
-    fn add_material(&mut self, material: &Material) -> Result<usize>;
-    fn set_material(&mut self, id: usize, material: &Material) -> Result<()>;
-    fn remove_material(&mut self, id: usize) -> Result<()>;
-    fn dress(&mut self, material: usize, shader: Option<usize>, values: [f32; 8]) -> Result<()>;
-    fn add_instance(&mut self, instance: &Instance) -> Result<usize>;
-    fn remove_instance(&mut self, instance: usize) -> Result<()>;
-    fn guide(&mut self, instance: usize, transform: Option<Affine3A>);
-    fn actor(&mut self, instance: usize) -> Option<Actor<'_>>;
-    fn pose(&mut self, mesh: usize, part: usize) -> Option<&mut [Vertex]>;
+    fn add_mesh(&mut self, mesh: &SceneMesh) -> Result<MeshId>;
+    fn remove_mesh(&mut self, mesh: MeshId) -> Result<()>;
+    fn add_material(&mut self, material: &Material) -> Result<MaterialId>;
+    fn set_material(&mut self, id: MaterialId, material: &Material) -> Result<()>;
+    fn remove_material(&mut self, id: MaterialId) -> Result<()>;
+    fn dress(&mut self, material: MaterialId, shader: Option<usize>, values: [f32; 8]) -> Result<()>;
+    fn add_instance(&mut self, instance: &Instance) -> Result<InstanceId>;
+    fn remove_instance(&mut self, instance: InstanceId) -> Result<()>;
+    fn guide(&mut self, instance: InstanceId, transform: Option<Affine3A>);
+    fn actor(&mut self, instance: InstanceId) -> Option<Actor<'_>>;
+    fn pose(&mut self, mesh: MeshId, part: usize) -> Option<&mut [Vertex]>;
 
-    fn add_lamp(&mut self, lamp: &Lamp) -> Result<usize>;
-    fn set_lamp(&mut self, lamp: usize, look: &Lamp) -> Result<()>;
-    fn remove_lamp(&mut self, lamp: usize) -> Result<()>;
-    fn add_decal(&mut self, decal: &Decal) -> Result<usize>;
-    fn set_decal(&mut self, decal: usize, opacity: f32) -> Result<()>;
-    fn remove_decal(&mut self, decal: usize) -> Result<()>;
+    fn add_lamp(&mut self, lamp: &Lamp) -> Result<LampId>;
+    fn set_lamp(&mut self, lamp: LampId, look: &Lamp) -> Result<()>;
+    fn remove_lamp(&mut self, lamp: LampId) -> Result<()>;
+    fn add_decal(&mut self, decal: &Decal) -> Result<DecalId>;
+    fn set_decal(&mut self, decal: DecalId, opacity: f32) -> Result<()>;
+    fn remove_decal(&mut self, decal: DecalId) -> Result<()>;
     fn set_particle_kind(&mut self, kind: usize, look: &ParticleKind) -> Result<()>;
     fn burst(&mut self, burst: &Burst) -> Result<()>;
 

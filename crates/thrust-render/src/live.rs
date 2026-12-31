@@ -163,7 +163,7 @@ impl Live {
                     vertices: bytemuck::cast_slice(&part.vertices),
                     stride: size_of::<Vertex>() as u64,
                     indices: &part.indices,
-                    opaque: opaque(*material).ok_or_else(|| unknown("material"))?,
+                    opaque: opaque(material.0).ok_or_else(|| unknown("material"))?,
                 })
             })
             .collect::<Result<_>>()?;
@@ -189,7 +189,7 @@ impl Live {
             let record = GeometryRecord {
                 vertices: *vertices,
                 indices: *indices,
-                material: *material as u32,
+                material: material.0 as u32,
                 earlier: 0,
                 rest: 0,
             };
@@ -234,7 +234,7 @@ impl Live {
     }
 
     pub fn add_instance(&mut self, instance: &Instance, first_guide: usize) -> Result<Added> {
-        let live = self.mesh_slots.find(instance.mesh);
+        let live = self.mesh_slots.find(instance.mesh.0);
         let (blas, first) = match live {
             Some(slot) => {
                 let mesh = &self.meshes[slot];
@@ -242,7 +242,7 @@ impl Live {
             }
             None => self
                 .shapes
-                .get(instance.mesh)
+                .get(instance.mesh.0)
                 .copied()
                 .ok_or_else(|| unknown("mesh"))?
                 .ok_or_else(|| {

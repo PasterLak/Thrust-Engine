@@ -21,12 +21,15 @@ pub mod worlds;
 use scene::{shots, village, write_textures};
 use std::path::PathBuf;
 use std::str::FromStr;
+use std::sync::Arc;
 use std::time::Instant;
 use thrust_asset::{AssetStore, TextureCoding, save_png};
 use thrust_core::math::Vec3;
 use thrust_core::{Error, Result};
-use thrust_raster::{Backend, Environment, Quality, Renderer, RendererConfig, SceneDesc, View};
-use thrust_raster::{Globe, Relief, Ring, Rough, Space};
+use thrust_raster::{
+    Backend, Environment, Globe, Quality, Relief, Renderer, RendererConfig, Ring, Rough, SceneDesc,
+    SceneHost, Space, View,
+};
 
 pub const SIZE: [u32; 2] = [1280, 720];
 
@@ -93,7 +96,7 @@ pub struct Stage<B: Backend> {
     pub fov: Option<f32>,
     pub frame: u32,
     pub folder: PathBuf,
-    pub store: AssetStore,
+    pub store: Arc<AssetStore>,
 }
 
 #[derive(Default)]
@@ -134,7 +137,7 @@ impl<B: Backend> Stage<B> {
             target: Vec3::ZERO,
             fov: None,
             frame: 0,
-            store: AssetStore::folder(&folder, &folder),
+            store: Arc::new(AssetStore::folder(&folder, &folder)),
             folder,
         })
     }

@@ -3,7 +3,9 @@ use thrust_asset::{Clip, Mesh, Reduction, RigPart, Skeleton, reduce_rig};
 use thrust_character::{Mannequin, RUN, WALK};
 use thrust_core::Result;
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
-use thrust_scene::{GuiseRoom, Instance, Material, Motion, SceneDesc, SceneMesh, Skin, Visibility};
+use thrust_scene::{
+    GuiseRoom, Instance, Material, MaterialId, MeshId, Motion, SceneDesc, SceneMesh, Skin, Visibility,
+};
 
 pub const IDLE: usize = 0;
 pub const SPEEDS: [f32; 3] = [0.0, WALK.speed, RUN.speed];
@@ -106,7 +108,7 @@ fn floor(half: f32) -> SceneMesh {
     let uvs = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
     mesh.quad(corners, uvs, [0.0, 1.0, 0.0]);
     SceneMesh {
-        parts: vec![(2, mesh)],
+        parts: vec![(MaterialId(2), mesh)],
         flexible: false,
     }
 }
@@ -130,17 +132,17 @@ pub fn scene(bodies: &[Body], desc: &TroupeDesc, alone: usize) -> SceneDesc {
             parts: body
                 .parts
                 .iter()
-                .map(|part| (part.material, part.mesh.clone()))
+                .map(|part| (MaterialId(part.material), part.mesh.clone()))
                 .collect(),
             flexible: false,
         })
         .collect();
-    let mut instances = vec![still(0, Motion::Guided); alone];
-    instances.push(still(meshes.len(), Motion::Still));
+    let mut instances = vec![still(MeshId(0), Motion::Guided); alone];
+    instances.push(still(MeshId(meshes.len()), Motion::Still));
     meshes.push(floor(300.0));
     let skins = bodies.iter().enumerate();
     let guises = (0..bodies.len()).map(|mesh| GuiseRoom {
-        mesh,
+        mesh: MeshId(mesh),
         count: desc.guises(mesh),
     });
     SceneDesc {
@@ -148,7 +150,7 @@ pub fn scene(bodies: &[Body], desc: &TroupeDesc, alone: usize) -> SceneDesc {
         meshes,
         instances,
         skins: skins
-            .map(|(mesh, body)| Skin::new(mesh, &body.grade.skeleton, &body.parts))
+            .map(|(mesh, body)| Skin::new(MeshId(mesh), &body.grade.skeleton, &body.parts))
             .collect(),
         guises: if alone == 0 { guises.collect() } else { Vec::new() },
         crowd: if alone == 0 { desc.members } else { 0 },

@@ -45,7 +45,9 @@ pub use painter::{Canvas, Painter, Quad};
 pub use quality::Quality;
 pub use renderer::{FrameStats, MemoryUse, Renderer, RendererConfig};
 pub use splats::SplatPlace;
-pub use thrust_scene::{Actor, BakedLight, BakedMood, SceneHost};
+pub use thrust_scene::{
+    Actor, BakedLight, BakedMood, DecalId, InstanceId, LampId, MaterialId, MeshId, SceneHost,
+};
 #[cfg(not(target_family = "wasm"))]
 pub use thrust_scene::{BakeDesc, Detail, DetailDesc, DetailHost, DetailStats, DetailView, bake};
 pub use thrust_scene::{

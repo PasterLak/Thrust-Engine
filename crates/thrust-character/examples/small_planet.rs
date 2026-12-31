@@ -1,12 +1,13 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Instant;
 use thrust_asset::{AssetStore, Mesh, Vertex, encode_normal, save_png};
 use thrust_character::{Around, Character, Contact, Ground, Input, Mannequin, Outcome, Settings, WALK};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec2, vec3};
 use thrust_core::{Error, Result};
 use thrust_gl::{
-    Environment, Globe, Instance, Material, Motion, Quality, Renderer, RendererConfig, SceneDesc, SceneMesh,
-    Space, View, Visibility,
+    Environment, Globe, Instance, InstanceId, Material, MaterialId, MeshId, Motion, Quality, Renderer,
+    RendererConfig, SceneDesc, SceneHost, SceneMesh, Space, View, Visibility,
 };
 use thrust_platform::{Flow, GlConfig, GlContext, GlFlavor, Host, Key, Window, WindowConfig};
 
@@ -91,8 +92,8 @@ fn scene(mannequin: &Mannequin) -> SceneDesc {
     let mut materials = Mannequin::materials().to_vec();
     materials.extend([plain([0.16, 0.24, 0.1]), plain([0.75, 0.38, 0.1])]);
     let mut instances = vec![
-        placed(0, Affine3A::IDENTITY, Motion::Guided),
-        placed(1, Affine3A::IDENTITY, Motion::Still),
+        placed(MeshId(0), Affine3A::IDENTITY, Motion::Guided),
+        placed(MeshId(1), Affine3A::IDENTITY, Motion::Still),
     ];
     instances.extend((0..60).map(|index| {
         let share = (index as f32 + 0.5) / 60.0;
@@ -100,10 +101,14 @@ fn scene(mannequin: &Mannequin) -> SceneDesc {
         let up = turn * Quat::from_rotation_z((1.0 - 2.0 * share).acos()) * Vec3::Y;
         let stands = Quat::from_rotation_arc(Vec3::Y, up);
         let place = Affine3A::from_rotation_translation(stands, up * (height(up) - 0.05));
-        placed(2, place, Motion::Still)
+        placed(MeshId(2), place, Motion::Still)
     }));
     SceneDesc {
-        meshes: vec![mannequin.scene_mesh([0, 1]), part(2, planet()), part(3, post())],
+        meshes: vec![
+            mannequin.scene_mesh([0, 1]),
+            part(MaterialId(2), planet()),
+            part(MaterialId(3), post()),
+        ],
         materials,
         instances,
         skins: vec![mannequin.skin(0)],
@@ -129,7 +134,10 @@ impl Walk {
         let mut renderer = Renderer::new(context, &config)?;
         let mannequin = Mannequin::new();
         let folder = folder()?;
-        renderer.load_scene(&scene(&mannequin), &AssetStore::folder(&folder, &folder))?;
+        renderer.load_scene(
+            &scene(&mannequin),
+            &Arc::new(AssetStore::folder(&folder, &folder)),
+        )?;
         let place = thrust_core::world::Place::default();
         let sun = Globe {
             place: place + thrust_core::math::DVec3::new(9.0e10, 7.0e10, 9.0e10),
@@ -194,8 +202,8 @@ impl Walk {
             } else {
                 next.length().max(floor)
             };
-        self.renderer.guide(0, Some(character.place()));
-        if let Some(actor) = self.renderer.actor(0) {
+        self.renderer.guide(InstanceId(0), Some(character.place()));
+        if let Some(actor) = self.renderer.actor(InstanceId(0)) {
             actor.bones.copy_from_slice(character.matrices());
         }
         outcome

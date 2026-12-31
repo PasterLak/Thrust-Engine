@@ -1,11 +1,12 @@
 use crate::chimes::{Bell, Chimes};
 use crate::scene::{shots, village};
+use std::sync::Arc;
 use std::time::Instant;
 use thrust_asset::{AssetStore, TextureCoding};
 use thrust_audio::Output;
 use thrust_core::math::Vec3;
 use thrust_core::{Error, Result};
-use thrust_gl::{Environment, Quality, Renderer, RendererConfig, View};
+use thrust_gl::{Environment, Quality, Renderer, RendererConfig, SceneHost, View};
 use thrust_platform::{Flow, GlConfig, GlContext, GlFlavor, Host, Input, Window, WindowConfig};
 
 const PACK: &str = "village.pack";
@@ -38,9 +39,9 @@ struct Report {
     drawing: f32,
 }
 
-fn store() -> Result<AssetStore> {
+fn store() -> Result<Arc<AssetStore>> {
     if let Some(file) = thrust_platform::packaged_file(PACK) {
-        return AssetStore::pack_within(&file.path, file.part);
+        return AssetStore::pack_within(&file.path, file.part).map(Arc::new);
     }
     Err(Error::new("example.pack", format!("{PACK} is missing")))
 }

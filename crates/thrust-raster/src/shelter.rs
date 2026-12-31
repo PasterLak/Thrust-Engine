@@ -101,7 +101,7 @@ impl Shelter {
     pub fn new(desc: &SceneDesc) -> Self {
         let solid = |material: &usize| desc.materials.get(*material).is_some_and(covers);
         let reach = |mesh: &thrust_scene::SceneMesh| {
-            let parts = mesh.parts.iter().filter(|(material, _)| solid(material));
+            let parts = mesh.parts.iter().filter(|(material, _)| solid(&material.0));
             let vertices = parts.flat_map(|(_, part)| &part.vertices);
             vertices
                 .map(|vertex| Vec3::from(vertex.position).length())
@@ -110,7 +110,7 @@ impl Shelter {
         let reaches: Vec<f32> = desc.meshes.iter().map(reach).collect();
         let still = || {
             desc.instances.iter().filter(|instance| {
-                let reach = reaches.get(instance.mesh).copied().unwrap_or(0.0);
+                let reach = reaches.get(instance.mesh.0).copied().unwrap_or(0.0);
                 let [x, y, z] = [0, 1, 2].map(|axis| instance.transform.matrix3.col(axis).length());
                 let reach = reach * x.max(y).max(z);
                 instance.motion == Motion::Still
@@ -121,8 +121,8 @@ impl Shelter {
         };
         let every = |visit: &mut dyn FnMut(&Slab)| {
             for instance in still() {
-                let parts = desc.meshes[instance.mesh].parts.iter();
-                for (_, part) in parts.filter(|(material, _)| solid(material)) {
+                let parts = desc.meshes[instance.mesh.0].parts.iter();
+                for (_, part) in parts.filter(|(material, _)| solid(&material.0)) {
                     slabs(part, &instance.transform).for_each(|slab| visit(&slab));
                 }
             }
@@ -247,6 +247,7 @@ mod tests {
     use super::*;
     use thrust_core::math::vec3;
     use thrust_scene::{Instance, SceneMesh};
+    use thrust_scene::{MaterialId, MeshId};
 
     fn slab(size: f32) -> SceneMesh {
         let mut mesh = Mesh::default();
@@ -262,7 +263,7 @@ mod tests {
             [0.0, 1.0, 0.0],
         );
         SceneMesh {
-            parts: vec![(0, mesh)],
+            parts: vec![(MaterialId(0), mesh)],
             flexible: false,
         }
     }
@@ -281,11 +282,11 @@ mod tests {
             }],
             meshes: vec![slab(20.0), slab(8.0), slab(1.0)],
             instances: vec![
-                place(0, 0.0),
-                place(1, 3.0),
-                place(1, 3.2),
-                place(2, 0.8),
-                place(2, 2.1),
+                place(MeshId(0), 0.0),
+                place(MeshId(1), 3.0),
+                place(MeshId(1), 3.2),
+                place(MeshId(2), 0.8),
+                place(MeshId(2), 2.1),
             ],
             ..SceneDesc::default()
         }

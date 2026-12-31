@@ -11,8 +11,8 @@ use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Eye, Fov, Pose, Result};
 use thrust_gpu::{BufferId, BufferKind};
 use thrust_render::{
-    Burst, Decal, Eyes, Instance, Material, MaterialFlags, Motion, ParticleKind, ParticleRoom, SceneDesc,
-    SceneMesh, Settings, View, Visibility,
+    Burst, Decal, Eyes, Instance, Material, MaterialFlags, MaterialId, MeshId, Motion, ParticleKind,
+    ParticleRoom, SceneDesc, SceneMesh, Settings, View, Visibility,
 };
 
 const EYE_DISTANCE: f32 = 0.064;
@@ -76,7 +76,7 @@ fn scene() -> SceneDesc {
     let mut meshes = vec![
         floor(0, 60.0),
         SceneMesh {
-            parts: vec![(1, cube(0.4))],
+            parts: vec![(MaterialId(1), cube(0.4))],
             flexible: false,
         },
     ];
@@ -89,10 +89,13 @@ fn scene() -> SceneDesc {
             motion: Motion::Still,
         });
     };
-    place(0, Vec3::ZERO);
+    place(MeshId(0), Vec3::ZERO);
     for index in 0..400 {
         let (column, row) = (index % 20, index / 20);
-        place(1, vec3(column as f32 * 1.6 - 15.2, 0.4, -14.0 - row as f32 * 1.6));
+        place(
+            MeshId(1),
+            vec3(column as f32 * 1.6 - 15.2, 0.4, -14.0 - row as f32 * 1.6),
+        );
     }
     for (index, (position, color)) in TARGETS.iter().enumerate() {
         materials.push(Material {
@@ -100,10 +103,10 @@ fn scene() -> SceneDesc {
             ..colored(*color, 1.0)
         });
         meshes.push(SceneMesh {
-            parts: vec![(index + 2, cube(0.02 * -position.z))],
+            parts: vec![(MaterialId(index + 2), cube(0.02 * -position.z))],
             flexible: false,
         });
-        place(index + 2, *position);
+        place(MeshId(index + 2), *position);
     }
     let glass = materials.len();
     materials.push(Material {
@@ -112,11 +115,11 @@ fn scene() -> SceneDesc {
     });
     materials.push(colored([0.7, 0.7, 0.1], 0.6));
     meshes.push(SceneMesh {
-        parts: vec![(glass, cube(0.3))],
+        parts: vec![(MaterialId(glass), cube(0.3))],
         flexible: false,
     });
     instances.push(Instance {
-        mesh: meshes.len() - 1,
+        mesh: MeshId(meshes.len() - 1),
         transform: Affine3A::from_rotation_translation(Quat::from_rotation_y(0.5), vec3(1.0, 1.0, -3.0)),
         visibility: Visibility::Shadowless,
         motion: Motion::Still,
@@ -127,7 +130,7 @@ fn scene() -> SceneDesc {
             Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
             vec3(-0.6, 0.0, -4.0),
         ),
-        material: glass + 1,
+        material: MaterialId(glass + 1),
         opacity: 1.0,
     }];
     let particles = ParticleRoom {

@@ -5,7 +5,8 @@ use thrust_asset::{LightProfile, Mesh};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Random, Result};
 use thrust_render::{
-    Instance, Lamp, Material, MaterialFlags, Motion, Panel, SceneDesc, SceneMesh, SceneRoom, Spot, Visibility,
+    Instance, Lamp, LampId, Material, MaterialFlags, MaterialId, MeshId, Motion, Panel, SceneDesc, SceneMesh,
+    SceneRoom, Spot, Visibility,
 };
 
 const SAMPLES: usize = 128;
@@ -33,20 +34,20 @@ fn cube(material: usize) -> SceneMesh {
         }
     }
     SceneMesh {
-        parts: vec![(material, mesh)],
+        parts: vec![(MaterialId(material), mesh)],
         flexible: false,
     }
 }
 
 fn square(material: usize) -> SceneMesh {
     let mut mesh = floor(material, 0.5);
-    mesh.parts[0].0 = material;
+    mesh.parts[0].0 = MaterialId(material);
     mesh
 }
 
 fn still(mesh: usize, scale: Vec3, position: Vec3) -> Instance {
     Instance {
-        mesh,
+        mesh: MeshId(mesh),
         transform: Affine3A::from_scale_rotation_translation(scale, Quat::IDENTITY, position),
         visibility: Visibility::Solid,
         motion: Motion::Still,
@@ -245,7 +246,7 @@ fn many(stage: &mut Stage) -> Result<()> {
                             position: lamp.position + Vec3::Y * lift,
                             ..*lamp
                         };
-                        stage.renderer.set_lamp(index, &lamp)?;
+                        stage.renderer.set_lamp(LampId(index), &lamp)?;
                     }
                 }
                 stage.draw((frame >= 40).then_some(&mut timing))?;

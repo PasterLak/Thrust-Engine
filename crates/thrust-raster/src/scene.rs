@@ -14,8 +14,9 @@ use crate::world::World;
 use thrust_asset::{AssetStore, Vertex};
 use thrust_core::math::{Affine3A, Vec3};
 use thrust_core::{Error, Result, Slots};
-use thrust_scene::Actor;
-use thrust_scene::{Decal, Instance, Material, ParticleRoom, SceneDesc, SceneMesh, SceneStats};
+use thrust_scene::{
+    Actor, Decal, Instance, Material, MaterialId, MeshId, ParticleRoom, SceneDesc, SceneMesh, SceneStats,
+};
 
 pub(crate) const COPIES: usize = 3;
 
@@ -73,7 +74,7 @@ impl<B: Backend> Scene<B> {
         let instanced = desc
             .instances
             .iter()
-            .map(|instance| counts.get(instance.mesh).copied().unwrap_or(0));
+            .map(|instance| counts.get(instance.mesh.0).copied().unwrap_or(0));
         let allowed = !quality.studio && device.limits().shelter;
         let shelter = Daylight::new(desc, quality.roofs, allowed);
         let pixels = shelter.pixels();
@@ -135,7 +136,7 @@ impl<B: Backend> Scene<B> {
             scene.mirrors.learn(index, mesh);
         }
         for (index, instance) in desc.instances.iter().enumerate() {
-            if instance.mesh >= desc.meshes.len() {
+            if instance.mesh >= MeshId(desc.meshes.len()) {
                 return Err(unknown("mesh of an instance"));
             }
             scene.put(index, instance);
@@ -147,7 +148,7 @@ impl<B: Backend> Scene<B> {
             if desc
                 .decals
                 .iter()
-                .any(|decal| decal.material >= desc.materials.len())
+                .any(|decal| decal.material >= MaterialId(desc.materials.len()))
             {
                 return Err(unknown("material of a decal"));
             }
@@ -178,11 +179,11 @@ impl<B: Backend> Scene<B> {
     }
 
     fn put(&mut self, index: usize, instance: &Instance) {
-        let shape = &mut self.meshes.shapes[instance.mesh];
+        let shape = &mut self.meshes.shapes[instance.mesh.0];
         shape.users += 1;
         let skin = self.actors.motion(index);
         self.world.set(index, instance, shape, skin);
-        self.mirrors.put(index, instance.mesh);
+        self.mirrors.put(index, instance.mesh.0);
         self.alive[index] = true;
         self.still[index] = still(instance);
     }
@@ -207,10 +208,10 @@ impl<B: Backend> Scene<B> {
     }
 
     pub fn add_decal(&mut self, decal: &Decal) -> Result<usize> {
-        let index = self.material_slots.place(decal.material);
+        let index = self.material_slots.place(decal.material.0);
         let index = index.filter(|index| self.materials.exists(*index));
         let decal = Decal {
-            material: index.ok_or_else(|| unknown("material"))?,
+            material: MaterialId(index.ok_or_else(|| unknown("material"))?),
             ..*decal
         };
         let mut decals = std::mem::replace(&mut self.decals, Decals::new(&[], 0, |_, _, _| ()));
@@ -297,8 +298,9 @@ impl<B: Backend> Scene<B> {
     pub fn add_mesh(&mut self, device: &B, mesh: &SceneMesh) -> Result<usize> {
         let mut parts = Vec::with_capacity(mesh.parts.len());
         for (material, part) in &mesh.parts {
-            let index = self.material_slots.place(*material);
-            parts.push((index.ok_or_else(|| unknown("material"))?, part.clone()));
+            let index = self.material_slots.place(material.0);
+            let index = index.ok_or_else(|| unknown("material"))?;
+            parts.push((MaterialId(index), part.clone()));
         }
         let (slot, id) = self.mesh_slots.take().ok_or_else(|| full("mesh"))?;
         let index = self.mesh_slots.first() + slot;
@@ -333,7 +335,7 @@ impl<B: Backend> Scene<B> {
     pub fn add_instance(&mut self, instance: &Instance) -> Result<usize> {
         let mesh = self
             .mesh_slots
-            .place(instance.mesh)
+            .place(instance.mesh.0)
             .filter(|index| self.meshes.shapes.get(*index).is_some_and(|shape| shape.alive))
             .ok_or_else(|| unknown("mesh"))?;
         if self.actors.is_skinned(mesh) {
@@ -341,7 +343,13 @@ impl<B: Backend> Scene<B> {
         }
         let (slot, id) = self.instance_slots.take().ok_or_else(|| full("instance"))?;
         let index = self.instance_slots.first() + slot;
-        self.put(index, &Instance { mesh, ..*instance });
+        self.put(
+            index,
+            &Instance {
+                mesh: MeshId(mesh),
+                ..*instance
+            },
+        );
         Ok(id)
     }
 

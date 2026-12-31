@@ -67,7 +67,7 @@ pub(crate) fn still(instance: &Instance) -> bool {
 impl Floors {
     pub fn new(desc: &SceneDesc, bounds: impl Fn(usize) -> Bounds) -> Self {
         let solid = desc.instances.iter().filter(|instance| still(instance));
-        let moved = solid.map(|instance| bounds(instance.mesh).moved(&instance.transform));
+        let moved = solid.map(|instance| bounds(instance.mesh.0).moved(&instance.transform));
         Self {
             tops: moved.filter(|bounds| bounds.low.x <= bounds.high.x).collect(),
             known: Vec::with_capacity(KEPT),

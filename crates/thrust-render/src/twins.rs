@@ -19,7 +19,7 @@ fn kind(material: &Material) -> [bool; 3] {
 fn key(mesh: &SceneMesh, materials: &[Material]) -> u64 {
     let mut hasher = DefaultHasher::new();
     for (material, part) in &mesh.parts {
-        kind(&materials[*material]).hash(&mut hasher);
+        kind(&materials[material.0]).hash(&mut hasher);
         vertices(part).hash(&mut hasher);
         part.indices.hash(&mut hasher);
     }
@@ -30,7 +30,7 @@ fn same(a: &SceneMesh, b: &SceneMesh, materials: &[Material]) -> bool {
     let parts = a.parts.iter().zip(&b.parts);
     a.parts.len() == b.parts.len()
         && parts.into_iter().all(|((left, first), (right, second))| {
-            kind(&materials[*left]) == kind(&materials[*right])
+            kind(&materials[left.0]) == kind(&materials[right.0])
                 && first.indices == second.indices
                 && vertices(first) == vertices(second)
         })
@@ -73,6 +73,7 @@ fn twins(
 mod tests {
     use super::*;
     use thrust_asset::Vertex;
+    use thrust_scene::MaterialId;
 
     fn mesh(material: usize, x: f32, flexible: bool) -> SceneMesh {
         let corner = |y: f32| Vertex {
@@ -85,7 +86,7 @@ mod tests {
             indices: vec![0, 1, 2],
         };
         SceneMesh {
-            parts: vec![(material, part)],
+            parts: vec![(MaterialId(material), part)],
             flexible,
         }
     }

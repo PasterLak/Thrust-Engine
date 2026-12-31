@@ -10,7 +10,7 @@ use thrust_core::bytemuck::{self, Pod, Zeroable};
 use thrust_core::math::Affine3A;
 use thrust_core::{Error, Result};
 use thrust_gpu::{BlasGeometry, BlasId, BufferId, BufferKind, Gpu, Uploader};
-use thrust_scene::Actor;
+use thrust_scene::{Actor, MaterialId};
 
 const BONE_BYTES: usize = 48;
 const MORPH_BYTES: usize = 8;
@@ -99,7 +99,7 @@ pub(crate) fn skins_by_mesh(desc: &SceneDesc) -> Result<HashMap<usize, usize>> {
     let mut found = HashMap::new();
     for (index, skin) in desc.skins.iter().enumerate() {
         let bad = |text: &str| Err(Error::new("render.skin", format!("mesh {}: {text}", skin.mesh)));
-        let Some(mesh) = desc.meshes.get(skin.mesh) else {
+        let Some(mesh) = desc.meshes.get(skin.mesh.0) else {
             return bad("does not exist");
         };
         if mesh.flexible {
@@ -122,7 +122,7 @@ pub(crate) fn skins_by_mesh(desc: &SceneDesc) -> Result<HashMap<usize, usize>> {
                 return bad("a part has more morph targets than the skin");
             }
         }
-        if found.insert(skin.mesh, index).is_some() {
+        if found.insert(skin.mesh.0, index).is_some() {
             return bad("has two skins");
         }
     }
@@ -159,7 +159,7 @@ impl Cast {
             Entry::Occupied(known) => known.into_mut(),
             Entry::Vacant(empty) => empty.insert(share(gpu, uploader, details)?),
         };
-        let mesh = &desc.meshes[details.mesh];
+        let mesh = &desc.meshes[details.mesh.0];
         let earlier: Vec<Vec<[f32; 3]>> = mesh
             .parts
             .iter()
@@ -228,12 +228,12 @@ impl Cast {
         for (waiting, blas) in self.waiting.iter().zip(shapes) {
             let skin = &desc.skins[waiting.skin];
             let parts = skin.parts.len();
-            let hairy = |(material, _): &(usize, _)| {
+            let hairy = |(material, _): &(MaterialId, _)| {
                 desc.materials
-                    .get(*material)
+                    .get(material.0)
                     .is_some_and(|material| material.hair)
             };
-            let hairy = desc.meshes[skin.mesh].parts.iter().any(hairy);
+            let hairy = desc.meshes[skin.mesh.0].parts.iter().any(hairy);
             let triangles: u32 = waiting.shapes.iter().map(|shape| shape.index_count / 3).sum();
             members.push(Member {
                 instance: waiting.instance,

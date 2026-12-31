@@ -11,7 +11,9 @@ use thrust_asset::{Mesh, Skeleton};
 use thrust_core::math::{Affine3A, Quat, Vec2, Vec3, Vec3A, vec3};
 use thrust_core::{Error, Result};
 use thrust_physics::{Bone, Place, Ragdoll, RigidBodies};
-use thrust_render::{Instance, Motion, SceneDesc, SceneMesh, Skin, Visibility};
+use thrust_render::{
+    Instance, InstanceId, MaterialId, MeshId, Motion, SceneDesc, SceneMesh, Skin, Visibility,
+};
 
 const PEOPLE: usize = 4;
 const FIRST: usize = 9;
@@ -53,7 +55,7 @@ fn block(half: Vec3) -> SceneMesh {
         }
     }
     SceneMesh {
-        parts: vec![(6, mesh)],
+        parts: vec![(MaterialId(6), mesh)],
         flexible: false,
     }
 }
@@ -66,19 +68,19 @@ fn scene(parts: &[figure::Part], places: &[Affine3A]) -> SceneDesc {
         motion: Motion::Still,
     };
     let mut meshes = vec![floor(5, 30.0)];
-    let mut instances = vec![still(0, Affine3A::IDENTITY)];
+    let mut instances = vec![still(MeshId(0), Affine3A::IDENTITY)];
     for (center, half) in STAIRS {
-        instances.push(still(meshes.len(), Affine3A::from_translation(center)));
+        instances.push(still(MeshId(meshes.len()), Affine3A::from_translation(center)));
         meshes.push(block(half));
     }
-    instances.push(still(meshes.len(), Affine3A::from_translation(BALL)));
+    instances.push(still(MeshId(meshes.len()), Affine3A::from_translation(BALL)));
     meshes.push(block(Vec3::splat(0.05)));
     let skinned = figure::meshes(parts, 5);
     let body = meshes.len();
     let mut skins = Vec::new();
     let mut surfaces = Vec::new();
     for (material, (mesh, skin)) in skinned.into_iter().enumerate() {
-        surfaces.push((material, mesh));
+        surfaces.push((MaterialId(material), mesh));
         skins.push(skin);
     }
     meshes.push(SceneMesh {
@@ -87,7 +89,7 @@ fn scene(parts: &[figure::Part], places: &[Affine3A]) -> SceneDesc {
     });
     instances.extend(places.iter().map(|place| Instance {
         motion: Motion::Guided,
-        ..still(body, *place)
+        ..still(MeshId(body), *place)
     }));
     SceneDesc {
         materials: vec![
@@ -102,7 +104,7 @@ fn scene(parts: &[figure::Part], places: &[Affine3A]) -> SceneDesc {
         meshes,
         instances,
         skins: vec![Skin {
-            mesh: body,
+            mesh: MeshId(body),
             bones: parts.len(),
             morphs: 0,
             parts: skins,
@@ -348,8 +350,8 @@ fn main() -> Result<()> {
         spent += start.elapsed().as_secs_f32() * 1e6;
         for (index, person) in people.iter_mut().enumerate() {
             let instance = FIRST + index;
-            stage.renderer.guide(instance, Some(person.place));
-            if let Some(actor) = stage.renderer.actor(instance) {
+            stage.renderer.guide(InstanceId(instance), Some(person.place));
+            if let Some(actor) = stage.renderer.actor(InstanceId(instance)) {
                 person.pose.matrices(&skeleton, actor.bones);
             }
         }

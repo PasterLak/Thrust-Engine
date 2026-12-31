@@ -4,7 +4,7 @@ use std::time::Instant;
 use thrust_core::math::{Affine3A, I64Vec3, Quat, Vec3, vec3};
 use thrust_core::world::Shift;
 use thrust_core::{Error, Result};
-use thrust_raster::{Backend, Burst, Decal, Impact, ParticleKind, Quality, SceneDesc};
+use thrust_raster::{Backend, Burst, Decal, Impact, MaterialId, ParticleKind, Quality, SceneDesc, SceneHost};
 
 const SHIFT_AT: u32 = 20;
 const SOON: u32 = 21;
@@ -36,7 +36,7 @@ fn scene(grass: usize, target: Vec3) -> SceneDesc {
             Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
             target,
         ),
-        material: 0,
+        material: MaterialId(0),
         opacity: 0.8,
     }];
     desc

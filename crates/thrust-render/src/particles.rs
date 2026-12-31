@@ -121,7 +121,7 @@ fn model_of(
     let Some(mesh) = kind.model else {
         return Ok(None);
     };
-    let found = shape(mesh).zip(reaches.get(mesh).copied());
+    let found = shape(mesh.0).zip(reaches.get(mesh.0).copied());
     found.map(Some).ok_or_else(|| unknown("mesh for particles"))
 }
 

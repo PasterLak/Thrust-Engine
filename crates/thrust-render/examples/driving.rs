@@ -10,7 +10,9 @@ use thrust_core::math::{Affine3A, Quat, Vec2, Vec3, vec2, vec3};
 use thrust_core::{Error, Result};
 use thrust_physics::{BodyDesc, Controls, RigidBodies, Shape, Surroundings, Terrain, VehicleDesc, WheelDesc};
 use thrust_platform::{Flow, Host, Input, Key, Window, WindowConfig};
-use thrust_render::{Environment, Instance, Material, Motion, SceneDesc, SceneMesh, Visibility};
+use thrust_render::{
+    Environment, Instance, InstanceId, Material, MaterialId, MeshId, Motion, SceneDesc, SceneMesh, Visibility,
+};
 
 const DELTA: f32 = 1.0 / 60.0;
 const SIDE: usize = 257;
@@ -100,7 +102,7 @@ fn ground(heights: &[f32]) -> SceneMesh {
         vec3(place.x, level(heights, place) + 0.04, place.y)
     });
     SceneMesh {
-        parts: vec![(0, land), (1, road)],
+        parts: vec![(MaterialId(0), land), (MaterialId(1), road)],
         flexible: false,
     }
 }
@@ -139,7 +141,13 @@ fn body() -> SceneMesh {
         add_block(&mut back, vec3(0.2, 0.05, 0.02), at(side, 0.18, 2.05));
     }
     SceneMesh {
-        parts: vec![(2, paint), (3, glass), (4, dark), (6, front), (7, back)],
+        parts: vec![
+            (MaterialId(2), paint),
+            (MaterialId(3), glass),
+            (MaterialId(4), dark),
+            (MaterialId(6), front),
+            (MaterialId(7), back),
+        ],
         flexible: false,
     }
 }
@@ -191,7 +199,7 @@ fn wheel() -> SceneMesh {
         add_block(&mut spokes, vec3(0.128, 0.12, 0.03), turn * out);
     }
     SceneMesh {
-        parts: vec![(5, tyre), (8, spokes)],
+        parts: vec![(MaterialId(5), tyre), (MaterialId(8), spokes)],
         flexible: false,
     }
 }
@@ -343,9 +351,9 @@ impl Game {
             transform: Affine3A::IDENTITY,
             ..guided(mesh)
         };
-        let mut instances = vec![still(0), guided(1)];
-        instances.extend((0..WHEELS).map(|_| guided(2)));
-        instances.extend((0..CRATES).map(|_| guided(3)));
+        let mut instances = vec![still(MeshId(0)), guided(MeshId(1))];
+        instances.extend((0..WHEELS).map(|_| guided(MeshId(2))));
+        instances.extend((0..CRATES).map(|_| guided(MeshId(3))));
         SceneDesc {
             materials: vec![
                 colored([0.13, 0.2, 0.06], 0.95),
@@ -375,14 +383,14 @@ impl Game {
         self.bodies.advance(delta, None, |_, _| {});
         let body = self.bodies.vehicle_body(self.car);
         let car = self.bodies.shown(body);
-        shown.renderer.guide(1, Some(car));
+        shown.renderer.guide(InstanceId(1), Some(car));
         for (index, wheel) in self.bodies.wheels(self.car).enumerate() {
-            shown.renderer.guide(CAR + index, Some(wheel.place));
+            shown.renderer.guide(InstanceId(CAR + index), Some(wheel.place));
         }
         for (index, body) in self.crates.iter().enumerate() {
             shown
                 .renderer
-                .guide(CAR + WHEELS + index, Some(self.bodies.shown(*body)));
+                .guide(InstanceId(CAR + WHEELS + index), Some(self.bodies.shown(*body)));
         }
         let middle = Vec3::from(car.translation) + Vec3::Y * 0.9;
         let heading = (car.transform_vector3(Vec3::NEG_Z) * vec3(1.0, 0.0, 1.0)).normalize_or(Vec3::X);

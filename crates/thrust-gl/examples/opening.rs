@@ -1,5 +1,6 @@
 mod support;
 
+use std::sync::Arc;
 use std::time::Instant;
 use support::scene::{ball, block, placed};
 use support::{SIZE, asked, cache};
@@ -7,7 +8,8 @@ use thrust_asset::{AssetStore, Mesh};
 use thrust_core::math::{Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gl::{
-    Environment, Material, Motion, Quality, Renderer, RendererConfig, SceneDesc, SceneMesh, View,
+    Environment, Material, MaterialId, Motion, Quality, Renderer, RendererConfig, SceneDesc, SceneHost,
+    SceneMesh, View,
 };
 use thrust_platform::{GlConfig, GlContext, GlFlavor};
 
@@ -22,7 +24,7 @@ fn scene() -> SceneDesc {
     };
     SceneDesc {
         materials: vec![Material::default(), Material::default()],
-        meshes: vec![single(0, ground), single(1, ball(32))],
+        meshes: vec![single(MaterialId(0), ground), single(MaterialId(1), ball(32))],
         instances: vec![
             placed(0, Vec3::ZERO, 0.0, 1.0, Motion::Still),
             placed(1, vec3(0.0, 0.8, 0.0), 0.0, 0.8, Motion::Still),
@@ -53,7 +55,7 @@ fn main() -> Result<()> {
     let mut renderer: Renderer = Renderer::new(context, &config)?;
     let made = spent();
     let folder = cache("opening")?;
-    let store = AssetStore::folder(&folder, &folder);
+    let store = Arc::new(AssetStore::folder(&folder, &folder));
     renderer.load_scene(&scene(), &store)?;
     let loaded = spent();
     let eye = vec3(0.0, 2.0, 6.0);

@@ -11,8 +11,8 @@ use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Gpu, GpuConfig};
 use thrust_render::{
-    Environment, FrameStats, Instance, Material, MaterialFlags, Motion, Renderer, RendererConfig, SceneDesc,
-    SceneMesh, ScreenEffect, SurfaceShader, View, Visibility,
+    Environment, FrameStats, Instance, Material, MaterialFlags, MaterialId, MeshId, Motion, Renderer,
+    RendererConfig, SceneDesc, SceneMesh, ScreenEffect, SurfaceShader, View, Visibility,
 };
 
 pub const SIZE: [u32; 2] = [1280, 720];
@@ -222,7 +222,7 @@ pub fn floor(material: usize, half: f32) -> SceneMesh {
         [0.0, 1.0, 0.0],
     );
     SceneMesh {
-        parts: vec![(material, mesh)],
+        parts: vec![(MaterialId(material), mesh)],
         flexible: false,
     }
 }
@@ -256,7 +256,7 @@ pub fn cube(material: usize) -> SceneMesh {
         }
     }
     SceneMesh {
-        parts: vec![(material, mesh)],
+        parts: vec![(MaterialId(material), mesh)],
         flexible: false,
     }
 }
@@ -291,14 +291,14 @@ pub fn bumpy(rings: u32, bumps: f32, height: f32) -> Mesh {
 
 pub fn single(material: usize, mesh: Mesh) -> SceneMesh {
     SceneMesh {
-        parts: vec![(material, mesh)],
+        parts: vec![(MaterialId(material), mesh)],
         flexible: false,
     }
 }
 
 pub fn place(mesh: usize, position: Vec3) -> Instance {
     Instance {
-        mesh,
+        mesh: MeshId(mesh),
         transform: Affine3A::from_translation(position),
         visibility: Visibility::Solid,
         motion: Motion::Still,

@@ -128,7 +128,7 @@ impl RoomShadows {
             .collect();
         let bodies = desc.instances.iter();
         self.bodies = bodies
-            .map(|instance| Body::new(spheres[instance.mesh], instance))
+            .map(|instance| Body::new(spheres[instance.mesh.0], instance))
             .collect();
         self.lamps = desc.lamps.iter().map(shape).collect();
         self.restless = desc.instances.iter().any(|instance| {
@@ -247,6 +247,7 @@ impl RoomShadows {
 mod tests {
     use super::*;
     use crate::scene::{Spot, Visibility};
+    use thrust_scene::MeshId;
 
     #[test]
     fn dark_lamps_cast_no_shadows_and_cones_keep_their_width() {
@@ -278,7 +279,7 @@ mod tests {
             radius: 1.0,
         };
         let instance = |visibility| Instance {
-            mesh: 0,
+            mesh: MeshId(0),
             transform: Affine3A::IDENTITY,
             visibility,
             motion: Motion::Guided,

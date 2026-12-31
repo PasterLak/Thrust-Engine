@@ -173,7 +173,7 @@ impl<B: Backend> Meshes<B> {
         }
         for (material, part) in &mesh.parts {
             sound(part)?;
-            if !materials.exists(*material) {
+            if !materials.exists(material.0) {
                 return Err(Error::new("raster.scene", "a mesh uses a missing material"));
             }
         }
@@ -194,10 +194,10 @@ impl<B: Backend> Meshes<B> {
                 return Err(Error::new("raster.memory", "no room for the vertices of a mesh"));
             };
             let skin = rest.and_then(|rest| rest.part(index, number));
-            let look = materials.look(*material, skin.is_some());
+            let look = materials.look(material.0, skin.is_some());
             self.parts.push(Part {
                 mesh: index as u32,
-                material: *material as u32,
+                material: material.0 as u32,
                 look: look.unwrap_or(Look {
                     water: false,
                     veil: false,
@@ -208,7 +208,7 @@ impl<B: Backend> Meshes<B> {
                     layered: false,
                     shader: 0,
                 }),
-                thin: materials.is_thin(*material),
+                thin: materials.is_thin(material.0),
                 first_vertex: first_vertex as u32,
                 vertices: count,
                 first_index: first_index as u32,

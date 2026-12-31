@@ -7,7 +7,9 @@ use support::{SIZE, Stage, Timing, colored, floor};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::world::Origin;
 use thrust_core::{Error, Result};
-use thrust_render::{Globe, Instance, Motion, Ring, SceneDesc, Settings, Space, Visibility};
+use thrust_render::{
+    Globe, Instance, InstanceId, MeshId, Motion, Ring, SceneDesc, Settings, Space, Visibility,
+};
 
 const FIELD: f64 = support::FIELD as f64;
 const MOST_ERROR: f64 = 0.01;
@@ -24,7 +26,10 @@ fn station() -> SceneDesc {
     SceneDesc {
         materials: vec![colored([0.13, 0.16, 0.055], 0.95), colored([0.8, 0.3, 0.1], 0.4)],
         meshes: vec![floor(0, 900.0), support::cube(1)],
-        instances: vec![guided(1, Affine3A::IDENTITY), guided(0, Affine3A::IDENTITY)],
+        instances: vec![
+            guided(MeshId(1), Affine3A::IDENTITY),
+            guided(MeshId(0), Affine3A::IDENTITY),
+        ],
         ..SceneDesc::default()
     }
 }
@@ -68,9 +73,9 @@ fn main() -> Result<()> {
         let place = stage.eye + forward * 14.0 + side * 8.0 - Vec3::Y * lower;
         let turn = Quat::from_rotation_y(0.6);
         let cube = Affine3A::from_scale_rotation_translation(vec3(2.0, 2.0, 2.0), turn, place);
-        stage.renderer.guide(0, Some(cube));
+        stage.renderer.guide(InstanceId(0), Some(cube));
         let ground = Affine3A::from_translation(stage.eye - Vec3::Y * 1.8);
-        stage.renderer.guide(1, on_ground.then_some(ground));
+        stage.renderer.guide(InstanceId(1), on_ground.then_some(ground));
         (0..SETTLE).try_for_each(|_| stage.draw(None))?;
         stage.picture(shot.name)?;
         if std::env::args().any(|argument| argument == "--measure") {

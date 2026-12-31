@@ -9,8 +9,8 @@ use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Gpu, GpuConfig};
 use thrust_render::{
-    Environment, Instance, Motion, Renderer, RendererConfig, SceneDesc, SceneMesh, Settings, Upscaler, View,
-    Visibility,
+    Environment, Instance, InstanceId, MaterialId, MeshId, Motion, Renderer, RendererConfig, SceneDesc,
+    SceneMesh, Settings, Upscaler, View, Visibility,
 };
 
 const SIZE: [u32; 2] = [1920, 1080];
@@ -91,14 +91,14 @@ fn block(material: usize) -> SceneMesh {
 
 fn whole(material: usize, mesh: Mesh) -> SceneMesh {
     SceneMesh {
-        parts: vec![(material, mesh)],
+        parts: vec![(MaterialId(material), mesh)],
         flexible: false,
     }
 }
 
 fn put(mesh: usize, scale: Vec3, turn: Quat, position: Vec3, motion: Motion) -> Instance {
     Instance {
-        mesh,
+        mesh: MeshId(mesh),
         transform: Affine3A::from_scale_rotation_translation(scale, turn, position),
         visibility: Visibility::Solid,
         motion,
@@ -232,7 +232,8 @@ impl Lab {
 
     fn frame(&mut self, time: f32, reset: bool, keep: bool, timing: Option<&mut Timing>) -> Result<()> {
         for (index, instance) in self.movers.iter().enumerate() {
-            self.renderer.guide(*instance, Some(mover(index, time)));
+            self.renderer
+                .guide(InstanceId(*instance), Some(mover(index, time)));
         }
         let eye = vec3((time * 1.2).sin() * 1.5, 1.7, 6.0);
         let target = vec3((time * 1.2).sin() * 0.4, 1.1, 0.0);

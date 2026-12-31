@@ -19,15 +19,10 @@ use crate::scene::{COPIES, Scene};
 use crate::sky::SkyLight;
 use crate::soil::Soil;
 use crate::splats::Clouds;
-use thrust_asset::{AssetStore, TextureCoding, Vertex};
-use thrust_core::math::Affine3A;
-use thrust_core::world::{Origin, Shift};
-use thrust_core::{Error, HostLayer, Result, ScaleController, ScaleLimits, bytemuck};
-use thrust_scene::Actor;
-use thrust_scene::{
-    Board, Burst, Canvas, Decal, Film, Instance, Lamp, MOST_SURFACE_SHADERS, Material, OwnAir, ParticleKind,
-    SceneDesc, SceneMesh, SceneStats, Space, Studio, SurfaceShader,
-};
+use thrust_asset::{AssetStore, TextureCoding};
+use thrust_core::world::Origin;
+use thrust_core::{Error, HostLayer, Result, ScaleController, ScaleLimits};
+use thrust_scene::{Actor, Film, MOST_SURFACE_SHADERS, OwnAir, Studio, SurfaceShader};
 
 pub struct RendererConfig {
     pub output: [u32; 2],
@@ -139,25 +134,6 @@ impl<B: Backend> Renderer<B> {
         })
     }
 
-    pub fn load_scene(&mut self, desc: &SceneDesc, store: &AssetStore) -> Result<SceneStats> {
-        self.device.make_current()?;
-        if let Some(scene) = self.scene.take() {
-            scene.delete(&self.device);
-        }
-        let scene = Scene::new(&self.device, desc, store, &self.quality)?;
-        self.device.check("load scene")?;
-        let limits = self.device.limits();
-        self.origin = Origin::default();
-        self.shadows.forget();
-        self.lamp_shadows = LampShadows::new(if limits.effects {
-            self.quality.lamp_shadows
-        } else {
-            0
-        });
-        self.probe.forget();
-        Ok(self.scene.insert(scene).stats)
-    }
-
     pub fn coding(&self) -> TextureCoding {
         self.device.limits().coding
     }
@@ -191,14 +167,6 @@ impl<B: Backend> Renderer<B> {
         Ok(())
     }
 
-    pub fn resize(&mut self, output: [u32; 2]) -> Result<()> {
-        if output == self.device.output() || output.contains(&0) {
-            return Ok(());
-        }
-        self.device.make_current()?;
-        self.device.resize(output, &self.scaled())
-    }
-
     fn scaled(&self) -> Quality {
         Quality {
             render_scale: self
@@ -220,87 +188,12 @@ impl<B: Backend> Renderer<B> {
         Ok(())
     }
 
-    pub fn origin(&self) -> Origin {
-        self.origin
-    }
-
-    pub fn set_origin(&mut self, origin: Origin) {
-        self.origin = origin;
-    }
-
-    pub fn shift(&mut self, shift: Shift) {
-        let way = shift.meters();
-        self.origin = self.origin.moved(shift);
-        if let Some(scene) = &mut self.scene {
-            scene.shift(way);
-        }
-        self.shadows.shift(way);
-        self.lamp_shadows.shift(way);
-        self.probe.shift(way);
-        self.boards.shift(way);
-        self.clouds.shift(way);
-        if let Some(eye) = &mut self.before {
-            eye.place -= way;
-        }
-        if let Some(soil) = &mut self.soil {
-            soil.shift(way);
-        }
-    }
-
-    pub fn set_space(&mut self, space: Option<&Space>) -> Result<()> {
-        self.globes.set(space)
-    }
-
-    pub fn set_studio(&mut self, studio: Studio) {
-        self.studio = studio;
-    }
-
-    pub fn set_own_air(&mut self, air: Option<OwnAir>) {
-        self.own_air = air.map(OwnAir::held);
-    }
-
-    pub fn show_overlay(&mut self, canvas: Option<&Canvas>) -> Result<()> {
-        self.device.make_current()?;
-        self.device
-            .show_overlay(canvas.map(|canvas| (canvas.size, bytemuck::cast_slice(canvas.pixels()))))
-    }
-
-    pub fn guide(&mut self, instance: usize, transform: Option<Affine3A>) {
-        if let Some(scene) = &mut self.scene {
-            scene.guide(instance, transform);
-        }
-    }
-
-    pub fn actor(&mut self, instance: usize) -> Option<Actor<'_>> {
-        self.scene.as_mut()?.actor(instance)
-    }
-
     pub fn guise(&mut self, guise: usize, _fresh: bool) -> Option<Actor<'_>> {
         self.scene.as_mut()?.actors.guise(guise)
     }
 
     pub fn crowd(&mut self) -> Option<Crowd<'_, B>> {
         self.scene.as_mut().map(Crowd::new)
-    }
-
-    pub fn pose(&mut self, mesh: usize, part: usize) -> Option<&mut [Vertex]> {
-        self.scene.as_mut()?.pose(mesh, part)
-    }
-
-    pub fn add_material(&mut self, material: &Material) -> Result<usize> {
-        self.device.make_current()?;
-        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
-        scene.add_material(&self.device, material)
-    }
-
-    pub fn set_material(&mut self, id: usize, material: &Material) -> Result<()> {
-        self.device.make_current()?;
-        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
-        scene.set_material(&self.device, id, material)
-    }
-
-    pub fn roll(&mut self, radians: f32) {
-        self.roll = radians;
     }
 
     pub fn add_surface_shader(&mut self, shader: &SurfaceShader) -> Result<usize> {
@@ -313,37 +206,6 @@ impl<B: Backend> Renderer<B> {
         Ok(usize::from(self.surface_shaders) - 1)
     }
 
-    pub fn dress(&mut self, material: usize, shader: Option<usize>, values: [f32; 8]) -> Result<()> {
-        let shader = shader.map_or(0, |shader| shader + 1);
-        if shader > usize::from(self.surface_shaders) {
-            return Err(Error::new("raster.shader", "unknown surface shader"));
-        }
-        self.device.make_current()?;
-        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
-        scene.dress(&self.device, material, shader as u8, values)
-    }
-
-    pub fn set_lamp(&mut self, lamp: usize, look: &Lamp) -> Result<()> {
-        self.scene.as_mut().ok_or_else(no_scene)?.lamps.set(lamp, look)
-    }
-
-    pub fn add_lamp(&mut self, lamp: &Lamp) -> Result<usize> {
-        self.scene.as_mut().ok_or_else(no_scene)?.lamps.add(lamp)
-    }
-
-    pub fn remove_lamp(&mut self, lamp: usize) -> Result<()> {
-        self.scene.as_mut().ok_or_else(no_scene)?.lamps.remove(lamp)
-    }
-
-    pub fn paint_board(&mut self, index: usize, canvas: &Canvas) -> Result<()> {
-        self.device.make_current()?;
-        self.boards.paint(&self.device, index, canvas)
-    }
-
-    pub fn place_board(&mut self, index: usize, board: Option<Board>) -> Result<()> {
-        self.boards.place(index, board)
-    }
-
     pub fn film_board(&mut self, index: usize, film: Option<&Film>) -> Result<()> {
         if film.is_some() && !self.device.limits().films {
             return Err(Error::new(
@@ -353,57 +215,6 @@ impl<B: Backend> Renderer<B> {
         }
         self.device.make_current()?;
         self.boards.film(&self.device, index, film)
-    }
-
-    pub fn burst(&mut self, burst: &Burst) -> Result<()> {
-        self.scene.as_mut().ok_or_else(no_scene)?.particles.burst(burst)
-    }
-
-    pub fn set_particle_kind(&mut self, kind: usize, look: &ParticleKind) -> Result<()> {
-        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
-        scene.check_model(look)?;
-        scene.particles.set_kind(kind, look)
-    }
-
-    pub fn add_decal(&mut self, decal: &Decal) -> Result<usize> {
-        self.scene.as_mut().ok_or_else(no_scene)?.add_decal(decal)
-    }
-
-    pub fn set_decal(&mut self, decal: usize, opacity: f32) -> Result<()> {
-        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
-        scene.decals.fade(decal, opacity)
-    }
-
-    pub fn remove_decal(&mut self, decal: usize) -> Result<()> {
-        self.scene.as_mut().ok_or_else(no_scene)?.decals.remove(decal)
-    }
-
-    pub fn remove_material(&mut self, material: usize) -> Result<()> {
-        self.scene
-            .as_mut()
-            .ok_or_else(no_scene)?
-            .remove_material(material)
-    }
-
-    pub fn add_mesh(&mut self, mesh: &SceneMesh) -> Result<usize> {
-        self.device.make_current()?;
-        let scene = self.scene.as_mut().ok_or_else(no_scene)?;
-        scene.add_mesh(&self.device, mesh)
-    }
-
-    pub fn remove_mesh(&mut self, mesh: usize) -> Result<()> {
-        self.scene.as_mut().ok_or_else(no_scene)?.remove_mesh(mesh)
-    }
-
-    pub fn add_instance(&mut self, instance: &Instance) -> Result<usize> {
-        self.scene.as_mut().ok_or_else(no_scene)?.add_instance(instance)
-    }
-
-    pub fn remove_instance(&mut self, instance: usize) -> Result<()> {
-        self.scene
-            .as_mut()
-            .ok_or_else(no_scene)?
-            .remove_instance(instance)
     }
 
     pub fn quality(&self) -> Quality {

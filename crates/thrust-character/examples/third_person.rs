@@ -1,12 +1,13 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Instant;
 use thrust_asset::{AssetStore, Mesh, save_png};
 use thrust_character::{Around, Character, Contact, Ground, Input, Mannequin, Settings};
 use thrust_core::math::{Affine3A, Vec3, vec2, vec3};
 use thrust_core::{Error, Result};
 use thrust_gl::{
-    Environment, Instance, Material, Motion, Quality, Renderer, RendererConfig, SceneDesc, SceneMesh, View,
-    Visibility,
+    Environment, Instance, InstanceId, Material, MaterialId, MeshId, Motion, Quality, Renderer,
+    RendererConfig, SceneDesc, SceneHost, SceneMesh, View, Visibility,
 };
 use thrust_physics::RigidBodies;
 use thrust_platform::{GlConfig, GlContext, GlFlavor};
@@ -46,7 +47,7 @@ fn block(half: Vec3, material: usize) -> SceneMesh {
         }
     }
     SceneMesh {
-        parts: vec![(material, mesh)],
+        parts: vec![(MaterialId(material), mesh)],
         flexible: false,
     }
 }
@@ -75,14 +76,14 @@ fn scene(mannequin: &Mannequin) -> (SceneDesc, usize) {
     let mut materials = Mannequin::materials().to_vec();
     materials.extend([plain([0.32, 0.35, 0.38]), plain([0.75, 0.38, 0.1])]);
     let mut meshes = vec![mannequin.scene_mesh([0, 1]), block(vec3(40.0, 0.5, 40.0), 2)];
-    let mut instances = vec![still(1, Affine3A::from_translation(Vec3::Y * -0.5))];
+    let mut instances = vec![still(MeshId(1), Affine3A::from_translation(Vec3::Y * -0.5))];
     for (center, half) in BLOCKS {
-        instances.push(still(meshes.len(), Affine3A::from_translation(center)));
+        instances.push(still(MeshId(meshes.len()), Affine3A::from_translation(center)));
         meshes.push(block(half, 3));
     }
     instances.push(Instance {
         motion: Motion::Guided,
-        ..still(0, Affine3A::IDENTITY)
+        ..still(MeshId(0), Affine3A::IDENTITY)
     });
     let person = instances.len() - 1;
     let desc = SceneDesc {
@@ -142,7 +143,7 @@ fn main() -> Result<()> {
         start.elapsed().as_secs_f32() * 1000.0
     );
     let (desc, person) = scene(&mannequin);
-    renderer.load_scene(&desc, &AssetStore::folder(&folder, &folder))?;
+    renderer.load_scene(&desc, &Arc::new(AssetStore::folder(&folder, &folder)))?;
     let mut character = Character::new(&mannequin, Settings::default())?;
     let mut bodies = RigidBodies::new(0.2, 1.7);
     bodies.add_wall(vec3(0.0, -0.5, 0.0), vec3(40.0, 0.5, 40.0), 0.0);
@@ -213,8 +214,8 @@ fn main() -> Result<()> {
             }
             outcome
         };
-        renderer.guide(person, Some(character.place()));
-        if let Some(actor) = renderer.actor(person) {
+        renderer.guide(InstanceId(person), Some(character.place()));
+        if let Some(actor) = renderer.actor(InstanceId(person)) {
             actor.bones.copy_from_slice(character.matrices());
         }
         let mut view = View {

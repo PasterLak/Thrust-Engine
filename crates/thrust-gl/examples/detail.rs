@@ -7,8 +7,8 @@ use thrust_asset::{Carving, Mesh};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gl::{
-    Detail, DetailDesc, DetailHost, DetailView, Environment, Instance, Material, Motion, OpenGl, Quality,
-    SceneDesc, SceneMesh, SceneRoom, Visibility,
+    Detail, DetailDesc, DetailHost, DetailView, Environment, Instance, InstanceId, Material, MaterialId,
+    MeshId, Motion, OpenGl, Quality, SceneDesc, SceneHost, SceneMesh, SceneRoom, Visibility,
 };
 use thrust_platform::{GlConfig, GlContext, GlFlavor};
 
@@ -34,14 +34,14 @@ struct Kept {
 
 fn single(material: usize, mesh: Mesh) -> SceneMesh {
     SceneMesh {
-        parts: vec![(material, mesh)],
+        parts: vec![(MaterialId(material), mesh)],
         flexible: false,
     }
 }
 
 fn still(mesh: usize, transform: Affine3A) -> Instance {
     Instance {
-        mesh,
+        mesh: MeshId(mesh),
         transform,
         visibility: Visibility::Solid,
         motion: Motion::Still,
@@ -53,22 +53,25 @@ impl DetailHost for Host {
 
     fn prepare(&mut self, _: usize, patch: &Mesh) -> Result<Option<Kept>> {
         let mesh = self.stage.renderer.add_mesh(&single(1, patch.clone()))?;
-        Ok(Some(Kept { mesh, instance: None }))
+        Ok(Some(Kept {
+            mesh: mesh.0,
+            instance: None,
+        }))
     }
 
     fn show(&mut self, object: usize, kept: &mut Kept, shown: bool) -> Result<()> {
         if let Some(instance) = kept.instance.take() {
-            self.stage.renderer.remove_instance(instance)?;
+            self.stage.renderer.remove_instance(InstanceId(instance))?;
         }
         if shown {
             let instance = still(kept.mesh, self.places[object]);
-            kept.instance = Some(self.stage.renderer.add_instance(&instance)?);
+            kept.instance = Some((self.stage.renderer.add_instance(&instance)?).0);
         }
         Ok(())
     }
 
     fn release(&mut self, _: usize, kept: Kept) -> Result<()> {
-        self.stage.renderer.remove_mesh(kept.mesh)
+        self.stage.renderer.remove_mesh(MeshId(kept.mesh))
     }
 }
 

@@ -7,6 +7,7 @@ use thrust_asset::AssetStore;
 use thrust_core::Result;
 use thrust_core::math::Affine3A;
 use thrust_gpu::Gpu;
+use thrust_scene::InstanceId;
 
 impl Renderer {
     pub fn for_interior(
@@ -26,12 +27,12 @@ impl Renderer {
         }
     }
 
-    pub fn hold(&mut self, instance: usize, transform: Affine3A) {
+    pub fn hold(&mut self, instance: InstanceId, transform: Affine3A) {
         if let Some(scene) = &mut self.scene {
-            scene.guides.hold(instance, transform);
+            scene.guides.hold(instance.0, transform);
         }
         if let Some(rooms) = &mut self.rooms {
-            rooms.shadows.place(instance, None);
+            rooms.shadows.place(instance.0, None);
         }
     }
 

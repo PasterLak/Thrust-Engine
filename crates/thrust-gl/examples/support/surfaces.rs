@@ -2,7 +2,7 @@ use super::layers::{balls, shot};
 use super::looks::{LOOKS, eight};
 use super::{Stage, Timing, asked, difference};
 use thrust_core::{Error, Result};
-use thrust_raster::{Backend, Quality, SurfaceShader};
+use thrust_raster::{Backend, MaterialId, Quality, SceneHost, SurfaceShader};
 
 const BROKEN: SurfaceShader = SurfaceShader::new(
     "broken",
@@ -11,7 +11,7 @@ const BROKEN: SurfaceShader = SurfaceShader::new(
 
 fn dress<B: Backend>(stage: &mut Stage<B>) -> Result<()> {
     let mut looks = LOOKS.iter().enumerate();
-    looks.try_for_each(|(id, (_, values))| stage.renderer.dress(id, Some(id), eight(*values)))
+    looks.try_for_each(|(id, (_, values))| stage.renderer.dress(MaterialId(id), Some(id), eight(*values)))
 }
 
 fn learn<B: Backend>(stage: &mut Stage<B>) -> Result<()> {
@@ -57,7 +57,7 @@ pub fn run<B: Backend>(stage: &mut Stage<B>) -> Result<()> {
     };
     println!("{}", error.to_string().lines().next().unwrap_or_default());
     for material in 0..LOOKS.len() {
-        stage.renderer.dress(material, None, [0.0; 8])?;
+        stage.renderer.dress(MaterialId(material), None, [0.0; 8])?;
     }
     stage.frame = 0;
     println!(

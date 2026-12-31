@@ -4,7 +4,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use thrust_asset::{Mesh, save_png};
 use thrust_core::math::{Affine3A, Mat3, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
-use thrust_raster::{Backend, Board, Effects, Film, Material, Motion, Quality, SceneDesc, SceneMesh};
+use thrust_raster::{
+    Backend, Board, Effects, Film, InstanceId, Material, MaterialId, Motion, Quality, SceneDesc, SceneHost,
+    SceneMesh,
+};
 
 const CLOSE: f32 = 1.5;
 const BEHIND: f32 = 6.0;
@@ -22,7 +25,7 @@ fn scene() -> SceneDesc {
     };
     SceneDesc {
         materials: vec![color([0.3, 0.45, 0.25]), color([0.8, 0.1, 0.05])],
-        meshes: vec![single(0, ground), single(1, ball(32))],
+        meshes: vec![single(MaterialId(0), ground), single(MaterialId(1), ball(32))],
         instances: vec![
             placed(0, Vec3::ZERO, 0.0, 1.0, Motion::Still),
             placed(1, vec3(-2.2, 0.8, 0.0), 0.0, 0.8, Motion::Guided),
@@ -106,7 +109,7 @@ fn check<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Result<
         for step in 0..12 {
             let place = vec3(-2.2 + step as f32 * 0.001, 0.8, 0.0);
             let ball = Affine3A::from_scale_rotation_translation(Vec3::splat(0.8), Quat::IDENTITY, place);
-            stage.renderer.guide(1, Some(ball));
+            stage.renderer.guide(InstanceId(1), Some(ball));
             stage.draw(None)?;
         }
         *output = stage.renderer.read_picture()?;
@@ -119,7 +122,7 @@ fn check<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Result<
             "moving things are see-through on boards",
         ));
     }
-    stage.renderer.guide(1, None);
+    stage.renderer.guide(InstanceId(1), None);
     room(stage)?;
     settled(stage, "room")?;
     let mut before = 0;

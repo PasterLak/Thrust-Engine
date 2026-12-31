@@ -5,8 +5,8 @@ use thrust_asset::Mesh;
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_raster::{
-    Backend, Burst, Decal, Impact, Lamp, Material, MaterialFlags, Motion, ParticleKind, ParticleRoom,
-    Quality, SceneDesc, SceneMesh, SceneRoom,
+    Backend, Burst, Decal, DecalId, Impact, InstanceId, Lamp, Material, MaterialFlags, MaterialId, Motion,
+    ParticleKind, ParticleRoom, Quality, SceneDesc, SceneHost, SceneMesh, SceneRoom,
 };
 
 const MOVED: usize = 3;
@@ -35,7 +35,7 @@ fn wall(color: Material, half: [f32; 2]) -> (Material, SceneMesh) {
 
 fn single(mesh: Mesh) -> SceneMesh {
     SceneMesh {
-        parts: vec![(0, mesh)],
+        parts: vec![(MaterialId(0), mesh)],
         flexible: false,
     }
 }
@@ -64,7 +64,7 @@ fn scene() -> SceneDesc {
         (color([0.1, 0.3, 0.9], 0.8), single(ball(4))),
     ];
     for (material, (_, mesh)) in parts.iter_mut().enumerate() {
-        mesh.parts[0].0 = material;
+        mesh.parts[0].0 = MaterialId(material);
     }
     let (materials, meshes) = parts.into_iter().unzip();
     let mut floor = placed(0, Vec3::ZERO, 0.0, 1.0, Motion::Still);
@@ -103,7 +103,7 @@ fn scene() -> SceneDesc {
     }
 }
 
-fn start<B: Backend>(stage: &mut Stage<B>, quality: Quality, painted: bool) -> Result<Option<usize>> {
+fn start<B: Backend>(stage: &mut Stage<B>, quality: Quality, painted: bool) -> Result<Option<DecalId>> {
     stage.renderer.change_quality(quality)?;
     stage.load(&scene())?;
     let decal = Decal {
@@ -112,7 +112,7 @@ fn start<B: Backend>(stage: &mut Stage<B>, quality: Quality, painted: bool) -> R
             Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
             vec3(0.0, 0.0, 0.8),
         ),
-        material: 5,
+        material: MaterialId(5),
         opacity: 0.9,
     };
     painted.then(|| stage.renderer.add_decal(&decal)).transpose()
@@ -121,7 +121,7 @@ fn start<B: Backend>(stage: &mut Stage<B>, quality: Quality, painted: bool) -> R
 fn step<B: Backend>(stage: &mut Stage<B>, thrown: bool, timing: Option<&mut Timing>) -> Result<()> {
     let place = vec3((stage.time() * 2.0).sin() * 0.8, 0.8, -1.0);
     let shown = Affine3A::from_scale_rotation_translation(Vec3::splat(0.3), Quat::IDENTITY, place);
-    stage.renderer.guide(MOVED, Some(shown));
+    stage.renderer.guide(InstanceId(MOVED), Some(shown));
     if thrown {
         stage.renderer.burst(&Burst {
             count: 8,
@@ -195,7 +195,7 @@ pub fn run<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Resul
         if let Some(decal) = decal {
             stage
                 .renderer
-                .set_decal(decal, 0.5 + 0.4 * (frame as f32 * 0.1).sin())?;
+                .set_decal(DecalId(decal.0), 0.5 + 0.4 * (frame as f32 * 0.1).sin())?;
         }
         step(stage, true, (frame >= 100).then_some(&mut timing))?;
     }

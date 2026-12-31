@@ -9,7 +9,8 @@ use thrust_core::math::{Affine3A, DVec3, Vec3, vec3};
 use thrust_core::world::Origin;
 use thrust_core::{Error, Result};
 use thrust_render::{
-    Environment, Globe, Ground, Instance, Motion, Relief, Rough, SceneDesc, Space, Visibility,
+    Environment, Globe, Ground, Instance, InstanceId, MeshId, Motion, Relief, Rough, SceneDesc, Space,
+    Visibility,
 };
 use worlds::{RADIUS, STOPS, World, space, worlds};
 
@@ -37,7 +38,7 @@ fn fly(stage: &mut Stage, world: &World, height: f64, pitch: f32) -> Result<()> 
     let ground = world.globe.radius + world.relief.height(down, 0.6);
     let spot = spot + Vec3::Y * ((ground - way.length()) as f32 + 0.45);
     let thing = (height < 5.0).then(|| Affine3A::from_translation(spot));
-    stage.renderer.guide(0, thing);
+    stage.renderer.guide(InstanceId(0), thing);
     Ok(())
 }
 
@@ -78,7 +79,7 @@ fn main() -> Result<()> {
         materials: vec![colored([0.8, 0.3, 0.1], 0.4)],
         meshes: vec![cube(0)],
         instances: vec![Instance {
-            mesh: 0,
+            mesh: MeshId(0),
             transform: Affine3A::IDENTITY,
             visibility: Visibility::Solid,
             motion: Motion::Guided,

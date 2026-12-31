@@ -188,7 +188,7 @@ impl<B: Backend> World<B> {
                 motion: instance.motion,
             });
         }
-        self.meshes[index] = instance.mesh as u32;
+        self.meshes[index] = instance.mesh.0 as u32;
         self.states[index] = state;
         self.records[index].motion = motion;
         self.count = self.count.max(index + 1);

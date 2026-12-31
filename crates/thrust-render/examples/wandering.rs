@@ -8,8 +8,8 @@ use thrust_core::math::{Affine3A, DVec2, DVec3, Quat, Vec3, dvec2, vec3};
 use thrust_core::world::{Origin, Place};
 use thrust_core::{Error, Result};
 use thrust_render::{
-    Instance, Motion, Planted, Road, Roads, Rule, SceneDesc, SceneMesh, SceneRoom, TileDesc, TileHost,
-    TileSpot, Tiles, Visibility, rolling, turf,
+    Instance, InstanceId, MaterialId, MeshId, Motion, Planted, Road, Roads, Rule, SceneDesc, SceneMesh,
+    SceneRoom, TileDesc, TileHost, TileSpot, Tiles, Visibility, rolling, turf,
 };
 
 const LENGTH: f64 = 10_000.0;
@@ -180,12 +180,12 @@ impl Land {
         let cell = side / f64::from(CELLS);
         let skirt = cell as f32 * 1.5;
         let ground = turf(corner, side, CELLS, skirt, &|at| self.ground(at, cell.min(4.0)));
-        let mut parts = vec![(0, ground)];
+        let mut parts = vec![(MaterialId(0), ground)];
         if spot.level < 4 {
             let lift = if spot.level < 2 { 0.0 } else { 0.1 * cell as f32 };
             let strip = self.roads.strip([corner, DVec2::splat(side)], lift);
             if !strip.indices.is_empty() {
-                parts.push((1, strip));
+                parts.push((MaterialId(1), strip));
             }
         }
         let mut plants = Vec::new();
@@ -217,7 +217,7 @@ impl TileHost for Host<'_> {
         let Stage { gpu, renderer, .. } = &mut *self.stage;
         match renderer.add_mesh(gpu, &tile.mesh) {
             Ok(mesh) => Ok(Some(Kept {
-                mesh,
+                mesh: mesh.0,
                 instances: Vec::with_capacity(tile.plants.len() + 1),
                 plants: std::mem::take(&mut tile.plants),
             })),
@@ -233,7 +233,7 @@ impl TileHost for Host<'_> {
             return kept
                 .instances
                 .drain(..)
-                .try_for_each(|instance| renderer.remove_instance(instance));
+                .try_for_each(|instance| renderer.remove_instance(InstanceId(instance)));
         }
         let corner = spot.corner(TILES.side);
         let corner = self
@@ -243,7 +243,7 @@ impl TileHost for Host<'_> {
         let own = (kept.mesh, Affine3A::IDENTITY);
         for (mesh, local) in std::iter::once(&own).chain(&kept.plants) {
             kept.instances
-                .push(renderer.add_instance(&still(*mesh, corner * *local))?);
+                .push((renderer.add_instance(&still(*mesh, corner * *local))?).0);
         }
         self.instances += kept.instances.len();
         self.most = self.most.max(self.instances);
@@ -252,13 +252,13 @@ impl TileHost for Host<'_> {
 
     fn release(&mut self, _: TileSpot, kept: Kept) -> Result<()> {
         let Stage { gpu, renderer, .. } = &mut *self.stage;
-        renderer.remove_mesh(gpu, kept.mesh)
+        renderer.remove_mesh(gpu, MeshId(kept.mesh))
     }
 }
 
 fn still(mesh: usize, transform: Affine3A) -> Instance {
     Instance {
-        mesh,
+        mesh: MeshId(mesh),
         transform,
         visibility: Visibility::Solid,
         motion: Motion::Still,
@@ -315,12 +315,12 @@ fn scene() -> SceneDesc {
             colored([0.8, 0.8, 0.78], 0.5),
         ],
         meshes: vec![
-            solid(vec![(2, trunk), (3, crown)]),
-            solid(vec![(3, cone(5, 0.4, 7.6, 1.8))]),
-            solid(vec![(4, round(6, vec3(1.0, 0.8, 1.0)))]),
-            solid(vec![(5, round(4, vec3(1.0, 0.6, 0.8)))]),
+            solid(vec![(MaterialId(2), trunk), (MaterialId(3), crown)]),
+            solid(vec![(MaterialId(3), cone(5, 0.4, 7.6, 1.8))]),
+            solid(vec![(MaterialId(4), round(6, vec3(1.0, 0.8, 1.0)))]),
+            solid(vec![(MaterialId(5), round(4, vec3(1.0, 0.6, 0.8)))]),
             solid(vec![(
-                6,
+                MaterialId(6),
                 moved(block(vec3(0.05, 0.5, 0.05)), Vec3::ONE, Vec3::Y * 0.4),
             )]),
         ],

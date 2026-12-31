@@ -6,7 +6,7 @@ use looks::{LOOKS, eight};
 use support::{Stage, Timing, ball, colored, difference, floor, place, single};
 use thrust_core::math::{Vec3, vec3};
 use thrust_core::{Error, Result};
-use thrust_render::{SceneDesc, SurfaceShader};
+use thrust_render::{MaterialId, SceneDesc, SurfaceShader};
 
 const SETTLE: u32 = 60;
 const PATHS: u32 = 300;
@@ -72,7 +72,9 @@ fn main() -> Result<()> {
         return stage.finish();
     }
     for (index, (_, values)) in LOOKS.iter().enumerate() {
-        stage.renderer.dress(index, Some(index), eight(*values))?;
+        stage
+            .renderer
+            .dress(MaterialId(index), Some(index), eight(*values))?;
     }
     let dressed = shown(&mut stage, "looks")?;
     stage.renderer.trace_paths(true);
@@ -80,7 +82,7 @@ fn main() -> Result<()> {
     let exact = stage.picture("looks-paths")?;
     stage.renderer.trace_paths(false);
     for index in 0..LOOKS.len() {
-        stage.renderer.dress(index, None, [0.0; 8])?;
+        stage.renderer.dress(MaterialId(index), None, [0.0; 8])?;
     }
     let bare = shown(&mut stage, "undressed")?;
     let everywhere = vec![true; plain.len() / 4];

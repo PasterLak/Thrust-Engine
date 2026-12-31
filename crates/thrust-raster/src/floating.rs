@@ -243,6 +243,6 @@ impl Floating {
         let angle = speck.seed * 40.0 + now.moving * kind.spin * (speck.seed + 0.5);
         let turn = Quat::from_axis_angle(axis, angle);
         let matrix = Affine3A::from_scale_rotation_translation(Vec3::splat(size), turn, now.place);
-        Some((kind.model?, matrix))
+        Some(((kind.model?).0, matrix))
     }
 }

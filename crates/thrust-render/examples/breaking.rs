@@ -10,7 +10,9 @@ use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_physics::{BodyDesc, BreakDesc, Piece, RigidBodies, Seam, Shape, Surroundings};
 use thrust_platform::{Flow, Host, Input, Key, Window, WindowConfig};
-use thrust_render::{Environment, Instance, Material, Motion, SceneDesc, SceneMesh, Visibility};
+use thrust_render::{
+    Environment, Instance, InstanceId, Material, MaterialId, MeshId, Motion, SceneDesc, SceneMesh, Visibility,
+};
 
 const DELTA: f32 = 1.0 / 60.0;
 const FRAMES: u32 = 300;
@@ -71,7 +73,7 @@ const THINGS: [Thing; 3] = [
 
 fn guided(mesh: usize, position: Vec3) -> Instance {
     Instance {
-        mesh,
+        mesh: MeshId(mesh),
         transform: Affine3A::from_translation(position),
         visibility: Visibility::Solid,
         motion: Motion::Guided,
@@ -204,8 +206,8 @@ impl Yard {
                     thing.place + Self::away(index) + shard.center,
                 ));
                 let parts = [
-                    (thing.materials[0], shard.outside.clone()),
-                    (thing.materials[1], shard.inside.clone()),
+                    (MaterialId(thing.materials[0]), shard.outside.clone()),
+                    (MaterialId(thing.materials[1]), shard.inside.clone()),
                 ];
                 let parts = parts.into_iter().filter(|(_, mesh)| !mesh.indices.is_empty());
                 meshes.push(SceneMesh {
@@ -295,11 +297,11 @@ impl Game {
         bodies.advance(delta, Some(self.feet), |_, _| {});
         for (index, ball) in self.yard.balls.iter().enumerate() {
             let place = bodies.shown(*ball) * Affine3A::from_scale(Vec3::splat(BALL));
-            shown.renderer.guide(index + 1, Some(place));
+            shown.renderer.guide(InstanceId(index + 1), Some(place));
         }
         for (id, first) in &self.yard.things {
             bodies.pieces(*id, |piece, place| {
-                shown.renderer.guide(first + piece, Some(place))
+                shown.renderer.guide(InstanceId(first + piece), Some(place))
             });
         }
         Ok((eye, turn))
@@ -414,8 +416,8 @@ fn check() -> Result<()> {
         for shard in shards {
             instances.push(guided(meshes.len(), thing.place + shard.center));
             let parts = [
-                (thing.materials[0], shard.outside),
-                (thing.materials[1], shard.inside),
+                (MaterialId(thing.materials[0]), shard.outside),
+                (MaterialId(thing.materials[1]), shard.inside),
             ];
             meshes.push(SceneMesh {
                 parts: parts
@@ -454,11 +456,13 @@ fn check() -> Result<()> {
         (most, sum) = (most.max(spent), sum + spent);
         for (index, ball) in balls.iter().enumerate() {
             let place = bodies.shown(*ball) * Affine3A::from_scale(Vec3::splat(BALL));
-            stage.renderer.guide(index + 1, Some(place));
+            stage.renderer.guide(InstanceId(index + 1), Some(place));
         }
         for (id, first) in &things {
             let renderer = &mut stage.renderer;
-            bodies.pieces(*id, |piece, place| renderer.guide(first + piece, Some(place)));
+            bodies.pieces(*id, |piece, place| {
+                renderer.guide(InstanceId(first + piece), Some(place))
+            });
         }
         if SHOWN.contains(&frame) {
             stage.picture(&format!("{frame:03}"))?;

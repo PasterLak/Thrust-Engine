@@ -110,7 +110,7 @@ impl Mirrors {
         }
         let faces = parts.parts.iter().flat_map(|(material, part)| {
             let faces = flat_faces(part).into_iter();
-            faces.map(|face| (*material, face))
+            faces.map(|face| (material.0, face))
         });
         let faces: Vec<_> = faces.collect();
         if !faces.is_empty() {
@@ -171,6 +171,7 @@ impl Mirrors {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use thrust_scene::MaterialId;
 
     #[test]
     fn a_flat_sheet_is_a_mirror_and_its_edges_are_not() {
@@ -238,7 +239,7 @@ mod tests {
             [0.0, 1.0, 0.0],
         );
         let sheet = SceneMesh {
-            parts: vec![(3, mesh)],
+            parts: vec![(MaterialId(3), mesh)],
             flexible: false,
         };
         let smooth = Material {

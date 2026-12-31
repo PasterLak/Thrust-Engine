@@ -6,7 +6,10 @@ use std::time::Instant;
 use thrust_core::math::{Affine3A, DVec3, Vec3, vec3};
 use thrust_core::world::Origin;
 use thrust_core::{Error, Result};
-use thrust_raster::{Backend, Environment, Ground, Material, Motion, Relief, SceneDesc, SceneMesh};
+use thrust_raster::{
+    Backend, Environment, Ground, InstanceId, Material, MaterialId, Motion, Relief, SceneDesc, SceneHost,
+    SceneMesh,
+};
 
 const FLIGHT: u32 = 900;
 const MOST_JUMP: f32 = 6.0;
@@ -27,9 +30,10 @@ fn fly<B: Backend>(stage: &mut Stage<B>, world: &World, height: f64, pitch: f32)
     let down = world.globe.turn.as_dquat().normalize().inverse() * way.normalize();
     let ground = world.globe.radius + world.relief.height(down, 0.6);
     let ball = ball + Vec3::Y * ((ground - way.length()) as f32 + 0.95);
-    stage
-        .renderer
-        .guide(0, (height < 5.0).then_some(Affine3A::from_translation(ball)));
+    stage.renderer.guide(
+        InstanceId(0),
+        (height < 5.0).then_some(Affine3A::from_translation(ball)),
+    );
     Ok(())
 }
 
@@ -42,7 +46,7 @@ fn prepare<B: Backend>(stage: &mut Stage<B>) -> Result<()> {
     stage.load(&SceneDesc {
         materials: vec![paint],
         meshes: vec![SceneMesh {
-            parts: vec![(0, ball(24))],
+            parts: vec![(MaterialId(0), ball(24))],
             flexible: false,
         }],
         instances: vec![placed(0, Vec3::ZERO, 0.0, 1.0, Motion::Guided)],

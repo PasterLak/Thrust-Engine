@@ -5,7 +5,7 @@ use thrust_asset::{AssetStore, Mesh, save_png};
 use thrust_core::math::{Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_ecs::{Entity, World};
-use thrust_gl::{Quality, RendererConfig};
+use thrust_gl::{MaterialId, MeshId, Quality, RendererConfig};
 use thrust_gpu::{BufferKind, Gpu, GpuConfig};
 use thrust_physics::{BodyDesc, RigidBodies, Shape, Terrain};
 use thrust_platform::{Flow, GlConfig, GlContext, GlFlavor, Input, Window, WindowConfig};
@@ -37,7 +37,7 @@ impl Tumble {
             origin: vec3(-20.0, 0.0, -20.0),
             spacing: 1.0,
         });
-        world.spawn((Pose::default(), Model::new(0)))?;
+        world.spawn((Pose::default(), Model::new(MeshId(0))))?;
         let camera = Pose {
             rotation: Quat::from_rotation_x(-0.3),
             ..Pose::at(vec3(0.0, 4.5, 9.0))
@@ -82,7 +82,7 @@ impl Tumble {
             rotation,
             ..Pose::at(position)
         };
-        let model = Model::new(1 + index % (COLORS.len() - 1));
+        let model = Model::new(MeshId(1 + index % (COLORS.len() - 1)));
         self.boxes.push(self.world.spawn((pose, model))?);
         Ok(())
     }
@@ -130,7 +130,7 @@ fn cuboid(half: Vec3, material: usize) -> SceneMesh {
         }
     }
     SceneMesh {
-        parts: vec![(material, mesh)],
+        parts: vec![(MaterialId(material), mesh)],
         flexible: false,
     }
 }

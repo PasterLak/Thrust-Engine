@@ -14,8 +14,8 @@ use thrust_core::world::{Origin, Place};
 use thrust_core::{Error, Result};
 use thrust_platform::{Flow, Host, Input, Key, Window, WindowConfig};
 use thrust_render::{
-    Environment, Globe, Ground, Instance, Material, Motion, Relief, Ring, Rough, SceneDesc, SceneMesh, Space,
-    Visibility,
+    Environment, Globe, Ground, Instance, InstanceId, Material, MaterialId, MeshId, Motion, Relief, Ring,
+    Rough, SceneDesc, SceneMesh, Space, Visibility,
 };
 
 const PATCHES: usize = 1024;
@@ -375,11 +375,11 @@ fn scene() -> SceneDesc {
     SceneDesc {
         materials: vec![Material::default()],
         meshes: vec![SceneMesh {
-            parts: vec![(0, mesh)],
+            parts: vec![(MaterialId(0), mesh)],
             flexible: false,
         }],
         instances: vec![Instance {
-            mesh: 0,
+            mesh: MeshId(0),
             transform: thrust_core::math::Affine3A::IDENTITY,
             visibility: Visibility::Solid,
             motion: Motion::Guided,
@@ -399,7 +399,7 @@ struct Game {
 impl Host for Game {
     fn start(&mut self, window: &Window) -> Result<()> {
         let mut shown = Shown::new(Some(window), "space-flight", &scene())?;
-        shown.renderer.guide(0, None);
+        shown.renderer.guide(InstanceId(0), None);
         self.shown = Some(shown);
         self.last = Instant::now();
         Ok(())
@@ -428,7 +428,7 @@ fn check() -> Result<()> {
     let delta = 1.0 / 60.0;
     let mut flight = Flight::new();
     let mut shown = Shown::new(None, "space-flight", &scene())?;
-    shown.renderer.guide(0, None);
+    shown.renderer.guide(InstanceId(0), None);
     let idle = Input::default();
     let only = number("--part=");
     for (index, name) in NAMES.iter().enumerate() {
@@ -612,7 +612,7 @@ fn photos(list: &str) -> Result<()> {
     let text = std::fs::read_to_string(list).map_err(Error::wrap("photo.list", list))?;
     let only = std::env::args().find_map(|word| word.strip_prefix("--only=").map(str::to_owned));
     let mut shown = Shown::new(None, "photos", &scene())?;
-    shown.renderer.guide(0, None);
+    shown.renderer.guide(InstanceId(0), None);
     for photo in text.lines().filter_map(Photo::read) {
         if only
             .as_ref()

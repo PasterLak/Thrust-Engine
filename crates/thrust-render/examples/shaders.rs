@@ -7,8 +7,8 @@ use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Gpu, GpuConfig};
 use thrust_render::{
-    Environment, Instance, Material, Motion, Renderer, RendererConfig, SceneDesc, SceneMesh, Settings, View,
-    Visibility,
+    Environment, Instance, Material, MaterialId, MeshId, Motion, Renderer, RendererConfig, SceneDesc,
+    SceneMesh, Settings, View, Visibility,
 };
 
 const OUTPUT: [u32; 2] = [640, 360];
@@ -37,11 +37,11 @@ fn floor() -> SceneDesc {
     SceneDesc {
         materials: vec![Material::default()],
         meshes: vec![SceneMesh {
-            parts: vec![(0, mesh)],
+            parts: vec![(MaterialId(0), mesh)],
             flexible: false,
         }],
         instances: vec![Instance {
-            mesh: 0,
+            mesh: MeshId(0),
             transform: Affine3A::IDENTITY,
             visibility: Visibility::Solid,
             motion: Motion::Still,

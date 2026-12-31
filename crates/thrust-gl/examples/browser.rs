@@ -8,11 +8,12 @@ mod street_sound;
 
 use scene::{shots, village, write_textures};
 use std::path::PathBuf;
+use std::sync::Arc;
 use street_sound::StreetSound;
 use thrust_asset::{AssetStore, TextureCoding, write_plain_pack};
 use thrust_core::math::{Vec3, vec3};
 use thrust_core::{Error, Result};
-use thrust_gl::{Quality, Renderer, RendererConfig, View};
+use thrust_gl::{Quality, Renderer, RendererConfig, SceneHost, View};
 use thrust_platform::{
     Button, Download, Flow, GlConfig, GlContext, GlFlavor, Host, Input, Instant, Key, Rumble, Window,
     WindowConfig, arguments, log, uptime,
@@ -38,7 +39,7 @@ struct Walk {
     sound: Option<StreetSound>,
     south: bool,
     download: Option<Download>,
-    store: Option<AssetStore>,
+    store: Option<Arc<AssetStore>>,
     stage: Stage,
     eye: Vec3,
     turn: [f32; 2],
@@ -118,7 +119,7 @@ impl Walk {
             return Ok(false);
         };
         self.download = None;
-        self.store = Some(AssetStore::memory(bytes?)?);
+        self.store = Some(Arc::new(AssetStore::memory(bytes?)?));
         Ok(true)
     }
 

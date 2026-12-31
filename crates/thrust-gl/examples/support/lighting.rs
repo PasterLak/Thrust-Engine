@@ -5,7 +5,8 @@ use thrust_asset::{Backdrop, Mesh, save_png};
 use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_raster::{
-    Backend, Effects, Environment, Material, MaterialFlags, Motion, Quality, SceneDesc, SceneMesh,
+    Backend, Effects, Environment, InstanceId, Material, MaterialFlags, MaterialId, Motion, Quality,
+    SceneDesc, SceneHost, SceneMesh,
 };
 
 const FOLLOWER: usize = 1;
@@ -79,10 +80,10 @@ fn scene(skin: bool) -> SceneDesc {
     SceneDesc {
         materials: materials(skin),
         meshes: vec![
-            single(0, stones),
-            single(1, ball(32)),
-            single(2, ball(48)),
-            single(3, ball(48)),
+            single(MaterialId(0), stones),
+            single(MaterialId(1), ball(32)),
+            single(MaterialId(2), ball(48)),
+            single(MaterialId(3), ball(48)),
         ],
         instances: vec![
             still(0, Vec3::ZERO, 1.0),
@@ -124,7 +125,7 @@ fn walk<B: Backend>(stage: &mut Stage<B>, speed: f32, timing: Option<&mut Timing
     (stage.eye, stage.target) = (start + along, target + along);
     let place = vec3(-0.4, 0.5, 0.4) + along;
     let follower = Affine3A::from_scale_rotation_translation(Vec3::splat(0.5), Default::default(), place);
-    stage.renderer.guide(FOLLOWER, Some(follower));
+    stage.renderer.guide(InstanceId(FOLLOWER), Some(follower));
     let result = stage.draw(timing);
     (stage.eye, stage.target) = (start, target);
     result

@@ -1,3 +1,4 @@
+use crate::ids::MeshId;
 use thrust_core::math::Vec3;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -33,7 +34,7 @@ pub struct ParticleKind {
     pub spin: f32,
     pub fade: f32,
     pub trail: f32,
-    pub model: Option<usize>,
+    pub model: Option<MeshId>,
 }
 
 impl Default for ParticleKind {

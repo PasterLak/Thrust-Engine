@@ -11,7 +11,8 @@ use thrust_core::{Error, Result};
 use thrust_physics::{BodyDesc, RigidBodies, Shape, Skin, SkinDesc, WaterDesc};
 use thrust_platform::{Flow, Host, Input, Key, Window, WindowConfig};
 use thrust_render::{
-    Environment, Instance, Material, MaterialFlags, Motion, SceneDesc, SceneMesh, Visibility,
+    Environment, Instance, InstanceId, Material, MaterialFlags, MeshId, Motion, SceneDesc, SceneMesh,
+    Visibility,
 };
 
 const DELTA: f32 = 1.0 / 60.0;
@@ -80,15 +81,20 @@ fn scene() -> SceneDesc {
         single(7, block(vec3(0.05, 0.12, 0.05))),
     ];
     let mut instances: Vec<Instance> = (0..TOYS)
-        .map(|toy| still(1 + toy, Vec3::ZERO, Visibility::Solid, Motion::Guided))
+        .map(|toy| still(MeshId(1 + toy), Vec3::ZERO, Visibility::Solid, Motion::Guided))
         .collect();
-    instances.push(still(0, Vec3::ZERO, Visibility::Shadowless, Motion::Still));
+    instances.push(still(
+        MeshId(0),
+        Vec3::ZERO,
+        Visibility::Shadowless,
+        Motion::Still,
+    ));
     instances.push(place(4, Vec3::ZERO));
     instances.push(place(5, Vec3::Y * TABLE * 0.5));
     instances.push(place(6, TAP + Vec3::Y * 0.13));
     for wall in walls().iter().skip(1) {
         instances.push(still(
-            meshes.len(),
+            MeshId(meshes.len()),
             wall.middle,
             Visibility::Shadowless,
             Motion::Still,
@@ -210,13 +216,14 @@ impl Game {
             self.bodies.release(1, Vec3::ZERO, Vec3::ZERO);
         }
         let renderer = &mut shown.renderer;
-        self.bodies
-            .advance(delta, None, |body, place| renderer.guide(body, Some(place)));
+        self.bodies.advance(delta, None, |body, place| {
+            renderer.guide(InstanceId(body), Some(place))
+        });
         self.bodies.drain(self.water, |drop| drop.x.hypot(drop.z) > 1.25);
         let stepped = start.elapsed().as_secs_f64() * 1e3;
         if self.bodies.water_moves(self.water) {
             self.skin.wrap(self.bodies.water_drops(self.water));
-            if let Some(vertices) = renderer.reshape(0, 0) {
+            if let Some(vertices) = renderer.reshape(MeshId(0), 0) {
                 let (chunks, _) = vertices.as_chunks_mut::<4>();
                 let mut quads = self.skin.quads();
                 for chunk in chunks {

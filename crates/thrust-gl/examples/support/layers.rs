@@ -1,7 +1,7 @@
 use super::scene::{Shot, ball, placed};
 use thrust_asset::Mesh;
 use thrust_core::math::{Vec3, vec3};
-use thrust_raster::{Environment, Material, Motion, SceneDesc, SceneMesh};
+use thrust_raster::{Environment, Material, MaterialId, Motion, SceneDesc, SceneMesh};
 
 fn floor() -> Mesh {
     let mut mesh = Mesh::default();
@@ -49,7 +49,8 @@ pub fn balls(amount: f32) -> SceneDesc {
         flexible: false,
     };
     let still = |mesh, position| placed(mesh, position, 0.0, 1.0, Motion::Still);
-    let shapes = (0..materials.len()).map(|index| (index, if index == 0 { floor() } else { ball(64) }));
+    let shapes =
+        (0..materials.len()).map(|index| (MaterialId(index), if index == 0 { floor() } else { ball(64) }));
     SceneDesc {
         meshes: shapes.map(single).collect(),
         instances: (0..materials.len())

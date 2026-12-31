@@ -10,7 +10,9 @@ use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_physics::{BodyDesc, RigidBodies, Shape, SoftDesc, Terrain};
 use thrust_platform::{Flow, Host, Input, Key, Window, WindowConfig};
-use thrust_render::{Environment, Instance, Material, Motion, SceneDesc, SceneMesh, Visibility};
+use thrust_render::{
+    Environment, Instance, InstanceId, Material, MeshId, Motion, SceneDesc, SceneMesh, Visibility,
+};
 
 const DELTA: f32 = 1.0 / 60.0;
 const SHOTS: usize = 6;
@@ -127,9 +129,9 @@ fn scene(things: &[Thing]) -> SceneDesc {
     meshes.push(single(5, shot));
     meshes.push(floor(6, 40.0));
     meshes.push(single(5, block(vec3(0.05, 0.85, 0.05))));
-    let mut instances = vec![still(SOFTS, lid(), Motion::Guided)];
-    instances.extend((0..SHOTS).map(|_| still(SOFTS + 1, Vec3::Y * -5.0, Motion::Guided)));
-    instances.extend((0..SOFTS).map(|mesh| still(mesh, Vec3::ZERO, Motion::Still)));
+    let mut instances = vec![still(MeshId(SOFTS), lid(), Motion::Guided)];
+    instances.extend((0..SHOTS).map(|_| still(MeshId(SOFTS + 1), Vec3::Y * -5.0, Motion::Guided)));
+    instances.extend((0..SOFTS).map(|mesh| still(MeshId(mesh), Vec3::ZERO, Motion::Still)));
     instances.push(place(SOFTS + 2, Vec3::ZERO));
     instances.extend([-1.0, 1.0].map(|side| place(SOFTS + 3, post(side))));
     SceneDesc {
@@ -246,7 +248,7 @@ impl Game {
         let renderer = &mut shown.renderer;
         self.bodies.advance(delta, None, |body, place| {
             if body < LOOSE {
-                renderer.guide(body, Some(place));
+                renderer.guide(InstanceId(body), Some(place));
             }
         });
         let spent = start.elapsed().as_secs_f64() * 1e3;
@@ -255,7 +257,7 @@ impl Game {
             if !self.bodies.soft_moves(index) {
                 continue;
             }
-            let Some(vertices) = renderer.pose(index, 0) else {
+            let Some(vertices) = renderer.pose(MeshId(index), 0) else {
                 continue;
             };
             let normals = self.bodies.soft_normals(index, thing.normals.iter().copied());

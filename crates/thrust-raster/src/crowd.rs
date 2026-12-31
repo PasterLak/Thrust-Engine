@@ -3,7 +3,7 @@ use crate::scene::Scene;
 use crate::world::Look;
 use thrust_core::math::Affine3A;
 use thrust_core::{Error, Result};
-use thrust_scene::ParticleKind;
+use thrust_scene::{MeshId, ParticleKind};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Wear {
@@ -44,9 +44,9 @@ impl<'a, B: Backend> Crowd<'a, B> {
         self.len() == 0
     }
 
-    pub fn place(&mut self, member: usize, mesh: usize, transform: &Affine3A, _tint: [u8; 4]) {
+    pub fn place(&mut self, member: usize, mesh: MeshId, transform: &Affine3A, _tint: [u8; 4]) {
         if member < self.len() {
-            self.scene.clothe(member, Wear::Mesh(mesh), transform);
+            self.scene.clothe(member, Wear::Mesh(mesh.0), transform);
         }
     }
 
@@ -115,7 +115,7 @@ impl<B: Backend> Scene<B> {
     }
 
     pub fn check_model(&self, kind: &ParticleKind) -> Result<()> {
-        let known = |mesh: usize| mesh < self.own_meshes && !self.actors.is_skinned(mesh);
+        let known = |mesh: MeshId| mesh.0 < self.own_meshes && !self.actors.is_skinned(mesh.0);
         if kind.model.is_none_or(known) {
             return Ok(());
         }

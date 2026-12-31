@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use support::{Stage, Timing, ball, changed, colored, difference, floor, single};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Random, Result};
-use thrust_render::{Instance, Motion, SceneDesc, SceneRoom, Visibility};
+use thrust_render::{Instance, InstanceId, MeshId, Motion, SceneDesc, SceneRoom, Visibility};
 
 const PER_FRAME: usize = 1000;
 const ALIVE: usize = 8000;
@@ -15,7 +15,7 @@ const RELOADS: usize = 20;
 
 fn place(mesh: usize, position: Vec3, size: f32, motion: Motion) -> Instance {
     Instance {
-        mesh,
+        mesh: MeshId(mesh),
         transform: Affine3A::from_scale_rotation_translation(
             Vec3::splat(size),
             Quat::from_rotation_y(position.x),
@@ -72,15 +72,18 @@ fn same_picture(stage: &mut Stage) -> Result<()> {
     stage.load(&desc)?;
     let before = settle(stage, "before")?;
     let Stage { gpu, renderer, .. } = stage;
-    renderer.remove_instance(1)?;
+    renderer.remove_instance(InstanceId(1))?;
     let material = renderer.add_material(&red)?;
-    let mesh = renderer.add_mesh(gpu, &single(material, ball(24, 5.0)))?;
-    renderer.add_instance(&place(mesh, spots[0], 1.0, Motion::Still))?;
+    let mesh = renderer.add_mesh(gpu, &single(material.0, ball(24, 5.0)))?;
+    renderer.add_instance(&place(mesh.0, spots[0], 1.0, Motion::Still))?;
     renderer.add_instance(&place(1, spots[1], 1.0, Motion::Still))?;
-    let guided = renderer.add_instance(&place(mesh, Vec3::Y * -9.0, 1.0, Motion::Guided))?;
+    let guided = renderer.add_instance(&place(mesh.0, Vec3::Y * -9.0, 1.0, Motion::Guided))?;
     let gone = renderer.add_instance(&place(1, vec3(0.0, 1.0, 3.0), 1.0, Motion::Still))?;
     renderer.remove_instance(gone)?;
-    renderer.guide(guided, Some(place(mesh, spots[2], 1.0, Motion::Guided).transform));
+    renderer.guide(
+        guided,
+        Some(place(mesh.0, spots[2], 1.0, Motion::Guided).transform),
+    );
     let refused = renderer.remove_instance(gone).is_err() && renderer.remove_mesh(gpu, mesh).is_err();
     let spawned = settle(stage, "spawned")?;
     let area = changed(&loaded, &before, 24);
@@ -129,14 +132,14 @@ fn churn(stage: &mut Stage) -> Result<()> {
                 random.unit() * -50.0,
             );
             let mesh = if alive.len() % 2 == 0 {
-                1
+                MeshId(1)
             } else {
                 meshes[meshes.len() - 1].1
             };
             alive.push_back(
                 stage
                     .renderer
-                    .add_instance(&place(mesh, spot, 0.12, Motion::Still))?,
+                    .add_instance(&place(mesh.0, spot, 0.12, Motion::Still))?,
             );
         }
         while alive.len() > ALIVE {

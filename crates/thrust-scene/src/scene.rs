@@ -1,5 +1,6 @@
 use crate::baked::BakedLight;
 use crate::decals::Decal;
+use crate::ids::{MaterialId, MeshId};
 use crate::lamps::Lamp;
 use crate::particles::{ParticleExtras, ParticleRoom};
 use std::ops::{BitOr, Range};
@@ -96,7 +97,7 @@ impl MaterialFlags {
         };
         let flags = desc.materials.iter().map(Material::traits);
         let parts = desc.meshes.iter().flat_map(|mesh| &mesh.parts);
-        let drawn = parts.map(|(material, _)| desc.materials[*material].needs());
+        let drawn = parts.map(|(material, _)| desc.materials[material.0].needs());
         let ground = if desc.ground_patches > 0 {
             Self::SOIL
         } else {
@@ -155,7 +156,7 @@ pub struct Material {
     pub uv_scale: f32,
     pub flags: MaterialFlags,
     pub verge: f32,
-    pub base: usize,
+    pub base: MaterialId,
     pub ior: f32,
     pub scatter: f32,
     pub coat: f32,
@@ -182,7 +183,7 @@ impl Default for Material {
             uv_scale: 1.0,
             flags: MaterialFlags::NONE,
             verge: 0.0,
-            base: 0,
+            base: MaterialId(0),
             ior: 1.5,
             scatter: 0.0014,
             coat: 0.0,
@@ -219,7 +220,7 @@ impl Material {
 
 #[derive(Default)]
 pub struct SceneMesh {
-    pub parts: Vec<(usize, Mesh)>,
+    pub parts: Vec<(MaterialId, Mesh)>,
     pub flexible: bool,
 }
 
@@ -349,7 +350,7 @@ impl Visibility {
 
 #[derive(Clone, Copy)]
 pub struct Instance {
-    pub mesh: usize,
+    pub mesh: MeshId,
     pub transform: Affine3A,
     pub visibility: Visibility,
     pub motion: Motion,
@@ -382,14 +383,14 @@ pub struct SkinPart {
 
 #[derive(Clone, Default)]
 pub struct Skin {
-    pub mesh: usize,
+    pub mesh: MeshId,
     pub bones: usize,
     pub morphs: usize,
     pub parts: Vec<SkinPart>,
 }
 
 impl Skin {
-    pub fn new(mesh: usize, skeleton: &Skeleton, parts: &[RigPart]) -> Self {
+    pub fn new(mesh: MeshId, skeleton: &Skeleton, parts: &[RigPart]) -> Self {
         let part = |part: &RigPart| SkinPart {
             influences: part.influences.clone(),
             first_morph: part.first_morph,
@@ -406,7 +407,7 @@ impl Skin {
 
 #[derive(Clone, Copy, Debug)]
 pub struct GuiseRoom {
-    pub mesh: usize,
+    pub mesh: MeshId,
     pub count: usize,
 }
 
@@ -437,7 +438,7 @@ pub struct SceneDesc {
     pub lamps: Vec<Lamp>,
     pub profiles: Vec<LightProfile>,
     pub decals: Vec<Decal>,
-    pub snow: Option<usize>,
+    pub snow: Option<MaterialId>,
     pub rooms: Vec<Room>,
     pub room_light: Vec<u32>,
     pub reaches: Vec<f32>,

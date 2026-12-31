@@ -5,9 +5,11 @@ use thrust_ecs::{Changed, Component, Entity, Family, QueryState, With, World};
 use thrust_scene::SceneHost;
 
 pub trait Shown: Component + Clone + PartialEq {
-    fn add(&self, host: &mut dyn SceneHost, pose: &Pose) -> Result<usize>;
-    fn place(&self, host: &mut dyn SceneHost, id: usize, pose: &Pose) -> Result<()>;
-    fn remove(host: &mut dyn SceneHost, id: usize) -> Result<()>;
+    type Id: Copy;
+
+    fn add(&self, host: &mut dyn SceneHost, pose: &Pose) -> Result<Self::Id>;
+    fn place(&self, host: &mut dyn SceneHost, id: Self::Id, pose: &Pose) -> Result<()>;
+    fn remove(host: &mut dyn SceneHost, id: Self::Id) -> Result<()>;
 
     fn needs_another(&self, _old: &Self) -> bool {
         false
@@ -16,18 +18,18 @@ pub trait Shown: Component + Clone + PartialEq {
 
 type Nested<T> = (With<Pose>, With<T>, With<Family>);
 
-struct Kept<T> {
+struct Kept<T: Shown> {
     look: T,
     before: Pose,
     now: Pose,
-    id: Option<usize>,
+    id: Option<T::Id>,
     waiting: bool,
 }
 
 pub struct Follower<T: Shown> {
     kept: QuickMap<Entity, Kept<T>>,
     waiting: Vec<Entity>,
-    gone: Vec<usize>,
+    gone: Vec<T::Id>,
     touched: Vec<Entity>,
     posed: QueryState<Entity, (With<T>, Changed<Pose>)>,
     altered: QueryState<Entity, (With<Pose>, Changed<T>)>,
@@ -57,7 +59,7 @@ impl<T: Shown> Follower<T> {
         self.kept.is_empty()
     }
 
-    pub fn id(&self, entity: Entity) -> Option<usize> {
+    pub fn id(&self, entity: Entity) -> Option<T::Id> {
         self.kept.get(&entity)?.id
     }
 

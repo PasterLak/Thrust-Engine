@@ -6,7 +6,7 @@ use std::f32::consts::FRAC_PI_2;
 use thrust_core::math::{I64Vec3, Quat, Vec3, vec3};
 use thrust_core::world::Shift;
 use thrust_ecs::{Entity, World};
-use thrust_scene::{Lamp, Spot};
+use thrust_scene::{Lamp, MeshId, Spot};
 use thrust_world::{Camera, Light, Mirror, Model, Pose};
 
 fn start() -> (World, Mirror, Fake) {
@@ -16,7 +16,7 @@ fn start() -> (World, Mirror, Fake) {
 }
 
 fn spawn(world: &mut World, position: Vec3) -> Entity {
-    world.spawn((Pose::at(position), Model::new(0))).unwrap()
+    world.spawn((Pose::at(position), Model::new(MeshId(0)))).unwrap()
 }
 
 fn go(world: &mut World, entity: Entity, position: Vec3) {
@@ -24,7 +24,7 @@ fn go(world: &mut World, entity: Entity, position: Vec3) {
 }
 
 fn seen(mirror: &Mirror, host: &Fake, entity: Entity) -> Option<Vec3> {
-    let transform = host.instances[&mirror.models.id(entity)?]?;
+    let transform = host.instances[&(mirror.models.id(entity)?).0]?;
     Some(transform.translation.into())
 }
 
@@ -112,7 +112,7 @@ fn a_changed_model_is_hidden_or_replaced() {
         (old, None)
     );
     let mut model = world.get_mut::<Model>(entity).unwrap();
-    (model.shown, model.mesh) = (true, 5);
+    (model.shown, model.mesh) = (true, MeshId(5));
     mirror.follow(&mut world).unwrap();
     mirror.show(&mut host, 1.0).unwrap();
     assert_ne!(mirror.models.id(entity), old);

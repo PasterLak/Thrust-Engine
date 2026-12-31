@@ -2,7 +2,9 @@ use std::path::PathBuf;
 use thrust_asset::Mesh;
 use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Pose, Result};
-use thrust_scene::{Environment, Instance, Material, Motion, SceneDesc, SceneMesh, Visibility};
+use thrust_scene::{
+    Environment, Instance, Material, MaterialId, MeshId, Motion, SceneDesc, SceneMesh, Visibility,
+};
 use thrust_xr::Hand;
 
 pub const HANDS: [usize; 2] = [1, 2];
@@ -46,12 +48,12 @@ pub fn scene() -> SceneDesc {
         visibility: Visibility::Solid,
         motion,
     };
-    let mut instances = vec![place(0, vec3(0.0, -0.05, 0.0), Motion::Still)];
-    instances.extend(HANDS.map(|_| place(1, Vec3::ZERO, Motion::Guided)));
+    let mut instances = vec![place(MeshId(0), vec3(0.0, -0.05, 0.0), Motion::Still)];
+    instances.extend(HANDS.map(|_| place(MeshId(1), Vec3::ZERO, Motion::Guided)));
     for index in 0..24 {
         let angle = index as f32 / 24.0 * std::f32::consts::TAU;
         let position = vec3(angle.sin() * 4.0, 1.0, -angle.cos() * 4.0);
-        instances.push(place(2 + index % 2, position, Motion::Still));
+        instances.push(place(MeshId(2 + index % 2), position, Motion::Still));
     }
     SceneDesc {
         materials: vec![
@@ -61,10 +63,10 @@ pub fn scene() -> SceneDesc {
             material([0.85, 0.8, 0.7], 0.15),
         ],
         meshes: vec![
-            mesh(0, vec3(60.0, 0.1, 60.0)),
-            mesh(1, vec3(0.05, 0.05, 0.16)),
-            mesh(2, vec3(0.4, 2.0, 0.4)),
-            mesh(3, vec3(0.6, 2.0, 0.6)),
+            mesh(MaterialId(0), vec3(60.0, 0.1, 60.0)),
+            mesh(MaterialId(1), vec3(0.05, 0.05, 0.16)),
+            mesh(MaterialId(2), vec3(0.4, 2.0, 0.4)),
+            mesh(MaterialId(3), vec3(0.6, 2.0, 0.6)),
         ],
         instances,
         ..SceneDesc::default()

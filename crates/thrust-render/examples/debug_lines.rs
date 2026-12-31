@@ -4,7 +4,7 @@ use std::f32::consts::TAU;
 use support::{Stage, Timing, changed, colored, difference, floor};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
-use thrust_render::{Instance, Lines, Motion, SceneDesc, Visibility};
+use thrust_render::{Instance, Lines, MeshId, Motion, SceneDesc, Visibility};
 
 const FRAMES: u32 = 200;
 const MANY: usize = 20_000;
@@ -14,7 +14,7 @@ const WHITE: [u8; 4] = [255; 4];
 
 fn ground() -> Instance {
     Instance {
-        mesh: 0,
+        mesh: MeshId(0),
         transform: Affine3A::IDENTITY,
         visibility: Visibility::Solid,
         motion: Motion::Still,

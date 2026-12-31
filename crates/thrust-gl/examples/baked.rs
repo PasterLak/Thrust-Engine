@@ -9,8 +9,8 @@ use thrust_asset::{AssetStore, Mesh, save_png};
 use thrust_core::math::{Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gl::{
-    BakeDesc, BakedLight, Environment, Lamp, Material, Motion, OpenGl, Quality, SceneDesc, SceneMesh, View,
-    bake,
+    BakeDesc, BakedLight, Environment, Lamp, Material, MaterialId, Motion, OpenGl, Quality, SceneDesc,
+    SceneMesh, View, bake,
 };
 use thrust_gpu::{BufferKind, Gpu, GpuConfig};
 use thrust_platform::{GlConfig, GlContext, GlFlavor};
@@ -98,12 +98,12 @@ fn rooms() -> SceneDesc {
     ]);
     let ground = blocks(&[(vec3(-60.0, -1.0, -60.0), vec3(60.0, -0.25, 60.0))]);
     let parts = vec![
-        (0, white),
-        (1, floor),
-        (2, red),
-        (3, green),
-        (4, boxes),
-        (5, ground),
+        (MaterialId(0), white),
+        (MaterialId(1), floor),
+        (MaterialId(2), red),
+        (MaterialId(3), green),
+        (MaterialId(4), boxes),
+        (MaterialId(5), ground),
     ];
     let single = |material, mesh| SceneMesh {
         parts: vec![(material, mesh)],
@@ -123,7 +123,7 @@ fn rooms() -> SceneDesc {
                 parts,
                 ..SceneMesh::default()
             },
-            single(0, ball(32)),
+            single(MaterialId(0), ball(32)),
         ],
         instances: vec![
             placed(0, Vec3::ZERO, 0.0, 1.0, Motion::Still),

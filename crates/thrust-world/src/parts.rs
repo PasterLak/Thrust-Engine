@@ -3,11 +3,11 @@ use thrust_core::Result;
 use thrust_core::math::{Affine3A, Vec3};
 use thrust_ecs::Component;
 use thrust_reflect::reflect;
-use thrust_scene::{Instance, Lamp, Motion, SceneHost, Visibility};
+use thrust_scene::{Instance, InstanceId, Lamp, LampId, MeshId, Motion, SceneHost, Visibility};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Model {
-    pub mesh: usize,
+    pub mesh: MeshId,
     pub size: Vec3,
     pub visibility: Visibility,
     pub motion: Motion,
@@ -33,7 +33,7 @@ impl Default for Camera {
 }
 
 impl Model {
-    pub fn new(mesh: usize) -> Self {
+    pub fn new(mesh: MeshId) -> Self {
         Self {
             mesh,
             size: Vec3::ONE,
@@ -49,7 +49,9 @@ impl Model {
 }
 
 impl Shown for Model {
-    fn add(&self, host: &mut dyn SceneHost, pose: &Pose) -> Result<usize> {
+    type Id = InstanceId;
+
+    fn add(&self, host: &mut dyn SceneHost, pose: &Pose) -> Result<InstanceId> {
         let instance = host.add_instance(&Instance {
             mesh: self.mesh,
             transform: self.transform(pose),
@@ -62,12 +64,12 @@ impl Shown for Model {
         Ok(instance)
     }
 
-    fn place(&self, host: &mut dyn SceneHost, id: usize, pose: &Pose) -> Result<()> {
+    fn place(&self, host: &mut dyn SceneHost, id: InstanceId, pose: &Pose) -> Result<()> {
         host.guide(id, self.shown.then(|| self.transform(pose)));
         Ok(())
     }
 
-    fn remove(host: &mut dyn SceneHost, id: usize) -> Result<()> {
+    fn remove(host: &mut dyn SceneHost, id: InstanceId) -> Result<()> {
         host.remove_instance(id)
     }
 
@@ -91,15 +93,17 @@ impl Light {
 }
 
 impl Shown for Light {
-    fn add(&self, host: &mut dyn SceneHost, pose: &Pose) -> Result<usize> {
+    type Id = LampId;
+
+    fn add(&self, host: &mut dyn SceneHost, pose: &Pose) -> Result<LampId> {
         host.add_lamp(&self.lamp(pose))
     }
 
-    fn place(&self, host: &mut dyn SceneHost, id: usize, pose: &Pose) -> Result<()> {
+    fn place(&self, host: &mut dyn SceneHost, id: LampId, pose: &Pose) -> Result<()> {
         host.set_lamp(id, &self.lamp(pose))
     }
 
-    fn remove(host: &mut dyn SceneHost, id: usize) -> Result<()> {
+    fn remove(host: &mut dyn SceneHost, id: LampId) -> Result<()> {
         host.remove_lamp(id)
     }
 }

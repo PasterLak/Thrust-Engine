@@ -5,8 +5,8 @@ use thrust_core::math::{Affine3A, I64Vec3, Quat, Vec3, vec3};
 use thrust_core::world::Shift;
 use thrust_core::{Error, Random, Result};
 use thrust_render::{
-    Burst, Decal, Impact, Instance, Lamp, Lighting, Motion, ParticleKind, ParticleRoom, SceneDesc, SceneRoom,
-    Settings, Shadows, Visibility,
+    Burst, Decal, Impact, Instance, InstanceId, Lamp, Lighting, MaterialId, MeshId, Motion, ParticleKind,
+    ParticleRoom, SceneDesc, SceneRoom, Settings, Shadows, Visibility,
 };
 
 const CELLS: Shift = Shift(I64Vec3::new(2, 0, -1));
@@ -18,7 +18,7 @@ const MOST_CHANGE: f32 = 0.3;
 
 fn instance(mesh: usize, transform: Affine3A, motion: Motion) -> Instance {
     Instance {
-        mesh,
+        mesh: MeshId(mesh),
         transform,
         visibility: Visibility::Solid,
         motion,
@@ -60,7 +60,7 @@ fn scene(live: bool) -> SceneDesc {
                 Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
                 vec3(1.0, 0.0, 4.5),
             ),
-            material: 1,
+            material: MaterialId(1),
             opacity: 0.8,
         }],
         particles: ParticleRoom {
@@ -100,7 +100,7 @@ fn fly(stage: &mut Stage, name: &str, live: bool, shifted: bool) -> Result<[Vec<
             stage.target -= way;
         }
         let home = Affine3A::from_translation(-way);
-        stage.renderer.guide(1, Some(home * turning(frame)));
+        stage.renderer.guide(InstanceId(1), Some(home * turning(frame)));
         stage.renderer.burst(&Burst {
             position: vec3(0.0, 0.5, 3.0) - way,
             direction: Vec3::Y,

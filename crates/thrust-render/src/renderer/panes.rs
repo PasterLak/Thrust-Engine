@@ -7,6 +7,7 @@ use crate::sun::Environment;
 use thrust_core::math::Vec3;
 use thrust_core::{Error, Result};
 use thrust_gpu::{Commands, Gpu, ImageId, Usage};
+use thrust_scene::MaterialId;
 
 pub const MAX_PANES: usize = 4;
 const SMALLEST: u32 = 128;
@@ -126,7 +127,7 @@ impl Renderer {
         self.panes.get(index).map(SecondEye::screen)
     }
 
-    pub fn show_pane(&mut self, gpu: &mut Gpu, material: usize, pane: Option<usize>) -> Result<()> {
+    pub fn show_pane(&mut self, gpu: &mut Gpu, material: MaterialId, pane: Option<usize>) -> Result<()> {
         let screen = match pane {
             Some(index) if index >= MAX_PANES => return Err(bad("there are at most 4 panes")),
             Some(index) => {
@@ -137,7 +138,7 @@ impl Renderer {
         };
         let scene = self.scene.as_mut();
         let scene = scene.ok_or_else(|| Error::new("render.no_scene", "load a scene first"))?;
-        scene.textures.show(material, screen)
+        scene.textures.show(material.0, screen)
     }
 
     pub(super) fn leave_panes(&mut self, gpu: &mut Gpu) -> Result<()> {

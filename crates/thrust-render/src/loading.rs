@@ -195,7 +195,7 @@ impl Scene {
             let mut cast = Cast::default();
             let worn = desc.instances.iter().map(|instance| instance.mesh);
             for (index, mesh) in worn.chain(guises.clone()).enumerate() {
-                let Some(skin) = skins.get(&mesh) else {
+                let Some(skin) = skins.get(&mesh.0) else {
                     if index < desc.instances.len() {
                         continue;
                     }
@@ -204,13 +204,13 @@ impl Scene {
                         format!("a guise needs a skin for mesh {mesh}"),
                     ));
                 };
-                let source = (first_records[mesh], &geometry.parts[mesh][..]);
+                let source = (first_records[mesh.0], &geometry.parts[mesh.0][..]);
                 let first = cast.add(gpu, uploader, desc, [index, *skin], &mut geometry.records, source)?;
                 let list = &mut geometry.clusters;
                 if gpu.caps().rays {
-                    list.add(&desc.meshes[mesh], &desc.materials, &[], first, Some(0.0));
+                    list.add(&desc.meshes[mesh.0], &desc.materials, &[], first, Some(0.0));
                 } else {
-                    list.wear(first_records[mesh], first);
+                    list.wear(first_records[mesh.0], first);
                 }
             }
             Ok((textures, geometry, first_records, cast))
@@ -229,12 +229,12 @@ impl Scene {
         let mut lawns = Vec::new();
         let mut extents = vec![None; desc.meshes.len()];
         for (index, instance) in desc.instances.iter().enumerate() {
-            instanced_triangles += counts[instance.mesh];
+            instanced_triangles += counts[instance.mesh.0];
             let shape = match actors.shape(index) {
                 Some(shape) => shape,
                 None => (
-                    blases[instance.mesh].ok_or_else(no_shape)?,
-                    first_records[instance.mesh],
+                    blases[instance.mesh.0].ok_or_else(no_shape)?,
+                    first_records[instance.mesh.0],
                 ),
             };
             let shape = (gpu.blas_address(shape.0), shape.1);
@@ -243,13 +243,13 @@ impl Scene {
                 guides.add(index, transform, shape, instance.visibility.mask())
             });
             if matches!(instance.motion, Motion::Grass { .. })
-                && let [(_, part)] = &desc.meshes[instance.mesh].parts[..]
+                && let [(_, part)] = &desc.meshes[instance.mesh.0].parts[..]
             {
-                let extent = *extents[instance.mesh].get_or_insert_with(|| spread(part));
+                let extent = *extents[instance.mesh.0].get_or_insert_with(|| spread(part));
                 let transform = &instance.transform;
                 lawns.push(Lawn {
                     instance: instances.len() as u32,
-                    source: first_records[instance.mesh],
+                    source: first_records[instance.mesh.0],
                     vertices: part.vertices.len() as u32,
                     triangles: part.triangle_count() as u32,
                     center: Vec2::new(transform.translation.x, transform.translation.z),
@@ -287,7 +287,7 @@ impl Scene {
         }
         let lamps = Lamps::new(gpu, desc, |instance| match actors.shape(instance) {
             Some((_, first)) => first,
-            None => first_records[desc.instances[instance].mesh],
+            None => first_records[desc.instances[instance].mesh.0],
         })?;
         let extras = Extras::new(gpu, desc, &lamps)?;
         let reaches = desc.meshes.iter().map(particle_extras::reach_of).collect();
@@ -356,7 +356,7 @@ impl Scene {
         let places = places.map(|(index, instance)| {
             actors
                 .shape(index)
-                .map_or(first_records[instance.mesh], |own| own.1)
+                .map_or(first_records[instance.mesh.0], |own| own.1)
         });
         let places = places.chain(guises.iter().map(|own| own.1));
         let list = std::mem::take(&mut geometry.clusters);
@@ -399,7 +399,7 @@ impl Scene {
             lamps,
             particles,
             decals: Decals::new(gpu, desc)?,
-            snow: desc.snow.map_or(NO_TEXTURE, |material| material as u32),
+            snow: desc.snow.map_or(NO_TEXTURE, |material| material.0 as u32),
             instances,
             animated,
             previous: gpu.create_buffer(count * TRANSFORM_BYTES, BufferKind::Device)?,

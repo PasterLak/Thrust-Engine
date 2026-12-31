@@ -5,7 +5,7 @@ use thrust_core::math::{Affine3A, Vec3};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Gpu, GpuConfig};
 use thrust_platform::{GlConfig, GlContext, GlFlavor};
-use thrust_scene::{Environment, SceneDesc, View};
+use thrust_scene::{Environment, InstanceId, SceneDesc, SceneHost, View};
 
 pub const SIZE: [u32; 2] = [1280, 720];
 pub const FIELD: f32 = 0.9;
@@ -39,7 +39,7 @@ pub struct Traced {
 
 pub struct Drawn {
     renderer: thrust_gl::Renderer,
-    store: AssetStore,
+    store: Arc<AssetStore>,
     folder: PathBuf,
 }
 
@@ -98,8 +98,8 @@ impl Stage for Traced {
     }
 
     fn actor(&mut self, instance: usize, place: Affine3A, fill: &mut dyn FnMut(&mut [Affine3A])) {
-        self.renderer.guide(instance, Some(place));
-        if let Some(actor) = self.renderer.actor(instance) {
+        self.renderer.guide(InstanceId(instance), Some(place));
+        if let Some(actor) = self.renderer.actor(InstanceId(instance)) {
             fill(actor.bones);
         }
     }
@@ -159,7 +159,7 @@ impl Drawn {
         };
         Ok(Self {
             renderer: thrust_gl::Renderer::new(context, &config)?,
-            store: AssetStore::folder(folder, folder),
+            store: Arc::new(AssetStore::folder(folder, folder)),
             folder: folder.to_owned(),
         })
     }
@@ -177,8 +177,8 @@ impl Stage for Drawn {
     }
 
     fn actor(&mut self, instance: usize, place: Affine3A, fill: &mut dyn FnMut(&mut [Affine3A])) {
-        self.renderer.guide(instance, Some(place));
-        if let Some(actor) = self.renderer.actor(instance) {
+        self.renderer.guide(InstanceId(instance), Some(place));
+        if let Some(actor) = self.renderer.actor(InstanceId(instance)) {
             fill(actor.bones);
         }
     }

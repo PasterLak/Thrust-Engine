@@ -1,13 +1,12 @@
 use super::layers::balls;
 use super::scene::{ball, placed};
-use super::{Stage, cache};
-use super::{effects, landing, lighting, solar, splats, surfaces};
+use super::{Stage, cache, effects, landing, lighting, solar, splats, surfaces};
 use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_platform::system_font;
 use thrust_raster::{
-    Backend, Beam, Board, Haze, Material, MaterialFlags, Motion, Overlay, Quality, SceneDesc, SceneMesh,
-    Studio,
+    Backend, Beam, Board, Haze, Material, MaterialFlags, MaterialId, Motion, Overlay, Quality, SceneDesc,
+    SceneHost, SceneMesh, Studio,
 };
 
 pub const NAMES: [&str; 23] = [
@@ -67,7 +66,7 @@ fn pit() -> SceneDesc {
     for (index, look) in looks.into_iter().enumerate() {
         let mesh = desc.meshes.len();
         desc.meshes.push(SceneMesh {
-            parts: vec![(desc.materials.len(), ball(32))],
+            parts: vec![(MaterialId(desc.materials.len()), ball(32))],
             flexible: false,
         });
         desc.materials.push(look);

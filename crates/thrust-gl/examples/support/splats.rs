@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use thrust_asset::{Mesh, Splat, Splats, save_png};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
-use thrust_raster::{Backend, Material, Motion, SceneDesc, SceneMesh, SplatPlace};
+use thrust_raster::{Backend, Material, MaterialId, Motion, SceneDesc, SceneMesh, SplatPlace};
 
 const SETTLE: Duration = Duration::from_millis(150);
 
@@ -23,7 +23,7 @@ fn scene() -> SceneDesc {
     };
     SceneDesc {
         materials: vec![color([0.4, 0.42, 0.38]), color([0.8, 0.12, 0.05])],
-        meshes: vec![single(0, ground), single(1, ball(32))],
+        meshes: vec![single(MaterialId(0), ground), single(MaterialId(1), ball(32))],
         instances: vec![
             placed(0, Vec3::ZERO, 0.0, 1.0, Motion::Still),
             placed(1, vec3(-1.6, 0.8, 1.2), 0.0, 0.8, Motion::Still),

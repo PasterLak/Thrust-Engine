@@ -1,12 +1,10 @@
 use super::Renderer;
 use crate::live::{Live, limit};
 use crate::loading::Scene;
-use crate::scene::Decal;
-use crate::scene::Lamp;
-use crate::scene::{Burst, ParticleKind};
-use crate::scene::{Instance, Material, Motion, SceneMesh};
+use crate::scene::{Burst, Decal, Instance, Lamp, Material, Motion, ParticleKind, SceneMesh};
 use thrust_core::{Error, Result};
 use thrust_gpu::Gpu;
+use thrust_scene::{DecalId, InstanceId, LampId, MaterialId, MeshId};
 
 fn no_scene() -> Error {
     Error::new("render.scene", "no scene is loaded")
@@ -18,23 +16,25 @@ impl Renderer {
         self.scene.as_mut().ok_or_else(no_scene)
     }
 
-    pub fn add_mesh(&mut self, gpu: &mut Gpu, mesh: &SceneMesh) -> Result<usize> {
+    pub fn add_mesh(&mut self, gpu: &mut Gpu, mesh: &SceneMesh) -> Result<MeshId> {
         let Scene { live, textures, .. } = self.inhabited()?;
-        if mesh.parts.iter().any(|(material, _)| textures.shines(*material)) {
+        if mesh.parts.iter().any(|(material, _)| textures.shines(material.0)) {
             return Err(fixed_light());
         }
-        room(live)?.add_mesh(gpu, mesh, |material| textures.opaque(material))
+        room(live)?
+            .add_mesh(gpu, mesh, |material| textures.opaque(material))
+            .map(MeshId)
     }
 
-    pub fn remove_mesh(&mut self, gpu: &mut Gpu, mesh: usize) -> Result<()> {
-        room(&mut self.inhabited()?.live)?.remove_mesh(gpu, mesh)
+    pub fn remove_mesh(&mut self, gpu: &mut Gpu, mesh: MeshId) -> Result<()> {
+        room(&mut self.inhabited()?.live)?.remove_mesh(gpu, mesh.0)
     }
 
-    pub fn add_instance(&mut self, instance: &Instance) -> Result<usize> {
+    pub fn add_instance(&mut self, instance: &Instance) -> Result<InstanceId> {
         let Scene {
             live, guides, lamps, ..
         } = self.inhabited()?;
-        if lamps.brightens(instance.mesh) {
+        if lamps.brightens(instance.mesh.0) {
             return Err(fixed_light());
         }
         let added = room(live)?.add_instance(instance, guides.spawned())?;
@@ -46,13 +46,13 @@ impl Renderer {
                 instance.visibility.mask(),
             );
         }
-        Ok(added.id)
+        Ok(InstanceId(added.id))
     }
 
-    pub fn remove_instance(&mut self, instance: usize) -> Result<()> {
+    pub fn remove_instance(&mut self, instance: InstanceId) -> Result<()> {
         let scene = self.inhabited()?;
-        room(&mut scene.live)?.remove_instance(instance)?;
-        scene.lamps.forget(instance);
+        room(&mut scene.live)?.remove_instance(instance.0)?;
+        scene.lamps.forget(instance.0);
         Ok(())
     }
 
@@ -67,30 +67,30 @@ impl Renderer {
         ))
     }
 
-    pub fn add_material(&mut self, material: &Material) -> Result<usize> {
+    pub fn add_material(&mut self, material: &Material) -> Result<MaterialId> {
         self.drawable(material)?;
-        self.inhabited()?.textures.add_material(material)
+        self.inhabited()?.textures.add_material(material).map(MaterialId)
     }
 
-    pub fn set_material(&mut self, id: usize, material: &Material) -> Result<()> {
+    pub fn set_material(&mut self, id: MaterialId, material: &Material) -> Result<()> {
         self.drawable(material)?;
         let scene = self.inhabited()?;
-        scene.textures.set_material(id, material)?;
-        scene.lamps.recolor(id, material);
+        scene.textures.set_material(id.0, material)?;
+        scene.lamps.recolor(id.0, material);
         Ok(())
     }
 
-    pub fn remove_material(&mut self, id: usize) -> Result<()> {
-        self.inhabited()?.textures.remove_material(id)
+    pub fn remove_material(&mut self, id: MaterialId) -> Result<()> {
+        self.inhabited()?.textures.remove_material(id.0)
     }
 }
 
 impl Renderer {
-    pub fn set_lamp(&mut self, lamp: usize, look: &Lamp) -> Result<()> {
+    pub fn set_lamp(&mut self, lamp: LampId, look: &Lamp) -> Result<()> {
         let scene = self.scene.as_mut().ok_or_else(no_scene)?;
-        scene.lamps.set(lamp, look)?;
+        scene.lamps.set(lamp.0, look)?;
         if let Some(rooms) = &mut self.rooms {
-            rooms.set_lamp(lamp, look);
+            rooms.set_lamp(lamp.0, look);
         }
         Ok(())
     }
@@ -106,24 +106,24 @@ impl Renderer {
         scene.particles.set_kind(kind, look, |mesh| guides.shape(mesh))
     }
 
-    pub fn set_decal(&mut self, decal: usize, opacity: f32) -> Result<()> {
-        self.inhabited()?.decals.set(decal, opacity)
+    pub fn set_decal(&mut self, decal: DecalId, opacity: f32) -> Result<()> {
+        self.inhabited()?.decals.set(decal.0, opacity)
     }
 
-    pub fn add_decal(&mut self, decal: &Decal) -> Result<usize> {
-        self.inhabited()?.decals.add(decal)
+    pub fn add_decal(&mut self, decal: &Decal) -> Result<DecalId> {
+        self.inhabited()?.decals.add(decal).map(DecalId)
     }
 
-    pub fn remove_decal(&mut self, decal: usize) -> Result<()> {
-        self.inhabited()?.decals.remove(decal)
+    pub fn remove_decal(&mut self, decal: DecalId) -> Result<()> {
+        self.inhabited()?.decals.remove(decal.0)
     }
 
-    pub fn add_lamp(&mut self, lamp: &Lamp) -> Result<usize> {
-        self.inhabited()?.lamps.add(lamp)
+    pub fn add_lamp(&mut self, lamp: &Lamp) -> Result<LampId> {
+        self.inhabited()?.lamps.add(lamp).map(LampId)
     }
 
-    pub fn remove_lamp(&mut self, lamp: usize) -> Result<()> {
-        self.inhabited()?.lamps.remove(lamp)
+    pub fn remove_lamp(&mut self, lamp: LampId) -> Result<()> {
+        self.inhabited()?.lamps.remove(lamp.0)
     }
 }
 

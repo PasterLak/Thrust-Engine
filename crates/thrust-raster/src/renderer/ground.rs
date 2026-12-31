@@ -1,35 +1,10 @@
 use super::Renderer;
 use crate::backend::Backend;
-use crate::soil::Soil;
+use thrust_core::Result;
 use thrust_core::math::Vec3;
-use thrust_core::{Error, Result};
-use thrust_scene::{Ground, Sky};
+use thrust_scene::Sky;
 
 impl<B: Backend> Renderer<B> {
-    pub fn set_ground(&mut self, ground: Option<&Ground>) -> Result<()> {
-        self.device.make_current()?;
-        if let Some(soil) = self.soil.take() {
-            soil.delete(&self.device);
-        }
-        let Some(ground) = ground else {
-            return Ok(());
-        };
-        let space = self.globes.space();
-        let globe = space.and_then(|space| space.globes.get(ground.globe));
-        let missing = || Error::new("raster.ground", "a ground needs the globe it lies on");
-        self.soil = Some(Soil::new(&self.device, ground, globe.ok_or_else(missing)?)?);
-        self.device.check("set ground")
-    }
-
-    pub fn finish_ground(&mut self, eye: Vec3) -> Result<()> {
-        self.device.make_current()?;
-        self.follow_ground(eye, true)
-    }
-
-    pub fn is_ground_behind(&self) -> bool {
-        self.soil.as_ref().is_some_and(Soil::is_behind)
-    }
-
     pub(super) fn follow_ground(&mut self, eye: Vec3, whole: bool) -> Result<()> {
         let (Some(soil), Some(space)) = (&mut self.soil, self.globes.space()) else {
             return Ok(());

@@ -43,7 +43,7 @@ impl MaterialRecord {
             base: if material.flags.contains(MaterialFlags::WINDOW) {
                 (material.rooms.start | material.rooms.len() << 16) as u32
             } else {
-                material.base as u32
+                material.base.0 as u32
             },
             ior: material.ior.max(1.0),
             scatter: material.scatter,
@@ -111,7 +111,7 @@ pub(crate) fn check_ground(material: &Material, slots: &[[Option<usize>; 4]]) ->
     if !material.flags.contains(MaterialFlags::LAYERED) {
         return Ok(());
     }
-    let layers = slots.get(material.base..material.base + LAYERS);
+    let layers = slots.get(material.base.0..material.base.0 + LAYERS);
     let painted = layers.is_some_and(|layers| layers.iter().all(|slots| slots[0].is_some()));
     if painted && material.normal.is_some() && material.height.is_some() {
         return Ok(());
@@ -124,6 +124,7 @@ pub(crate) fn check_ground(material: &Material, slots: &[[Option<usize>; 4]]) ->
 mod tests {
     use super::*;
     use crate::scene::Eye;
+    use thrust_scene::MaterialId;
 
     #[test]
     fn an_eye_brings_its_iris_depth_and_pupil() {
@@ -156,10 +157,10 @@ mod tests {
         assert!(check_layers(&all).is_ok());
         all.push(ground.clone());
         assert!(check_layers(&all).is_ok());
-        ground.base = 1;
+        ground.base = MaterialId(1);
         all[LAYERS] = ground.clone();
         assert!(check_layers(&all).is_err());
-        (ground.base, ground.height) = (0, None);
+        (ground.base, ground.height) = (MaterialId(0), None);
         all[LAYERS] = ground;
         assert!(check_layers(&all).is_err());
     }

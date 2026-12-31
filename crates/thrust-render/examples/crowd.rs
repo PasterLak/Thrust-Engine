@@ -9,8 +9,8 @@ use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gpu::{Gpu, GpuConfig};
 use thrust_render::{
-    Environment, Instance, Material, Motion, Renderer, RendererConfig, SceneDesc, SceneMesh, Settings, View,
-    Visibility,
+    Environment, Instance, Material, MaterialId, MeshId, Motion, Renderer, RendererConfig, SceneDesc,
+    SceneMesh, Settings, View, Visibility,
 };
 
 const SIDE: usize = 316;
@@ -31,7 +31,7 @@ fn scene() -> SceneDesc {
         .collect();
     let meshes = (0..materials.len())
         .map(|material| SceneMesh {
-            parts: vec![(material, bumpy(RINGS, 2.0 + material as f32, 0.1))],
+            parts: vec![(MaterialId(material), bumpy(RINGS, 2.0 + material as f32, 0.1))],
             flexible: false,
         })
         .collect();
@@ -41,7 +41,7 @@ fn scene() -> SceneDesc {
             let (x, z) = ((index % SIDE) as f32, (index / SIDE) as f32);
             let turn = Quat::from_rotation_y(index as f32);
             Instance {
-                mesh: index * 7 % 4,
+                mesh: MeshId(index * 7 % 4),
                 transform: Affine3A::from_rotation_translation(
                     turn,
                     vec3(x * SPACING - half, 0.0, z * SPACING - half),

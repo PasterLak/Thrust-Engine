@@ -8,7 +8,8 @@ use thrust_asset::{Carving, Mesh, Vertex, carve, encode_normal};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result, parallel};
 use thrust_render::{
-    Detail, DetailDesc, DetailHost, DetailView, Instance, Motion, SceneDesc, SceneRoom, Visibility,
+    Detail, DetailDesc, DetailHost, DetailView, Instance, InstanceId, MeshId, Motion, SceneDesc, SceneRoom,
+    Visibility,
 };
 
 const STONES: usize = 232;
@@ -141,7 +142,7 @@ struct Kept {
 
 fn still(mesh: usize, transform: Affine3A) -> Instance {
     Instance {
-        mesh,
+        mesh: MeshId(mesh),
         transform,
         visibility: Visibility::Solid,
         motion: Motion::Still,
@@ -154,7 +155,10 @@ impl DetailHost for Host {
     fn prepare(&mut self, _: usize, patch: &Mesh) -> Result<Option<Kept>> {
         let Stage { gpu, renderer, .. } = &mut self.stage;
         match renderer.add_mesh(gpu, &single(1, patch.clone())) {
-            Ok(mesh) => Ok(Some(Kept { mesh, instance: None })),
+            Ok(mesh) => Ok(Some(Kept {
+                mesh: mesh.0,
+                instance: None,
+            })),
             Err(error) if error.code == "gpu.pool_busy" => Ok(None),
             Err(error) => Err(error),
         }
@@ -163,17 +167,17 @@ impl DetailHost for Host {
     fn show(&mut self, object: usize, kept: &mut Kept, shown: bool) -> Result<()> {
         let renderer = &mut self.stage.renderer;
         if let Some(instance) = kept.instance.take() {
-            renderer.remove_instance(instance)?;
+            renderer.remove_instance(InstanceId(instance))?;
         }
         if shown {
-            kept.instance = Some(renderer.add_instance(&still(kept.mesh, self.places[object]))?);
+            kept.instance = Some((renderer.add_instance(&still(kept.mesh, self.places[object]))?).0);
         }
         Ok(())
     }
 
     fn release(&mut self, _: usize, kept: Kept) -> Result<()> {
         let Stage { gpu, renderer, .. } = &mut self.stage;
-        renderer.remove_mesh(gpu, kept.mesh)
+        renderer.remove_mesh(gpu, MeshId(kept.mesh))
     }
 }
 

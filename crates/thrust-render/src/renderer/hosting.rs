@@ -6,8 +6,8 @@ use thrust_core::math::{Affine3A, Vec3};
 use thrust_core::world::{Origin, Shift};
 use thrust_gpu::Gpu;
 use thrust_scene::{
-    Actor, Board, Burst, Canvas, Decal, Ground, Instance, Lamp, Material, OwnAir, ParticleKind, SceneDesc,
-    SceneHost, SceneMesh, SceneStats, Space, Studio,
+    Actor, Board, Burst, Canvas, Decal, DecalId, Ground, Instance, InstanceId, Lamp, LampId, Material,
+    MaterialId, MeshId, OwnAir, ParticleKind, SceneDesc, SceneHost, SceneMesh, SceneStats, Space, Studio,
 };
 
 pub struct Traced<'a> {
@@ -26,71 +26,71 @@ impl SceneHost for Traced<'_> {
         self.renderer.load_scene(self.gpu, desc, store)
     }
 
-    fn add_mesh(&mut self, mesh: &SceneMesh) -> Result<usize> {
+    fn add_mesh(&mut self, mesh: &SceneMesh) -> Result<MeshId> {
         self.renderer.add_mesh(self.gpu, mesh)
     }
 
-    fn remove_mesh(&mut self, mesh: usize) -> Result<()> {
+    fn remove_mesh(&mut self, mesh: MeshId) -> Result<()> {
         self.renderer.remove_mesh(self.gpu, mesh)
     }
 
-    fn add_material(&mut self, material: &Material) -> Result<usize> {
+    fn add_material(&mut self, material: &Material) -> Result<MaterialId> {
         self.renderer.add_material(material)
     }
 
-    fn set_material(&mut self, id: usize, material: &Material) -> Result<()> {
+    fn set_material(&mut self, id: MaterialId, material: &Material) -> Result<()> {
         self.renderer.set_material(id, material)
     }
 
-    fn remove_material(&mut self, id: usize) -> Result<()> {
+    fn remove_material(&mut self, id: MaterialId) -> Result<()> {
         self.renderer.remove_material(id)
     }
 
-    fn dress(&mut self, material: usize, shader: Option<usize>, values: [f32; 8]) -> Result<()> {
+    fn dress(&mut self, material: MaterialId, shader: Option<usize>, values: [f32; 8]) -> Result<()> {
         self.renderer.dress(material, shader, values)
     }
 
-    fn add_instance(&mut self, instance: &Instance) -> Result<usize> {
+    fn add_instance(&mut self, instance: &Instance) -> Result<InstanceId> {
         self.renderer.add_instance(instance)
     }
 
-    fn remove_instance(&mut self, instance: usize) -> Result<()> {
+    fn remove_instance(&mut self, instance: InstanceId) -> Result<()> {
         self.renderer.remove_instance(instance)
     }
 
-    fn guide(&mut self, instance: usize, transform: Option<Affine3A>) {
+    fn guide(&mut self, instance: InstanceId, transform: Option<Affine3A>) {
         self.renderer.guide(instance, transform);
     }
 
-    fn actor(&mut self, instance: usize) -> Option<Actor<'_>> {
+    fn actor(&mut self, instance: InstanceId) -> Option<Actor<'_>> {
         self.renderer.actor(instance)
     }
 
-    fn pose(&mut self, mesh: usize, part: usize) -> Option<&mut [Vertex]> {
+    fn pose(&mut self, mesh: MeshId, part: usize) -> Option<&mut [Vertex]> {
         self.renderer.pose(mesh, part)
     }
 
-    fn add_lamp(&mut self, lamp: &Lamp) -> Result<usize> {
+    fn add_lamp(&mut self, lamp: &Lamp) -> Result<LampId> {
         self.renderer.add_lamp(lamp)
     }
 
-    fn set_lamp(&mut self, lamp: usize, look: &Lamp) -> Result<()> {
+    fn set_lamp(&mut self, lamp: LampId, look: &Lamp) -> Result<()> {
         self.renderer.set_lamp(lamp, look)
     }
 
-    fn remove_lamp(&mut self, lamp: usize) -> Result<()> {
+    fn remove_lamp(&mut self, lamp: LampId) -> Result<()> {
         self.renderer.remove_lamp(lamp)
     }
 
-    fn add_decal(&mut self, decal: &Decal) -> Result<usize> {
+    fn add_decal(&mut self, decal: &Decal) -> Result<DecalId> {
         self.renderer.add_decal(decal)
     }
 
-    fn set_decal(&mut self, decal: usize, opacity: f32) -> Result<()> {
+    fn set_decal(&mut self, decal: DecalId, opacity: f32) -> Result<()> {
         self.renderer.set_decal(decal, opacity)
     }
 
-    fn remove_decal(&mut self, decal: usize) -> Result<()> {
+    fn remove_decal(&mut self, decal: DecalId) -> Result<()> {
         self.renderer.remove_decal(decal)
     }
 

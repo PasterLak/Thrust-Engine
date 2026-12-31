@@ -8,7 +8,8 @@ use thrust_asset::{Bind, Influence, Joint, Local, Mesh, MorphDelta, Skeleton, Ve
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Random, Result};
 use thrust_raster::{
-    Backend, Environment, Material, Motion, Quality, SceneDesc, SceneMesh, SceneRoom, Skin, SkinPart,
+    Backend, Environment, InstanceId, Material, MaterialId, MeshId, Motion, Quality, SceneDesc, SceneHost,
+    SceneMesh, SceneRoom, Skin, SkinPart,
 };
 
 const BONES: usize = 24;
@@ -109,7 +110,7 @@ fn deform(mesh: &Mesh, part: &SkinPart, bones: &[Affine3A], weight: f32) -> Mesh
 
 fn single(material: usize, mesh: Mesh) -> SceneMesh {
     SceneMesh {
-        parts: vec![(material, mesh)],
+        parts: vec![(MaterialId(material), mesh)],
         flexible: false,
     }
 }
@@ -147,7 +148,7 @@ fn with_actors(mesh: Mesh, skin: Option<SkinPart>, places: &[Vec3]) -> SceneDesc
         .map(|place| placed(1, *place, 0.0, 1.0, Motion::Still));
     desc.instances.extend(actors);
     desc.skins.extend(skin.map(|part| Skin {
-        mesh: 1,
+        mesh: MeshId(1),
         bones: BONES,
         morphs: 1,
         parts: vec![part],
@@ -163,7 +164,7 @@ fn animate<B: Backend>(
     time: f32,
 ) {
     bend(pose, time, instance as f32 * 1.3);
-    if let Some(actor) = stage.renderer.actor(instance) {
+    if let Some(actor) = stage.renderer.actor(InstanceId(instance)) {
         pose.matrices(skeleton, actor.bones);
         actor.morphs.copy_from_slice(&pose.morphs);
     }
@@ -210,11 +211,11 @@ fn actors<B: Backend>(stage: &mut Stage<B>) -> Result<()> {
     )?;
 
     let far = Affine3A::from_translation(Vec3::X * 40.0);
-    if let Some(actor) = stage.renderer.actor(1) {
+    if let Some(actor) = stage.renderer.actor(InstanceId(1)) {
         actor.bones.iter_mut().for_each(|bone| *bone = far * *bone);
     }
     stage.draw(None)?;
-    stage.renderer.guide(1, Some(far.inverse()));
+    stage.renderer.guide(InstanceId(1), Some(far.inverse()));
     stage.draw(None)?;
     let moved = stage.picture("actor-moved")?;
     same(
@@ -282,12 +283,12 @@ fn spawning<B: Backend>(stage: &mut Stage<B>) -> Result<()> {
     let before = settled(stage, &desc, "before")?;
     let renderer = &mut stage.renderer;
     let material = renderer.add_material(&blue)?;
-    let mesh = renderer.add_mesh(&single(material, ball(24)))?;
+    let mesh = renderer.add_mesh(&single(material.0, ball(24)))?;
     for spot in &spots[..2] {
-        renderer.add_instance(&placed(mesh, *spot, 0.0, 1.0, Motion::Still))?;
+        renderer.add_instance(&placed(mesh.0, *spot, 0.0, 1.0, Motion::Still))?;
     }
-    let last = renderer.add_instance(&placed(mesh, Vec3::Y * -9.0, 0.0, 1.0, Motion::Guided))?;
-    let gone = renderer.add_instance(&placed(mesh, vec3(0.0, 1.0, 3.0), 0.0, 1.0, Motion::Still))?;
+    let last = renderer.add_instance(&placed(mesh.0, Vec3::Y * -9.0, 0.0, 1.0, Motion::Guided))?;
+    let gone = renderer.add_instance(&placed(mesh.0, vec3(0.0, 1.0, 3.0), 0.0, 1.0, Motion::Still))?;
     renderer.remove_instance(gone)?;
     renderer.guide(last, Some(guided));
     if renderer.remove_instance(gone).is_ok() || renderer.remove_mesh(mesh).is_ok() {
@@ -315,7 +316,7 @@ fn flexible<B: Backend>(stage: &mut Stage<B>) -> Result<()> {
     let scene = |mesh: Mesh, flexible| {
         let mut desc = ground();
         desc.meshes.push(SceneMesh {
-            parts: vec![(1, mesh)],
+            parts: vec![(MaterialId(1), mesh)],
             flexible,
         });
         desc.instances
@@ -324,7 +325,7 @@ fn flexible<B: Backend>(stage: &mut Stage<B>) -> Result<()> {
     };
     let fixed = settled(stage, &scene(raised(1.5), false), "flexible-fixed")?;
     let low = settled(stage, &scene(raised(1.0), true), "flexible-low")?;
-    if let Some(vertices) = stage.renderer.pose(1, 0) {
+    if let Some(vertices) = stage.renderer.pose(MeshId(1), 0) {
         vertices.copy_from_slice(&raised(1.5).vertices);
     }
     stage.draw(None)?;

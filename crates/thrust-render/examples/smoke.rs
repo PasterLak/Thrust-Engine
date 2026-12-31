@@ -7,7 +7,7 @@ use support::{ball, block, colored, floor, place, single};
 use thrust_core::math::{Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_platform::{Flow, Host, Input, Key, Window, WindowConfig};
-use thrust_render::{Environment, Lamp, SceneDesc, SceneRoom, SmokeDesc, SmokeSource};
+use thrust_render::{Environment, Lamp, LampId, SceneDesc, SceneRoom, SmokeDesc, SmokeSource};
 
 const DELTA: f32 = 1.0 / 60.0;
 const FROZEN: usize = 160;
@@ -113,7 +113,7 @@ impl Game {
         };
         self.smoke = shown.renderer.add_smoke(&mut shown.gpu, &desc)?;
         for lamp in &mut self.lamps {
-            *lamp = shown.renderer.add_lamp(&Lamp::default())?;
+            *lamp = (shown.renderer.add_lamp(&Lamp::default())?).0;
         }
         Ok(shown)
     }
@@ -135,7 +135,7 @@ impl Game {
                 bulb: 0.3,
                 ..Lamp::default()
             };
-            shown.renderer.set_lamp(lamp, &look)?;
+            shown.renderer.set_lamp(LampId(lamp), &look)?;
         }
         Ok(())
     }

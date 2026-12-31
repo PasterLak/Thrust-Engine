@@ -5,7 +5,10 @@ use thrust_asset::Mesh;
 use thrust_core::math::{Affine3A, Vec3};
 use thrust_core::world::Origin;
 use thrust_core::{Error, Result};
-use thrust_raster::{Backend, Environment, Globe, Material, Motion, SceneDesc, SceneMesh, Space};
+use thrust_raster::{
+    Backend, Environment, Globe, InstanceId, Material, MaterialId, Motion, SceneDesc, SceneHost, SceneMesh,
+    Space,
+};
 
 const FIELD: f64 = 0.9;
 const MOST_ERROR: f64 = 0.01;
@@ -34,7 +37,7 @@ fn station() -> SceneDesc {
     };
     SceneDesc {
         materials: vec![plain([0.13, 0.16, 0.055], 0.95), plain([0.8, 0.3, 0.1], 0.4)],
-        meshes: vec![single(0, ground), single(1, ball(24))],
+        meshes: vec![single(MaterialId(0), ground), single(MaterialId(1), ball(24))],
         instances: vec![
             placed(1, Vec3::ZERO, 0.0, 1.0, Motion::Guided),
             placed(0, Vec3::ZERO, 0.0, 1.0, Motion::Guided),
@@ -81,9 +84,11 @@ fn look<B: Backend>(stage: &mut Stage<B>, globes: &[Globe], shot: &Shot) -> Resu
     let on_ground = shot.air > 0.0;
     let lower = if on_ground { forward.y * 14.0 + 0.8 } else { 4.4 };
     let ball = stage.eye + forward * 14.0 + side * 8.0 - Vec3::Y * lower;
-    stage.renderer.guide(0, Some(Affine3A::from_translation(ball)));
+    stage
+        .renderer
+        .guide(InstanceId(0), Some(Affine3A::from_translation(ball)));
     let floor = Affine3A::from_translation(stage.eye - Vec3::Y * 1.8);
-    stage.renderer.guide(1, on_ground.then_some(floor));
+    stage.renderer.guide(InstanceId(1), on_ground.then_some(floor));
     for _ in 0..4 {
         stage.draw(None)?;
     }

@@ -8,8 +8,8 @@ use thrust_core::Result;
 use thrust_core::math::{Affine3A, Quat, Vec3, Vec3A, vec3};
 use thrust_gpu::Gpu;
 use thrust_render::{
-    Environment, Instance, MaterialFlags, Motion, Renderer, RendererConfig, SceneDesc, SceneMesh, View,
-    Visibility,
+    Environment, Instance, InstanceId, MaterialFlags, MaterialId, MeshId, Motion, Renderer, RendererConfig,
+    SceneDesc, SceneMesh, View, Visibility,
 };
 
 const TILES: usize = 48;
@@ -64,7 +64,7 @@ pub fn scene() -> SceneDesc {
         .iter()
         .enumerate()
         .map(|(material, half)| SceneMesh {
-            parts: vec![(material, block(*half))],
+            parts: vec![(MaterialId(material), block(*half))],
             flexible: false,
         })
         .collect();
@@ -75,19 +75,23 @@ pub fn scene() -> SceneDesc {
         motion,
     };
     let mut instances: Vec<_> = (0..MOVERS)
-        .map(|index| place(3 + index % 3, mover(index, 0.0), Motion::Guided))
+        .map(|index| place(MeshId(3 + index % 3), mover(index, 0.0), Motion::Guided))
         .collect();
     let half = TILES as f32 * 0.5;
     instances.extend((0..TILES * TILES).map(|index| {
         let (x, z) = (index % TILES, index / TILES);
         let middle = vec3(x as f32 - half, -0.1, z as f32 - half);
-        place((x + z) % 2, Affine3A::from_translation(middle), Motion::Still)
+        place(
+            MeshId((x + z) % 2),
+            Affine3A::from_translation(middle),
+            Motion::Still,
+        )
     }));
     instances.extend((0..POSTS).map(|index| {
         let angle = index as f32 * 2.4;
         let away = 3.0 + index as f32 * 0.32;
         let foot = vec3(angle.cos() * away, 1.6, angle.sin() * away);
-        place(2, Affine3A::from_translation(foot), Motion::Still)
+        place(MeshId(2), Affine3A::from_translation(foot), Motion::Still)
     }));
     SceneDesc {
         materials: COLORS.iter().map(|color| colored(*color, 0.6)).collect(),
@@ -108,7 +112,7 @@ pub fn move_things(renderer: &mut Renderer, time: f32, moved: Vec3) {
     for index in 0..MOVERS {
         let mut place = mover(index, time);
         place.translation -= Vec3A::from(moved);
-        renderer.guide(index, Some(place));
+        renderer.guide(InstanceId(index), Some(place));
     }
 }
 

@@ -10,7 +10,7 @@ use thrust_core::math::{Affine2, Affine3A, Vec2, vec2};
 use thrust_core::{Error, Result};
 use thrust_gpu::ImageId;
 use thrust_render::{
-    Align, Canvas, Instance, Motion, SceneDesc, Settings, Shape, Sheet, Sprite, Style, Visibility,
+    Align, Canvas, Instance, MeshId, Motion, SceneDesc, Settings, Shape, Sheet, Sprite, Style, Visibility,
 };
 
 const SPRITES: usize = 10_000;
@@ -413,7 +413,7 @@ fn main() -> Result<()> {
         materials: vec![colored([0.4; 3], 0.9)],
         meshes: vec![floor(0, 40.0)],
         instances: vec![Instance {
-            mesh: 0,
+            mesh: MeshId(0),
             transform: Affine3A::IDENTITY,
             visibility: Visibility::Solid,
             motion: Motion::Still,

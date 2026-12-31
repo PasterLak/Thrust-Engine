@@ -5,7 +5,8 @@ use thrust_asset::{Mesh, Vertex, encode_normal, save_png};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_render::{
-    Decal, Instance, Material, MaterialFlags, Motion, SceneDesc, SceneMesh, SceneRoom, Visibility,
+    Decal, DecalId, Instance, Material, MaterialFlags, MaterialId, MeshId, Motion, SceneDesc, SceneMesh,
+    SceneRoom, Visibility,
 };
 
 const SIDE: u32 = 256;
@@ -34,7 +35,7 @@ fn sphere(material: usize) -> SceneMesh {
         }
     }
     SceneMesh {
-        parts: vec![(material, mesh)],
+        parts: vec![(MaterialId(material), mesh)],
         flexible: false,
     }
 }
@@ -60,7 +61,7 @@ fn block(material: usize) -> SceneMesh {
         }
     }
     SceneMesh {
-        parts: vec![(material, mesh)],
+        parts: vec![(MaterialId(material), mesh)],
         flexible: false,
     }
 }
@@ -83,7 +84,7 @@ fn paint(stage: &Stage, name: &str, pixel: impl Fn(f32, f32) -> [u8; 4]) -> Resu
 
 fn instance(mesh: usize, scale: Vec3, turn: Quat, position: Vec3, glass: bool) -> Instance {
     Instance {
-        mesh,
+        mesh: MeshId(mesh),
         transform: Affine3A::from_scale_rotation_translation(scale, turn, position),
         visibility: if glass {
             Visibility::Shadowless
@@ -192,12 +193,12 @@ fn scene(glass: bool, marked: bool) -> SceneDesc {
         desc.decals.extend([
             Decal {
                 transform: down(vec3(0.0, 0.0, 2.6), 1.2),
-                material: 7,
+                material: MaterialId(7),
                 opacity: 1.0,
             },
             Decal {
                 transform: down(vec3(0.9, 0.0, -3.6), 1.4),
-                material: 7,
+                material: MaterialId(7),
                 opacity: 1.0,
             },
         ]);
@@ -268,13 +269,13 @@ fn main() -> Result<()> {
         return Err(Error::new("glass.decals", "decals differ from the path tracer"));
     }
     for id in 0..2 {
-        stage.renderer.set_decal(id, 0.0)?;
+        stage.renderer.set_decal(DecalId(id), 0.0)?;
     }
     settle(&mut stage, 60)?;
     let cleared = stage.picture("decals-off")?;
     let added = stage.renderer.add_decal(&Decal {
         transform: down(vec3(0.0, 0.0, 2.6), 1.2),
-        material: 7,
+        material: MaterialId(7),
         opacity: 1.0,
     })?;
     settle(&mut stage, 60)?;
@@ -320,7 +321,7 @@ fn crowded() -> SceneDesc {
                 ),
                 0.45,
             ),
-            material: 7,
+            material: MaterialId(7),
             opacity: 1.0,
         })
         .collect();

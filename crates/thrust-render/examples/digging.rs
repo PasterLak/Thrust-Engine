@@ -8,7 +8,8 @@ use thrust_core::math::{Affine3A, DVec3, Quat, Vec3, dvec3, vec3};
 use thrust_core::{Error, Random, Result};
 use thrust_physics::{BodyDesc, RigidBodies, Shape};
 use thrust_render::{
-    Instance, Lamp, Material, MaterialFlags, Motion, SceneDesc, SceneMesh, SceneRoom, Visibility,
+    Instance, InstanceId, Lamp, Material, MaterialFlags, MaterialId, MeshId, Motion, SceneDesc, SceneMesh,
+    SceneRoom, Visibility,
 };
 use thrust_voxel::{Brush, Built, Key, Look, Loose, Sample, Soil, SoilDesc};
 
@@ -47,7 +48,7 @@ struct Shown {
 impl Shown {
     fn show(&mut self, stage: &mut Stage, built: Built) -> Result<()> {
         if let Some([instance, mesh]) = self.chunks.remove(&built.key) {
-            stage.renderer.remove_instance(instance)?;
+            stage.renderer.remove_instance(InstanceId(instance))?;
             self.old.push((self.frame, mesh));
         }
         if built.parts.is_empty() {
@@ -74,7 +75,7 @@ impl Shown {
         let (frame, mut kept) = (self.frame, Vec::new());
         for (born, mesh) in self.old.drain(..) {
             if frame > born + 8 {
-                stage.renderer.remove_mesh(&mut stage.gpu, mesh)?;
+                stage.renderer.remove_mesh(&mut stage.gpu, MeshId(mesh))?;
             } else {
                 kept.push((born, mesh));
             }
@@ -86,7 +87,7 @@ impl Shown {
 
 fn add(stage: &mut Stage, parts: Vec<(u8, Mesh)>, place: DVec3, moves: bool) -> Result<[usize; 2]> {
     let parts = parts.into_iter();
-    let material = LAYERS + usize::from(moves);
+    let material = MaterialId(LAYERS + usize::from(moves));
     let mesh = SceneMesh {
         parts: parts.map(|(_, mesh)| (material, mesh)).collect(),
         flexible: false,
@@ -98,7 +99,7 @@ fn add(stage: &mut Stage, parts: Vec<(u8, Mesh)>, place: DVec3, moves: bool) -> 
         visibility: Visibility::Solid,
         motion: if moves { Motion::Guided } else { Motion::Still },
     })?;
-    Ok([instance, mesh])
+    Ok([instance.0, mesh.0])
 }
 
 fn paint(stage: &Stage, name: &str, colors: [[f32; 3]; 2], cells: u32) -> Result<()> {
@@ -218,7 +219,7 @@ fn fall(stage: &mut Stage, shown: &mut Shown, solids: Vec<Ground>, loose: Vec<Lo
         for (body, instance) in &falling {
             let place = bodies.place(*body);
             last = place.translation.into();
-            stage.renderer.guide(*instance, Some(place));
+            stage.renderer.guide(InstanceId(*instance), Some(place));
         }
         shown.draw(stage)?;
     }

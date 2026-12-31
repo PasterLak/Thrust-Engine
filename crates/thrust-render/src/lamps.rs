@@ -163,8 +163,8 @@ fn shining_parts<'a>(
 ) -> impl Iterator<Item = (usize, usize, &'a Mesh)> {
     let parts = mesh.parts.iter().enumerate();
     parts
-        .filter(|(_, (material, _))| materials[*material].flags.contains(MaterialFlags::LIGHT))
-        .map(|(index, (material, part))| (index, *material, part))
+        .filter(|(_, (material, _))| materials[material.0].flags.contains(MaterialFlags::LIGHT))
+        .map(|(index, (material, part))| (index, material.0, part))
 }
 
 impl Lamps {
@@ -204,7 +204,7 @@ impl Lamps {
         let mut emitters = Vec::new();
         let mut sources = Vec::new();
         for (instance, placed) in desc.instances.iter().enumerate() {
-            let mesh = &desc.meshes[placed.mesh];
+            let mesh = &desc.meshes[placed.mesh.0];
             for (part, material, geometry) in shining_parts(mesh, &desc.materials) {
                 if !matches!(placed.motion, Motion::Still | Motion::Guided) {
                     return Err(Error::new(
@@ -212,7 +212,7 @@ impl Lamps {
                         "a mesh that lights the scene must be still or guided",
                     ));
                 }
-                let (start, count, area) = starts[&(placed.mesh, part)];
+                let (start, count, area) = starts[&(placed.mesh.0, part)];
                 let (center, reach) = thrust_asset::bounding_sphere(geometry.vertices.iter());
                 sources.push(EmitterRecord {
                     shares: gpu.address(table)? + start as u64 * 4,

@@ -4,7 +4,8 @@ use support::{Stage, Timing, block, colored, cube, floor, place, single};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_render::{
-    Burst, Impact, Material, ParticleExtras, ParticleKind, ParticleRoom, ParticleShape, Renderer, SceneDesc,
+    Burst, Impact, Material, MeshId, ParticleExtras, ParticleKind, ParticleRoom, ParticleShape, Renderer,
+    SceneDesc,
 };
 
 const FLAME: usize = 0;
@@ -62,7 +63,7 @@ fn kinds() -> Vec<ParticleKind> {
             spin: 9.0,
             fade: 0.05,
             trail: 0.0,
-            model: Some(BRICK_MESH),
+            model: Some(MeshId(BRICK_MESH)),
             ..ParticleKind::default()
         },
     ]

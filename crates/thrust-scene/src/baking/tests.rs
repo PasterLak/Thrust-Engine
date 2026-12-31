@@ -1,6 +1,6 @@
 use super::*;
 use crate::baked::BakedMood;
-use crate::{Instance, SceneMesh};
+use crate::{Instance, MaterialId, MeshId, SceneMesh};
 use thrust_asset::Mesh;
 use thrust_core::math::{Affine3A, vec3};
 
@@ -39,11 +39,11 @@ fn rooms(color: f32, lamps: Vec<Lamp>) -> SceneDesc {
             ..Material::default()
         }],
         meshes: vec![SceneMesh {
-            parts: vec![(0, mesh)],
+            parts: vec![(MaterialId(0), mesh)],
             ..SceneMesh::default()
         }],
         instances: vec![Instance {
-            mesh: 0,
+            mesh: MeshId(0),
             transform: Affine3A::IDENTITY,
             motion: Motion::Still,
             visibility: Visibility::Solid,
@@ -138,7 +138,7 @@ fn open_ground_sees_the_whole_sky() {
     let mut mesh = Mesh::default();
     slab(&mut mesh, vec3(-50.0, -1.0, -50.0), vec3(50.0, 0.0, 50.0));
     let mut scene = rooms(0.0, Vec::new());
-    scene.meshes[0].parts = vec![(0, mesh)];
+    scene.meshes[0].parts = vec![(MaterialId(0), mesh)];
     let light = baked(&scene);
     let up = light.light(vec3(0.0, 1.5, 0.0), &NOON).facing(Vec3::Y).x;
     assert!((up - 1.0).abs() < 0.25, "{up}");

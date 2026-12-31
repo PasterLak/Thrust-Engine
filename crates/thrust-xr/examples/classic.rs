@@ -1,10 +1,11 @@
 mod support;
 
+use std::sync::Arc;
 use std::time::Instant;
 use support::{HANDS, folder, leaving, morning, option, placed, scene, side_by_side};
 use thrust_asset::{AssetStore, save_png};
 use thrust_core::{Error, Result};
-use thrust_gl::{Environment, Eyes, Quality, Renderer, RendererConfig};
+use thrust_gl::{Environment, Eyes, InstanceId, Quality, Renderer, RendererConfig, SceneHost};
 use thrust_platform::{GlConfig, GlContext, GlFlavor};
 use thrust_xr::{Head, Headset, Phase, SimulatedHead};
 
@@ -17,7 +18,7 @@ struct Show {
 impl Show {
     fn new(context: GlContext, output: [u32; 2]) -> Result<Self> {
         let folder = folder()?;
-        let store = AssetStore::folder(&folder, &folder);
+        let store = Arc::new(AssetStore::folder(&folder, &folder));
         let config = RendererConfig {
             output,
             quality: Quality::desktop(),
@@ -35,7 +36,7 @@ impl Show {
 
     fn view<'a>(&mut self, head: &'a Head) -> Eyes<'a> {
         for (instance, hand) in HANDS.into_iter().zip(&head.hands) {
-            self.renderer.guide(instance, hand.grip.map(placed));
+            self.renderer.guide(InstanceId(instance), hand.grip.map(placed));
         }
         Eyes {
             eyes: &head.eyes,

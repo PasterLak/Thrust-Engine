@@ -4,7 +4,8 @@ use thrust_asset::{Mesh, Vertex, encode_normal, save_png};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Random, Result};
 use thrust_raster::{
-    Environment, Instance, LightSource, Material, MaterialFlags, Motion, SceneDesc, SceneMesh, Visibility,
+    Environment, Instance, LightSource, Material, MaterialFlags, MaterialId, MeshId, Motion, SceneDesc,
+    SceneMesh, Visibility,
 };
 
 pub const SHORE: f32 = 26.0;
@@ -168,7 +169,11 @@ fn house() -> SceneMesh {
         );
     }
     SceneMesh {
-        parts: vec![(1, walls), (2, roof), (3, glass)],
+        parts: vec![
+            (MaterialId(1), walls),
+            (MaterialId(2), roof),
+            (MaterialId(3), glass),
+        ],
         flexible: false,
     }
 }
@@ -196,7 +201,7 @@ fn tree(random: &mut Random) -> SceneMesh {
         );
     }
     SceneMesh {
-        parts: vec![(4, trunk), (5, leaves)],
+        parts: vec![(MaterialId(4), trunk), (MaterialId(5), leaves)],
         flexible: false,
     }
 }
@@ -221,7 +226,7 @@ fn tuft(random: &mut Random) -> SceneMesh {
         );
     }
     SceneMesh {
-        parts: vec![(6, blades)],
+        parts: vec![(MaterialId(6), blades)],
         flexible: false,
     }
 }
@@ -239,7 +244,7 @@ fn flat(material: usize, [low, high]: [[f32; 2]; 2], height: f32, uvs: [[f32; 2]
         [0.0, 1.0, 0.0],
     );
     SceneMesh {
-        parts: vec![(material, mesh)],
+        parts: vec![(MaterialId(material), mesh)],
         flexible: false,
     }
 }
@@ -294,7 +299,7 @@ fn materials() -> Vec<Material> {
 
 pub fn placed(mesh: usize, position: Vec3, turn: f32, size: f32, motion: Motion) -> Instance {
     Instance {
-        mesh,
+        mesh: MeshId(mesh),
         transform: Affine3A::from_scale_rotation_translation(
             Vec3::splat(size),
             Quat::from_rotation_y(turn),
@@ -331,11 +336,11 @@ pub fn village(grass: usize, trees: usize) -> SceneDesc {
         ),
         flat(8, [[-400.0, SHORE], [400.0, SHORE + 4.0]], -0.45, [[0.0; 2]; 4]),
         SceneMesh {
-            parts: vec![(9, ball(24))],
+            parts: vec![(MaterialId(9), ball(24))],
             flexible: false,
         },
         SceneMesh {
-            parts: vec![(4, post), (10, head)],
+            parts: vec![(MaterialId(4), post), (MaterialId(10), head)],
             flexible: false,
         },
     ];

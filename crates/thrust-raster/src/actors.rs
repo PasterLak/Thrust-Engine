@@ -4,8 +4,7 @@ use std::ops::Range;
 use thrust_asset::{Influence, MorphDelta};
 use thrust_core::math::{Affine3A, Vec3};
 use thrust_core::{Error, QuickMap, Result, bytemuck};
-use thrust_scene::Actor;
-use thrust_scene::{SceneDesc, Skin};
+use thrust_scene::{Actor, SceneDesc, Skin};
 
 const COPIES: usize = 3;
 const WIDTH: usize = 1024;
@@ -64,7 +63,7 @@ impl Rest {
                     format!("the skin of mesh {} does not fit", skin.mesh),
                 )
             };
-            let mesh = desc.meshes.get(skin.mesh).ok_or_else(broken)?;
+            let mesh = desc.meshes.get(skin.mesh.0).ok_or_else(broken)?;
             if mesh.parts.len() != skin.parts.len() {
                 return Err(broken());
             }
@@ -90,7 +89,7 @@ impl Rest {
                 };
                 output.influences.extend_from_slice(&part.influences);
                 output.deltas.extend(part.morphs.iter().flatten());
-                output.places.insert((skin.mesh, number), place);
+                output.places.insert((skin.mesh.0, number), place);
             }
         }
         Ok(output)
@@ -115,7 +114,7 @@ fn map<B: Backend>(device: &B, texels: usize, data: Option<&[u8]>) -> Result<B::
 
 fn bounds(desc: &SceneDesc, skin: &Skin) -> SkinBounds {
     let mut boxes = vec![(Vec3::INFINITY, Vec3::NEG_INFINITY); skin.bones];
-    for (part, (_, mesh)) in skin.parts.iter().zip(&desc.meshes[skin.mesh].parts) {
+    for (part, (_, mesh)) in skin.parts.iter().zip(&desc.meshes[skin.mesh.0].parts) {
         for (index, vertex) in mesh.vertices.iter().enumerate() {
             let shift = part
                 .morphs
@@ -140,7 +139,7 @@ fn bounds(desc: &SceneDesc, skin: &Skin) -> SkinBounds {
         }
     });
     SkinBounds {
-        mesh: skin.mesh,
+        mesh: skin.mesh.0,
         bones: spheres.collect(),
     }
 }

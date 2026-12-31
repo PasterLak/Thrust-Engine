@@ -82,7 +82,9 @@ pub use shroud::ShroudDesc;
 pub use smoke::{MOST_SMOKE_BOXES, MOST_SMOKE_SOURCES, SmokeDesc, SmokeSource};
 pub use sprites::{SpriteShape, Sprites, SpritesDesc, WorldSprite};
 pub use sun::Environment;
-pub use thrust_scene::{Actor, BakedLight, BakedMood, SceneHost};
+pub use thrust_scene::{
+    Actor, BakedLight, BakedMood, DecalId, InstanceId, LampId, MaterialId, MeshId, SceneHost,
+};
 #[cfg(not(target_family = "wasm"))]
 pub use thrust_scene::{BakeDesc, Detail, DetailDesc, DetailHost, DetailStats, DetailView, bake};
 pub use thrust_text::Align;

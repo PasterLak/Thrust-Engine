@@ -1,10 +1,11 @@
 use super::scene::{shots, village, write_textures};
 use super::{asked, cache};
+use std::sync::Arc;
 use std::time::Instant;
 use thrust_asset::AssetStore;
 use thrust_core::Result;
 use thrust_platform::{Flow, Host, Input, Window, WindowConfig};
-use thrust_raster::{Backend, Effects, Quality, Renderer, RendererConfig, View};
+use thrust_raster::{Backend, Effects, Quality, Renderer, RendererConfig, SceneHost, View};
 
 struct Game<B: Backend> {
     context: fn(&Window) -> Result<B::Context>,
@@ -36,7 +37,10 @@ impl<B: Backend> Host for Game<B> {
             coding: None,
         };
         let mut renderer = Renderer::new(context, &config)?;
-        renderer.load_scene(&village(20_000, 600), &AssetStore::folder(&folder, &folder))?;
+        renderer.load_scene(
+            &village(20_000, 600),
+            &Arc::new(AssetStore::folder(&folder, &folder)),
+        )?;
         if effects {
             renderer.set_effects(Effects {
                 occlusion: 1.0,

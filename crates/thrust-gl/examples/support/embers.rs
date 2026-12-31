@@ -5,8 +5,8 @@ use thrust_asset::Mesh;
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_raster::{
-    Backend, Burst, Impact, Material, Motion, ParticleExtras, ParticleKind, ParticleRoom, ParticleShape,
-    SceneDesc, SceneMesh,
+    Backend, Burst, Impact, Material, MaterialId, MeshId, Motion, ParticleExtras, ParticleKind, ParticleRoom,
+    ParticleShape, SceneDesc, SceneHost, SceneMesh,
 };
 
 const FLAME: usize = 0;
@@ -69,7 +69,7 @@ fn kinds() -> Vec<ParticleKind> {
             impact: Impact::Bounce(0.4),
             spin: 9.0,
             fade: 0.05,
-            model: Some(BRICK_MESH),
+            model: Some(MeshId(BRICK_MESH)),
             ..ParticleKind::default()
         },
     ]
@@ -79,7 +79,7 @@ fn cuboid(material: usize, half: Vec3) -> SceneMesh {
     let mut mesh = Mesh::default();
     block(&mut mesh, -half, half, 1.0);
     SceneMesh {
-        parts: vec![(material, mesh)],
+        parts: vec![(MaterialId(material), mesh)],
         flexible: false,
     }
 }

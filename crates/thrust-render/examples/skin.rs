@@ -5,7 +5,8 @@ use thrust_asset::{Mesh, Vertex, encode_normal};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_render::{
-    Instance, Lamp, Material, MaterialFlags, Motion, SceneDesc, SceneMesh, SceneRoom, Visibility,
+    Instance, Lamp, Material, MaterialFlags, MaterialId, MeshId, Motion, SceneDesc, SceneMesh, SceneRoom,
+    Visibility,
 };
 
 const SAMPLES: usize = 192;
@@ -35,7 +36,7 @@ fn capsule(material: usize, radius: f32, half: f32) -> SceneMesh {
         }
     }
     SceneMesh {
-        parts: vec![(material, mesh)],
+        parts: vec![(MaterialId(material), mesh)],
         flexible: false,
     }
 }
@@ -50,7 +51,7 @@ fn scene(skin: bool, lamp: bool) -> SceneDesc {
         ..colored([0.62, 0.4, 0.3], 0.45)
     };
     let place = |mesh: usize, position: Vec3| Instance {
-        mesh,
+        mesh: MeshId(mesh),
         transform: Affine3A::from_rotation_translation(Quat::from_rotation_z(0.12), position),
         visibility: Visibility::Solid,
         motion: Motion::Still,

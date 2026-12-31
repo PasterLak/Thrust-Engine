@@ -6,7 +6,9 @@ use thrust_animation::{Capsule, Hair, HairDesc};
 use thrust_asset::{Fur, Influence, Locks, Mesh};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
-use thrust_render::{Instance, Lamp, Material, Motion, SceneDesc, SceneMesh, Skin, SkinPart};
+use thrust_render::{
+    Instance, InstanceId, Lamp, Material, MaterialId, MeshId, Motion, SceneDesc, SceneMesh, Skin, SkinPart,
+};
 
 const RADIUS: f32 = 0.1;
 const NECK: f32 = 0.045;
@@ -63,7 +65,7 @@ fn scene(hair: Mesh, influences: Vec<Influence>, bones: usize) -> SceneDesc {
             single(1, scaled(ball(48, 0.0), RADIUS)),
             single(1, scaled(ball(32, 0.0), NECK)),
             SceneMesh {
-                parts: vec![(3, hair)],
+                parts: vec![(MaterialId(3), hair)],
                 flexible: false,
             },
         ],
@@ -85,7 +87,7 @@ fn scene(hair: Mesh, influences: Vec<Influence>, bones: usize) -> SceneDesc {
             lamp(vec3(0.9, 0.9, -0.6), vec3(0.5, 0.7, 1.0) * 3.0),
         ],
         skins: vec![Skin {
-            mesh: 3,
+            mesh: MeshId(3),
             bones,
             morphs: 0,
             parts: vec![SkinPart {
@@ -125,10 +127,10 @@ impl Head {
         let start = Instant::now();
         self.hair.sway(&head, &bodies(MIDDLE), wind, DELTA);
         for instance in [1, 3] {
-            stage.renderer.guide(instance, Some(head));
+            stage.renderer.guide(InstanceId(instance), Some(head));
         }
         if !self.hair.is_still()
-            && let Some(actor) = stage.renderer.actor(3)
+            && let Some(actor) = stage.renderer.actor(InstanceId(3))
         {
             self.hair.write(actor.bones);
         }

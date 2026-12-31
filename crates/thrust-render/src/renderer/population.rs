@@ -16,7 +16,7 @@ use thrust_core::math::{Affine3A, Vec3};
 use thrust_core::world::Origin;
 use thrust_core::{Error, Result};
 use thrust_gpu::Gpu;
-use thrust_scene::Actor;
+use thrust_scene::{Actor, InstanceId, MaterialId, MeshId};
 
 impl Renderer {
     pub fn unload_scene(&mut self, gpu: &mut Gpu) -> Result<()> {
@@ -95,44 +95,44 @@ impl Renderer {
         Ok(stats)
     }
 
-    pub fn pose(&mut self, mesh: usize, part: usize) -> Option<&mut [Vertex]> {
+    pub fn pose(&mut self, mesh: MeshId, part: usize) -> Option<&mut [Vertex]> {
         let poses = &mut self.scene.as_mut()?.poses;
         let index = poses
-            .binary_search_by_key(&(mesh, part), |pose| (pose.mesh, pose.part))
+            .binary_search_by_key(&(mesh, part), |pose| (MeshId(pose.mesh), pose.part))
             .ok()?;
         let pose = &mut poses[index];
         pose.stale = STALE_FRAMES;
         Some(&mut pose.vertices)
     }
 
-    pub fn reshape(&mut self, mesh: usize, part: usize) -> Option<&mut [Vertex]> {
+    pub fn reshape(&mut self, mesh: MeshId, part: usize) -> Option<&mut [Vertex]> {
         let poses = &mut self.scene.as_mut()?.poses;
         let index = poses
-            .binary_search_by_key(&(mesh, part), |pose| (pose.mesh, pose.part))
+            .binary_search_by_key(&(mesh, part), |pose| (MeshId(pose.mesh), pose.part))
             .ok()?;
         poses[index].reshaped = true;
         self.pose(mesh, part)
     }
 
-    pub fn guide(&mut self, instance: usize, transform: Option<Affine3A>) {
+    pub fn guide(&mut self, instance: InstanceId, transform: Option<Affine3A>) {
         if let Some(rooms) = &mut self.rooms {
-            rooms.shadows.place(instance, transform);
+            rooms.shadows.place(instance.0, transform);
         }
         if let Some(scene) = &mut self.scene {
-            scene.lamps.follow(instance, transform.as_ref());
+            scene.lamps.follow(instance.0, transform.as_ref());
             match &scene.live {
-                Some(live) if live.is_live(instance) => {
-                    if let Some(slot) = live.slot(instance) {
+                Some(live) if live.is_live(instance.0) => {
+                    if let Some(slot) = live.slot(instance.0) {
                         scene.guides.place_spawned(slot, transform);
                     }
                 }
-                _ => scene.guides.place(instance, transform),
+                _ => scene.guides.place(instance.0, transform),
             }
         }
     }
 
-    pub fn actor(&mut self, instance: usize) -> Option<Actor<'_>> {
-        self.scene.as_mut()?.actors.actor(instance)
+    pub fn actor(&mut self, instance: InstanceId) -> Option<Actor<'_>> {
+        self.scene.as_mut()?.actors.actor(instance.0)
     }
 
     pub fn guise(&mut self, guise: usize, fresh: bool) -> Option<Actor<'_>> {
@@ -144,29 +144,29 @@ impl Renderer {
         self.scene.as_mut().map(|scene| scene.guides.crowd())
     }
 
-    pub fn tint(&mut self, instance: usize, tint: [u8; 4]) {
+    pub fn tint(&mut self, instance: InstanceId, tint: [u8; 4]) {
         if let Some(scene) = &mut self.scene {
-            scene.placement.tint(instance, tint);
+            scene.placement.tint(instance.0, tint);
         }
     }
 
-    pub fn hide(&mut self, instance: usize) {
+    pub fn hide(&mut self, instance: InstanceId) {
         if let Some(scene) = &mut self.scene {
-            scene.placement.hide(instance);
+            scene.placement.hide(instance.0);
         }
     }
 
-    pub fn replace(&mut self, instance: usize, mesh: usize, transform: &Affine3A, tint: [u8; 4]) {
+    pub fn replace(&mut self, instance: InstanceId, mesh: MeshId, transform: &Affine3A, tint: [u8; 4]) {
         if let Some(scene) = &mut self.scene
-            && let Some(shape) = scene.guides.shape(mesh)
+            && let Some(shape) = scene.guides.shape(mesh.0)
         {
-            scene.placement.replace(instance, shape, transform, tint);
+            scene.placement.replace(instance.0, shape, transform, tint);
         }
     }
 
-    pub fn recolor(&mut self, material: usize, color: [f32; 3]) {
+    pub fn recolor(&mut self, material: MaterialId, color: [f32; 3]) {
         if let Some(scene) = &mut self.scene {
-            scene.textures.recolor(material, color);
+            scene.textures.recolor(material.0, color);
         }
     }
 

@@ -11,8 +11,8 @@ use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind};
 use thrust_render::{
-    Canvas, EffectStage, Instance, Lens, Material, Motion, Pane, Panes, SceneDesc, SceneMesh, ScreenEffect,
-    Visibility,
+    Canvas, EffectStage, Instance, Lens, Material, MaterialId, MeshId, Motion, Pane, Panes, SceneDesc,
+    SceneMesh, ScreenEffect, Visibility,
 };
 
 const HALF: [u32; 2] = [SIZE[0] / 2, SIZE[1]];
@@ -89,7 +89,7 @@ fn scene() -> SceneDesc {
     ];
     let mut meshes = vec![floor(0, 60.0)];
     meshes.extend(shapes.map(|(material, half)| SceneMesh {
-        parts: vec![(material, cuboid(half))],
+        parts: vec![(MaterialId(material), cuboid(half))],
         flexible: false,
     }));
     let mut places = vec![(0, Vec3::ZERO), (1, vec3(0.0, 2.2, -6.0)), (2, RED)];
@@ -100,7 +100,7 @@ fn scene() -> SceneDesc {
         places.push((mesh, vec3(angle.cos() * 9.0, height, angle.sin() * 9.0)));
     }
     let instances = places.into_iter().map(|(mesh, position)| Instance {
-        mesh,
+        mesh: MeshId(mesh),
         transform: Affine3A::from_translation(position),
         visibility: Visibility::Solid,
         motion: Motion::Still,
@@ -271,7 +271,7 @@ fn shared_window(show: &mut Show) -> Result<()> {
     let stage = &mut show.stage;
     stage
         .renderer
-        .show_pane(&mut stage.gpu, SCREEN_MATERIAL, Some(3))?;
+        .show_pane(&mut stage.gpu, MaterialId(SCREEN_MATERIAL), Some(3))?;
     (0..90).try_for_each(|_| show.draw(&all, None, None))?;
     let mut timing = Timing::default();
     let before = ALLOCATIONS.load(Ordering::Relaxed);
@@ -336,7 +336,9 @@ fn main() -> Result<()> {
         .renderer
         .render_panes(&mut stage.gpu, &view, &stage.environment);
     expect(refused.is_err(), "a pane outside the window is refused")?;
-    stage.renderer.show_pane(&mut stage.gpu, SCREEN_MATERIAL, None)?;
+    stage
+        .renderer
+        .show_pane(&mut stage.gpu, MaterialId(SCREEN_MATERIAL), None)?;
     stage.rewind();
     for _ in 0..90 {
         stage.draw(None)?;

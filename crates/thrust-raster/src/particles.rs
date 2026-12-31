@@ -198,7 +198,7 @@ impl<B: Backend> Particles<B> {
         };
         let floor = floor.max(NO_FLOOR);
         let share = kind.wind.max(0.0) / resistance(&kind);
-        let body = kind.model.map_or(0.0, |mesh| (around.body)(mesh) * BODY);
+        let body = kind.model.map_or(0.0, |mesh| (around.body)(mesh.0) * BODY);
         let lamp = self.floating.join(&kind, burst, self.clock);
         let (pull, drag) = (kind.gravity * GRAVITY, resistance(&kind));
         let count = match kind.model {

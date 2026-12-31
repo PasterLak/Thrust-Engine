@@ -4,7 +4,7 @@ use support::{Stage, Timing, colored, floor};
 use thrust_core::math::{Affine3A, Quat, vec3};
 use thrust_core::{Error, Result};
 use thrust_render::{
-    Burst, Impact, Instance, Motion, ParticleKind, ParticleRoom, ParticleShape, Renderer, SceneDesc,
+    Burst, Impact, Instance, MeshId, Motion, ParticleKind, ParticleRoom, ParticleShape, Renderer, SceneDesc,
     Visibility,
 };
 
@@ -76,13 +76,13 @@ fn scene() -> SceneDesc {
         meshes: vec![floor(0, 40.0), floor(1, 2.0)],
         instances: vec![
             Instance {
-                mesh: 0,
+                mesh: MeshId(0),
                 transform: Affine3A::IDENTITY,
                 visibility: Visibility::Solid,
                 motion: Motion::Still,
             },
             Instance {
-                mesh: 1,
+                mesh: MeshId(1),
                 transform: Affine3A::from_rotation_translation(
                     Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
                     vec3(0.0, 1.0, -2.0),

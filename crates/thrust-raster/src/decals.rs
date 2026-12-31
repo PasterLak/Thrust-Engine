@@ -153,7 +153,7 @@ impl Decals {
             let paint = Paint {
                 rows: crate::actors::matrix_rows(&entry.inverse),
                 opacity: entry.decal.opacity.min(1.0),
-                material: entry.decal.material as u32,
+                material: entry.decal.material.0 as u32,
                 window,
             };
             Some((paint, entry.receivers.as_slice()))
@@ -166,6 +166,7 @@ mod tests {
     use super::*;
     use crate::frame::{FAR, NEAR};
     use thrust_core::math::Vec3;
+    use thrust_scene::MaterialId;
 
     #[test]
     fn a_decal_is_drawn_only_where_it_can_be_seen() {
@@ -184,7 +185,7 @@ mod tests {
     fn removed_decals_make_room() {
         let decal = Decal {
             transform: Affine3A::IDENTITY,
-            material: 0,
+            material: MaterialId(0),
             opacity: 1.0,
         };
         let none = |_: &Bounds, _: &Affine3A, found: &mut Vec<u32>| found.push(7);

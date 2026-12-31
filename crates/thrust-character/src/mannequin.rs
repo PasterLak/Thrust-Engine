@@ -4,7 +4,7 @@ use thrust_asset::{Bind, Clip, Influence, Joint, Local, Mesh, RigPart, Skeleton}
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Ease, Result};
 use thrust_physics::Bone;
-use thrust_scene::{Material, SceneMesh, Skin, SkinPart};
+use thrust_scene::{Material, MaterialId, MeshId, SceneMesh, Skin, SkinPart};
 
 const CELL: f32 = 0.016;
 const FINE: f32 = 0.0078;
@@ -400,8 +400,8 @@ impl Mannequin {
     pub fn scene_mesh(&self, materials: [usize; 2]) -> SceneMesh {
         SceneMesh {
             parts: vec![
-                (materials[0], self.shell.0.clone()),
-                (materials[1], self.joints.0.clone()),
+                (MaterialId(materials[0]), self.shell.0.clone()),
+                (MaterialId(materials[1]), self.joints.0.clone()),
             ],
             flexible: false,
         }
@@ -430,7 +430,7 @@ impl Mannequin {
 
     pub fn skin(&self, mesh: usize) -> Skin {
         Skin {
-            mesh,
+            mesh: MeshId(mesh),
             bones: self.parts.len(),
             morphs: 0,
             parts: vec![self.shell.1.clone(), self.joints.1.clone()],

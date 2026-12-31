@@ -7,8 +7,8 @@ use thrust_asset::{AssetStore, Mesh, save_png};
 use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gl::{
-    Environment, Instance, Material, MaterialFlags, Motion, OpenGl, Quality, SceneDesc, SceneHost, SceneMesh,
-    SceneRoom, View, Visibility,
+    Environment, Instance, InstanceId, Material, MaterialFlags, MaterialId, MeshId, Motion, OpenGl, Quality,
+    SceneDesc, SceneHost, SceneMesh, SceneRoom, View, Visibility,
 };
 use thrust_gpu::{BufferKind, Gpu, GpuConfig};
 use thrust_platform::{GlConfig, GlContext, GlFlavor};
@@ -34,14 +34,14 @@ fn solid(low: Vec3, high: Vec3, material: usize) -> SceneMesh {
     let mut mesh = Mesh::default();
     block(&mut mesh, low, high, 1.0);
     SceneMesh {
-        parts: vec![(material, mesh)],
+        parts: vec![(MaterialId(material), mesh)],
         flexible: false,
     }
 }
 
 fn standing(mesh: usize) -> Instance {
     Instance {
-        mesh,
+        mesh: MeshId(mesh),
         transform: Affine3A::IDENTITY,
         visibility: Visibility::Solid,
         motion: Motion::Still,
@@ -71,23 +71,23 @@ fn furnish(host: &mut dyn SceneHost, store: &Arc<AssetStore>) -> Result<()> {
 
 fn invite(host: &mut dyn SceneHost) -> Result<Guest> {
     let material = host.add_material(&colored([0.8, 0.02, 0.02]))?;
-    let mesh = host.add_mesh(&solid(vec3(-1.0, 0.0, -1.0), vec3(1.0, 2.0, 1.0), material))?;
-    let instance = host.add_instance(&standing(mesh))?;
+    let mesh = host.add_mesh(&solid(vec3(-1.0, 0.0, -1.0), vec3(1.0, 2.0, 1.0), material.0))?;
+    let instance = host.add_instance(&standing(mesh.0))?;
     Ok(Guest {
-        material,
-        mesh,
-        instance,
+        material: material.0,
+        mesh: mesh.0,
+        instance: instance.0,
     })
 }
 
 fn dismiss(host: &mut dyn SceneHost, guest: &Guest) -> Result<()> {
-    if host.remove_mesh(guest.mesh).is_ok() {
+    if host.remove_mesh(MeshId(guest.mesh)).is_ok() {
         return Err(Error::new("hosted.mesh", "a mesh in use was removed"));
     }
-    host.remove_instance(guest.instance)?;
-    host.remove_mesh(guest.mesh)?;
-    host.remove_material(guest.material)?;
-    if host.remove_instance(guest.instance).is_ok() {
+    host.remove_instance(InstanceId(guest.instance))?;
+    host.remove_mesh(MeshId(guest.mesh))?;
+    host.remove_material(MaterialId(guest.material))?;
+    if host.remove_instance(InstanceId(guest.instance)).is_ok() {
         return Err(Error::new("hosted.instance", "an instance was removed twice"));
     }
     Ok(())

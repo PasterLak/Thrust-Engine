@@ -9,8 +9,8 @@ use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferKind, Gpu, GpuConfig};
 use thrust_render::{
-    Environment, Instance, Lighting, Material, MaterialFlags, Motion, NEUTRAL_TINT, Renderer, RendererConfig,
-    SceneDesc, SceneMesh, Settings, Shadows, View, Visibility,
+    Environment, Instance, Lighting, Material, MaterialFlags, MaterialId, MeshId, Motion, NEUTRAL_TINT,
+    Renderer, RendererConfig, SceneDesc, SceneMesh, Settings, Shadows, View, Visibility,
 };
 
 const SPACING: f32 = 4.0;
@@ -70,9 +70,9 @@ fn scene(count: usize, moving: bool) -> SceneDesc {
         flexible: false,
     };
     let mut meshes: Vec<_> = (0..4)
-        .map(|kind| mesh(kind, bumpy(10, 2.0 + kind as f32, 0.1)))
+        .map(|kind| mesh(MaterialId(kind), bumpy(10, 2.0 + kind as f32, 0.1)))
         .collect();
-    meshes.push(mesh(4, ground()));
+    meshes.push(mesh(MaterialId(4), ground()));
     let instance = |mesh, transform| Instance {
         mesh,
         transform,
@@ -80,8 +80,8 @@ fn scene(count: usize, moving: bool) -> SceneDesc {
         motion: Motion::Still,
     };
     let still = if moving { 0 } else { count };
-    let mut instances = vec![instance(4, Affine3A::IDENTITY)];
-    instances.extend((0..still).map(|index| instance(index * 7 % 4, place(index, count, 0.0))));
+    let mut instances = vec![instance(MeshId(4), Affine3A::IDENTITY)];
+    instances.extend((0..still).map(|index| instance(MeshId(index * 7 % 4), place(index, count, 0.0))));
     SceneDesc {
         materials,
         meshes,
@@ -215,7 +215,12 @@ fn main() -> Result<()> {
         last = start;
         if let Some(mut crowd) = renderer.crowd().filter(|_| moving) {
             for index in 0..count {
-                crowd.place(index, index * 7 % 4, &place(index, count, time), NEUTRAL_TINT);
+                crowd.place(
+                    index,
+                    MeshId(index * 7 % 4),
+                    &place(index, count, time),
+                    NEUTRAL_TINT,
+                );
             }
             crowd.trim(count);
         }

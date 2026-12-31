@@ -24,7 +24,7 @@ impl Geometry {
     pub fn borrow(&mut self, source: usize, mesh: &SceneMesh) {
         for (order, (material, _)) in mesh.parts.iter().enumerate() {
             let record = GeometryRecord {
-                material: *material as u32,
+                material: material.0 as u32,
                 ..self.records[source + order]
             };
             self.records.push(record);
@@ -74,11 +74,11 @@ impl Geometry {
             self.records.push(GeometryRecord {
                 vertices: base + vertices,
                 indices: base + indices,
-                material: *material as u32,
+                material: material.0 as u32,
                 earlier,
                 rest: 0,
             });
-            let source = &materials[*material];
+            let source = &materials[material.0];
             geometry.push(BlasGeometry {
                 vertices: buffer,
                 vertex_offset: vertices,

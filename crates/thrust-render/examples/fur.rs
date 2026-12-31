@@ -5,7 +5,7 @@ use support::{Stage, Timing, colored, difference, floor};
 use thrust_asset::{Fur, Mesh, Vertex, encode_normal};
 use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Result};
-use thrust_render::{Instance, Material, Motion, SceneDesc, SceneMesh, Visibility};
+use thrust_render::{Instance, Material, MaterialId, MeshId, Motion, SceneDesc, SceneMesh, Visibility};
 
 const SAMPLES: usize = 192;
 const LIMIT: f32 = 4.5;
@@ -84,7 +84,7 @@ fn scene(grown: bool) -> SceneDesc {
         ..SceneDesc::default()
     };
     let place = |mesh: usize, position: Vec3| Instance {
-        mesh,
+        mesh: MeshId(mesh),
         transform: Affine3A::from_translation(position),
         visibility: Visibility::Solid,
         motion: Motion::Still,
@@ -98,10 +98,10 @@ fn scene(grown: bool) -> SceneDesc {
             ..colored(color, roughness)
         });
         let skin = ball();
-        let mut parts = vec![(under, skin.clone())];
+        let mut parts = vec![(MaterialId(under), skin.clone())];
         if grown {
             parts.push((
-                under + 1,
+                MaterialId(under + 1),
                 fur.grow(&skin, |p| (p.y / RADIUS + 1.2).clamp(0.0, 1.0)),
             ));
         }

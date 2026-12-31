@@ -6,7 +6,9 @@ use thrust_animation::Pose;
 use thrust_asset::{Bind, Influence, Joint, Local, Mesh, MorphDelta, Skeleton, Vertex, encode_normal};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
-use thrust_render::{Instance, Motion, SceneDesc, SceneMesh, Skin, SkinPart, Visibility};
+use thrust_render::{
+    Instance, InstanceId, MaterialId, MeshId, Motion, SceneDesc, SceneMesh, Skin, SkinPart, Visibility,
+};
 
 const BONES: usize = 24;
 const RINGS: usize = 96;
@@ -117,18 +119,18 @@ fn scene(mesh: Mesh, skin: Option<SkinPart>, places: &[Vec3]) -> SceneDesc {
         visibility: Visibility::Solid,
         motion: Motion::Still,
     };
-    let mut instances = vec![still(0, Affine3A::IDENTITY)];
+    let mut instances = vec![still(MeshId(0), Affine3A::IDENTITY)];
     instances.extend(
         places
             .iter()
-            .map(|place| still(1, Affine3A::from_translation(*place))),
+            .map(|place| still(MeshId(1), Affine3A::from_translation(*place))),
     );
     SceneDesc {
         materials: vec![colored([0.4; 3], 0.9), colored([0.7, 0.25, 0.15], 0.5)],
         meshes: vec![
             floor(0, 40.0),
             SceneMesh {
-                parts: vec![(1, mesh)],
+                parts: vec![(MaterialId(1), mesh)],
                 flexible: false,
             },
         ],
@@ -136,7 +138,7 @@ fn scene(mesh: Mesh, skin: Option<SkinPart>, places: &[Vec3]) -> SceneDesc {
         skins: skin
             .into_iter()
             .map(|part| Skin {
-                mesh: 1,
+                mesh: MeshId(1),
                 bones: BONES,
                 morphs: 1,
                 parts: vec![part],
@@ -148,7 +150,7 @@ fn scene(mesh: Mesh, skin: Option<SkinPart>, places: &[Vec3]) -> SceneDesc {
 
 fn animate(stage: &mut Stage, skeleton: &Skeleton, pose: &mut Pose, instance: usize, time: f32) {
     bend(pose, time, instance as f32 * 1.3);
-    if let Some(actor) = stage.renderer.actor(instance) {
+    if let Some(actor) = stage.renderer.actor(InstanceId(instance)) {
         pose.matrices(skeleton, actor.bones);
         actor.morphs.copy_from_slice(&pose.morphs);
     }

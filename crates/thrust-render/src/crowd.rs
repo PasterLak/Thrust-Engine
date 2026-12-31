@@ -1,6 +1,7 @@
 use crate::guides::{GuideRecord, Shape, matrix_rows};
 use thrust_core::bytemuck::Zeroable;
 use thrust_core::math::Affine3A;
+use thrust_scene::MeshId;
 
 pub const NEUTRAL_TINT: [u8; 4] = [128; 4];
 
@@ -35,8 +36,8 @@ impl<'a> Crowd<'a> {
         self.records.is_empty()
     }
 
-    pub fn place(&mut self, member: usize, mesh: usize, transform: &Affine3A, tint: [u8; 4]) {
-        if let Some(Some(shape)) = self.shapes.get(mesh) {
+    pub fn place(&mut self, member: usize, mesh: MeshId, transform: &Affine3A, tint: [u8; 4]) {
+        if let Some(Some(shape)) = self.shapes.get(mesh.0) {
             self.show(member, *shape, transform, tint);
         }
     }
@@ -97,9 +98,9 @@ mod tests {
         let at = |x: f32| Affine3A::from_translation(Vec3::X * x);
         let mut used = 2;
         let mut crowd = Crowd::new(&mut records, (&shapes, &[(300, 9)]), &mut used);
-        crowd.place(1, 1, &at(2.0), NEUTRAL_TINT);
-        crowd.place(1, 0, &at(3.0), [1, 2, 3, 4]);
-        crowd.place(5, 0, &at(9.0), NEUTRAL_TINT);
+        crowd.place(1, MeshId(1), &at(2.0), NEUTRAL_TINT);
+        crowd.place(1, MeshId(0), &at(3.0), [1, 2, 3, 4]);
+        crowd.place(5, MeshId(0), &at(9.0), NEUTRAL_TINT);
         assert_eq!((records[1].before[3], records[1].now[3]), (2.0, 3.0));
         assert_eq!((records[1].packed, records[1].blas), (SOLID, 100));
         let mut crowd = Crowd::new(&mut records, (&shapes, &[(300, 9)]), &mut used);

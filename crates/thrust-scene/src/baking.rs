@@ -160,12 +160,12 @@ impl Solid {
             .iter()
             .filter(|instance| instance.motion == Motion::Still && instance.visibility == Visibility::Solid);
         for instance in still {
-            let Some(mesh) = desc.meshes.get(instance.mesh) else {
+            let Some(mesh) = desc.meshes.get(instance.mesh.0) else {
                 continue;
             };
             let turn = instance.transform.matrix3.inverse().transpose();
             for (material, part) in &mesh.parts {
-                let Some(color) = colors.get(*material).copied().unwrap_or(Some(PLAIN)) else {
+                let Some(color) = colors.get(material.0).copied().unwrap_or(Some(PLAIN)) else {
                     continue;
                 };
                 for triangle in part.indices.as_chunks::<3>().0 {

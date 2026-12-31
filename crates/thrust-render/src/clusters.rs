@@ -76,7 +76,7 @@ pub(crate) struct ClusterBuffers {
 
 fn drawable(mesh: &SceneMesh, materials: &[Material], place: Place) -> bool {
     mesh.parts.iter().all(|(material, _)| {
-        let material = &materials[*material];
+        let material = &materials[material.0];
         match place {
             Place::World => !material.flags.sieved(),
             Place::Studio => !material.flags.sieved() && !material.cutout,
@@ -104,10 +104,10 @@ fn painted_color(vertex: &Vertex) -> Vec4 {
 pub(crate) fn cluster_meshes(desc: &SceneDesc, place: Place, rays: bool) -> Result<Vec<MeshClusters>> {
     let mut seen = vec![desc.crowd > 0; desc.meshes.len()];
     for instance in &desc.instances {
-        seen[instance.mesh] |= !matches!(instance.visibility, Visibility::Interior | Visibility::Veil);
+        seen[instance.mesh.0] |= !matches!(instance.visibility, Visibility::Interior | Visibility::Veil);
     }
     for skin in &desc.skins {
-        if let Some(seen) = seen.get_mut(skin.mesh) {
+        if let Some(seen) = seen.get_mut(skin.mesh.0) {
             *seen = !rays;
         }
     }
@@ -121,7 +121,7 @@ pub(crate) fn cluster_meshes(desc: &SceneDesc, place: Place, rays: bool) -> Resu
             .iter()
             .map(|(material, part)| {
                 let mut built = build_clusters(part)?;
-                let material = &desc.materials[*material];
+                let material = &desc.materials[material.0];
                 if !material.cutout {
                     let painted = material.flags.contains(MaterialFlags::PAINTED);
                     add_coarse(part, &mut built, painted.then_some(painted_color as Paint));
@@ -164,10 +164,10 @@ impl ClusterList {
             let first = self.clusters.len() as u32;
             let parts = (geometry..).zip(&mesh.parts).zip(built.iter().zip(&bases));
             for ((part, (material, _)), (clusters, base)) in parts {
-                if drips(*material) {
+                if drips(material.0) {
                     continue;
                 }
-                let material = &materials[*material];
+                let material = &materials[material.0];
                 let sifted = self.sifts_glass && material.flags.contains(MaterialFlags::GLASS);
                 let cutout = if sifted || tested(material) { CUTOUT } else { 0 };
                 let (whole, reduced) = clusters.clusters.split_at(clusters.coarse);
@@ -217,7 +217,7 @@ impl ClusterList {
                 .iter()
                 .map(|(_, part)| part.triangle_count() as u32)
                 .sum(),
-            traits: if mesh.parts.iter().any(|(material, _)| drips(*material)) {
+            traits: if mesh.parts.iter().any(|(material, _)| drips(material.0)) {
                 DRIPS
             } else {
                 0

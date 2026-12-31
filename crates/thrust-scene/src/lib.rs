@@ -10,6 +10,7 @@ mod globe_table;
 mod glows;
 mod ground;
 mod host;
+mod ids;
 mod interior;
 mod lamps;
 #[cfg(test)]
@@ -41,6 +42,7 @@ pub use ground::{
     ShownPatch, patch_indices,
 };
 pub use host::{Actor, SceneHost};
+pub use ids::{DecalId, InstanceId, LampId, MaterialId, MeshId};
 pub use interior::Interior;
 pub use lamps::{Lamp, Panel, Spot};
 pub use own_air::OwnAir;

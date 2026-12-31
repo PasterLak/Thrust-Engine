@@ -40,7 +40,7 @@ impl DecalRecord {
         let direction = |axis: Vec3A| encode_normal(axis.normalize_or(Vec3A::Z).to_array());
         Self {
             rows: [row(0), row(1), row(2)],
-            material: decal.material as u32,
+            material: decal.material.0 as u32,
             opacity: decal.opacity.clamp(0.0, 1.0),
             axis: direction(decal.transform.matrix3.z_axis),
             side: direction(decal.transform.matrix3.x_axis),
@@ -146,6 +146,7 @@ impl Decals {
 mod tests {
     use super::*;
     use thrust_core::math::{Affine3A, Quat, vec3};
+    use thrust_scene::MaterialId;
 
     #[test]
     fn the_box_of_a_turned_decal_holds_its_corners() {
@@ -156,7 +157,7 @@ mod tests {
         );
         let decal = Decal {
             transform,
-            material: 0,
+            material: MaterialId(0),
             opacity: 1.0,
         };
         let found = bounds(&decal).unwrap();

@@ -5,7 +5,7 @@ use support::{HANDS, folder, leaving, morning, option, placed, scene, side_by_si
 use thrust_asset::{AssetStore, save_png};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferKind, Gpu, GpuConfig, StandIn};
-use thrust_render::{Environment, Eyes, FrameStats, Renderer, RendererConfig};
+use thrust_render::{Environment, Eyes, FrameStats, InstanceId, Renderer, RendererConfig};
 use thrust_xr::{Head, Headset, Phase, Side, SimulatedHead};
 
 const FRAME_MILLISECONDS: f32 = 10.0;
@@ -41,7 +41,7 @@ impl Show {
 
     fn view<'a>(&mut self, head: &'a Head) -> Eyes<'a> {
         for (instance, hand) in HANDS.into_iter().zip(&head.hands) {
-            self.renderer.guide(instance, hand.grip.map(placed));
+            self.renderer.guide(InstanceId(instance), hand.grip.map(placed));
         }
         Eyes {
             eyes: &head.eyes,

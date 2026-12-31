@@ -1,11 +1,12 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 use thrust_asset::{AssetStore, Mesh as Shell, save_png};
 use thrust_character::{Around, Character, Contact, Ground, Input, Mannequin, Settings};
 use thrust_core::math::{Affine3A, Vec2, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gl::{
-    Environment, Instance, Material, Motion, Quality, Renderer, RendererConfig, SceneDesc, SceneMesh, View,
-    Visibility,
+    Environment, Instance, InstanceId, Material, MaterialId, MeshId, Motion, Quality, Renderer,
+    RendererConfig, SceneDesc, SceneHost, SceneMesh, View, Visibility,
 };
 use thrust_navigation::{Costs, Crowd, GROUND, Gait, Mesh, Path, Scenery, Search, Shape, Spot, State};
 use thrust_platform::{GlConfig, GlContext, GlFlavor};
@@ -63,7 +64,7 @@ fn block(low: Vec3, high: Vec3, material: usize) -> SceneMesh {
         }
     }
     SceneMesh {
-        parts: vec![(material, mesh)],
+        parts: vec![(MaterialId(material), mesh)],
         flexible: false,
     }
 }
@@ -81,8 +82,8 @@ fn collide(scenery: &mut Scenery, mesh: &SceneMesh) {
 }
 
 fn overlay(mesh: &Mesh) -> SceneMesh {
-    let mut parts: Vec<(usize, Shell)> = (0..TINTS)
-        .map(|tint| (FIRST_TINT + tint, Shell::default()))
+    let mut parts: Vec<(MaterialId, Shell)> = (0..TINTS)
+        .map(|tint| (MaterialId(FIRST_TINT + tint), Shell::default()))
         .collect();
     for (index, (_, rect)) in mesh.rects().enumerate() {
         let (low, high) = (rect.low + 0.025, rect.high - 0.025);
@@ -244,7 +245,7 @@ fn main() -> Result<()> {
     });
     meshes.push(overlay(&mesh));
     meshes.push(SceneMesh {
-        parts: vec![(LINE, lines)],
+        parts: vec![(MaterialId(LINE), lines)],
         flexible: false,
     });
     let place = |mesh, motion| Instance {
@@ -253,9 +254,11 @@ fn main() -> Result<()> {
         visibility: Visibility::Solid,
         motion,
     };
-    let mut instances: Vec<Instance> = (1..meshes.len()).map(|mesh| place(mesh, Motion::Still)).collect();
+    let mut instances: Vec<Instance> = (1..meshes.len())
+        .map(|mesh| place(MeshId(mesh), Motion::Still))
+        .collect();
     let first = instances.len();
-    instances.extend((0..PEOPLE).map(|_| place(0, Motion::Guided)));
+    instances.extend((0..PEOPLE).map(|_| place(MeshId(0), Motion::Guided)));
     let desc = SceneDesc {
         materials,
         meshes,
@@ -274,7 +277,7 @@ fn main() -> Result<()> {
         coding: None,
     };
     let mut renderer = Renderer::new(context, &config)?;
-    renderer.load_scene(&desc, &AssetStore::folder(&folder, &folder))?;
+    renderer.load_scene(&desc, &Arc::new(AssetStore::folder(&folder, &folder)))?;
     let environment = Environment {
         hour: 10.5,
         wind: 0.0,
@@ -326,8 +329,8 @@ fn main() -> Result<()> {
         for (index, _) in shots.iter().enumerate().filter(|(_, shot)| shot.0 == frame) {
             let (eye, target) = shots[index].1;
             for (index, person) in people.iter().enumerate() {
-                renderer.guide(first + index, Some(person.character.place()));
-                if let Some(actor) = renderer.actor(first + index) {
+                renderer.guide(InstanceId(first + index), Some(person.character.place()));
+                if let Some(actor) = renderer.actor(InstanceId(first + index)) {
                     actor.bones.copy_from_slice(person.character.matrices());
                 }
             }
