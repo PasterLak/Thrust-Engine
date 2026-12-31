@@ -4,7 +4,7 @@ pattern='--- FAILED|^test .*FAILED|panicked at|^error|: error|^FAIL|signal: |No 
 found=0
 for log in "${1:-$LOGS}"/*.log; do
   [[ -f "$log" ]] || continue
-  lines="$(tr -d '\r' <"$log" | grep -E -A 2 -e "$pattern" | grep -vE '^(--|note: .*|)$' | awk '!seen[$0]++' | head -n 40 | cut -c1-300 || true)"
+  lines="$(tr -d '\r' <"$log" | grep -E -A 2 -e "$pattern" | grep -vE '^(--|note: .*)?$' | awk '!seen[$0]++' | head -n 40 | cut -c1-300 || true)"
   [[ -n "$lines" ]] || continue
   found=1
   lines="${lines//%/%25}"

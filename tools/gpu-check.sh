@@ -7,8 +7,8 @@ program="${1:-}"
 [[ -n "$program" ]] || exit 0
 [[ "$program" == /* || "$program" == ?:* ]] || program="$start/$program"
 [[ -f "$program" ]] || program="$program.exe"
-program="$(realpath -m "$program")"
-[[ -f "$program" && "$program" == "$(realpath "$ROOT")"/target/* ]] || exit 0
-mapfile -t shared < <(grep -rl 'repr(C' crates/thrust-render/src)
-newer="$(find "${shared[@]}" -newer "$program" | head -n 3)"
+[[ -f "$program" ]] || exit 0
+program="$(cd "$(dirname "$program")" && pwd -P)/$(basename "$program")"  # realpath -m and mapfile are not on macOS
+[[ "$program" == "$(realpath "$ROOT")"/target/* ]] || exit 0
+newer="$(find crates/thrust-render/src -type f -newer "$program" -exec grep -l 'repr(C' {} + | head -n 3)"
 [[ -z "$newer" ]] || die "$(basename "$program") is older than structs it shares with the shaders, build it again: $newer"
