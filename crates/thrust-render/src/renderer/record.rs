@@ -66,7 +66,11 @@ pub(super) enum Work {
     RefitOne(BlasId),
     Rebuild(BlasId),
     BuildScene,
-    Dlss,
+    Dlss {
+        eye: usize,
+        output: ImageId,
+        reset: bool,
+    },
     Enlarge,
     Neural,
     ClearRoomShadows,
@@ -267,7 +271,7 @@ impl Renderer {
                 commands.build_tlas(name, data.instance_count);
                 Ok(())
             }
-            Work::Dlss => self.run_dlss(commands, data),
+            Work::Dlss { eye, output, reset } => self.run_dlss(commands, data, (*eye, *output, *reset)),
             Work::Enlarge => self.run_upscaler(commands, name, data),
             Work::Neural => self.run_neural(commands, data),
             Work::Quads(push, instances, clear, screen) => {
@@ -378,18 +382,24 @@ impl Renderer {
     }
 
     #[cfg(all(feature = "dlss", windows))]
-    fn run_dlss(&self, commands: &mut Commands<'_>, data: &FrameData) -> Result<()> {
+    fn run_dlss(
+        &self,
+        commands: &mut Commands<'_>,
+        data: &FrameData,
+        (eye, output, reset): (usize, ImageId, bool),
+    ) -> Result<()> {
         let targets = &self.targets;
         let [diffuse, specular, normals, hit_distance] = targets.frame.guides;
         commands.dlss(&thrust_gpu::DlssInputs {
             color: targets.frame.hdr,
             depth: targets.frame.upscaler_depth,
             motion: targets.frame.motion,
-            output: targets.resolved[(self.index & 1) as usize],
+            output,
             size: data.size,
             jitter: [-data.jitter.x, -data.jitter.y],
             milliseconds: data.delta * 1000.0,
-            reset: data.reset != 0,
+            reset,
+            eye,
             guides: self.reconstructing().then(|| {
                 let [world_to_view, view_to_clip] = view_matrices(data);
                 thrust_gpu::DlssGuides {
@@ -405,7 +415,7 @@ impl Renderer {
     }
 
     #[cfg(not(all(feature = "dlss", windows)))]
-    fn run_dlss(&self, _: &mut Commands<'_>, _: &FrameData) -> Result<()> {
+    fn run_dlss(&self, _: &mut Commands<'_>, _: &FrameData, _: (usize, ImageId, bool)) -> Result<()> {
         Ok(())
     }
 }

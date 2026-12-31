@@ -56,7 +56,14 @@ impl Renderer {
         let (name, work) = match self.settings.upscaler.vendor() {
             Some(UpscalerVendor::Fsr) => ("fsr", Work::Enlarge),
             Some(UpscalerVendor::Xess) => ("xess", Work::Enlarge),
-            _ => ("dlss", Work::Dlss),
+            _ => {
+                let work = Work::Dlss {
+                    eye: data.view.saturating_sub(1) as usize,
+                    output: t.resolved[now],
+                    reset: data.reset != 0,
+                };
+                ("dlss", work)
+            }
         };
         let vendor = declaring
             .graph

@@ -186,6 +186,7 @@ impl Renderer {
                 if self.second.is_none() {
                     self.second = Some(SecondEye::new(gpu, self.output, self.volumes.bytes())?);
                 }
+                self.ready_dlss_for_two_eyes(gpu)?;
                 let cameras = [Camera::of_eye(left, 0), Camera::of_eye(right, 1)];
                 self.render_cameras(gpu, &cameras, &moment, environment)
             }
@@ -206,7 +207,8 @@ impl Renderer {
 
     fn check_eyes(&self) -> Result<()> {
         let single = [
-            (self.dlss_size.is_some(), "a vendor upscaler"),
+            (self.dlss_size.is_some() && !self.uses_dlss(), "FSR or XeSS"),
+            (self.reconstructing(), "ray reconstruction"),
             (self.neural_size.is_some(), "neural rendering"),
             (self.paths.wanted, "path tracing"),
             (self.settings.paper_white.is_some(), "HDR output"),

@@ -16,6 +16,15 @@ const PROJECT: &CStr = c"6f1f5c52-7f0a-4b7e-9d0e-2b1f4c8a7d11";
 const SUPER_SAMPLING: u32 = 1;
 const RAY_RECONSTRUCTION: u32 = 13;
 const MAX_SOURCES: usize = 7;
+const EYES: usize = 2;
+const USUAL_MODEL: u32 = 0;
+const LIGHT_MODEL: u32 = 5;
+const MODEL_HINTS: [&CStr; 4] = [
+    c"DLSS.Hint.Render.Preset.DLAA",
+    c"DLSS.Hint.Render.Preset.Quality",
+    c"DLSS.Hint.Render.Preset.Balanced",
+    c"DLSS.Hint.Render.Preset.Performance",
+];
 pub(crate) const SUCCESS: Status = 1;
 const HDR: i32 = 1;
 const LOW_RESOLUTION_MOTION: i32 = 1 << 1;
@@ -132,12 +141,23 @@ pub struct DlssInputs {
     pub jitter: [f32; 2],
     pub milliseconds: f32,
     pub reset: bool,
+    pub eye: usize,
     pub guides: Option<DlssGuides>,
+}
+
+#[derive(Clone, Copy)]
+struct Made {
+    mode: DlssMode,
+    size: [u32; 2],
+    output: [u32; 2],
+    reconstruct: bool,
+    model: u32,
 }
 
 pub(crate) struct Dlss {
     parameters: *mut c_void,
-    feature: *mut c_void,
+    features: [*mut c_void; EYES],
+    made: Option<Made>,
 }
 
 pub(crate) fn wide(text: &Path) -> Vec<u16> {
@@ -228,7 +248,8 @@ impl Dlss {
         check("start", status)?;
         let mut dlss = Self {
             parameters: null_mut(),
-            feature: null_mut(),
+            features: [null_mut(); EYES],
+            made: None,
         };
         let mut supported = 0;
         let outcome = unsafe {
@@ -292,15 +313,18 @@ impl Dlss {
         Ok(size)
     }
 
-    fn release_feature(&mut self) {
-        if !self.feature.is_null() {
-            unsafe { NVSDK_NGX_VULKAN_ReleaseFeature(self.feature) };
-            self.feature = null_mut();
+    fn release_features(&mut self) {
+        self.made = None;
+        for feature in &mut self.features {
+            if !feature.is_null() {
+                unsafe { NVSDK_NGX_VULKAN_ReleaseFeature(*feature) };
+                *feature = null_mut();
+            }
         }
     }
 
     pub fn destroy(mut self, context: &Context) {
-        self.release_feature();
+        self.release_features();
         unsafe {
             if !self.parameters.is_null() {
                 NVSDK_NGX_VULKAN_DestroyParameters(self.parameters);
@@ -332,20 +356,54 @@ impl Gpu {
             .dlss
             .take()
             .ok_or_else(|| Error::new("gpu.dlss", "not started"))?;
-        let size = self.create_feature(&mut dlss, mode, output, reconstruct);
+        dlss.release_features();
+        let made = dlss.render_size(mode, output, reconstruct).and_then(|size| {
+            let wanted = Made {
+                mode,
+                size,
+                output,
+                reconstruct,
+                model: USUAL_MODEL,
+            };
+            self.create_feature(&mut dlss, &wanted, 0)?;
+            dlss.made = Some(wanted);
+            Ok(size)
+        });
         self.dlss = Some(dlss);
-        size
+        made
     }
 
-    fn create_feature(
-        &self,
-        dlss: &mut Dlss,
-        mode: DlssMode,
-        output: [u32; 2],
-        reconstruct: bool,
-    ) -> Result<[u32; 2]> {
-        dlss.release_feature();
-        let size = dlss.render_size(mode, output, reconstruct)?;
+    pub fn ready_dlss_for_two_eyes(&mut self) -> Result<()> {
+        let missing = |dlss: &Dlss| dlss.features[1].is_null().then_some(dlss.made).flatten();
+        let Some(made) = self.dlss.as_ref().and_then(missing) else {
+            return Ok(());
+        };
+        self.wait_idle()?;
+        let Some(mut dlss) = self.dlss.take() else {
+            return Ok(());
+        };
+        dlss.release_features();
+        let light = Made {
+            model: LIGHT_MODEL,
+            ..made
+        };
+        let outcome = (0..EYES).try_for_each(|eye| self.create_feature(&mut dlss, &light, eye));
+        dlss.made = Some(light);
+        self.dlss = Some(dlss);
+        outcome
+    }
+
+    fn create_feature(&self, dlss: &mut Dlss, made: &Made, eye: usize) -> Result<()> {
+        let Made {
+            mode,
+            size,
+            output,
+            reconstruct,
+            model,
+        } = *made;
+        for name in MODEL_HINTS {
+            dlss.unsigned(name, model);
+        }
         for (name, value) in [
             (c"CreationNodeMask", 1),
             (c"VisibilityNodeMask", 1),
@@ -381,12 +439,11 @@ impl Gpu {
                         SUPER_SAMPLING
                     },
                     dlss.parameters,
-                    &mut dlss.feature,
+                    &mut dlss.features[eye],
                 )
             };
         })?;
-        check("create", status)?;
-        Ok(size)
+        check("create", status)
     }
 }
 
@@ -421,6 +478,10 @@ impl Commands<'_> {
         let Some(dlss) = &gpu.dlss else {
             return Err(Error::new("gpu.dlss", "not started"));
         };
+        let feature = dlss.features.get(inputs.eye).copied().unwrap_or(null_mut());
+        if feature.is_null() {
+            return Err(Error::new("gpu.dlss", "this eye has no history"));
+        }
         let mut images = sources.map(|id| ImageResource::new(gpu, id, false));
         let mut output = ImageResource::new(gpu, inputs.output, true);
         for (index, (name, image)) in NAMES.into_iter().zip(&mut images).enumerate() {
@@ -462,8 +523,7 @@ impl Commands<'_> {
         );
         let mut status = SUCCESS;
         self.timed("dlss", |_, raw| {
-            status =
-                unsafe { NVSDK_NGX_VULKAN_EvaluateFeature_C(raw, dlss.feature, dlss.parameters, null()) };
+            status = unsafe { NVSDK_NGX_VULKAN_EvaluateFeature_C(raw, feature, dlss.parameters, null()) };
         });
         self.convert(
             used,

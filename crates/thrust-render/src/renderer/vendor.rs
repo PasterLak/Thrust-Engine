@@ -64,6 +64,19 @@ impl Renderer {
         outcome
     }
 
+    #[cfg(all(feature = "dlss", windows))]
+    pub(super) fn ready_dlss_for_two_eyes(&self, gpu: &mut Gpu) -> Result<()> {
+        if self.uses_dlss() {
+            gpu.ready_dlss_for_two_eyes()?;
+        }
+        Ok(())
+    }
+
+    #[cfg(not(all(feature = "dlss", windows)))]
+    pub(super) fn ready_dlss_for_two_eyes(&self, _: &mut Gpu) -> Result<()> {
+        Ok(())
+    }
+
     #[cfg(not(all(feature = "dlss", windows)))]
     pub(super) fn start_dlss(&mut self, gpu: &mut Gpu) -> Result<()> {
         Self::find_dlss(gpu)

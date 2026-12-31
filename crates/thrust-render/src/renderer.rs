@@ -322,13 +322,20 @@ impl Renderer {
     }
 
     fn internal_size(&self) -> [u32; 2] {
-        self.dlss_size.unwrap_or_else(|| self.scaler.size(self.output))
+        let own = self.scaler.size(self.output);
+        match self.dlss_size {
+            Some(least) if self.headset => std::array::from_fn(|side| own[side].max(least[side])),
+            Some(size) => size,
+            None => own,
+        }
+    }
+
+    fn uses_dlss(&self) -> bool {
+        self.dlss_size.is_some() && self.settings.upscaler.vendor() == Some(UpscalerVendor::Dlss)
     }
 
     fn reconstructing(&self) -> bool {
-        self.settings.ray_reconstruction
-            && self.dlss_size.is_some()
-            && self.settings.upscaler.vendor() == Some(UpscalerVendor::Dlss)
+        self.settings.ray_reconstruction && self.uses_dlss()
     }
 
     pub fn render<'a>(
