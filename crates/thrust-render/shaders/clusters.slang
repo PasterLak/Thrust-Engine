@@ -11,6 +11,7 @@ static const uint CLUSTER_GEOMETRY = 0xffffff;
 static const uint CLUSTER_CUTOUT = 1u << 31;
 static const uint MESH_DRIPS = 1;
 static const uint MESH_UNBOUNDED = 2;
+static const uint MESH_BENDS = 4;
 static const uint DRAW_ROW = 256;
 static const uint2 PYRAMID_SIZE = uint2(512, 256);
 static const uint PYRAMID_LEVELS = 6;

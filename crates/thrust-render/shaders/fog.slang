@@ -100,7 +100,7 @@ void main(uint3 id: SV_DispatchThreadID) {
     float3 light = float3(0.0);
     if (density > 0.0002 && !INTERIOR) {
 #ifdef THRUST_NO_RAYS
-        float visible = sunMap(frame, position, key);
+        float visible = sunMap(frame, position, key, SUN_AIR_COARSER);
 #else
         float visible = traceVisibility(frame, position, key, 300.0);
 #endif

@@ -74,9 +74,12 @@ pub(super) enum Shader {
     ParticleStepPlain,
     ParticleGather,
     ParticleLamps,
+    SunMark,
+    SunPages,
+    SunCasters,
 }
 
-pub(super) const COMPUTE: [&str; 63] = [
+pub(super) const COMPUTE: [&str; 66] = [
     "sky_map",
     "gbuffer",
     "lighting",
@@ -140,8 +143,11 @@ pub(super) const COMPUTE: [&str; 63] = [
     "particle_step_plain",
     "particle_gather",
     "particle_lamps",
+    "sun_mark",
+    "sun_pages",
+    "sun_casters",
 ];
-pub(super) const DRAWING: [(&str, Stage); 18] = [
+pub(super) const DRAWING: [(&str, Stage); 20] = [
     ("cluster_mesh", Stage::Mesh),
     ("cluster_fragment", Stage::Fragment),
     ("quad_vertex", Stage::Vertex),
@@ -156,6 +162,8 @@ pub(super) const DRAWING: [(&str, Stage); 18] = [
     ("particle_fragment", Stage::Fragment),
     ("lamp_mesh", Stage::Mesh),
     ("lamp_fragment", Stage::Fragment),
+    ("sun_mesh", Stage::Mesh),
+    ("sun_clear", Stage::Mesh),
     ("line_vertex", Stage::Vertex),
     ("line_fragment", Stage::Fragment),
     ("sheet_vertex", Stage::Vertex),

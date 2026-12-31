@@ -15,6 +15,7 @@ const FLEXIBLE_REACH: f32 = 3.0;
 const DRAW_ROW: u32 = 256;
 const DRIPS: u32 = 1;
 const UNBOUNDED: u32 = 2;
+const BENDS: u32 = 4;
 const CUTOUT: u32 = 1 << 31;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -225,7 +226,7 @@ impl ClusterList {
                 UNBOUNDED
             } else {
                 0
-            },
+            } | if bends.is_some() { BENDS } else { 0 },
         });
     }
 
@@ -261,7 +262,7 @@ impl ClusterList {
             first_cluster,
             coarse_cluster,
             far_cluster,
-            traits: mesh.traits | UNBOUNDED,
+            traits: mesh.traits | UNBOUNDED | BENDS,
             ..mesh
         });
     }

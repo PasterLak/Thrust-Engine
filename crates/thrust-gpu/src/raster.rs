@@ -12,6 +12,7 @@ pub struct MeshPipeline<'a> {
     pub fragment: &'a [u32],
     pub color: Option<Format>,
     pub depth: Option<Format>,
+    pub covers: bool,
     pub constants: &'a [u32],
 }
 
@@ -48,6 +49,7 @@ struct Recipe<'a> {
     fragment: &'a [u32],
     color: Option<Format>,
     depth: Option<Format>,
+    covers: bool,
     blend: Blend,
     constants: &'a [u32],
 }
@@ -140,6 +142,7 @@ impl Gpu {
             fragment: desc.fragment,
             color: desc.color,
             depth: desc.depth,
+            covers: desc.covers,
             blend: Blend::Cover,
             constants: desc.constants,
         })
@@ -151,6 +154,7 @@ impl Gpu {
             fragment: desc.fragment,
             color: Some(desc.color),
             depth: None,
+            covers: false,
             blend: desc.blend,
             constants: desc.constants,
         })
@@ -194,7 +198,11 @@ impl Gpu {
         let depth = vk::PipelineDepthStencilStateCreateInfo::default()
             .depth_test_enable(desc.depth.is_some())
             .depth_write_enable(desc.depth.is_some())
-            .depth_compare_op(vk::CompareOp::GREATER);
+            .depth_compare_op(if desc.covers {
+                vk::CompareOp::ALWAYS
+            } else {
+                vk::CompareOp::GREATER
+            });
         let mixed = if desc.depth.is_some() {
             vk::PipelineColorBlendAttachmentState::default().color_write_mask(vk::ColorComponentFlags::R)
         } else {

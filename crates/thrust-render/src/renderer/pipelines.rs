@@ -14,7 +14,9 @@ const RUTS: usize = 6;
 const CASTERS: usize = 8;
 const PARTICLES: usize = 10;
 const LAMPS: usize = 12;
-const FLAT_CODES: usize = 14;
+const SUN: usize = 14;
+const SUN_CLEAR: usize = 15;
+const FLAT_CODES: usize = 16;
 const LAYERS: [Blend; 2] = [Blend::Over, Blend::Cover];
 const PRESSES: [Blend; 2] = [Blend::Screen, Blend::Scale];
 const OUTDOORS: [Shader; 6] = [
@@ -74,7 +76,9 @@ pub(super) struct Pipelines {
     quiet: Vec<(Shader, PipelineId)>,
     asleep: Vec<(usize, Vec<u32>)>,
     pub clusters: Option<[PipelineId; 2]>,
-    pub shadows: Option<[PipelineId; 2]>,
+    pub roofs: Option<[PipelineId; 2]>,
+    pub sun: Option<[PipelineId; 2]>,
+    pub sun_clear: Option<PipelineId>,
     pub lamps: Option<[PipelineId; 2]>,
     pub particles: PipelineId,
     flat: [FlatPipeline; 2],
@@ -116,6 +120,7 @@ fn drawing<'a>(codes: &'a [Vec<u32>], constants: &'a [u32]) -> MeshPipeline<'a> 
         fragment: &codes[1],
         color: Some(Format::R32Uint),
         depth: Some(Format::Depth32Float),
+        covers: false,
         constants,
     }
 }
@@ -126,6 +131,21 @@ fn casting<'a>(codes: &'a [Vec<u32>], constants: &'a [u32]) -> MeshPipeline<'a> 
         fragment: &codes[CASTERS + 1],
         color: None,
         ..drawing(codes, constants)
+    }
+}
+
+fn lighting<'a>(codes: &'a [Vec<u32>], constants: &'a [u32]) -> MeshPipeline<'a> {
+    MeshPipeline {
+        mesh: &codes[SUN],
+        ..casting(codes, constants)
+    }
+}
+
+fn emptying<'a>(codes: &'a [Vec<u32>], constants: &'a [u32]) -> MeshPipeline<'a> {
+    MeshPipeline {
+        mesh: &codes[SUN_CLEAR],
+        covers: true,
+        ..casting(codes, constants)
     }
 }
 
@@ -282,8 +302,13 @@ impl Pipelines {
             })
         };
         let clusters = pair(drawing, true)?;
-        let shadows = pair(casting, place != Place::Rooms)?;
+        let roofs = pair(casting, place != Place::Rooms)?;
+        let sun = pair(lighting, place != Place::Rooms)?;
         let lamps = pair(shining, place == Place::Rooms)?;
+        let sun_clear = match sun {
+            Some(_) => Some(gpu.create_mesh_pipeline(&emptying(&codes, &constants))?),
+            None => None,
+        };
         let particles = gpu.create_draw_pipeline(&floating(&codes, &constants[..2]))?;
         let mut cover =
             |first, color, blend| gpu.create_draw_pipeline(&covering(&codes, first, color, blend));
@@ -298,7 +323,9 @@ impl Pipelines {
             quiet,
             asleep,
             clusters,
-            shadows,
+            roofs,
+            sun,
+            sun_clear,
             lamps,
             particles,
             flat,
@@ -398,13 +425,17 @@ impl Pipelines {
         gpu.replace_draw_pipeline(self.particles, &floating(codes, &self.constants[..2]))?;
         let pairs = [
             (self.clusters, drawing as Recipe),
-            (self.shadows, casting),
+            (self.roofs, casting),
+            (self.sun, lighting),
             (self.lamps, shining),
         ];
         for (pair, recipe) in pairs {
             for (cutout, id) in pair.iter().flatten().enumerate() {
                 gpu.replace_mesh_pipeline(*id, &recipe(codes, &tested(self.constants, cutout as u32)))?;
             }
+        }
+        if let Some(id) = self.sun_clear {
+            gpu.replace_mesh_pipeline(id, &emptying(codes, &self.constants))?;
         }
         for (color, id) in SCREENS.into_iter().zip(self.quads) {
             gpu.replace_draw_pipeline(id, &covering(codes, QUADS, color, Blend::Over))?;

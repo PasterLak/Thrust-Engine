@@ -26,8 +26,10 @@ pub(super) enum Work {
         groups: [u32; 2],
     },
     ClearRaster,
-    ClearShadows,
-    Shadow(u32, u64),
+    ClearRoofs,
+    Roofs(u64),
+    ClearSun,
+    SunPages(u64),
     Draw {
         push: PushData,
     },
@@ -137,8 +139,12 @@ impl Renderer {
                 }
                 None => Ok(()),
             },
-            Work::ClearShadows => match self.maps() {
-                Some(shadows) => commands.write_buffer(shadows.work, shadows.head()),
+            Work::ClearRoofs => match self.roof_map() {
+                Some(roofs) => commands.write_buffer(roofs.work, roofs.head()),
+                None => Ok(()),
+            },
+            Work::ClearSun => match self.sun_pages() {
+                Some(sun) => commands.write_buffer(sun.work, sun.head()),
                 None => Ok(()),
             },
             Work::ClearRoomShadows => match self.room_shadows() {
@@ -149,7 +155,8 @@ impl Renderer {
                 None => Ok(()),
             },
             Work::RoomShadows(frame) => self.draw_room_shadows(commands, name, *frame),
-            Work::Shadow(view, frame) => self.draw_shadow(commands, name, *view, *frame),
+            Work::Roofs(frame) => self.draw_roofs(commands, name, *frame),
+            Work::SunPages(frame) => self.draw_sun_pages(commands, name, *frame),
             Work::Draw { push } => self.draw(commands, name, push, data),
             Work::Deform { push } => self.deform(commands, name, push),
             Work::Skin { push } => {

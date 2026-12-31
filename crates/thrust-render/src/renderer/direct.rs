@@ -1,20 +1,17 @@
 use super::Renderer;
 use super::passes::{Declaring, image, plain};
-use super::record::Work;
 use super::shaders::Shader;
 use crate::frame::{FrameData, PushData};
 use crate::loading::Scene;
+use crate::roofs::Roofs;
 use crate::settings::Lighting;
-use crate::shadows::{ROOFS, Shadows, VIEWS};
+use crate::sun_pages::SunPages;
 use crate::targets::FOG_SIZE;
 use thrust_core::Result;
-use thrust_core::bytemuck::bytes_of;
-use thrust_gpu::{Commands, Gpu, Groups, MeshDraw, Raster, Resource, Usage};
-use thrust_graph::Graph;
+use thrust_gpu::{Gpu, Resource, Usage};
 
 const DIRECT: u32 = 1 << 13;
 const SHADOW_RAYS: u32 = 1 << 14;
-const NAMES: [&str; VIEWS] = ["shadow_near", "shadow_middle", "shadow_far", "roofs"];
 
 impl Renderer {
     pub fn lights_directly(&self) -> bool {
@@ -32,14 +29,16 @@ impl Renderer {
         self.scene.as_ref().is_some_and(|scene| scene.rayless) || self.rooms.is_none() && !self.casts_rays()
     }
 
-    pub fn shadow_range(&mut self, range: [f32; 2]) {
-        self.shadow_range = range;
+    fn maps_sun(&self) -> bool {
+        self.rooms.is_none() && self.settings.maps_shadows() && self.lights_directly()
     }
 
-    pub(super) fn maps(&self) -> Option<&Shadows> {
-        self.shadows
-            .as_ref()
-            .filter(|_| self.rooms.is_none() && self.settings.maps_shadows() && self.lights_directly())
+    pub(super) fn sun_pages(&self) -> Option<&SunPages> {
+        self.sun.as_ref().filter(|_| self.maps_sun())
+    }
+
+    pub(super) fn roof_map(&self) -> Option<&Roofs> {
+        self.roofs.as_ref().filter(|_| self.maps_sun())
     }
 
     pub(super) fn apply_direct(&mut self, gpu: &mut Gpu, data: &mut FrameData) -> Result<()> {
@@ -64,79 +63,41 @@ impl Renderer {
         if !self.settings.maps_shadows() {
             return Ok(());
         }
-        if self.shadows.is_none() {
-            self.shadows = Some(Shadows::new(gpu)?);
+        if self.sun.is_none() {
+            self.sun = Some(SunPages::new(gpu)?);
+            self.roofs = Some(Roofs::new(gpu)?);
         }
-        if let Some(shadows) = &mut self.shadows {
-            shadows.aim(data, self.shadow_range);
-            data.shadows = gpu.address(shadows.work)?;
+        if let Some(sun) = &mut self.sun {
+            sun.aim(gpu, data)?;
+            data.sun = gpu.address(sun.work)?;
+        }
+        if let Some(roofs) = &mut self.roofs {
+            roofs.aim(data);
+            data.roofs = gpu.address(roofs.work)?;
         }
         Ok(())
     }
 
-    pub(super) fn declare_shadows(&self, graph: &mut Graph<Work>, data: &FrameData, frame: u64) {
-        let (Some(shadows), Some(scene), Some(clusters)) = (self.maps(), &self.scene, self.clusters()) else {
-            return;
-        };
-        if shadows.due().next().is_none() {
-            return;
-        }
-        let work = [Resource::Buffer(shadows.work)];
-        let seen = [
-            Resource::Buffer(scene.animated),
-            Resource::Buffer(clusters.work),
-            Resource::Vertices,
-        ];
-        graph
-            .pass("clear", Work::ClearShadows)
-            .writes(Usage::Transfer, &work);
-        let stages = [
-            Groups::Count([data.instance_count.div_ceil(64), 1]),
-            Groups::Indirect(shadows.work, 0),
-        ];
-        for (source, groups) in (0..).zip(stages) {
-            let casters = Work::Dispatch {
-                shader: Shader::Casters,
-                push: PushData {
-                    source,
-                    ..plain(frame)
-                },
-                groups,
-            };
-            graph
-                .pass("casters", casters)
-                .reads(Usage::Indirect, &work)
-                .reads(Usage::Compute, &seen)
-                .writes(Usage::Compute, &work);
-        }
-        for view in shadows.due() {
-            graph
-                .pass(NAMES[view], Work::Shadow(view as u32, frame))
-                .reads(Usage::Indirect, &work)
-                .reads(Usage::Shade, &work)
-                .reads(Usage::Shade, &seen)
-                .writes(Usage::Target, &[image(shadows.maps[view])]);
-        }
-    }
-
     pub(super) fn declare_roofs(&self, declaring: &mut Declaring<'_>, data: &FrameData, frame: u64) {
-        let maps = self.maps();
-        if !maps.map_or(data.reset != 0, |maps| maps.due().any(|view| view == ROOFS)) {
+        let roofs = self.roof_map();
+        if !roofs.map_or(data.reset != 0, |roofs| roofs.due) {
             return;
         }
         let (shelter, groups) = (image(self.targets.shelter), self.targets.shelter_groups(true));
         let pass = declaring
             .compute("shelter", Shader::ShelterPlain, plain(frame), groups)
             .writes(Usage::Compute, &[shelter]);
-        if let Some(maps) = maps {
-            pass.reads(Usage::Compute, &[image(maps.maps[ROOFS])]);
+        if let Some(roofs) = roofs {
+            pass.reads(Usage::Compute, &[image(roofs.map)]);
         }
     }
 
     pub(super) fn declare_direct(&self, declaring: &mut Declaring<'_>, data: &FrameData, frame: u64) {
         let (t, f) = (&self.targets, &self.targets.frame);
         let (now, before) = self.history();
-        let maps = self.maps().map(|shadows| shadows.maps.map(image));
+        let maps = self
+            .sun_pages()
+            .map(|sun| [image(sun.atlas), Resource::Buffer(sun.work)]);
         if self.settings.volumetric_light {
             let fog = if self.settings.traces_shadows() {
                 Shader::Fog
@@ -187,36 +148,5 @@ impl Renderer {
         if stores {
             shade.writes(Usage::Compute, &[t.normals[now], f.albedo, f.material].map(image));
         }
-    }
-
-    pub(super) fn draw_shadow(
-        &self,
-        commands: &mut Commands<'_>,
-        name: &'static str,
-        view: u32,
-        frame: u64,
-    ) -> Result<()> {
-        let (Some(shadows), Some(pipelines)) = (self.maps(), self.pipelines.shadows) else {
-            return Ok(());
-        };
-        let offsets = Shadows::draws(view as usize);
-        let draws: [_; 2] = std::array::from_fn(|list| MeshDraw {
-            pipeline: pipelines[list],
-            arguments_offset: offsets[list],
-        });
-        let push = PushData {
-            source: view,
-            ..plain(frame)
-        };
-        commands.raster(&Raster {
-            name,
-            color: None,
-            depth: shadows.maps[view as usize],
-            size: Shadows::size(view as usize),
-            clear: true,
-            push: bytes_of(&push),
-            arguments: shadows.work,
-            draws: &draws,
-        })
     }
 }

@@ -27,6 +27,7 @@ mod screen_effects;
 mod shaders;
 mod smoking;
 mod still;
+mod sun;
 mod surface;
 mod upscaling;
 mod vendor;
@@ -43,14 +44,15 @@ use crate::place::Place;
 use crate::quads::Quads;
 use crate::resolution::ResolutionScaler;
 use crate::ripples::Ripples;
+use crate::roofs::Roofs;
 use crate::ruts::Ruts;
 use crate::scene::{MaterialFlags, View};
 use crate::settings::Settings;
-use crate::shadows::Shadows;
 use crate::sheet::Sheet;
 use crate::shroud::Shroud;
 use crate::sprites::Sprites;
 use crate::sun::Environment;
+use crate::sun_pages::SunPages;
 use crate::targets::Targets;
 use crate::volumes::{VolumeEmitter, Volumes};
 use crate::{OwnAir, Studio};
@@ -74,7 +76,6 @@ use thrust_graph::Graph;
 
 const LIGHT_LIMIT: usize = 64;
 use crate::turns::COPIES as FRAME_COPIES;
-const SHADOW_RANGE: [f32; 2] = [0.0, 300.0];
 
 pub(crate) use eyes::Camera;
 pub use hosting::Traced;
@@ -141,8 +142,8 @@ pub struct Renderer {
     sprites: Option<Sprites>,
     ruts: Option<Ruts>,
     quads: Option<Quads>,
-    shadows: Option<Shadows>,
-    shadow_range: [f32; 2],
+    roofs: Option<Roofs>,
+    sun: Option<SunPages>,
     second: Option<SecondEye>,
     panes: Vec<SecondEye>,
     composed: bool,
@@ -257,8 +258,8 @@ impl Renderer {
             sprites: None,
             ruts: None,
             quads: None,
-            shadows: None,
-            shadow_range: SHADOW_RANGE,
+            roofs: None,
+            sun: None,
             second: None,
             panes: Vec::new(),
             composed: false,

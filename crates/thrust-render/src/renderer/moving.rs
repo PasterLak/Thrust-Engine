@@ -37,8 +37,8 @@ impl Renderer {
         if let Some(rooms) = &mut self.rooms {
             rooms.shadows.shift(way);
         }
-        if let Some(shadows) = &mut self.shadows {
-            shadows.shift(way);
+        if let Some(roofs) = &mut self.roofs {
+            roofs.shift(way);
         }
         for origin in [
             self.ruts.as_mut().map(|ruts| &mut ruts.record.origin),

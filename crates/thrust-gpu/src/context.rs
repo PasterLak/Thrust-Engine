@@ -442,6 +442,7 @@ fn with_device_info<T>(
         .shader_storage_image_write_without_format(true)
         .shader_int64(true)
         .depth_clamp(true)
+        .shader_clip_distance(true)
         .shader_int16(true)
         .shader_sampled_image_array_dynamic_indexing(true)
         .sampler_anisotropy(true)

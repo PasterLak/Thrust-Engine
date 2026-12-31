@@ -41,7 +41,7 @@ PARTNERS = {
     "WorldSprite": "Sprite",
 }
 RUST = {
-    "u32": "u", "i32": "u", "f32": "f", "u64": "uu", "Vec2": "ff", "Vec3": "fff", "Vec4": "ffff",
+    "u32": "u", "i32": "u", "f32": "f", "u64": "uu", "Vec2": "ff", "IVec2": "uu", "Vec3": "fff", "Vec4": "ffff",
     "Quat": "ffff", "Mat4": "f" * 16, "[u8; 4]": "u", "[u16; 2]": "u", "[u16; 4]": "uu",
     "[i16; 4]": "uu",
 }

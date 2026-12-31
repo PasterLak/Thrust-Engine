@@ -164,7 +164,7 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.130 | 082 | `thrust-physics`: layers of bodies and zones that notice who enters | Tests of pairs of layers, a run with zones has the same bits as one without
 - [x] X.131 | 083 | `thrust-world`: entities shown by any renderer without the editor | `tumble` gives the same scene in OpenGL and Vulkan, a world at rest calls the renderer never
 - [x] X.132 | 019 | Lamps drawn from the lamp tree where more than 32 reach a point | 3000 overlapping lamps cost about as much as 300, brightness within 7 % of the path tracer
-- [ ] X.133 | 033 | Virtual shadow maps for direct light: cached pages in fixed memory | A still scene draws no page, sharper near the eye than the cascades, measured against them
+- [~] X.133 | 033 | Virtual shadow maps for direct light: cached pages in fixed memory | A still scene draws no page, sharper near the eye than the cascades, measured against them
 - [ ] X.134 | 033, 056 | Bounced light without rays from probes or the screen | A red wall colours the floor beside it, measured on the village street
 - [ ] X.135 | 004 | Opacity micromaps for leaves and nets where the card has them | Same picture, fewer tested hits, measured
 - [ ] X.136 | 053 | Impostors for far trees and houses | The change cannot be seen in a flight, memory has a limit, measured

@@ -6,7 +6,7 @@ use crate::lamps::Lamps;
 use crate::loading::{InstanceRecord, Scene};
 use crate::particles::Particles;
 use crate::ripples::Ripples;
-use crate::shadows::Shadows;
+use crate::roofs::Roofs;
 use crate::tracks::Tracks;
 use crate::tree::Bounds;
 use crate::volumes::Volumes;
@@ -167,14 +167,9 @@ impl Ripples {
     }
 }
 
-impl Shadows {
+impl Roofs {
     pub fn shift(&mut self, way: Vec3) {
-        for view in &mut self.head.views {
-            move_inverse(&mut view.rows, way);
-        }
-        for center in &mut self.centers {
-            *center -= way;
-        }
+        move_inverse(&mut self.head.rows, way);
     }
 }
 

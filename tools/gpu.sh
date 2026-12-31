@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/lib/common.sh"
+if [[ "${1:-}" != list ]]; then
+  layouts="$(python tools/lib/layouts.py crates/thrust-render/src crates/thrust-render/shaders)" || die "Rust and Slang disagree, this can hang the driver: $layouts"
+fi
 cd "$OLDPWD"
 queue="$HOME/.claude/tools/gpu.sh"
 [[ -f "$queue" ]] && exec bash "$queue" "$@"

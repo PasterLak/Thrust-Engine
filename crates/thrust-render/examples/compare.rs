@@ -83,11 +83,16 @@ fn scene(count: usize, moving: bool) -> SceneDesc {
     }
 }
 
-fn view(time: f32, [now, delta]: [f32; 2], reset: bool) -> View {
+fn view(time: f32, [now, delta]: [f32; 2], reset: bool, low: bool) -> View {
     let yaw = (-90.0 + (time * 0.2).sin() * 20.0).to_radians();
-    let pitch = -32f32.to_radians();
+    let pitch = if low { -14f32 } else { -32f32 }.to_radians();
+    let lifted = if low { 0.06 } else { 1.0 };
     View {
-        eye: vec3((time * 0.3).sin() * 40.0, 60.0, 80.0 + (time * 0.3).cos() * 40.0),
+        eye: vec3(
+            (time * 0.3).sin() * 40.0,
+            60.0 * lifted,
+            80.0 + (time * 0.3).cos() * 40.0,
+        ),
         forward: Vec3::new(pitch.cos() * yaw.cos(), pitch.sin(), pitch.cos() * yaw.sin()),
         vertical_fov: 50f32.to_radians(),
         time: now,
@@ -136,6 +141,7 @@ fn main() -> Result<()> {
         .unwrap_or(2000);
     let moving = arguments.iter().any(|argument| argument == "moving");
     let traced = arguments.iter().any(|argument| argument == "traced");
+    let low = arguments.iter().any(|argument| argument == "low");
     let validation = arguments.iter().any(|argument| argument == "--validation");
     let switching = arguments.iter().any(|argument| argument == "switch");
     let picture = arguments.iter().find(|argument| argument.ends_with(".png"));
@@ -169,7 +175,6 @@ fn main() -> Result<()> {
         },
     )?;
     renderer.load_scene(&mut gpu, &scene(count, moving), &store)?;
-    renderer.shadow_range([1.0, 420.0]);
     let pipelines = gpu.pipeline_progress();
     println!(
         "ready after {:.2} s, {} of {} pipelines compiled",
@@ -219,7 +224,7 @@ fn main() -> Result<()> {
         let screen = renderer.screen();
         let mut commands = renderer.render(
             &mut gpu,
-            &view(time, [born.elapsed().as_secs_f32(), delta], frame == 0),
+            &view(time, [born.elapsed().as_secs_f32(), delta], frame == 0, low),
             &environment,
         )?;
         if let Some(path) = picture.filter(|_| frame == 60) {
@@ -254,7 +259,7 @@ fn main() -> Result<()> {
     let total: f32 = passes.iter().map(|(_, total)| total * share).sum();
     let detail: Vec<_> = passes
         .iter()
-        .take(9)
+        .take(16)
         .map(|(name, total)| format!("{name} {:.2}", total * share))
         .collect();
     println!(

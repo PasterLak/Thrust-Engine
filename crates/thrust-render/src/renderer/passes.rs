@@ -67,9 +67,10 @@ impl Renderer {
         graph.begin();
         self.declare_ruts(&mut graph, frame);
         self.declare_scene(&mut graph, data, frame);
-        self.declare_shadows(&mut graph, data, frame);
+        self.declare_roof_map(&mut graph, data, frame);
         self.declare_room_shadows(&mut graph, data, frame);
         self.declare_raster(&mut graph, frame);
+        self.declare_sun_pages(&mut graph, data, frame);
         let targets = &self.targets;
         let waves = targets.sea.map_or([targets.shelter; 3], |sea| sea.waves);
         let ripples = self
@@ -234,7 +235,7 @@ impl Renderer {
         if t.sea.is_some() {
             self.declare_ripples(declaring, push);
         }
-        if !self.casts_rays() || self.maps().is_some() {
+        if !self.casts_rays() || self.roof_map().is_some() {
             self.declare_roofs(declaring, data, frame);
         } else {
             declaring

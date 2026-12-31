@@ -17,8 +17,8 @@ static const uint USE_GLASS = 2048;
 static const uint USE_LEAN = 4096;
 static const uint USE_DIRECT = 8192;
 static const uint USE_SHADOW_RAYS = 16384;
-static const uint SHADOW_VIEWS = 4;
-static const uint ROOF_VIEW = 3;
+static const uint SUN_LEVELS = 8;
+static const uint SUN_SIDE = 64;
 static const uint USE_HELD = 32768;
 static const float FAR = 1.0e8;
 
@@ -366,25 +366,68 @@ struct RasterHead {
     uint* closeness;
 };
 
-struct ShadowView {
+struct RoofHead {
+    uint groups[4];
+    uint draws[6];
+    uint drawn[2];
     float4 rows[3];
     float texel;
     float scale;
     uint map;
-    uint due;
-};
-
-struct ShadowHead {
-    uint groups[4];
-    uint draws[24];
-    uint drawn[8];
-    ShadowView views[SHADOW_VIEWS];
+    uint candidateCount;
     ClusterRef* items;
     ClusterRef* candidates;
     uint limit;
+    uint candidateLimit;
+};
+
+struct SunPage {
+    uint owner;
+    uint used;
+    uint stale;
+};
+
+struct SunPose {
+    float3 center;
+    uint packed;
+    uint axes[5];
+};
+
+struct SunHead {
+    uint groups[4];
+    uint draws[9];
+    uint drawn[2];
+    uint dirty;
+    float4 axes[3];
+    float2 offsets[SUN_LEVELS];
+    int2 first[SUN_LEVELS];
+    float pixel;
+    uint atlas;
+    uint turn;
+    uint due;
+    uint reset;
+    uint levels;
+    uint wanted;
+    uint asked;
+    uint spare;
+    uint resting;
     uint candidateCount;
     uint candidateLimit;
+    uint limit;
     uint padding;
+    uint* entries;
+    uint* seen;
+    SunPage* pages;
+    uint* asks;
+    uint* spares;
+    uint* rested;
+    uint* drawing;
+    float* coarser;
+    uint* waiting;
+    ClusterRef* candidates;
+    ClusterRef* items;
+    SunPose* poses;
+    uint2 rows[SUN_LEVELS * SUN_SIDE];
 };
 
 struct VolumeRecord {
@@ -697,7 +740,6 @@ struct Frame {
     uint* roomLight;
     float4* bake;
     PageBook* pages;
-    uint2 frameSpare;
     uint depth;
     uint previousDepth;
     uint normals;
@@ -772,7 +814,8 @@ struct Frame {
     Shroud* shroud;
     Ruts* ruts;
     Sprites* sprites;
-    ShadowHead* shadows;
+    RoofHead* roofs;
+    SunHead* sun;
     float fill;
     uint skyTurn;
     uint skyRow;
