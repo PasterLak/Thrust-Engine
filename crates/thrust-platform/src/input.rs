@@ -268,7 +268,7 @@ impl Input {
     pub(crate) fn mute_gamepad(&mut self, slot: usize, state: Option<GamepadState>) {
         if let Some(place) = self.gamepads.get_mut(slot) {
             *place = state.map(|state| {
-                let mut gamepad = Gamepad::default();
+                let mut gamepad = place.unwrap_or_default();
                 gamepad.mute(state);
                 gamepad
             });

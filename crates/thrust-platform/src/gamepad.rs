@@ -30,6 +30,8 @@ pub const GAMEPADS: usize = 4;
 
 const STICK_REST: f32 = 0.2;
 const STICK_FULL: f32 = 0.95;
+const STUCK: f32 = 0.5;
+const STUCK_REST: f32 = 0.08;
 const TRIGGER_REST: f32 = 0.06;
 const TRIGGER_PRESS: f32 = 0.35;
 const TILT: f32 = 0.6;
@@ -159,6 +161,7 @@ pub struct Gamepad {
     state: GamepadState,
     pressed: u32,
     ignored: u32,
+    found: Option<[[f32; 2]; 2]>,
 }
 
 impl Gamepad {
@@ -182,8 +185,19 @@ impl Gamepad {
         self.state.triggers
     }
 
+    fn calm(&mut self, mut state: GamepadState) -> GamepadState {
+        let found = *self.found.get_or_insert([state.left, state.right]);
+        for (stick, first) in [&mut state.left, &mut state.right].into_iter().zip(found) {
+            let near = (stick[0] - first[0]).hypot(stick[1] - first[1]) < STUCK_REST;
+            if near && first[0].hypot(first[1]) < STUCK {
+                *stick = [0.0; 2];
+            }
+        }
+        state.settled()
+    }
+
     pub(crate) fn update(&mut self, state: GamepadState) {
-        let mut state = state.settled();
+        let mut state = self.calm(state);
         self.tilt(&mut state);
         self.ignored &= state.buttons;
         state.buttons &= !self.ignored;
@@ -205,10 +219,11 @@ impl Gamepad {
     }
 
     pub(crate) fn mute(&mut self, state: GamepadState) {
-        let mut state = state.settled();
+        let mut state = self.calm(state);
         self.tilt(&mut state);
         *self = Self {
             ignored: state.buttons,
+            found: self.found,
             ..Self::default()
         };
     }
@@ -290,6 +305,24 @@ mod tests {
             });
             assert_eq!(pad.held(Button::TiltUp), down, "{reach}");
         }
+    }
+
+    #[test]
+    fn a_stick_stuck_beside_its_middle_rests_there() {
+        let mut pad = Gamepad::default();
+        let at = |y| GamepadState {
+            left: [-0.02, y],
+            ..GamepadState::default()
+        };
+        pad.update(at(-0.32));
+        assert!(pad.left() == [0.0; 2] && !pad.active());
+        pad.update(at(-1.0));
+        assert!(pad.left()[1] < -0.9);
+        pad.update(at(0.4));
+        assert!(pad.left()[1] > 0.1);
+        pad.mute(at(-1.0));
+        pad.update(at(-0.35));
+        assert_eq!(pad.left(), [0.0; 2]);
     }
 
     #[test]

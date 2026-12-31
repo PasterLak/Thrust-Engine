@@ -69,7 +69,7 @@ On Windows a window is black from the moment it appears until the first frame, a
 `Input` holds up to four gamepads in fixed slots. `gamepad(slot)` is one of them, `any_gamepad()` joins all for games with one player, `uses_gamepad()` tells which device was used last, so that a game can show fitting hints. A gamepad that was just connected counts as used.
 
 - Buttons are named by place (`South` is A on Xbox and the cross on PlayStation). Up is positive on sticks, triggers go from 0 to 1 and also count as buttons.
-- Sticks have a round rest zone of 20 % and are rescaled behind it, so games need no filter of their own.
+- Sticks have a round rest zone of 20 % and are rescaled behind it, so games need no filter of their own. Where a stick stands when its gamepad is first seen counts as rest too, 8 % around it, if that is less than half way out: a worn or stuck stick does not walk by itself.
 - State is read once per frame before `Host::frame`. A window without focus sees gamepads at rest, and a button held when the focus returns counts only after it was released.
 - Linux reads `/dev/input/event*` without `libudev`. Only devices whose capabilities in `/sys/class/input` contain the gamepad button block are opened, because closing an input device is slow. The folder time is checked once a second for new devices, and a device that cannot be opened yet is tried ten times. Pads that report themselves as plain joysticks are not supported.
 - macOS reads the GameController framework: Xbox, PlayStation, Switch and MFi pads that the system supports. The list of pads is read every 250 ms. Vibration is missing there. Tested with a simulated controller, not with a real one.
