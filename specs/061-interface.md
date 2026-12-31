@@ -1,12 +1,12 @@
 # 061 Interface
 
 ## Goal
-Menus, settings and questions for games, written once and drawn by every renderer, used with mouse, finger, keyboard and gamepad alike. `thrust-ui` knows no renderer and no window, so a menu can be tested without either.
+Menus, settings, inventories and tools for games and programs, written once and drawn by every renderer, used with mouse, finger, keyboard and gamepad alike. `thrust-ui` knows no renderer and no window, so an interface can be tested without either.
 
 ## Interface
 ```rust
-input.read(&window_input, delta);
-memory.frame(pen, &Look::for_size(size), &input, size, |ui| {
+input.read(&window_input, size, delta);
+memory.frame(pen, &Look::for_screen(&Screen::of(window, input.finger)), &input, size, |ui| {
     ui.panel("menu", Place::Middle, 640.0, |ui| {
         ui.title("Pause");
         ui.slider("Volume", &mut volume, &Slide::default());
@@ -14,36 +14,63 @@ memory.frame(pen, &Look::for_size(size), &input, size, |ui| {
     });
 });
 ```
-- The game calls the widgets each frame with its own values. A widget changes the value and returns whether that happened. `Memory` keeps only what lies between frames: focus, scrolling, glow.
-- `Pen` is what a renderer gives: width of a text, a tile, a text, an area to stay inside. `Sheet` (Vulkan) and `Painter` (OpenGL, Metal) are pens. A pen for a board or a test takes four functions.
-- `UiInput` can be filled by hand. The feature `window` adds `read` for the `Input` of `thrust-platform`. A game returns `MENU_BUTTONS` from `Host::buttons` while a menu is open.
+- The program calls the widgets each frame with its own values. A widget changes the value and returns whether that happened. `Memory` keeps only what lies between frames: focus, scrolling, glow, the undo steps of a field.
+- `Pen` is what a renderer gives: width of a text, a tile, a text, a picture, an area to stay inside. `Sheet` (Vulkan), `Painter` (OpenGL, Metal) and `BoardPen` (boards in the world and in a headset) are pens.
+- `UiInput` can be filled by hand. The feature `window` adds `read` for the `Input` of `thrust-platform`, whose cursor goes from 0 to 1. A game returns `MENU_BUTTONS` from `Host::buttons` while a menu is open.
 - `takes_pointer` and `takes_text` tell the game to leave the mouse or the keys to the menu. `is_settled` is true when the next frame would look the same, so that a tool can stop drawing.
 
 | Widget | Use |
 |---|---|
-| `title`, `label`, `text`, `line`, `gap`, `progress` | show |
-| `button`, `entry`, `toggle`, `tabs` | press |
-| `slider`, `choice` | press, drag, or left and right |
-| `field` | text with a caret, up to a number of letters. Shift or the mouse choose a part, Control goes by words, A, C, X and V work as usual. `Memory::copied` gives what was copied, for `set_clipboard` of `thrust-platform` |
-| `panel`, `row`, `scroll`, `enabled`, `shade`, `tip` | arrange |
-| `space`, `pen` | room for something of the game's own |
+| `title`, `label`, `text`, `paragraph`, `line`, `gap`, `progress`, `picture`, `bars` | show |
+| `button`, `button_in` (a `Tone`), `picture_button`, `entry`, `toggle`, `tabs`, `fold` | press |
+| `slider`, `choice`, `pick` (list that opens), `number`, `color` | choose a value |
+| `slot`, `drag`, `dropped` | cells of an inventory, things dragged between any widgets |
+| `menu_button`, `menu` | list of orders, the second for the other mouse button or a long press |
+| `field`, `area` | text of one or many lines with a caret, a chosen part, copying and undo. Returns whether the text changed. `accepted` is Enter, `finished` is the end of writing, Escape brings the old text back |
+| `panel`, `panel_with`, `hud`, `window` | stand on the screen. A `hud` never takes the pointer, a `window` is moved by its title |
+| `row`, `columns`, `grid`, `tiles`, `aligned`, `split`, `styled`, `enabled`, `shade`, `tip` | arrange |
+| `scroll`, `list` (builds only the rows that are seen), `journal` (stays at its end) | long contents |
+| `touch`, `tile`, `write`, `draw`, `nine`, `space`, `pen` | a widget of the program's own |
+
+## Tree
+`Tree` is the same interface as data, like a scene: nodes with a name, a parent and children, found by a path (`menu/row/play`), added, copied, moved and removed while it runs.
+```rust
+let menu = tree.add(tree.root(), Node::panel("menu", Place::Middle, 640.0));
+let play = tree.add(menu, Node::button("play", "Play").hint("Go on"));
+tree.show(ui);
+if tree.pressed(play) { start(); }
+```
+- It draws through the widgets above and may stand inside a panel of the simple form, and `Kind::Own` hands a place back to it, so both forms mix in one frame.
+- There are no callbacks. `pressed`, `changed`, `accepted` and `events` tell what happened in the last `show`.
+- A `NodeId` of a removed node finds nothing, also when its place is used again.
+- A row shows up to 16 nodes. `Pages` shows one child, a node with `shown = false` takes no room.
 
 ## Rules
-- Lengths are for a height of 1080 and are multiplied by `Look::scale`. Colours and sizes are in `Look`.
-- A widget is known by its name inside its panel. Two of the same name are told apart by their order.
-- A press counts when the button is let go over the widget it began on. What was pressed elsewhere does nothing.
-- Up and down go to the nearest widget and round at the ends. Left and right change a slider or a choice and move between columns otherwise. A list follows the focus. The first key only shows the focus, so that nobody presses by mistake.
-- After `shade`, everything under it rests until it is no longer called.
-- A panel takes the height of what it holds. It is measured in its first frame and shown from the second.
-- A text that is too long ends with an ellipsis. A `text` and a hint break into lines by the rules of `specs/052-scripts.md`, a hint at a width of 480. Titles, labels and texts in Arabic or Hebrew start on the right.
+- Lengths are for a height of 1080 and are multiplied by `Look::scale`. `Look::for_screen` also looks at the density of the screen, makes rows at least 40 points high for fingers, keeps away from notches and holds the interface together on very wide screens.
+- Colours are a `Paint` (dark, `light`, `contrast` or own), sizes are in `Look`, and a `Skin` puts pictures of nine parts behind panels and widgets. `styled` changes them for a part of a panel.
+- A widget is known by its name inside its panel. Two of the same name are told apart by their order. `key` gives a name to the next widget whose text changes, `within` to a group.
+- A press counts when the button is let go over the widget it began on. Only what lies on top feels the pointer and the wheel.
+- A finger that moves along a list scrolls it, and the list rolls on when it is let go. A finger that moves along a slider moves the slider. Resting on a widget is the other mouse button.
+- Up and down go to the nearest widget and round at the ends. Left and right change a value or move between columns otherwise. Tab goes in order. A list follows the focus. The first key only shows the focus, so that nobody presses by mistake.
+- After `shade`, everything under it rests until it is no longer called, then the focus returns to where it was. `back` is given to the top only, and once.
+- A panel takes the height of what it holds. It is measured in its first frame and shown from the second. One that is higher than the screen scrolls.
+- A hint belongs to what stands before it, and is also shown for resting widgets and for the focus of keys.
+- A text that is too long ends with an ellipsis. A `text` and a hint break into lines by the rules of `specs/052-scripts.md`. Titles, labels and texts in Arabic or Hebrew start on the right.
+
+## Pictures
+A `PictureId` belongs to its pen. On Vulkan it is `picture_id(image)` of a loaded picture. `Painter::add_picture` puts one into a store of 2048 by 2048 pixels (16 MiB), made when the first picture comes, with up to three smaller versions for sharp drawing below its size. A full store is an error. `BoardPen` takes a list.
+
+## Checking a layout
+`prove(SCREENS, |ui| ...)` runs an interface on 28 screens, from phones to very wide ones, without a renderer, and returns what is cut, outside, overlapping, too small for a finger or too small to read. `Memory::watch` keeps a list of the widgets with their places, for tests and agents: `find("Play")`.
 
 ## Limits
 - Joined scripts are drawn right, but widgets are not mirrored for them, and the caret of a field counts from the left.
-- No undo in a field, no input windows of Asian languages.
+- No input windows of Asian languages, no scrolling sideways, one font per pen, windows do not come to the front when pressed, and a `Tree` has no file format.
 - The clipboard of the system works on Windows. Browsers take what a game copies, but give nothing back. Elsewhere it lasts only inside the game.
-- On OpenGL and Metal the largest radius is 64 pixels.
-- Hints and `format!` in the game allocate, widgets at rest do not.
+- On OpenGL and Metal the largest radius is 64 pixels and pictures have no round corners.
+- `format!` in the program allocates, widgets at rest do not.
 
 ## Acceptance
-- `cargo test -p thrust-ui` uses every widget with a pointer and with keys, headless.
-- `cargo run --release -p thrust-gl --example interface` opens a settings menu. `-- --try` draws its four pages with both renderers: 0.1 to 0.3 of 255 apart, 16 to 26 µs of CPU time a frame, no allocation, no validation message.
+- `cargo test -p thrust-ui --features window` uses the widgets with a pointer, a finger and keys, headless, and counts allocations.
+- `cargo run --release -p thrust-ui --example costs`, on the machine of `specs/009-quality.md`: 100 buttons 5 µs a frame, 1000 buttons 55 µs, 1000 nodes in the grid of a tree 80 µs, a list of 100 000 rows 1 µs.
+- `cargo run --release -p thrust-gl --example interface` opens a settings menu. `-- --try` draws its seven pages with both renderers: 0.1 to 0.3 of 255 apart, 8 to 16 µs of CPU time a frame, no allocation, no validation message.

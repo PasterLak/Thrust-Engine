@@ -19,7 +19,7 @@ use thrust_platform::{GlContext, GlFlavor};
 use thrust_raster::backend::{BufferKind, BufferUse};
 
 const BLOCKS: [&str; 5] = ["Frame", "Surface", "Lamps", "Kinds", "Globes"];
-const SAMPLERS: [&str; 18] = [
+const SAMPLERS: [&str; 19] = [
     "albedoMap",
     "armMap",
     "normalMap",
@@ -38,6 +38,7 @@ const SAMPLERS: [&str; 18] = [
     "plainShadowMap",
     "depthMap",
     "occlusionMap",
+    "artMap",
 ];
 const WEB: bool = cfg!(target_family = "wasm");
 const TIMERS: usize = if WEB { 8 } else { 4 };
@@ -75,6 +76,7 @@ pub(crate) enum Unit {
     PlainShadow,
     Depth,
     Occlusion,
+    Art,
 }
 
 pub struct Buffer {

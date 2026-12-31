@@ -53,6 +53,7 @@ pub struct Pitch {
     actions: Actions,
     memory: Memory,
     pointer: UiInput,
+    size: [f32; 2],
     bell: Bell,
     sound: Option<Output>,
     saves: Option<Saves>,
@@ -70,6 +71,7 @@ impl Pitch {
             actions: Actions::new(&ACTIONS),
             memory: Memory::default(),
             pointer: UiInput::default(),
+            size: [1280.0, 720.0],
             bell: Bell::default(),
             sound: None,
             saves: None,
@@ -176,7 +178,7 @@ impl Show<Match> for Pitch {
 
     fn listen(&mut self, input: &Input, delta: f32, orders: &mut Orders) {
         self.actions.update(input, delta);
-        self.pointer.read(input, delta);
+        self.pointer.read(input, self.size, delta);
         if input.pressed(Key::Escape) {
             self.open = !self.open;
         }
@@ -201,6 +203,7 @@ impl Show<Match> for Pitch {
             return Ok(Flow::Exit);
         };
         let pixels = moment.window.size();
+        self.size = pixels.map(|side| side as f32);
         let size = pixels.map(|side| side as f32);
         let view = View {
             middle: vec2(size[0], size[1]) * 0.5,

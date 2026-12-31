@@ -18,6 +18,7 @@ pub struct GlCanvas {
     buffers: Vec<Buffer>,
     next: usize,
     letters: Texture,
+    pictures: Option<Texture>,
     texel: f32,
 }
 
@@ -33,6 +34,9 @@ impl GlCanvas {
         let [width, height] = size.map(|side| 1.0 / side.max(1) as f32);
         device.set_texel(&self.program, [width, height, self.texel]);
         device.bind_texture(Unit::Source, &self.letters);
+        if let Some(pictures) = &self.pictures {
+            device.bind_texture(Unit::Art, pictures);
+        }
         for (slot, format, offset) in [
             (0, Format::Float, 0),
             (1, Format::Unit16, 16),
@@ -72,6 +76,7 @@ impl Canvas for GlCanvas {
         let layout = TextureLayout::plain(Pixels::Coverage, size, Filter::Exact, Some(&blank));
         Ok(Self {
             letters: device.texture(layout)?,
+            pictures: None,
             texel: 1.0 / letters as f32,
             device,
             program,
@@ -83,6 +88,22 @@ impl Canvas for GlCanvas {
 
     fn write_letters(&self, place: [usize; 4], pixels: &[u8]) -> Result<()> {
         self.device.write_texture(&self.letters, 0, place, pixels)
+    }
+
+    fn open_pictures(&mut self, side: usize) -> Result<()> {
+        self.device.make_current()?;
+        let blank = vec![0; side * side * 4];
+        let layout = TextureLayout::plain(Pixels::Rgba8, [side as u32; 2], Filter::Smooth, Some(&blank));
+        self.pictures = Some(self.device.texture(layout)?);
+        Ok(())
+    }
+
+    fn write_picture(&self, place: [usize; 4], pixels: &[u8]) -> Result<()> {
+        self.device.make_current()?;
+        match &self.pictures {
+            Some(texture) => self.device.write_texture(texture, 0, place, pixels),
+            None => Ok(()),
+        }
     }
 
     fn present(&mut self, size: [u32; 2], quads: &[Quad]) -> Result<()> {
@@ -228,6 +249,39 @@ mod tests {
                 [first.abs_diff(20), last.abs_diff(119)][side] < 4,
                 "{first} {last}"
             );
+        }
+        assert_eq!((painter.lost(), painter.problems()), (0, 0));
+    }
+
+    #[test]
+    fn pictures_keep_their_colors_at_any_size() {
+        use thrust_ui::{Pen, Picture};
+        let Some(mut painter) = painter(16) else { return };
+        let mut rgba = [255, 0, 0, 255].repeat(32 * 32);
+        for row in rgba.as_chunks_mut::<{ 32 * 4 }>().0 {
+            row[16 * 4..].copy_from_slice(&[0, 0, 255, 0].repeat(16));
+        }
+        let id = painter.add_picture([32, 32], &rgba).expect("picture");
+        for (side, crisp) in [(32.0, false), (8.0, false), (100.0, false), (100.0, true)] {
+            painter.begin();
+            painter.rect([0.0, 0.0, 128.0, 128.0], [0, 200, 0, 255]);
+            let picture = Picture {
+                crisp,
+                ..Picture::new(id, [4.0, 4.0, side, side])
+            };
+            Pen::clip(&mut painter, Some([4.0, 4.0, side, side * 0.5]));
+            Pen::picture(&mut painter, &picture);
+            let pixels = painter.picture([128, 128]).expect("picture");
+            let at = |x: f32, y: f32| {
+                let start = ((4.0 + side * y) as usize * 128 + (4.0 + side * x) as usize) * 4;
+                [pixels[start], pixels[start + 1], pixels[start + 2]]
+            };
+            assert_eq!(
+                [at(0.2, 0.2), at(0.8, 0.2), at(0.2, 0.8)],
+                [[255, 0, 0], [0, 200, 0], [0, 200, 0]]
+            );
+            let edge = at(0.49, 0.2);
+            assert!(edge[2] == 0, "{edge:?}");
         }
         assert_eq!((painter.lost(), painter.problems()), (0, 0));
     }

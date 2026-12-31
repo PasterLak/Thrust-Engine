@@ -1,6 +1,6 @@
 use crate::painter::{Canvas, Painter, Quad, wide};
 use thrust_core::Result;
-use thrust_ui::{Color, Pen, Rect, Tile};
+use thrust_ui::{Color, Pen, Picture, Rect, Tile};
 
 const MOST_RADIUS: f32 = 64.0;
 
@@ -101,5 +101,16 @@ impl<C: Canvas> Pen for Painter<C> {
 
     fn clip(&mut self, area: Option<Rect>) {
         Painter::clip(self, area);
+    }
+
+    fn picture(&mut self, picture: &Picture) {
+        match self.pictures.source(picture) {
+            Some(source) => self.push(Quad {
+                place: picture.place,
+                source,
+                color: wide(picture.tint),
+            }),
+            None => self.lost += 1,
+        }
     }
 }

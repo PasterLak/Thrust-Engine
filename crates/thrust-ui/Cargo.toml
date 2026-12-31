@@ -13,5 +13,8 @@ thrust-core.workspace = true
 thrust-text.workspace = true
 thrust-platform = { workspace = true, optional = true }
 
+[dev-dependencies]
+thrust-counting = { workspace = true }
+
 [lints]
 workspace = true

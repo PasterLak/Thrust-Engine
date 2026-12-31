@@ -74,6 +74,7 @@ pub struct Canvas {
     pub corner: Option<[u32; 2]>,
     pixels: Vec<u32>,
     rows: [usize; 2],
+    columns: [i32; 2],
     letters: Letters,
     setter: Mutex<Setter>,
 }
@@ -99,6 +100,7 @@ impl Canvas {
             corner: None,
             pixels: vec![0; size[0] as usize * size[1] as usize],
             rows: [0, size[1] as usize],
+            columns: [0, size[0] as i32],
             letters: Letters::default(),
             setter: Mutex::default(),
         }
@@ -108,6 +110,16 @@ impl Canvas {
         let [first, last] = rows.unwrap_or([0, self.size[1]]);
         let last = last.min(self.size[1]) as usize;
         self.rows = [(first as usize).min(last), last];
+    }
+
+    pub(crate) fn limit(&mut self, area: Option<[f32; 4]>) {
+        let whole = [0.0, 0.0, self.size[0] as f32, self.size[1] as f32];
+        let [x, y, width, height] = area.unwrap_or(whole);
+        let side = |low: f32, size: f32, most: u32| {
+            [low, low + size].map(|side| side.round().clamp(0.0, most as f32) as u32)
+        };
+        self.columns = side(x, width, self.size[0]).map(|side| side as i32);
+        self.limit_rows(Some(side(y, height, self.size[1])));
     }
 
     pub fn clear(&mut self, color: [u8; 4]) {
@@ -134,7 +146,15 @@ impl Canvas {
         }
     }
 
-    pub fn round(&mut self, [left, top, width, height]: [f32; 4], radius: f32, color: [u8; 4]) {
+    pub fn round(&mut self, place: [f32; 4], radius: f32, color: [u8; 4]) {
+        self.cover(place, [radius, f32::INFINITY], color);
+    }
+
+    pub fn ring(&mut self, place: [f32; 4], radius: f32, border: f32, color: [u8; 4]) {
+        self.cover(place, [radius, border], color);
+    }
+
+    fn cover(&mut self, [left, top, width, height]: [f32; 4], [radius, border]: [f32; 2], color: [u8; 4]) {
         let half = [width * 0.5, height * 0.5];
         let middle = [left + half[0], top + half[1]];
         let radius = radius.clamp(0.0, half[0].min(half[1]).max(0.0));
@@ -144,15 +164,17 @@ impl Canvas {
             let first = low.floor().max(0.0) as i32;
             first..((low + size).ceil() as i32).min(limit as i32)
         };
+        let [near, far] = self.columns;
         let columns = span(left, width, self.size[0]);
+        let columns = columns.start.max(near)..columns.end.min(far);
         let lines = span(top, height, self.size[1]);
         let [first, last] = self.rows.map(|row| row as i32);
         for y in lines.start.max(first)..lines.end.min(last) {
             let down = (y as f32 + 0.5 - middle[1]).abs() - half[1] + radius;
             let inset = if down > 0.0 { radius + 0.5 } else { 0.5 };
-            let inner = (left + inset).ceil().max(0.0) as i32
-                ..((left + width - inset).floor() as i32).min(self.size[0] as i32);
-            let whole = color[3] == 255 && inner.len() > 8 && down <= radius - 0.5;
+            let inner =
+                ((left + inset).ceil() as i32).max(near)..((left + width - inset).floor() as i32).min(far);
+            let whole = border.is_infinite() && color[3] == 255 && inner.len() > 8 && down <= radius - 0.5;
             if whole {
                 let start = y as usize * self.size[0] as usize;
                 self.pixels[start + inner.start as usize..start + inner.end as usize].fill(solid);
@@ -163,7 +185,8 @@ impl Canvas {
                 }
                 let across = (x as f32 + 0.5 - middle[0]).abs() - half[0] + radius;
                 let outside = across.max(0.0).hypot(down.max(0.0)) + across.max(down).min(0.0) - radius;
-                let share = (0.5 - outside).clamp(0.0, 1.0);
+                let hollow = (0.5 - outside - border).clamp(0.0, 1.0);
+                let share = (0.5 - outside).clamp(0.0, 1.0) - hollow;
                 if share >= 1.0 && color[3] == 255 {
                     self.pixels[y as usize * self.size[0] as usize + x as usize] = solid;
                 } else if share > 0.0 {
@@ -298,7 +321,8 @@ impl Canvas {
 
     fn blend(&mut self, x: i32, y: i32, color: [u8; 4], alpha: f32) {
         let [first, last] = self.rows.map(|row| row as i32);
-        if x < 0 || y < first || x >= self.size[0] as i32 || y >= last {
+        let [near, far] = self.columns;
+        if x < near || y < first || x >= far || y >= last {
             return;
         }
         let pixel = &mut self.pixels[y as usize * self.size[0] as usize + x as usize];

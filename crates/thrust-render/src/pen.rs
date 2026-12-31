@@ -1,5 +1,10 @@
 use crate::{Shape, Sheet, Style};
-use thrust_ui::{Color, Pen, Rect, Tile};
+use thrust_gpu::ImageId;
+use thrust_ui::{Color, Pen, Picture, PictureId, Rect, Tile};
+
+pub fn picture_id(image: ImageId) -> PictureId {
+    PictureId(image.slot())
+}
 
 fn style(size: f32, color: Color) -> Style {
     Style {
@@ -31,5 +36,9 @@ impl Pen for Sheet {
 
     fn clip(&mut self, area: Option<Rect>) {
         Sheet::clip(self, area);
+    }
+
+    fn picture(&mut self, picture: &Picture) {
+        self.print(picture, 0.0);
     }
 }

@@ -1,4 +1,5 @@
 use crate::glyphs::{Glyph, Glyphs, SIDE, SOLID};
+use crate::pictures::{ART_SIDE, Pictures};
 use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable};
 use thrust_text::{Align, Line, next_line, reads_from_right};
@@ -18,6 +19,8 @@ pub trait Canvas: Sized {
 
     fn new(context: Self::Context, letters: usize, quads: usize) -> Result<Self>;
     fn write_letters(&self, place: [usize; 4], pixels: &[u8]) -> Result<()>;
+    fn open_pictures(&mut self, side: usize) -> Result<()>;
+    fn write_picture(&self, place: [usize; 4], pixels: &[u8]) -> Result<()>;
     fn present(&mut self, size: [u32; 2], quads: &[Quad]) -> Result<()>;
     fn picture(&mut self, size: [u32; 2], quads: &[Quad]) -> Result<Vec<u8>>;
     fn describe(&self) -> String;
@@ -27,6 +30,7 @@ pub trait Canvas: Sized {
 pub struct Painter<C: Canvas> {
     pub(crate) canvas: C,
     pub(crate) glyphs: Glyphs,
+    pub(crate) pictures: Pictures,
     clip: Option<[f32; 4]>,
     quads: Vec<Quad>,
     capacity: usize,
@@ -44,8 +48,9 @@ fn cut(mut quad: Quad, area: [f32; 4]) -> Option<Quad> {
         }
         (quad.place[axis], quad.place[axis + 2]) = (start + before, left);
         if quad.source[axis + 2] > 0 {
-            quad.source[axis] += before as u16;
-            quad.source[axis + 2] = left as u16;
+            let fine = f32::from(quad.source[axis + 2]) / size;
+            quad.source[axis] += (before * fine).round() as u16;
+            quad.source[axis + 2] = (left * fine).round() as u16;
         }
     }
     Some(quad)
@@ -63,6 +68,7 @@ impl<C: Canvas> Painter<C> {
         Ok(Self {
             canvas,
             glyphs,
+            pictures: Pictures::default(),
             clip: None,
             quads: Vec::with_capacity(capacity),
             capacity,
@@ -72,6 +78,15 @@ impl<C: Canvas> Painter<C> {
 
     pub fn add_font(&mut self, font: Vec<u8>) -> Result<()> {
         self.glyphs.add_font(font)
+    }
+
+    pub fn add_picture(&mut self, size: [u32; 2], rgba: &[u8]) -> Result<thrust_ui::PictureId> {
+        if self.pictures.is_empty() {
+            self.canvas.open_pictures(ART_SIDE)?;
+        }
+        let canvas = &self.canvas;
+        self.pictures
+            .add(size, rgba, |place, pixels| canvas.write_picture(place, pixels))
     }
 
     pub fn describe(&self) -> String {
@@ -340,6 +355,12 @@ mod tests {
         assert_eq!(part.place, [12.0, 20.0, 4.0, 3.0]);
         assert_eq!(part.source, [102, 200, 4, 3]);
         assert!(cut(quad, [18.0, 0.0, 50.0, 50.0]).is_none());
+        let grown = Quad {
+            source: [100, 200, 16, 32],
+            ..quad
+        };
+        let part = cut(grown, [12.0, 0.0, 4.0, 23.0]).expect("seen");
+        assert_eq!(part.source, [104, 200, 8, 12]);
         let whole = cut(quad, [0.0, 0.0, 50.0, 50.0]).expect("seen");
         assert_eq!((whole.place, whole.source), (quad.place, quad.source));
     }

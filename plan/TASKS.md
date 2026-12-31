@@ -176,3 +176,4 @@ What other large engines have and this one lacks, in the planned order:
 - [ ] X.142 | 012 | Distance fields of meshes | Distances match brute force, one user in the renderer or the particles
 - [~] X.143 | 075, 080 | Faster rules and minds, names resolved once | Benchmarks before and after, same results in all tests
 - [ ] X.144 | 075, 080 | One way to attach a script language to the engine | A small new language is attached in a test without touching the others
+- [x] X.145 | 061 | Interface for games and programs: tree, pictures, themes, touch, inventory, lists, layout check | Headless tests of every reported fault, no allocation, same picture with OpenGL and Vulkan

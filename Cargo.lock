@@ -3568,6 +3568,7 @@ dependencies = [
  "thrust-platform",
  "thrust-spatial",
  "thrust-text",
+ "thrust-ui",
 ]
 
 [[package]]
@@ -3598,6 +3599,7 @@ name = "thrust-ui"
 version = "0.1.0"
 dependencies = [
  "thrust-core",
+ "thrust-counting",
  "thrust-platform",
  "thrust-text",
 ]

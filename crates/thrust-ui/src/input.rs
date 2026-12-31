@@ -8,6 +8,8 @@ pub enum Edit {
     Delete,
     Copy,
     Cut,
+    Undo,
+    Redo,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -18,13 +20,19 @@ pub enum Step {
     WordRight,
     Home,
     End,
+    Up,
+    Down,
 }
 
 #[derive(Clone, Default, Debug)]
 pub struct UiInput {
     pub pointer: Option<[f32; 2]>,
     pub down: bool,
+    pub second: bool,
+    pub finger: bool,
+    pub rested: [f32; 2],
     pub scroll: f32,
+    pub tab: i32,
     pub step: [i32; 2],
     pub accept: bool,
     pub back: bool,
@@ -35,14 +43,21 @@ pub struct UiInput {
 
 #[cfg(feature = "window")]
 impl UiInput {
-    pub fn read(&mut self, input: &thrust_platform::Input, delta: f32) {
+    pub fn read(&mut self, input: &thrust_platform::Input, size: [f32; 2], delta: f32) {
         use thrust_platform::{Key, Typed};
         self.edits.clear();
         self.pasted.clear();
         self.step = [0; 2];
         self.delta = delta;
-        self.pointer = (!input.captured).then_some(input.cursor);
+        self.tab = 0;
+        let moved = std::mem::replace(&mut self.rested, input.cursor) != input.cursor;
+        let touched = !input.touches.is_empty();
+        let lifted = self.finger && !touched && !moved;
+        self.finger = touched || lifted;
         self.down = input.held(Key::Click);
+        let place = [input.cursor[0] * size[0], input.cursor[1] * size[1]];
+        self.pointer = (!input.captured && !lifted).then_some(place);
+        self.second = input.held(Key::SecondClick);
         self.scroll = input.scroll;
         self.accept = input.pressed(Key::Accept);
         self.back = input.pressed(Key::Escape);
@@ -70,6 +85,9 @@ impl UiInput {
                     }
                     if left { Edit::Erase } else { Edit::Delete }
                 }
+                Typed::Shortcut('z') if stroke.modifiers.shift => Edit::Redo,
+                Typed::Shortcut('z') => Edit::Undo,
+                Typed::Shortcut('y') => Edit::Redo,
                 Typed::Shortcut('a') => Edit::All,
                 Typed::Shortcut('c') => Edit::Copy,
                 Typed::Shortcut('x') => Edit::Cut,
@@ -77,13 +95,17 @@ impl UiInput {
                     self.pasted = thrust_platform::clipboard().unwrap_or_default();
                     continue;
                 }
+                Typed::Tab => {
+                    self.tab = if stroke.modifiers.shift { -1 } else { 1 };
+                    continue;
+                }
                 Typed::Up => {
                     self.step[1] = -1;
-                    continue;
+                    go(Step::Up, Step::Up)
                 }
                 Typed::Down => {
                     self.step[1] = 1;
-                    continue;
+                    go(Step::Down, Step::Down)
                 }
                 _ => continue,
             };
@@ -118,7 +140,7 @@ mod tests {
         window.set(Key::Click, true);
         window.set(Key::Accept, true);
         window.set(Key::MenuDown, true);
-        window.cursor = [4.0, 5.0];
+        window.cursor = [0.25, 0.5];
         for typed in [Typed::Text('ж'), Typed::Backspace, Typed::Enter] {
             window.typed.push(Stroke {
                 typed,
@@ -126,9 +148,9 @@ mod tests {
             });
         }
         let mut input = UiInput::default();
-        input.read(&window, 0.1);
+        input.read(&window, [400.0, 200.0], 0.1);
         assert!(input.down && input.accept && !input.back);
-        assert_eq!((input.pointer, input.step), (Some([4.0, 5.0]), [0, 1]));
+        assert_eq!((input.pointer, input.step), (Some([100.0, 100.0]), [0, 1]));
         assert_eq!(input.edits, [Edit::Write('ж'), Edit::Erase]);
         window.end_frame();
         let modifiers = Modifiers {
@@ -139,12 +161,12 @@ mod tests {
         for typed in [Typed::Left, Typed::Backspace, Typed::Shortcut('x')] {
             window.typed.push(Stroke { typed, modifiers });
         }
-        input.read(&window, 0.1);
+        input.read(&window, [400.0, 200.0], 0.1);
         let word = Edit::Select(Step::WordLeft);
         assert_eq!(input.edits, [word, word, Edit::Erase, Edit::Cut]);
         window.captured = true;
         window.end_frame();
-        input.read(&window, 0.1);
+        input.read(&window, [400.0, 200.0], 0.1);
         assert!(input.down && !input.accept && input.pointer.is_none() && input.edits.is_empty());
     }
 }

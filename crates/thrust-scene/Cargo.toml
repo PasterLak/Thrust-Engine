@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 thrust-text.workspace = true
+thrust-ui.workspace = true
 thrust-core.workspace = true
 thrust-asset.workspace = true
 thrust-spatial.workspace = true

@@ -1,7 +1,7 @@
 #[path = "support/menu.rs"]
 mod menu;
 
-use menu::Menu;
+use menu::{ICON, Menu, icon};
 use std::path::PathBuf;
 use std::time::Instant;
 use thrust_asset::{AssetStore, save_png};
@@ -10,7 +10,8 @@ use thrust_counting::allocations;
 use thrust_gl::{Painter, SceneDesc};
 use thrust_gpu::{BufferId, BufferKind, Gpu, GpuConfig};
 use thrust_platform::{Flow, GlConfig, GlContext, GlFlavor, Host, Input, MENU_BUTTONS, Window, WindowConfig};
-use thrust_render::{Environment, Renderer, RendererConfig, View};
+use thrust_render::{Environment, Renderer, RendererConfig, View, picture_id};
+use thrust_ui::{Look, PictureId, Screen};
 
 const SIZE: [u32; 2] = [1280, 720];
 const FRAMES: u32 = 600;
@@ -24,6 +25,12 @@ fn font() -> Result<Vec<u8>> {
     thrust_platform::system_font().ok_or_else(|| Error::new("interface.font", "no system font"))
 }
 
+fn icons(painter: &mut Painter) -> Result<Vec<PictureId>> {
+    (0..4)
+        .map(|kind| painter.add_picture([ICON; 2], &icon(kind)))
+        .collect()
+}
+
 fn background(painter: &mut Painter, [width, height]: [f32; 2]) {
     painter.begin();
     painter.rect([0.0, 0.0, width, height], [96, 116, 140, 255]);
@@ -33,6 +40,7 @@ struct Traced {
     gpu: Gpu,
     renderer: Renderer,
     readback: BufferId,
+    icons: Vec<PictureId>,
 }
 
 impl Traced {
@@ -48,15 +56,22 @@ impl Traced {
         let mut renderer = Renderer::new(&mut gpu, &config, &store)?;
         renderer.load_scene(&mut gpu, &SceneDesc::default(), &store)?;
         renderer.sheet().add_font(font)?;
+        let icons = (0..4).map(|kind| {
+            let image = renderer.load_picture(&mut gpu, [ICON; 2], &icon(kind))?;
+            Ok(picture_id(image))
+        });
+        let icons = icons.collect::<Result<_>>()?;
         let readback = gpu.create_buffer(u64::from(SIZE[0] * SIZE[1] * 4), BufferKind::Readback)?;
         Ok(Self {
             gpu,
             renderer,
             readback,
+            icons,
         })
     }
 
     fn picture(&mut self, menu: &mut Menu) -> Result<Vec<u8>> {
+        menu.icons.clone_from(&self.icons);
         for frame in 0..30 {
             let sheet = self.renderer.sheet();
             sheet.rect([0.0, 0.0, SIZE[0] as f32, SIZE[1] as f32], [96, 116, 140, 255]);
@@ -90,11 +105,17 @@ fn folder() -> Result<PathBuf> {
 
 type Page = (&'static str, fn(&mut Menu));
 
-fn pages() -> [Page; 4] {
+fn pages() -> [Page; 7] {
     [
         ("game", |menu| menu.memory.focus("settings", "Quality")),
         ("sound", |menu| menu.turn(1)),
         ("saves", |menu| menu.turn(2)),
+        ("bag", |menu| menu.turn(3)),
+        ("tools", |menu| menu.turn(4)),
+        ("light", |menu| {
+            menu.look = 1;
+            menu.turn(4);
+        }),
         ("question", Menu::ask),
     ]
 }
@@ -112,11 +133,13 @@ fn proof() -> Result<()> {
         vertical_sync: false,
     })?;
     let mut painter = Painter::new(context, font.clone(), 8192)?;
+    let icons = icons(&mut painter)?;
     let mut drawn = Vec::new();
     for (name, prepare) in pages() {
         let mut menu = Menu::default();
         prepare(&mut menu);
-        for _ in 0..30 {
+        menu.icons.clone_from(&icons);
+        for _ in 0..90 {
             background(&mut painter, wide(SIZE));
             menu.show(&mut painter, wide(SIZE));
         }
@@ -168,7 +191,9 @@ impl Host for Game {
             vertical_sync: true,
         };
         let context = GlContext::for_window(window, config)?;
-        self.painter = Some(Painter::new(context, font()?, 8192)?);
+        let mut painter = Painter::new(context, font()?, 8192)?;
+        self.menu.icons = icons(&mut painter)?;
+        self.painter = Some(painter);
         Ok(())
     }
 
@@ -182,10 +207,12 @@ impl Host for Game {
         };
         let now = Instant::now();
         let before = self.before.replace(now).unwrap_or(now);
-        self.menu.input.read(input, (now - before).as_secs_f32());
         let size = window.size();
+        let delta = (now - before).as_secs_f32();
+        self.menu.input.read(input, wide(size), delta);
         background(painter, wide(size));
-        self.menu.show(painter, wide(size));
+        let look = Look::for_screen(&Screen::of(window, self.menu.input.finger));
+        self.menu.show_in(painter, &look, wide(size));
         if let Some(text) = self.menu.memory.copied() {
             thrust_platform::set_clipboard(&text);
         }

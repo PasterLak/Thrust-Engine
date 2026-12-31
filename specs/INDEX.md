@@ -60,7 +60,7 @@
 | 058 | 058-rollback.md | players without a server: rollback, lockstep, hashes |
 | 059 | 059-sealed-links.md | encrypted packets: keys, handshake, floods |
 | 060 | 060-rooms.md | finding players: codes, lists, routers, local network |
-| 061 | 061-interface.md | menus: widgets, focus, text fields, looks |
+| 061 | 061-interface.md | interface: widgets, tree, touch, pictures, looks, layout check |
 | 062 | 062-music.md | compressed music: loops, layers, changes on the bar, ducking |
 | 063 | 063-actions.md | actions instead of keys, chosen by the player |
 | 064 | 064-saves.md | save slots: damage, versions, writing in the background |

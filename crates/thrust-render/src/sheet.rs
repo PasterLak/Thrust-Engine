@@ -1,9 +1,11 @@
 use crate::letters::{Letter, Letters};
+use crate::pen::picture_id;
 use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable, bytes_of, cast_slice};
 use thrust_core::math::{Affine2, Vec2, vec2};
 use thrust_gpu::{BufferId, BufferKind, Commands, Gpu, ImageId};
 use thrust_text::{Align, cut, next_line, reads_from_right};
+use thrust_ui::Picture;
 
 pub const MAX_MARKS: usize = 1 << 16;
 const FIRST_ROOM: usize = 1 << 8;
@@ -189,18 +191,30 @@ impl Sheet {
     }
 
     pub fn sprite(&mut self, sprite: &Sprite) -> &mut Self {
+        let picture = Picture {
+            id: picture_id(sprite.picture),
+            place: sprite.place,
+            source: sprite.source,
+            tint: sprite.tint,
+            radius: sprite.radius,
+            crisp: sprite.crisp,
+        };
+        self.print(&picture, sprite.turn);
+        self
+    }
+
+    pub(crate) fn print(&mut self, sprite: &Picture, turn: f32) {
         let kind = if sprite.crisp { CRISP } else { SMOOTH };
-        let mark = self.mark(sprite.place, sprite.turn, kind);
+        let mark = self.mark(sprite.place, turn, kind);
         self.push(Mark {
             radius: sprite.radius * self.scale,
             source: sprite
                 .source
                 .map(|side| (side.clamp(0.0, 1.0) * 65535.0).round() as u16),
             color: u32::from_le_bytes(sprite.tint),
-            picture: sprite.picture.slot(),
+            picture: sprite.id.0,
             ..mark
         });
-        self
     }
 
     pub fn width(&mut self, text: &str, style: &Style) -> f32 {

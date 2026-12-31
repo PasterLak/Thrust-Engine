@@ -10,6 +10,7 @@ struct Quad {
 struct PaintOut {
     float4 position [[position]];
     float2 letter;
+    float2 kind [[flat]];
     float4 color [[flat]];
 };
 
@@ -20,12 +21,20 @@ vertex PaintOut paint_vertex(uint vertexId [[vertex_id]], uint instance [[instan
     float2 point = (quad.place.xy + corner * quad.place.zw) * pixel * 2.0 - 1.0;
     PaintOut out;
     out.position = float4(point.x, -point.y, 0.0, 1.0);
-    out.letter = float2(quad.source.xy) + corner * float2(quad.source.zw);
+    out.letter = float2(quad.source.xy & ushort2(0x7fff)) + corner * float2(quad.source.zw);
+    out.kind = float2(quad.source.xy >> 15);
     out.color = float4(quad.color) / 65535.0;
     return out;
 }
 
-fragment float4 paint_fragment(PaintOut in [[stage_in]], texture2d<float> letters [[texture(0)]]) {
+fragment float4 paint_fragment(PaintOut in [[stage_in]], texture2d<float> letters [[texture(0)]],
+                               texture2d<float> pictures [[texture(1)]]) {
     constexpr sampler exact(coord::pixel, filter::nearest);
+    if (in.kind.x > 0.5) {
+        constexpr sampler smooth(coord::pixel, filter::linear);
+        float2 at = in.letter / 8.0;
+        float4 art = pictures.sample(smooth, mix(at, floor(at) + 0.5, in.kind.y));
+        return in.color * float4(art.rgb / max(art.a, 0.002), art.a);
+    }
     return float4(in.color.rgb, in.color.a * letters.sample(exact, in.letter).r);
 }

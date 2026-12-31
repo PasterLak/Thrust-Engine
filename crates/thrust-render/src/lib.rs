@@ -61,6 +61,7 @@ use thrust_scene as sun;
 pub use crowd::{Crowd, NEUTRAL_TINT, layers, paint};
 pub use lines::{Lines, MAX_LINES};
 pub use paths::PathSettings;
+pub use pen::picture_id;
 pub use quads::{NO_CLIP, Quad, QuadFill, Quads, QuadsDesc};
 pub use renderer::{
     Eyes, FrameStats, Lens, MAX_PANES, Pane, Panes, Renderer, RendererConfig, Still, StillDesc,
@@ -69,11 +70,11 @@ pub use renderer::{
 pub use ripples::{MOST_STIRRERS, Stirrer};
 pub use ruts::{Rut, Ruts, RutsDesc};
 pub use scene::{
-    Beam, Board, Burst, Canvas, Decal, EffectStage, Eye, Globe, Ground, GroundLook, GuiseRoom, Haze, Impact,
-    Instance, Interior, Lamp, LightSource, Material, MaterialFlags, Motion, OwnAir, Panel, ParticleExtras,
-    ParticleKind, ParticleRoom, ParticleShape, Picture, Planted, Relief, Ring, Road, Roads, Room, Rough,
-    Rule, SceneDesc, SceneMesh, SceneRoom, SceneStats, ScreenEffect, Skin, SkinPart, Space, Spot, Studio,
-    SurfaceShader, TileDesc, TileHost, TileSpot, Tiles, View, Visibility, rolling, turf,
+    Beam, Board, BoardPen, Burst, Canvas, Decal, EffectStage, Eye, Globe, Ground, GroundLook, GuiseRoom,
+    Haze, Impact, Instance, Interior, Lamp, LightSource, Material, MaterialFlags, Motion, OwnAir, Panel,
+    ParticleExtras, ParticleKind, ParticleRoom, ParticleShape, Picture, Planted, Relief, Ring, Road, Roads,
+    Room, Rough, Rule, SceneDesc, SceneMesh, SceneRoom, SceneStats, ScreenEffect, Skin, SkinPart, Space,
+    Spot, Studio, SurfaceShader, TileDesc, TileHost, TileSpot, Tiles, View, Visibility, rolling, turf,
 };
 pub use settings::{Lighting, PictureFilter, Settings, Shadows, Upscaler};
 pub use sheet::{MAX_MARKS, Shape, Sheet, Sprite, Style};

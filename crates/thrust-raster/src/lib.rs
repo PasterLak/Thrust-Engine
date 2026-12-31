@@ -24,6 +24,7 @@ mod painter;
 mod particles;
 mod passes;
 mod pen;
+mod pictures;
 mod probe;
 mod quality;
 mod renderer;

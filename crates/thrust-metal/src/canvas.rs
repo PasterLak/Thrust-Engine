@@ -35,7 +35,9 @@ pub struct MetalCanvas {
     buffers: Vec<RawBuffer>,
     next: usize,
     letters: RawTexture,
+    pictures: RawTexture,
     side: usize,
+    art_side: usize,
     size: [u32; 2],
 }
 
@@ -117,6 +119,7 @@ impl MetalCanvas {
                 encoder.setVertexBuffer_offset_atIndex(Some(buffer), 0, 0);
                 encoder.setVertexBytes_length_atIndex(NonNull::from(&pixel).cast(), size_of_val(&pixel), 1);
                 encoder.setFragmentTexture_atIndex(Some(&self.letters), 0);
+                encoder.setFragmentTexture_atIndex(Some(&self.pictures), 1);
                 encoder.drawPrimitives_vertexStart_vertexCount_instanceCount(
                     MTLPrimitiveType::TriangleStrip,
                     0,
@@ -129,8 +132,13 @@ impl MetalCanvas {
         Ok(())
     }
 
-    fn upload(&self, [x, y, width, height]: [usize; 4], pixels: &[u8]) -> Result<()> {
-        if x + width > self.side || y + height > self.side || pixels.len() != width * height {
+    fn upload(
+        &self,
+        (texture, side, depth): (&RawTexture, usize, usize),
+        [x, y, width, height]: [usize; 4],
+        pixels: &[u8],
+    ) -> Result<()> {
+        if x + width > side || y + height > side || pixels.len() != width * height * depth {
             return Err(Error::new("metal.memory", "a letter does not fit its texture"));
         }
         if pixels.is_empty() {
@@ -145,10 +153,10 @@ impl MetalCanvas {
                 .copyFromBuffer_sourceOffset_sourceBytesPerRow_sourceBytesPerImage_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
                     &staging,
                     offset,
-                    width,
+                    width * depth,
                     pixels.len(),
                     area(width, height),
-                    &self.letters,
+                    texture,
                     0,
                     0,
                     MTLOrigin { x, y, z: 0 },
@@ -225,18 +233,39 @@ impl Canvas for MetalCanvas {
                     [letters; 2],
                     MTLTextureUsage::ShaderRead,
                 )?,
+                pictures: texture(
+                    &gpu,
+                    MTLPixelFormat::RGBA8Unorm,
+                    [1; 2],
+                    MTLTextureUsage::ShaderRead,
+                )?,
                 side: letters,
+                art_side: 1,
                 size: [0; 2],
                 gpu,
                 surface,
             };
-            canvas.upload([0, 0, letters, letters], &vec![0; letters * letters])?;
+            let whole = [0, 0, letters, letters];
+            canvas.upload((&canvas.letters, letters, 1), whole, &vec![0; letters * letters])?;
             Ok(canvas)
         })
     }
 
     fn write_letters(&self, place: [usize; 4], pixels: &[u8]) -> Result<()> {
-        autoreleasepool(|_| self.upload(place, pixels))
+        autoreleasepool(|_| self.upload((&self.letters, self.side, 1), place, pixels))
+    }
+
+    fn open_pictures(&mut self, side: usize) -> Result<()> {
+        autoreleasepool(|_| {
+            let format = MTLPixelFormat::RGBA8Unorm;
+            self.pictures = texture(&self.gpu, format, [side; 2], MTLTextureUsage::ShaderRead)?;
+            self.art_side = side;
+            Ok(())
+        })
+    }
+
+    fn write_picture(&self, place: [usize; 4], pixels: &[u8]) -> Result<()> {
+        autoreleasepool(|_| self.upload((&self.pictures, self.art_side, 4), place, pixels))
     }
 
     fn present(&mut self, size: [u32; 2], quads: &[Quad]) -> Result<()> {
