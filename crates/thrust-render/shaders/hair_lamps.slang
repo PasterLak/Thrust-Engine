@@ -33,23 +33,11 @@ float3 hairGloss(Frame* frame, float3 position, float3 along, float3 normal, flo
 float3 seenHairGloss(Frame* frame, Surface surface, float3 along, float3 view, float3 origin, inout Random random) {
     float3 direction;
     float distance;
-    float total = 0.0;
-    float chosenWeight = 0.0;
-    uint chosen = NO_LAMP;
-    uint node = 0;
-    for (uint lamp = nextLamp(frame, surface.position, node); lamp != NO_LAMP; lamp = nextLamp(frame, surface.position, node)) {
-        float weight = luminance(lampIrradiance(frame, lamp, surface.position, surface.shading, true, direction, distance));
-        if (weight <= 0.0) continue;
-        total += weight;
-        if (random.next() * total < weight) {
-            chosen = lamp;
-            chosenWeight = weight;
-        }
-    }
-    if (chosenWeight <= 1e-6) return float3(0.0);
-    float3 value = lampSample(frame, chosen, surface.position, origin, surface.shading, true, random, direction, distance);
+    LampChoice choice = chooseLamp(frame, LampAsk(surface.position, surface.shading, true), random);
+    if (!choice.found()) return float3(0.0);
+    float3 value = lampSample(frame, choice.lamp, surface.position, origin, surface.shading, true, random, direction, distance);
     float3 shine = hairShine(along, surface.shading, view, direction, surface.albedo, surface.roughness) / strandFacing(surface.shading, direction);
-    return value * shine * (traceVisibility(frame, origin, direction, max(distance, 0.0)) * total / chosenWeight);
+    return value * shine * (traceVisibility(frame, origin, direction, max(distance, 0.0)) * choice.scale());
 }
 
 #endif

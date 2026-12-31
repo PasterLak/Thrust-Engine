@@ -129,25 +129,13 @@ float3 lampGloss(Frame* frame, float3 position, float3 normal, float3 view, floa
 float3 seenGloss(Frame* frame, Surface surface, float3 view, inout Random random) {
     float3 direction;
     float distance;
-    float total = 0.0;
-    float chosenWeight = 0.0;
-    uint chosen = NO_LAMP;
-    uint node = 0;
-    for (uint lamp = nextLamp(frame, surface.position, node); lamp != NO_LAMP; lamp = nextLamp(frame, surface.position, node)) {
-        float weight = luminance(lampIrradiance(frame, lamp, surface.position, surface.shading, false, direction, distance));
-        if (weight <= 0.0) continue;
-        total += weight;
-        if (random.next() * total < weight) {
-            chosen = lamp;
-            chosenWeight = weight;
-        }
-    }
-    if (chosenWeight <= 1e-6) return float3(0.0);
+    LampChoice choice = chooseLamp(frame, LampAsk(surface.position, surface.shading, false), random);
+    if (!choice.found()) return float3(0.0);
     float3 origin = offsetOrigin(surface.position, surface.normal, 1.0);
-    float3 value = lampSample(frame, chosen, surface.position, origin, surface.shading, false, random, direction, distance);
-    float3 middle = frame->lights[chosen].position - surface.position;
-    float gloss = skinGloss(surface.shading, view, normalize(middle), glossWidth(frame->lights[chosen], surface.roughness, length(middle))) / max(dot(surface.shading, direction), 0.05);
-    return value * (gloss * traceVisibility(frame, origin, direction, max(distance, 0.0)) * total / chosenWeight);
+    float3 value = lampSample(frame, choice.lamp, surface.position, origin, surface.shading, false, random, direction, distance);
+    float3 middle = frame->lights[choice.lamp].position - surface.position;
+    float gloss = skinGloss(surface.shading, view, normalize(middle), glossWidth(frame->lights[choice.lamp], surface.roughness, length(middle))) / max(dot(surface.shading, direction), 0.05);
+    return value * (gloss * traceVisibility(frame, origin, direction, max(distance, 0.0)) * choice.scale());
 }
 
 void leaveSkin(Frame* frame, Hit hit, float3 position, float3 direction, inout Surface surface) {

@@ -1,6 +1,6 @@
 use crate::live::{limit, unknown};
 use crate::scene::{Lamp, Material, MaterialFlags, Motion, SceneDesc, SceneMesh};
-use crate::tree::{Bounds, LampNode, Tree};
+use crate::tree::{Bounds, LampNode, LampPull, Source, Tree};
 use thrust_asset::{Mesh, PROFILE_COLUMNS, PROFILE_ROWS, encode_normal};
 use thrust_core::bytemuck::{self, Pod, Zeroable};
 use thrust_core::math::{Affine3A, Vec3, vec3};
@@ -16,6 +16,26 @@ const CLEARANCE: f32 = 0.35;
 const BULB: f32 = 0.08;
 const FAINT: f32 = 0.004;
 pub(crate) const MAX_LAMPS: usize = 4096;
+
+impl LampRecord {
+    fn source(&self) -> Source {
+        let color = Vec3::from(self.color);
+        let bright = color.dot(vec3(0.2126, 0.7152, 0.0722)).max(0.0);
+        let (power, extent) = match self.flags & (SHINING | AREA) {
+            0 => (bright, 0.0),
+            AREA => (bright, self.shape[0].hypot(self.shape[1])),
+            _ => (
+                bright * self.shape[1] * 0.25 / std::f32::consts::PI,
+                self.shape[0],
+            ),
+        };
+        Source {
+            center: self.position.into(),
+            power,
+            extent,
+        }
+    }
+}
 
 trait Shining {
     fn record(&self) -> LampRecord;
@@ -68,6 +88,8 @@ pub(crate) struct Lamps {
     emitters: Vec<Emitter>,
     pub lights: BufferId,
     pub nodes: BufferId,
+    pub pulls: BufferId,
+    weights: Vec<LampPull>,
     pub profiles: BufferId,
     pub shining: BufferId,
     bright_meshes: Vec<bool>,
@@ -267,6 +289,8 @@ impl Lamps {
         let mut lamps = Self {
             lights: gpu.create_buffer_with(&blank(capacity, size_of::<LampRecord>()))?,
             nodes: gpu.create_buffer_with(&blank(capacity * 2, size_of::<LampNode>()))?,
+            pulls: gpu.create_buffer_with(&blank(capacity * 2, size_of::<LampPull>()))?,
+            weights: Vec::with_capacity(capacity * 2),
             profiles: gpu.create_buffer_with(bytemuck::cast_slice(&profiles))?,
             shining: gpu.create_buffer_with(bytemuck::cast_slice(&sources))?,
             slots: Slots::new(first_live - first_lamp, desc.room.lamps),
@@ -404,6 +428,9 @@ impl Lamps {
     pub fn upload(&mut self, commands: &mut Commands<'_>) -> Result<()> {
         if std::mem::take(&mut self.changed) && !self.records.is_empty() {
             commands.write_buffer(self.lights, bytemuck::cast_slice(&self.records))?;
+            let records = &self.records;
+            self.tree.weigh(&mut self.weights, |lamp| records[lamp].source());
+            commands.write_buffer(self.pulls, bytemuck::cast_slice(&self.weights))?;
             commands.update_buffer(self.nodes, bytemuck::cast_slice(self.tree.nodes()))?;
         }
         Ok(())

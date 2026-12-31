@@ -1,6 +1,8 @@
 use thrust_core::Random;
-use thrust_core::math::{Mat4, Vec3, Vec4};
-use thrust_spatial::{Aabb, Bvh, DynamicTree, Frustum, KdTree, Octree, Ray, SpatialHash, SweepAndPrune};
+use thrust_core::math::{Mat4, Vec2, Vec3, Vec3Swizzles, Vec4};
+use thrust_spatial::{
+    Aabb, Bvh, DynamicTree, Frustum, KdTree, Octree, Quadtree, Ray, Rect, SpatialHash, SweepAndPrune,
+};
 
 const WORLD: f32 = 50.0;
 
@@ -247,4 +249,57 @@ fn identical_items_do_not_break_builds() {
         collect(|visit| tree.query_radius(Vec3::ONE, 0.1, visit)).len(),
         5000
     );
+}
+
+#[test]
+fn a_quadtree_matches_brute_force_through_random_edits() {
+    let mut random = Random::new(6);
+    let rects = |random: &mut Random, count| -> Vec<Rect> {
+        let flat = |bounds: Aabb| Rect::new(bounds.min.xz(), bounds.max.xz());
+        boxes(random, count).into_iter().map(flat).collect()
+    };
+    let mut items = rects(&mut random, 800);
+    let mut tree = Quadtree::new(Vec2::ZERO, 8.0, 1.0);
+    let ids: Vec<_> = (0..)
+        .zip(&items)
+        .map(|(index, bounds)| tree.insert(index, bounds))
+        .collect();
+    let mut gone = vec![false; items.len()];
+    for round in 0..80 {
+        for (index, moved) in rects(&mut random, 10).into_iter().enumerate() {
+            let place = (round * 10 + index * 7) % items.len();
+            assert_eq!(tree.update(ids[place], &moved), !gone[place]);
+            items[place] = moved;
+        }
+        assert_eq!(tree.remove(ids[round * 3]), !gone[round * 3]);
+        gone[round * 3] = true;
+        let wanted = |accept: &dyn Fn(&Rect) -> bool| -> Vec<u32> {
+            (0..items.len())
+                .filter(|index| !gone[*index] && accept(&items[*index]))
+                .map(|index| index as u32)
+                .collect()
+        };
+        let center = point(&mut random, WORLD).xz();
+        let radius = random.range(0.1, 15.0);
+        let area = Rect::around(center, Vec2::splat(radius));
+        assert_eq!(
+            collect(|visit| tree.query(&area, visit)),
+            wanted(&|item| item.overlaps(&area))
+        );
+        assert_eq!(
+            collect(|visit| tree.query_radius(center, radius, visit)),
+            wanted(&|item| item.distance_squared(center) <= radius * radius)
+        );
+        let end = point(&mut random, WORLD).xz();
+        assert_eq!(
+            collect(|visit| tree.query_segment(center, end, visit)),
+            wanted(&|item| item.is_crossed(center, end))
+        );
+        let sampled =
+            |item: &Rect| (0..=4000).any(|step| item.contains_point(center.lerp(end, step as f32 / 4000.0)));
+        for (index, item) in items.iter().enumerate() {
+            assert!(!sampled(item) || item.is_crossed(center, end), "{index}");
+        }
+    }
+    assert_eq!(tree.len(), gone.iter().filter(|gone| !**gone).count());
 }

@@ -17,14 +17,14 @@ fn code(value: Value) -> [u64; 2] {
     }
 }
 
-fn hash(mask: u32, row: &[Value]) -> usize {
+fn hash(mask: u32, row: &[Value]) -> u32 {
     let columns = row.iter().enumerate();
     let taken = columns.filter(|(column, _)| mask >> column & 1 != 0);
     let sum = taken.fold(SPREAD, |sum, (_, value)| {
         let [kind, bits] = code(*value);
         mixed(mixed(sum, kind), bits)
     });
-    (sum >> 32) as usize
+    (sum >> 32) as u32
 }
 
 struct Index {
@@ -32,6 +32,7 @@ struct Index {
     heads: Vec<u32>,
     next: Vec<u32>,
     before: Vec<u32>,
+    codes: Vec<u32>,
 }
 
 impl Index {
@@ -41,15 +42,16 @@ impl Index {
             heads: vec![NONE; FEWEST],
             next: Vec::new(),
             before: Vec::new(),
+            codes: Vec::new(),
         }
     }
 
-    fn head(&self, row: &[Value]) -> usize {
-        hash(self.mask, row) & (self.heads.len() - 1)
+    fn head(&self, code: u32) -> usize {
+        code as usize & (self.heads.len() - 1)
     }
 
-    fn link(&mut self, place: usize, row: &[Value]) {
-        let head = self.head(row);
+    fn link(&mut self, place: usize, code: u32) {
+        let head = self.head(code);
         let next = std::mem::replace(&mut self.heads[head], place as u32);
         if next != NONE {
             self.before[next as usize] = place as u32;
@@ -57,12 +59,13 @@ impl Index {
         if place == self.next.len() {
             self.next.push(next);
             self.before.push(NONE);
+            self.codes.push(code);
         } else {
-            (self.next[place], self.before[place]) = (next, NONE);
+            (self.next[place], self.before[place], self.codes[place]) = (next, NONE, code);
         }
     }
 
-    fn unlink(&mut self, place: usize, row: &[Value]) {
+    fn unlink(&mut self, place: usize) {
         let (next, before) = (self.next[place], self.before[place]);
         if next != NONE {
             self.before[next as usize] = before;
@@ -70,20 +73,39 @@ impl Index {
         if before != NONE {
             self.next[before as usize] = next;
         } else {
-            let head = self.head(row);
+            let head = self.head(self.codes[place]);
             self.heads[head] = next;
         }
     }
 
     fn fill(&mut self, values: &[Value], width: usize, count: usize) {
-        let heads = self.heads.len().max((count + 1).next_power_of_two());
-        self.heads.clear();
-        self.heads.resize(heads, NONE);
+        self.codes.clear();
         self.next.clear();
         self.before.clear();
         for place in 0..count {
-            self.link(place, &values[place * width..][..width]);
+            self.codes
+                .push(hash(self.mask, &values[place * width..][..width]));
         }
+        self.next.resize(count, NONE);
+        self.before.resize(count, NONE);
+        self.widen(count);
+    }
+
+    fn widen(&mut self, count: usize) {
+        let heads = self.heads.len().max((count + 1).next_power_of_two());
+        self.heads.clear();
+        self.heads.resize(heads, NONE);
+        for place in 0..count {
+            self.link(place, self.codes[place]);
+        }
+    }
+
+    fn matching(&self, code: u32) -> impl Iterator<Item = usize> + use<'_> {
+        let head = Some(self.heads[self.head(code)]).filter(|head| *head != NONE);
+        let after = |place: &u32| Some(self.next[*place as usize]).filter(|next| *next != NONE);
+        std::iter::successors(head, after)
+            .map(|place| place as usize)
+            .filter(move |place| self.codes[*place] == code)
     }
 }
 
@@ -134,26 +156,39 @@ impl Table {
 
     pub fn matching(&self, index: usize, probe: &[Value]) -> impl Iterator<Item = usize> + use<'_> {
         let index = &self.indices[index];
-        let head = Some(index.heads[index.head(probe)]).filter(|head| *head != NONE);
-        let after = |place: &u32| Some(index.next[*place as usize]).filter(|next| *next != NONE);
-        std::iter::successors(head, after).map(|place| place as usize)
+        index.matching(hash(index.mask, probe))
+    }
+
+    pub fn code(&self, row: &[Value]) -> u32 {
+        hash(self.indices[0].mask, row)
     }
 
     pub fn find(&self, row: &[Value]) -> Option<usize> {
-        self.matching(0, row).find(|place| self.row(*place) == row)
+        self.find_coded(row, self.code(row))
+    }
+
+    pub fn find_coded(&self, row: &[Value], code: u32) -> Option<usize> {
+        self.indices[0]
+            .matching(code)
+            .find(|place| self.row(*place) == row)
     }
 
     pub fn add(&mut self, row: &[Value], round: u32) -> bool {
-        if self.find(row).is_some() {
+        self.add_coded(row, self.code(row), round)
+    }
+
+    pub fn add_coded(&mut self, row: &[Value], code: u32, round: u32) -> bool {
+        if self.find_coded(row, code).is_some() {
             return false;
         }
         self.values.extend_from_slice(row);
         self.rounds.push(round);
-        for index in &mut self.indices {
+        for (number, index) in self.indices.iter_mut().enumerate() {
             if self.count == index.heads.len() {
-                index.fill(&self.values, self.width, self.count);
+                index.widen(self.count);
             }
-            index.link(self.count, row);
+            let code = if number == 0 { code } else { hash(index.mask, row) };
+            index.link(self.count, code);
         }
         self.count += 1;
         true
@@ -161,13 +196,7 @@ impl Table {
 
     pub fn remove(&mut self, place: usize) {
         let (width, last) = (self.width, self.count - 1);
-        for index in &mut self.indices {
-            index.unlink(place, &self.values[place * width..][..width]);
-        }
         if place != last {
-            for index in &mut self.indices {
-                index.unlink(last, &self.values[last * width..][..width]);
-            }
             self.values.copy_within(last * width.., place * width);
             self.rounds[place] = self.rounds[last];
         }
@@ -175,11 +204,15 @@ impl Table {
         self.rounds.truncate(last);
         self.count = last;
         for index in &mut self.indices {
+            let code = index.codes[last];
+            index.unlink(place);
+            if place != last {
+                index.unlink(last);
+                index.link(place, code);
+            }
             index.next.truncate(last);
             index.before.truncate(last);
-            if place != last {
-                index.link(place, &self.values[place * width..][..width]);
-            }
+            index.codes.truncate(last);
         }
     }
 
@@ -191,6 +224,7 @@ impl Table {
             index.heads.fill(NONE);
             index.next.clear();
             index.before.clear();
+            index.codes.clear();
         }
     }
 
@@ -198,12 +232,20 @@ impl Table {
         let linked = self
             .indices
             .iter()
-            .map(|index| (index.heads.capacity() + index.next.capacity() + index.before.capacity()) * 4);
+            .map(|index| [&index.heads, &index.next, &index.before, &index.codes])
+            .map(|lists| lists.map(|list| list.capacity() * 4).iter().sum::<usize>());
         self.values.capacity() * size_of::<Value>() + self.rounds.capacity() * 4 + linked.sum::<usize>()
     }
 
     pub fn holds_the_same(&self, other: &Self) -> bool {
-        self.count == other.count && (0..self.count).all(|place| other.find(self.row(place)).is_some())
+        if self.count != other.count {
+            return false;
+        }
+        self.values == other.values
+            || (0..self.count).all(|place| {
+                let code = self.indices[0].codes[place];
+                other.find_coded(self.row(place), code).is_some()
+            })
     }
 }
 

@@ -52,6 +52,7 @@ pub struct Rules {
     pub(crate) limits: Limits,
     pub(crate) stale: bool,
     pub(crate) found: Vec<Value>,
+    pub(crate) codes: Vec<u32>,
     pub(crate) spans: Vec<[usize; 2]>,
     names: Vec<String>,
     numbers: HashMap<String, u32>,
@@ -99,6 +100,7 @@ impl Rules {
             limits,
             stale: true,
             found: Vec::new(),
+            codes: Vec::new(),
             spans: Vec::new(),
             names: Vec::new(),
             numbers: HashMap::new(),
@@ -354,7 +356,7 @@ impl Rules {
             .relations
             .iter()
             .map(|state| state.now.bytes() + state.old.bytes());
-        tables.sum::<usize>() + self.found.capacity() * size_of::<Value>()
+        tables.sum::<usize>() + self.found.capacity() * size_of::<Value>() + self.codes.capacity() * 4
     }
 }
 

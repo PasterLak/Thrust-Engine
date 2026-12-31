@@ -280,13 +280,68 @@ fn many(stage: &mut Stage) -> Result<()> {
     Ok(())
 }
 
+fn crowded(stage: &mut Stage) -> Result<()> {
+    stage.eye = vec3(0.0, 7.0, 24.0);
+    stage.target = vec3(0.0, 0.0, -6.0);
+    stage.environment.hour = 0.0;
+    let mut spent = Vec::new();
+    for count in [30, 300, 3000] {
+        let mut random = Random::new(17);
+        let mut desc = SceneDesc {
+            materials: vec![colored([0.5; 3], 0.8), colored([0.6; 3], 0.8)],
+            meshes: vec![floor(0, 40.0), cube(1)],
+            instances: vec![still(0, Vec3::ONE, Vec3::ZERO)],
+            ..SceneDesc::default()
+        };
+        let mut spot = || vec3(random.range(-22.0, 22.0), 0.0, random.range(-30.0, 14.0));
+        desc.instances
+            .extend((0..120).map(|_| still(1, vec3(1.0, 2.0, 1.0), spot() + Vec3::Y)));
+        let share = 700.0 / count as f32;
+        desc.lamps.extend((0..count).map(|index| {
+            let tint = [vec3(1.6, 0.7, 0.3), vec3(0.3, 0.9, 1.6), vec3(0.7, 1.4, 0.5)][index % 3];
+            Lamp {
+                position: spot() + Vec3::Y * 2.7,
+                radius: 30.0,
+                color: tint * share,
+                ..Lamp::default()
+            }
+        }));
+        stage.load(&desc)?;
+        let mut timing = Timing::default();
+        for frame in 0..120 {
+            stage.draw((frame >= 40).then_some(&mut timing))?;
+        }
+        println!("{count} lamps that all reach each other");
+        timing.report(&["lighting", "fog", "compose"]);
+        spent.push(timing.passes.iter().map(|(_, sum)| sum).sum::<f32>() / timing.frames as f32);
+        let quick = stage.picture(&format!("crowded-{count}"))?;
+        if count > 300 {
+            continue;
+        }
+        let exact = traced(stage, &format!("crowded-{count}"))?;
+        let (light, apart) = (mean(&quick) / mean(&exact), gap(&quick, &exact));
+        println!("brightness {light:.3} of the path tracer, mean difference {apart:.2}");
+        if !(0.93..1.07).contains(&light) {
+            return Err(Error::new("lamps.crowded", "drawn lamps give another brightness"));
+        }
+    }
+    println!("3000 lamps cost {:.2} times as much as 30", spent[2] / spent[0]);
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let mut stage = Stage::new("lamps")?;
     stage.eye = vec3(0.0, 2.0, 7.0);
     stage.target = vec3(0.0, 1.6, 0.0);
-    if !std::env::args().any(|argument| argument == "--many") {
+    let asked = |name: &str| std::env::args().any(|argument| argument == name);
+    if asked("--crowded") {
+        crowded(&mut stage)?;
+        return stage.finish();
+    }
+    if !asked("--many") {
         pictures(&mut stage)?;
     }
     many(&mut stage)?;
+    crowded(&mut stage)?;
     stage.finish()
 }

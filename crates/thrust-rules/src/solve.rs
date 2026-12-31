@@ -51,7 +51,7 @@ struct Search<'a> {
     target: &'a State,
     span: Option<[usize; 2]>,
     found: &'a mut Vec<Value>,
-    count: usize,
+    codes: &'a mut Vec<u32>,
     work: &'a mut usize,
     most: usize,
 }
@@ -134,14 +134,15 @@ impl Search<'_> {
         let head = &self.plan.head;
         let row = head.cells.map(|cell| value(cell, bindings));
         let row = &row[..head.width];
-        if self.target.now.find(row).is_some() {
+        let code = self.target.now.code(row);
+        if self.target.now.find_coded(row, code).is_some() {
             return Ok(());
         }
-        if self.count == self.most {
+        if self.codes.len() == self.most {
             return Err(too_many(self.most, &self.target.name));
         }
         self.found.extend_from_slice(row);
-        self.count += 1;
+        self.codes.push(code);
         Ok(())
     }
 }
@@ -269,23 +270,25 @@ impl Rules {
     ) -> Result<()> {
         let rule = &self.rules[number];
         self.found.clear();
+        self.codes.clear();
         let mut search = Search {
             relations: &self.relations,
             plan: fresh.map_or(&rule.whole, |(variant, _)| &rule.fresh[variant].1),
             target: &self.relations[rule.head],
             span: fresh.map(|(_, span)| span),
             found: &mut self.found,
-            count: 0,
+            codes: &mut self.codes,
             work,
             most: self.limits.facts,
         };
         search.go(0, &mut [NOTHING; MOST_VARIABLES])?;
-        let count = search.count;
         let state = &mut self.relations[rule.head];
         let width = state.now.width();
-        for place in 0..count {
+        for (place, code) in self.codes.iter().enumerate() {
             *stamp += 1;
-            state.now.add(&self.found[place * width..][..width], *stamp);
+            state
+                .now
+                .add_coded(&self.found[place * width..][..width], *code, *stamp);
         }
         if state.now.len() > self.limits.facts {
             return Err(too_many(self.limits.facts, &state.name));

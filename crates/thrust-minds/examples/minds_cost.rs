@@ -1,10 +1,11 @@
 use std::hint::black_box;
 use std::time::Instant;
 use thrust_core::{Error, Result};
-use thrust_minds::{Ask, Host, State, Status, read};
+use thrust_minds::{Ask, Host, State, Status, UNRESOLVED, read};
 
 const GUARDS: usize = 10_000;
 const FRAMES: usize = 300;
+const NAMES: [&str; 5] = ["health", "distance", "hidden", "food", "tired"];
 const TEXT: &str = "mind guard {
     when health < 20 until health > 80 { flee }
     when distance < 10 and not hidden { chase hit }
@@ -18,11 +19,8 @@ struct Guard {
 
 impl Host for Guard {
     fn value(&mut self, ask: &Ask) -> Result<f32> {
-        let names = ["health", "distance", "hidden", "food", "tired"];
-        let place = names.iter().position(|name| *name == ask.name);
-        place
-            .map(|place| self.values[place])
-            .ok_or_else(|| Error::new("minds.example", ask.text.clone()))
+        let value = self.values.get(ask.id as usize).copied();
+        value.ok_or_else(|| Error::new("minds.example", ask.text.clone()))
     }
 
     fn act(&mut self, _: &Ask, _: bool) -> Result<Status> {
@@ -36,7 +34,11 @@ impl Host for Guard {
 }
 
 fn main() -> Result<()> {
-    let minds = read(TEXT)?;
+    let mut minds = read(TEXT)?;
+    minds[0].resolve(|ask| {
+        let place = NAMES.iter().position(|name| *name == ask.name);
+        place.map_or(UNRESOLVED, |place| place as u32)
+    });
     let mut states = vec![State::default(); GUARDS];
     let mut guard = Guard {
         values: [0.0; 5],

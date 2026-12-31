@@ -197,6 +197,11 @@ struct LampNode {
     uint lamp;
 };
 
+struct LampPull {
+    float3 center;
+    uint packed;
+};
+
 struct Emitter {
     float* shares;
     uint geometry;
@@ -781,6 +786,7 @@ struct Frame {
     uint snowMaterial;
     uint* hidden;
     LampNode* lampNodes;
+    LampPull* lampPulls;
     float* lampProfiles;
     Emitter* shining;
     uint lampNodeCount;
@@ -806,7 +812,6 @@ struct Frame {
     SoilHead* soil;
     DressRecord* dresses;
     uint2 overlayCorner;
-    uint2 overlaySpare;
     float4 watchers[3];
     uint pane;
     uint parallel;

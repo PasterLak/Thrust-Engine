@@ -124,35 +124,32 @@ float3 arrivingLight(Frame* frame, Surface surface, inout Random random) {
 }
 
 float3 seenLamps(Frame* frame, Surface surface, float3 normal, uint rays, inout Random random) {
+    LampAsk ask = LampAsk(surface.position, normal, false);
+    ask.nightApart = true;
+    LampChoice choices[3] = { LampChoice(), LampChoice(), LampChoice() };
+    uint node = 0;
+    uint count = 0;
+    for (uint lamp = nextLamp(frame, ask.position, node); lamp != NO_LAMP && count <= LAMPS_WALKED; lamp = nextLamp(frame, ask.position, node)) {
+        choices[count % rays].offer(frame, ask, lamp, 1.0, random);
+        count++;
+    }
+    if (count > LAMPS_WALKED) {
+        for (uint i = 0; i < rays; i++) {
+            choices[i] = drawLamps(frame, ask, LAMP_DRAWS, random);
+            choices[i].total /= float(rays);
+            choices[i].night /= float(rays);
+        }
+    }
     float3 sum = float3(0.0);
-    float3 total = float3(0.0);
-    float3 weights = float3(0.0);
-    uint3 chosen = uint3(NO_LAMP);
+    float least = 0.01 * (choices[0].total + choices[1].total + choices[2].total);
     float3 direction;
     float distance;
-    uint node = 0;
-    uint turn = 0;
-    for (uint lamp = nextLamp(frame, surface.position, node); lamp != NO_LAMP; lamp = nextLamp(frame, surface.position, node)) {
-        float3 value = lampIrradiance(frame, lamp, surface.position, normal, false, direction, distance);
-        if ((frame->lights[lamp].flags & LAMP_NIGHT) != 0) {
-            sum += value;
-            continue;
-        }
-        float weight = luminance(value);
-        if (weight <= 0.0) continue;
-        total[turn] += weight;
-        if (random.next() * total[turn] < weight) {
-            chosen[turn] = lamp;
-            weights[turn] = weight;
-        }
-        turn = (turn + 1) % rays;
-    }
     float3 origin = offsetOrigin(surface.position, surface.normal, 1.0);
-    float least = 0.01 * (total.x + total.y + total.z);
     for (uint i = 0; i < rays; i++) {
-        if (weights[i] <= 1e-6 || total[i] < least) continue;
-        float3 value = lampSample(frame, chosen[i], surface.position, origin, normal, false, random, direction, distance);
-        sum += value * (traceVisibility(frame, origin, direction, max(distance, 0.0)) * total[i] / weights[i]);
+        sum += choices[i].night;
+        if (!choices[i].found() || choices[i].total < least) continue;
+        float3 value = lampSample(frame, choices[i].lamp, surface.position, origin, normal, false, random, direction, distance);
+        sum += value * (traceVisibility(frame, origin, direction, max(distance, 0.0)) * choices[i].scale());
     }
     return surface.albedo * sum;
 }

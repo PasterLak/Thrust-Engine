@@ -13,39 +13,66 @@ float fogDensity(Frame* frame, float3 position) {
     return (low + wide + frame->rain * 0.0035 + frame->snowfall * 0.003) * frame->air;
 }
 
-float3 lampGlow(Frame* frame, float3 position, float3 direction, inout Random random) {
-    float3 chosen = float3(0.0);
-    float3 toward = float3(0.0);
-    float total = 0.0;
-    float weight = 0.0;
-    float clearance = 0.0;
-    uint node = 0;
-    for (uint i = nextLamp(frame, position, node); i != NO_LAMP; i = nextLamp(frame, position, node)) {
-        if (isBeam(frame, i)) continue;
-        Light light = frame->lights[i];
+struct GlowChoice {
+    float3 value;
+    float3 toward;
+    float total;
+    float weight;
+    float clearance;
+
+    [mutating]
+    void offer(Frame* frame, float3 position, float3 direction, uint lamp, float share, inout Random random) {
+        if (isBeam(frame, lamp)) return;
+        Light light = frame->lights[lamp];
         float3 away = light.position - position;
         float squared = dot(away, away);
         float reach = light.radius;
-        if (squared > reach * reach) continue;
+        if (squared > reach * reach) return;
         float window = 1.0 - squared / (reach * reach);
         float mu = dot(direction, away) / sqrt(max(squared, 1e-4));
         float phase = 0.07 + 0.09 * pow(saturate(0.5 + 0.5 * mu), 4.0);
         float3 shown = (light.flags & (LAMP_PANEL | LAMP_SHINING)) == 0 ? lampShine(frame, light, -away / sqrt(max(squared, 1e-4))) : float3(0.0);
-        float3 value = shown * (window * window * phase / (squared + 0.5));
-        if (INTERIOR) value *= moonShaft(frame, light, away);
-        float strength = luminance(value);
-        total += strength;
-        if (random.next() * total < strength) {
-            chosen = value;
+        float3 found = shown * (window * window * phase / (squared + 0.5));
+        if (INTERIOR) found *= moonShaft(frame, light, away);
+        float strength = luminance(found);
+        total += strength * share;
+        if (random.next() * total < strength * share) {
+            value = found;
             toward = away;
             weight = strength;
             clearance = light.clearance;
         }
     }
-    if (weight <= 1e-6) return float3(0.0);
-    float distance = length(toward);
-    float open = distance > clearance + 0.15 ? traceVisibility(frame, position, toward / distance, distance - clearance - 0.05) : 1.0;
-    return chosen * (open * total / weight);
+};
+
+GlowChoice chooseGlow(Frame* frame, float3 position, float3 direction, inout Random random) {
+    GlowChoice choice = {};
+    uint node = 0;
+    uint count = 0;
+    uint lamp = nextLamp(frame, position, node);
+    while (lamp != NO_LAMP && count < LAMPS_WALKED) {
+        choice.offer(frame, position, direction, lamp, 1.0, random);
+        lamp = nextLamp(frame, position, node);
+        count++;
+    }
+    if (lamp == NO_LAMP) return choice;
+    choice = {};
+    LampAsk ask = LampAsk(position, direction, true);
+    for (uint i = 0; i < LAMP_DRAWS; i++) {
+        float chance;
+        uint lamp = drawLamp(frame, ask, (float(i) + random.next()) / float(LAMP_DRAWS), chance);
+        if (lamp != NO_LAMP) choice.offer(frame, position, direction, lamp, 1.0 / (chance * float(LAMP_DRAWS)), random);
+    }
+    return choice;
+}
+
+float3 lampGlow(Frame* frame, float3 position, float3 direction, inout Random random) {
+    GlowChoice choice = chooseGlow(frame, position, direction, random);
+    if (choice.weight <= 1e-6) return float3(0.0);
+    float distance = length(choice.toward);
+    float clearance = choice.clearance;
+    float open = distance > clearance + 0.15 ? traceVisibility(frame, position, choice.toward / distance, distance - clearance - 0.05) : 1.0;
+    return choice.value * (open * choice.total / choice.weight);
 }
 
 [shader("compute")]

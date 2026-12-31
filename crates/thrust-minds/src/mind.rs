@@ -61,7 +61,44 @@ struct Turn<'m, 'h, H> {
     acted: bool,
 }
 
+impl Block {
+    fn resolve(&mut self, find: &mut impl FnMut(&Ask) -> u32) {
+        for when in &mut self.whens {
+            when.start.resolve(find);
+            if let Some(until) = &mut when.until {
+                until.resolve(find);
+            }
+            when.body.resolve(find);
+        }
+        for step in &mut self.steps {
+            match step {
+                Step::Deed(_) => {}
+                Step::Wait(formula, _) => formula.resolve(find),
+                Step::Repeat(formula, body) => {
+                    formula.resolve(find);
+                    body.resolve(find);
+                }
+                Step::If(arms) => arms.iter_mut().for_each(|(ask, body)| {
+                    if let Some(ask) = ask {
+                        ask.resolve(find);
+                    }
+                    body.resolve(find);
+                }),
+                Step::Choose(wants) => wants.iter_mut().for_each(|(ask, body)| {
+                    ask.resolve(find);
+                    body.resolve(find);
+                }),
+            }
+        }
+    }
+}
+
 impl Mind {
+    pub fn resolve(&mut self, mut find: impl FnMut(&Ask) -> u32) {
+        self.body.resolve(&mut find);
+        self.deeds.iter_mut().for_each(|deed| deed.resolve(&mut find));
+    }
+
     pub fn deeds(&self) -> &[Ask] {
         &self.deeds
     }

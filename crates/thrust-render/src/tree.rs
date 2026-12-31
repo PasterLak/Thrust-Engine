@@ -45,6 +45,51 @@ pub(crate) struct LampNode {
     lamp: u32,
 }
 
+#[derive(Clone, Copy, Pod, Zeroable, Debug, Default)]
+#[repr(C)]
+pub(crate) struct LampPull {
+    center: [f32; 3],
+    packed: u32,
+}
+
+impl LampPull {
+    fn new(source: &Source) -> Self {
+        let spread = (source.extent.to_bits() >> 16) + 1;
+        Self {
+            center: source.center.to_array(),
+            packed: (source.power.to_bits() & 0xffff_0000) | spread,
+        }
+    }
+
+    fn source(&self) -> Source {
+        Source {
+            center: self.center.into(),
+            power: f32::from_bits(self.packed & 0xffff_0000),
+            extent: f32::from_bits(self.packed << 16),
+        }
+    }
+}
+
+pub(crate) struct Source {
+    pub center: Vec3,
+    pub power: f32,
+    pub extent: f32,
+}
+
+impl Source {
+    fn join(&self, other: &Self) -> Self {
+        let power = self.power + other.power;
+        let share = if power > 0.0 { other.power / power } else { 0.5 };
+        let center = self.center.lerp(other.center, share);
+        let edge = |part: &Self| part.center.distance(center) + part.extent;
+        Self {
+            center,
+            power,
+            extent: edge(self).max(edge(other)),
+        }
+    }
+}
+
 pub(crate) struct Tree {
     items: Vec<(Bounds, u32)>,
     nodes: Vec<LampNode>,
@@ -70,6 +115,19 @@ impl Tree {
             .extend(lit.filter_map(|(index, bounds)| Some(((*bounds)?, index))));
         if !self.items.is_empty() {
             split(&mut self.items, &mut self.nodes);
+        }
+    }
+
+    pub fn weigh(&self, pulls: &mut Vec<LampPull>, source: impl Fn(usize) -> Source) {
+        pulls.clear();
+        pulls.resize(self.nodes.len(), LampPull::default());
+        for (index, node) in self.nodes.iter().enumerate().rev() {
+            pulls[index] = LampPull::new(&if node.lamp == BRANCH {
+                let right = self.nodes[index + 1].next as usize;
+                pulls[index + 1].source().join(&pulls[right].source())
+            } else {
+                source(node.lamp as usize)
+            });
         }
     }
 }
@@ -153,6 +211,41 @@ mod tests {
             total += steps;
         }
         assert!(total / 200 < 80, "{} steps on average", total / 200);
+    }
+
+    #[test]
+    fn a_branch_holds_the_power_and_the_place_of_all_its_lamps() {
+        let mut random = Random::new(9);
+        let lamps: Vec<_> = (0..300)
+            .map(|_| {
+                let center = Vec3::from([0; 3].map(|_| random.range(-50.0, 50.0)));
+                (center, random.range(0.001, 90.0), random.range(0.0, 2.0))
+            })
+            .collect();
+        let bounds: Vec<_> = lamps.iter().map(|lamp| Some(Bounds::ball(lamp.0, 9.0))).collect();
+        let (mut tree, mut pulls) = (Tree::new(lamps.len()), Vec::new());
+        tree.build(&bounds);
+        tree.weigh(&mut pulls, |lamp| Source {
+            center: lamps[lamp].0,
+            power: lamps[lamp].1,
+            extent: lamps[lamp].2,
+        });
+        for (index, node) in tree.nodes().iter().enumerate() {
+            let whole = pulls[index].source();
+            let end = if node.lamp == BRANCH {
+                node.next as usize
+            } else {
+                index + 1
+            };
+            let inside = tree.nodes()[index..end].iter().filter(|node| node.lamp != BRANCH);
+            let mut power = 0.0;
+            for leaf in inside {
+                let (center, strength, extent) = lamps[leaf.lamp as usize];
+                power += strength;
+                assert!(center.distance(whole.center) + extent <= whole.extent * 1.0001);
+            }
+            assert!((whole.power - power).abs() < power * 0.08);
+        }
     }
 
     #[test]

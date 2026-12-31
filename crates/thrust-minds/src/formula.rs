@@ -2,6 +2,7 @@ use crate::Host;
 use crate::words::{Token, Words, wrong};
 use thrust_core::Result;
 
+pub const UNRESOLVED: u32 = u32::MAX;
 const DEEPEST: usize = 16;
 const NESTED: usize = 32;
 const KEYWORDS: [&str; 5] = ["and", "or", "not", "true", "false"];
@@ -40,14 +41,27 @@ pub struct Arg {
 #[derive(Clone, PartialEq, Debug)]
 pub struct Ask {
     pub name: String,
+    pub id: u32,
     pub args: Vec<Arg>,
     pub text: String,
     pub line: usize,
 }
 
 impl Ask {
+    pub fn resolve(&mut self, find: &mut impl FnMut(&Ask) -> u32) {
+        self.id = find(self);
+        for arg in &mut self.args {
+            arg.formula.resolve(find);
+        }
+    }
+
     pub fn text_of(&self, place: usize) -> &str {
         self.args.get(place).map_or("", |arg| arg.text.as_str())
+    }
+
+    fn value(&self, host: &mut impl Host) -> Result<f32> {
+        let value = host.value(self)?;
+        Ok(if value.is_finite() { value } else { 0.0 })
     }
 
     pub fn number(&self, place: usize, host: &mut impl Host) -> Result<Option<f32>> {
@@ -177,11 +191,12 @@ impl Formula {
         let Some(signs) = LEVELS.get(level) else {
             return self.one(words, depth);
         };
+        let first = self.steps.len();
         self.sum(words, depth, level + 1)?;
         while let Some((sign, sum)) = signs.iter().find(|(sign, _)| words.is(sign)) {
             words.take(sign);
             self.sum(words, depth, level + 1)?;
-            self.steps.push(Step::Sum(*sum));
+            self.settle(first, *sum);
         }
         Ok(())
     }
@@ -195,9 +210,10 @@ impl Formula {
             if depth > NESTED {
                 return Err(words.unfit("too many signs before"));
             }
+            let first = self.steps.len();
             self.steps.push(Step::Number(0.0));
             self.one(words, depth + 1)?;
-            self.steps.push(Step::Sum(Sum::Subtract));
+            self.settle(first, Sum::Subtract);
             return Ok(());
         }
         let step = match words.peek() {
@@ -216,11 +232,32 @@ impl Formula {
         Ok(())
     }
 
+    fn settle(&mut self, first: usize, sum: Sum) {
+        if let [Step::Number(one), Step::Number(two)] = self.steps[first..] {
+            self.steps.truncate(first);
+            self.steps.push(Step::Number(sum.of(one, two)));
+        } else {
+            self.steps.push(Step::Sum(sum));
+        }
+    }
+
+    pub fn resolve(&mut self, find: &mut impl FnMut(&Ask) -> u32) {
+        self.asks.iter_mut().for_each(|ask| ask.resolve(find));
+    }
+
     pub fn asks(&self) -> &[Ask] {
         &self.asks
     }
 
     pub fn value(&self, host: &mut impl Host) -> Result<f32> {
+        match self.steps[..] {
+            [Step::Number(number)] => return Ok(number),
+            [Step::Ask(ask)] => return self.asks[ask].value(host),
+            [Step::Ask(ask), Step::Number(two), Step::Sum(sum)] => {
+                return Ok(sum.of(self.asks[ask].value(host)?, two));
+            }
+            _ => {}
+        }
         let (mut stack, mut top, mut at) = ([0.0_f32; DEEPEST + 1], 0, 0);
         while let Some(step) = self.steps.get(at) {
             at += 1;
@@ -230,9 +267,9 @@ impl Formula {
                     stack[top] = number;
                 }
                 Step::Ask(ask) => {
-                    let value = host.value(&self.asks[ask])?;
+                    let value = self.asks[ask].value(host)?;
                     top += 1;
-                    stack[top] = if value.is_finite() { value } else { 0.0 };
+                    stack[top] = value;
                 }
                 Step::Sum(sum) => {
                     top -= 1;
@@ -280,6 +317,7 @@ impl Ask {
         let text = words.since(start).to_owned();
         Ok(Self {
             name,
+            id: UNRESOLVED,
             args,
             text,
             line,
@@ -297,6 +335,7 @@ impl Ask {
         let value = Arg::take(words, 0)?;
         Ok(Self {
             name: "set".to_owned(),
+            id: UNRESOLVED,
             args: vec![goal, value],
             text: words.since(start).to_owned(),
             line,

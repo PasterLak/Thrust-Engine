@@ -20,17 +20,12 @@ void resampledLight(Frame* frame, uint2 pixel, float distance, float3 position, 
     float3 toward;
     float span;
     if (lampsLit(frame)) {
-        uint node = 0;
-        for (uint i = nextLamp(frame, position, node); i != NO_LAMP; i = nextLamp(frame, position, node)) {
-            if (isBeam(frame, i)) continue;
-            float weight = luminance(lampIrradiance(frame, i, position, lit, foliage, toward, span));
-            if (weight <= 0.0) continue;
-            lampTotal += weight;
-            if (random.next() * lampTotal < weight) {
-                chosen.lamp = i;
-                chosen.lampTarget = weight;
-            }
-        }
+        LampAsk ask = LampAsk(position, lit, foliage);
+        ask.beamless = true;
+        LampChoice choice = chooseLamp(frame, ask, random);
+        chosen.lamp = choice.lamp;
+        chosen.lampTarget = choice.weight;
+        lampTotal = choice.total;
         chosen.lampCount = 1.0;
         if (lampTotal > 1e-6) {
             if (shines(frame, chosen.lamp)) {

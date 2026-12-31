@@ -82,27 +82,15 @@ float3 throughSkin(Frame* frame, float3 position, float3 normal, float3 shading,
             sum += frame->lightColor * passedShare(thick, span) * (behind * open);
         }
     }
-    float total = 0.0;
-    float chosenWeight = 0.0;
-    uint chosen = NO_LAMP;
+    LampChoice choice = chooseLamp(frame, LampAsk(position, -shading, false), random);
+    if (!choice.found()) return sum;
     float3 direction;
     float distance;
-    uint node = 0;
-    for (uint lamp = nextLamp(frame, position, node); lamp != NO_LAMP; lamp = nextLamp(frame, position, node)) {
-        float weight = luminance(lampIrradiance(frame, lamp, position, -shading, false, direction, distance));
-        if (weight <= 0.0) continue;
-        total += weight;
-        if (random.next() * total < weight) {
-            chosen = lamp;
-            chosenWeight = weight;
-        }
-    }
-    if (chosenWeight <= 1e-6) return sum;
-    float3 value = lampSample(frame, chosen, position, position, -shading, false, random, direction, distance);
+    float3 value = lampSample(frame, choice.lamp, position, position, -shading, false, random, direction, distance);
     float thick = skinDepth(frame, position, normal, direction, min(limit, max(distance, 0.0)));
     if (thick < 0.0) return sum;
     float open = traceVisibility(frame, position + direction * (thick + 0.002), direction, max(distance - thick - 0.002, 0.0));
-    return sum + value * passedShare(thick, span) * (open * total / chosenWeight);
+    return sum + value * passedShare(thick, span) * (open * choice.scale());
 }
 
 [shader("compute")]

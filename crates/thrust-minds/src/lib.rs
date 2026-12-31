@@ -4,7 +4,7 @@ mod read;
 mod state;
 mod words;
 
-pub use formula::{Arg, Ask, Formula};
+pub use formula::{Arg, Ask, Formula, UNRESOLVED};
 pub use mind::{Mind, read};
 pub use state::{LEVELS, State};
 

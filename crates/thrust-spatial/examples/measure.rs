@@ -1,8 +1,10 @@
 use std::hint::black_box;
 use std::time::Instant;
 use thrust_core::Random;
-use thrust_core::math::Vec3;
-use thrust_spatial::{Aabb, Bvh, DynamicTree, KdTree, Octree, Ray, SpatialHash, SweepAndPrune};
+use thrust_core::math::{Vec2, Vec3, Vec3Swizzles};
+use thrust_spatial::{
+    Aabb, Bvh, DynamicTree, KdTree, Octree, Quadtree, Ray, Rect, SpatialHash, SweepAndPrune,
+};
 
 const ITEMS: usize = 100_000;
 const QUERIES: usize = 20_000;
@@ -125,6 +127,26 @@ fn main() {
         median(|| areas.iter().for_each(|area| octree.query(area, |_| found += 1))),
         QUERIES,
     );
+
+    let flat = |bounds: &Aabb| Rect::new(bounds.min.xz(), bounds.max.xz());
+    let rects: Vec<_> = items.iter().map(flat).collect();
+    let windows: Vec<_> = areas.iter().map(flat).collect();
+    let mut quadtree = Quadtree::new(Vec2::ZERO, REACH * 2.0, 8.0);
+    let time = median(|| {
+        quadtree = Quadtree::new(Vec2::ZERO, REACH * 2.0, 8.0);
+        for (index, rect) in (0..).zip(&rects) {
+            quadtree.insert(index, rect);
+        }
+    });
+    report("quadtree insert", time, ITEMS);
+    let mut met = 0u64;
+    let time = median(|| {
+        windows
+            .iter()
+            .for_each(|window| quadtree.query(window, |_| met += 1))
+    });
+    report("quadtree box query", time, QUERIES);
+    println!("a quadtree query meets {} items", met / (9 * QUERIES as u64));
 
     let mut kd = KdTree::default();
     report("kd tree build", median(|| kd = KdTree::build(&points)), ITEMS);

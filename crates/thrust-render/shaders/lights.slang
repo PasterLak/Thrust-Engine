@@ -132,55 +132,160 @@ float3 limitedLamps(float3 lamps, float limit) {
     return lamps * min(1.0, limit * ROOM / max(luminance(lamps), 1e-6));
 }
 
-float3 sampleLamps(Frame* frame, float3 position, float3 normal, bool foliage, float3 origin, inout Random random, bool beamless = false) {
-    float total = 0.0;
-    float chosenWeight = 0.0;
-    uint chosen = NO_LAMP;
-    float3 direction;
-    float distance;
-    uint node = 0;
-    for (uint lamp = nextLamp(frame, position, node); lamp != NO_LAMP; lamp = nextLamp(frame, position, node)) {
-        if (beamless && isBeam(frame, lamp)) continue;
-        float weight = luminance(lampIrradiance(frame, lamp, position, normal, foliage, direction, distance, !INTERIOR));
-        if (weight <= 0.0) continue;
-        total += weight;
-        if (random.next() * total < weight) {
-            chosen = lamp;
-            chosenWeight = weight;
+#ifdef FINE_PATHS
+static const bool TRACES_PATHS = true;
+#else
+static const bool TRACES_PATHS = false;
+#endif
+static const uint LAMPS_WALKED = 16;
+static const uint LAMP_DRAWS = 8;
+
+struct LampAsk {
+    float3 position;
+    float3 normal;
+    bool foliage;
+    bool textured;
+    bool beamless;
+    bool nightApart;
+
+    __init(float3 position, float3 normal, bool foliage) {
+        this.position = position;
+        this.normal = normal;
+        this.foliage = foliage;
+        this.textured = true;
+        this.beamless = false;
+        this.nightApart = false;
+    }
+};
+
+struct LampChoice {
+    uint lamp;
+    float weight;
+    float total;
+    float3 night;
+
+    __init() {
+        lamp = NO_LAMP;
+        weight = 0.0;
+        total = 0.0;
+        night = float3(0.0);
+    }
+
+    bool found() {
+        return weight > 1e-6;
+    }
+
+    float scale() {
+        return total / weight;
+    }
+
+    [mutating]
+    void offer(Frame* frame, LampAsk ask, uint index, float share, inout Random random) {
+        if (ask.beamless && isBeam(frame, index)) return;
+        float3 direction;
+        float distance;
+        float3 value = lampIrradiance(frame, index, ask.position, ask.normal, ask.foliage, direction, distance, ask.textured);
+        if (ask.nightApart && (frame->lights[index].flags & LAMP_NIGHT) != 0) {
+            night += value * share;
+            return;
+        }
+        float bright = luminance(value);
+        if (bright <= 0.0) return;
+        total += bright * share;
+        if (random.next() * total < bright * share) {
+            lamp = index;
+            weight = bright;
         }
     }
-    if (chosenWeight <= 1e-6) return float3(0.0);
-    float3 value = lampSample(frame, chosen, position, origin, normal, foliage, random, direction, distance);
+};
+
+float lampPull(Frame* frame, LampAsk ask, uint node) {
+    LampNode box = frame->lampNodes[node];
+    if (any(ask.position < box.low) || any(ask.position > box.high)) return 0.0;
+    LampPull pull = frame->lampPulls[node];
+    float power = asfloat(pull.packed & 0xffff0000);
+    float spread = asfloat(pull.packed << 16);
+    float3 away = pull.center - ask.position;
+    float below = !ask.foliage && dot(away, ask.normal) < -spread ? 0.02 : 1.0;
+    return power * below / (max(dot(away, away), spread * spread) + 0.3);
+}
+
+uint drawLamp(Frame* frame, LampAsk ask, float pick, out float chance) {
+    chance = 1.0;
+    uint node = 0;
+    while (frame->lampNodes[node].lamp == NO_LAMP) {
+        uint left = node + 1;
+        uint right = frame->lampNodes[left].next;
+        float first = lampPull(frame, ask, left);
+        float both = first + lampPull(frame, ask, right);
+        if (!(both > 0.0)) return NO_LAMP;
+        float share = first / both;
+        bool turns = pick >= share;
+        node = turns ? right : left;
+        pick = min(turns ? (pick - share) / (1.0 - share) : pick / share, 0.99999994);
+        chance *= turns ? 1.0 - share : share;
+    }
+    return frame->lampNodes[node].lamp;
+}
+
+LampChoice drawLamps(Frame* frame, LampAsk ask, uint draws, inout Random random) {
+    LampChoice choice = LampChoice();
+    for (uint i = 0; i < draws; i++) {
+        float chance;
+        uint lamp = drawLamp(frame, ask, (float(i) + random.next()) / float(draws), chance);
+        if (lamp != NO_LAMP) choice.offer(frame, ask, lamp, 1.0 / (chance * float(draws)), random);
+    }
+    return choice;
+}
+
+LampChoice everyLamp(Frame* frame, LampAsk ask, uint most, out bool ended, inout Random random) {
+    LampChoice choice = LampChoice();
+    uint node = 0;
+    uint count = 0;
+    ended = true;
+    for (uint lamp = nextLamp(frame, ask.position, node); lamp != NO_LAMP; lamp = nextLamp(frame, ask.position, node)) {
+        if (count == most) {
+            ended = false;
+            break;
+        }
+        count++;
+        choice.offer(frame, ask, lamp, 1.0, random);
+    }
+    return choice;
+}
+
+LampChoice chooseLamp(Frame* frame, LampAsk ask, inout Random random) {
+    bool ended;
+    if (TRACES_PATHS) return everyLamp(frame, ask, 0xffffffff, ended, random);
+    LampChoice choice = everyLamp(frame, ask, LAMPS_WALKED, ended, random);
+    if (ended) return choice;
+    return drawLamps(frame, ask, LAMP_DRAWS, random);
+}
+
+float3 sampleLamps(Frame* frame, float3 position, float3 normal, bool foliage, float3 origin, inout Random random, bool beamless = false) {
+    LampAsk ask = LampAsk(position, normal, foliage);
+    ask.textured = !INTERIOR;
+    ask.beamless = beamless;
+    LampChoice choice = chooseLamp(frame, ask, random);
+    if (!choice.found()) return float3(0.0);
+    float3 direction;
+    float distance;
+    float3 value = lampSample(frame, choice.lamp, position, origin, normal, foliage, random, direction, distance);
     if (INTERIOR && foliage) origin = throughCloth(position, direction);
-    return value * (traceVisibility(frame, origin, direction, max(distance, 0.0)) * particleShade(frame, origin, direction, max(distance, 0.0)) * total / chosenWeight);
+    return value * (traceVisibility(frame, origin, direction, max(distance, 0.0)) * particleShade(frame, origin, direction, max(distance, 0.0)) * choice.scale());
 }
 
 float3 secondLamps(Frame* frame, Surface surface, float3 normal, float open, inout Random random) {
-    float3 sum = float3(0.0);
-    float total = 0.0;
-    float chosenWeight = 0.0;
-    uint chosen = NO_LAMP;
-    float3 direction;
-    float distance;
-    uint node = 0;
-    for (uint lamp = nextLamp(frame, surface.position, node); lamp != NO_LAMP; lamp = nextLamp(frame, surface.position, node)) {
-        float3 value = lampIrradiance(frame, lamp, surface.position, normal, false, direction, distance);
-        if ((frame->lights[lamp].flags & LAMP_NIGHT) != 0) {
-            sum += value * open;
-            continue;
-        }
-        float weight = luminance(value);
-        if (weight <= 0.0) continue;
-        total += weight;
-        if (random.next() * total < weight) {
-            chosen = lamp;
-            chosenWeight = weight;
-        }
-    }
-    if (chosenWeight > 1e-6) {
+    LampAsk ask = LampAsk(surface.position, normal, false);
+    ask.nightApart = true;
+    LampChoice choice = chooseLamp(frame, ask, random);
+    float3 sum = choice.night * open;
+    if (choice.found()) {
+        float3 direction;
+        float distance;
         float3 origin = offsetOrigin(surface.position, surface.normal, 1.0);
-        float3 value = lampSample(frame, chosen, surface.position, origin, normal, false, random, direction, distance);
-        sum += value * (traceVisibility(frame, origin, direction, max(distance, 0.0)) * particleShade(frame, origin, direction, max(distance, 0.0)) * total / chosenWeight);
+        float3 value = lampSample(frame, choice.lamp, surface.position, origin, normal, false, random, direction, distance);
+        sum += value * (traceVisibility(frame, origin, direction, max(distance, 0.0)) * particleShade(frame, origin, direction, max(distance, 0.0)) * choice.scale());
     }
     return surface.albedo * sum;
 }

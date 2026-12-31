@@ -12,12 +12,13 @@ Items are `u32` indices chosen by the caller. Payloads stay in the caller's arra
 | `Bvh` | Static geometry, or a fixed set that deforms. Fastest box and ray queries | `build` for new sets, `refit` for motion |
 | `DynamicTree` | Moving boxes of any size, physics broad phase, rays | `update`, free while inside the margin |
 | `Octree` | Moving boxes with cheap edits and few queries, unbounded world growth | `update`, constant time inside a cell |
+| `Quadtree` | The same on a plane: 2D games, maps, units on a landscape, wherever height does not separate items | `update`, constant time inside a cell |
 | `KdTree` | Nearest and k nearest of fixed points | Rebuild |
 | `SweepAndPrune` | All overlapping pairs | Sort each call |
 
 - `DynamicTree` queries return candidates, because stored boxes are enlarged by the margin. The other structures return exact results.
-- `ProxyId` and `OctreeId` carry a generation, so an id of a removed item is rejected.
-- `Octree` is loose (cells accept boxes up to twice their size), grows at the root and reuses empty nodes. Choose a minimum cell size near the size of a typical item.
+- `ProxyId` and `LooseId` carry a generation, so an id of a removed item is rejected.
+- `Octree` and `Quadtree` are one `LooseTree<Space>` over boxes (`Aabb`) and rectangles (`Rect`). It is loose (cells accept boxes up to twice their size), grows at the root and reuses empty nodes. Choose a minimum cell size near the size of a typical item.
 - `Ray` accepts zero direction components. Distances are in units of the direction length.
 - Coordinates must be finite.
 
