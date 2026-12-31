@@ -33,6 +33,10 @@ impl Renderer {
         self.rooms.is_none() && self.settings.maps_shadows() && self.lights_directly()
     }
 
+    pub(super) fn bounces_on_screen(&self) -> bool {
+        self.settings.global_illumination > 0 && self.rooms.is_none() && self.lights_directly()
+    }
+
     pub(super) fn sun_pages(&self) -> Option<&SunPages> {
         self.sun.as_ref().filter(|_| self.maps_sun())
     }
@@ -116,6 +120,20 @@ impl Renderer {
                 .reads(Usage::Compute, &[image(t.fog[now])])
                 .writes(Usage::Compute, &[image(t.fog_sum)]);
         }
+        let (half, moments) = (t.light_history, t.moments);
+        if self.bounces_on_screen() {
+            let old = [half[before], moments[before], t.resolved[before], f.drawn_depth];
+            declaring
+                .compute(
+                    "bounce",
+                    Shader::Bounce,
+                    plain(frame),
+                    data.size.map(|side| side.div_ceil(16)),
+                )
+                .reads(Usage::Compute, &old.map(image))
+                .reads(Usage::Compute, &[Resource::Buffer(self.exposure)])
+                .writes(Usage::Compute, &[half[now], moments[now]].map(image));
+        }
         let stores = self.sprites.is_some() || data.particle_count > 0 || data.debug != 0;
         let push = PushData {
             source: u32::from(stores),
@@ -144,6 +162,9 @@ impl Renderer {
         }
         if let Some(maps) = &maps {
             shade = shade.reads(Usage::Compute, maps);
+        }
+        if self.bounces_on_screen() {
+            shade = shade.reads(Usage::Compute, &[half[now], moments[now]].map(image));
         }
         if stores {
             shade.writes(Usage::Compute, &[t.normals[now], f.albedo, f.material].map(image));

@@ -307,6 +307,8 @@ impl Renderer {
         if settings != self.settings {
             self.graph.forget();
         }
+        let light = |settings: &Settings| (settings.lighting, settings.global_illumination > 0);
+        self.restart |= light(&settings) != light(&self.settings);
         let wide = settings.paper_white.is_some() != self.settings.paper_white.is_some();
         let before = self.settings.paper_white;
         if let Err(error) = self.apply_upscaling(gpu, settings) {

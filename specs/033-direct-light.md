@@ -17,7 +17,7 @@ Rays can be added one effect at a time, and the frame below stays the same:
 | `Shadows::Traced` | sharp sun shadows from one ray a pixel instead of the maps |
 | `traced_reflections` | the scene in water and mirrors, and the traced sea bed |
 
-Either one brings back the scene structure. Bounced light needs the denoiser and stays with `Lighting::Traced`.
+Either one brings back the scene structure. Bounced light costs no rays here, see below.
 
 ### Frame
 1. `animate` offers every instance in view to the cluster path of `004-rendering.md`. A list of more than 16 clusters is written by the whole group of 64 threads, because a ground of thousands of clusters would otherwise hold up the pass. Below 3 pixels a triangle it offers the coarse shape, below a radius of 0.12 pixels nothing.
@@ -33,8 +33,18 @@ Loading reduces every opaque part of 160 triangles or more to an eighth, but not
 - Casters between the light and a map are pressed onto its near side by the depth clamp of the pipeline. Clamping vertices instead would tilt large triangles.
 - A map of 1024 texels looks straight down and replaces the rays that find what stands under a roof in rain and snow. It is drawn every 64 frames, only in such weather.
 
+### Bounced light from the screen
+`global_illumination` above 0 adds the pass `bounce`: a sunlit red wall colours the floor beside it, and light in a street reaches into its shadows. `Settings::simple()` leaves it out, `Settings::without_rays` keeps the wish.
+- One pixel in four looks along a random line through itself, six depths to each side, near ones closer together, up to 8 m or 0.6 of the height of the picture. The half circle above the surface is cut into 32 sectors of equal weight. What is found covers the sectors it hides, and every newly covered one brings the light that the last frame showed there, from a coarser mip the further it is. A surface counts as 5 % of the distance to the eye thick, and more the further it is from the pixel, which closes the gaps between depths.
+- The sectors left open are the share of the sky, so the pass takes the place of the contact occlusion.
+- Light of the last frame contains its own bounces, so light bounces on from frame to frame. Places that were outside of the last picture neither cover nor shine.
+- 20 frames are averaged, following the surface by its depth. `shade` mixes nine neighbours on the same plane.
+- No memory of its own: it writes the light and moments of traced light, which rest in this mode.
+- RTX 3060 Ti, 1280 x 720, mean difference from the traced picture without and with it: a red wall on a white floor 9.5 and 4.4 of 255 for 0.33 ms, a village street 8.0 and 7.3 for 0.25 ms. What is left in the street is mostly reflections and windows.
+- Only what the picture shows can shine. A wall behind the camera colours nothing, and what comes into view needs some frames.
+
 ### The rest of the picture
-- Ambient light is the sky seen along the normal, darkened by contact occlusion in screen space.
+- Ambient light is the sky seen along the normal, darkened by contact occlusion in screen space, or by the share of open sky that the bounce pass finds.
 - Lamps light without shadows.
 - Without traced reflections mirrors and water show the sky. The sea bed is the one computed from the depth of the water.
 - `volumetric_light` may stay on. It reads the shadow maps, or casts rays with `Shadows::Traced`.
@@ -63,6 +73,7 @@ ThrustVillage without rays on an RTX 3060 Ti at 1920 x 1080: 11.8 ms at night, 1
 `cargo run --release -p thrust-render --example compare -- <count> still|moving [low] [rest] [traced] [file.png] [--validation]` draws a plane with 2000 to 100000 bodies and prints frame, processor and pass times. `low` flies near the ground, `rest` holds the camera still. The same scene can be built on another engine.
 
 ## Acceptance
+- `cargo run --release -p thrust-render --example bounce` fails when a red wall does not colour the floor or when bounced light leads away from the traced picture, for the wall and for a village street.
 - A plane of two triangles below thousands of bodies is lit evenly.
 - No ray query in the shaders used without rays, and no validation messages, also when switching at run time.
 - The mode is faster than traced light in the same view. Numbers are recorded in the game that uses it.

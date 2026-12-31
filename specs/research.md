@@ -34,6 +34,7 @@ Priority: A shapes a decision now, B is needed when its milestone starts, C is a
 | A | [ReSTIR PT Enhanced](https://research.nvidia.com/labs/rtr/publication/lin2026restirptenhanced/), Lin et al., 2026 | Reported 2 to 3 times faster than earlier ReSTIR PT, with less error. Starting point for M6 | 004 |
 | B | [Compatibility-Guided Neighbor Selection for ReSTIR](https://research.nvidia.com/labs/rtr/publication/junkins2026compatibility/junkins2026compatibility.pdf), Junkins et al., 2026 | Better spatial reuse for direct light, GI and path tracing | 004 |
 | B | [GI-1.0](https://arxiv.org/abs/2310.19855), AMD, 2022 | Screen and world radiance caches. A cheaper GI tier for weaker GPUs | 004 |
+| B | [Screen Space Indirect Lighting with Visibility Bitmask](https://arxiv.org/abs/2301.11376), Therrien et al., 2023 | Sectors instead of two horizons, so thin things let light pass. Bounced light without rays | 033 |
 | C | Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields, JCGT 8(2), 2019 | Probe-based GI, simple fallback tier | 004 |
 | C | [H-PLOC](https://gpuopen.com/download/publications/HPLOC.pdf), Benthin et al., 2024 | Fast GPU BVH builds. The Vulkan driver builds ours, so this matters only for a software path | 004 |
 

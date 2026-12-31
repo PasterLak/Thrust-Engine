@@ -77,9 +77,10 @@ pub(super) enum Shader {
     SunMark,
     SunPages,
     SunCasters,
+    Bounce,
 }
 
-pub(super) const COMPUTE: [&str; 66] = [
+pub(super) const COMPUTE: [&str; 67] = [
     "sky_map",
     "gbuffer",
     "lighting",
@@ -146,6 +147,7 @@ pub(super) const COMPUTE: [&str; 66] = [
     "sun_mark",
     "sun_pages",
     "sun_casters",
+    "bounce",
 ];
 pub(super) const DRAWING: [(&str, Stage); 20] = [
     ("cluster_mesh", Stage::Mesh),

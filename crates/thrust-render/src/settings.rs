@@ -164,7 +164,6 @@ impl Settings {
             lighting,
             raster: true,
             traced_reflections: false,
-            global_illumination: 0,
             ray_reconstruction: false,
             ..self
         }

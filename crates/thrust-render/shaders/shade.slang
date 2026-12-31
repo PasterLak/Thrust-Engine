@@ -2,6 +2,7 @@
 #include "primary.slang"
 #include "composition.slang"
 #include "occlusion.slang"
+#include "bounce_common.slang"
 
 float keyVisible(Frame* frame, uint2 pixel, float3 position, Primary primary, bool foliage) {
     float3 key = frame->lightDirection;
@@ -23,7 +24,10 @@ float4 directLight(Frame* frame, uint2 pixel, float3 position, Primary primary) 
     float visible = keyVisible(frame, pixel, position, primary, foliage);
     if (visible > 0.0) visible *= cloudShadow(frame, position);
     float3 light = skyAmbient(frame, primary.shading) * (DIRECT_AMBIENT + frame->fill);
-    if ((frame->features & USE_OCCLUSION) != 0) {
+    if ((frame->features & USE_BOUNCE) != 0) {
+        float4 bounced = bouncedLight(frame, pixel, primary.normal, position - frame->eye);
+        light = light * bounced.a + bounced.rgb;
+    } else if ((frame->features & USE_OCCLUSION) != 0) {
         Random random = Random(pixel, frame->index, 1);
         light *= contactOcclusion(frame, pixel, position, primary.shading, primary.distance, random);
     }

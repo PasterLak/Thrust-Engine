@@ -1,5 +1,6 @@
 actors	
 backdrop	
+bounce	
 debug_lines		slow
 digging		slow
 driving	--check	slow
