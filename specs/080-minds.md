@@ -33,7 +33,7 @@ mind guard {
 - `State` is 14 numbers, can be copied, and is all that has to be saved. After a new text it still fits or starts again, it never breaks.
 
 ## Cost
-`cargo run --release -p thrust-minds --example minds_cost` on a Core i7-12700K: 10 000 characters with this mind take 0.22 ms a step, 22 ns and 56 bytes each, without heap allocations.
+`bash tools/bench.sh all thrust-minds` on a Core i7-12700K: 10 000 characters with this mind take 0.22 ms a step, 22 ns and 56 bytes each, without heap allocations.
 
 ## Acceptance
 `cargo test -p thrust-minds`: order, interruption, `until`, failures, wishes, repeats, wrong texts with lines, and deep nesting refused.

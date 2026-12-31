@@ -410,31 +410,15 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "timing"]
-    fn cost_among_things() {
-        let mut bodies = room();
-        bodies.add_wall(vec3(0.0, 0.35, 0.0), vec3(0.25, 0.35, 0.25), 0.0);
-        ball(&mut bodies, 0.85);
-        let mut cloth = sheet(1.1);
-        let mut spent = [0.0f32; 3];
-        for _ in 0..450 {
-            let start = std::time::Instant::now();
-            bodies.advance(1.0 / 90.0, None, |_, _| {});
-            spent[0] += start.elapsed().as_secs_f32();
-            let start = std::time::Instant::now();
-            bodies.feel(
-                &cloth.samples,
-                &mut cloth.outside,
-                [1.0 / SIDE as f32, 0.011],
-                &mut cloth.touches,
-                &mut cloth.movers,
-            );
-            spent[1] += start.elapsed().as_secs_f32();
-            let start = std::time::Instant::now();
-            cloth.advance_among(1.0 / 90.0, CALM, &mut bodies);
-            spent[2] += start.elapsed().as_secs_f32();
-        }
-        let [bodies, touches, whole] = spent.map(|spent| spent * 1000.0 / 450.0);
-        println!("bodies {bodies:.3} ms, touches {touches:.3} ms, cloth with touches {whole:.3} ms");
+    #[ignore = "benchmark"]
+    fn bench_cloth_over_things() {
+        let laid = || {
+            let mut bodies = room();
+            bodies.add_wall(vec3(0.0, 0.35, 0.0), vec3(0.25, 0.35, 0.25), 0.0);
+            ball(&mut bodies, 0.85);
+            (bodies, sheet(1.1))
+        };
+        let fall = |(bodies, cloth): &mut (RigidBodies, Cloth)| play(cloth, bodies, 1.0);
+        thrust_counting::bench_fresh("physics/a second of cloth over things", laid, fall);
     }
 }

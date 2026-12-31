@@ -90,5 +90,5 @@ A `PictureId` belongs to its pen. On Vulkan it is `picture_id(image)` of a loade
 
 ## Acceptance
 - `cargo test -p thrust-ui --features window` uses the widgets with a pointer, a finger and keys, headless, and counts allocations.
-- `cargo run --release -p thrust-ui --example costs`, on the machine of `specs/009-quality.md`: 100 buttons 5 µs a frame, 1000 buttons 55 µs, 1000 nodes in the grid of a tree 80 µs, a list of 100 000 rows 1 µs.
+- `bash tools/bench.sh all thrust-ui`, on the machine of `specs/009-quality.md`: 100 buttons 5 µs a frame, 1000 buttons 55 µs, 1000 nodes in the grid of a tree 80 µs, a list of 100 000 rows 1 µs.
 - `cargo run --release -p thrust-gl --example interface` opens a settings menu. `-- --try` draws its eleven pages with both renderers: 0.1 to 0.3 of 255 apart, 8 to 16 µs of CPU time a frame, no allocation, no validation message.

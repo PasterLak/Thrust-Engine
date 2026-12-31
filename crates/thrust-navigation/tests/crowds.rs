@@ -256,3 +256,22 @@ fn a_shift_changes_nothing_and_a_steady_step_allocates_nothing() {
     println!("after: {plain} {shifted}");
     assert!(plain.distance(shifted) < 0.3, "{plain} {shifted}");
 }
+
+#[test]
+#[ignore = "benchmark"]
+fn bench_a_crowd() {
+    let mesh = built(&mut door(2.0));
+    let gathered = || {
+        let mut crowd = Crowd::new(80, 1024);
+        let ids = block(&mut crowd, &mesh, vec3(3.0, 0.0, 4.0), 10, 80);
+        let goal = mesh.nearest(vec3(32.0, 0.0, 10.0), REACH).unwrap();
+        crowd.gather(&mesh, &ids, goal);
+        crowd
+    };
+    thrust_counting::bench_fresh("navigation/300 steps of 80 walkers", gathered, |crowd| {
+        for _ in 0..300 {
+            crowd.step(&mesh, &[], &[], DELTA);
+            crowd.glide(&mesh, DELTA);
+        }
+    });
+}

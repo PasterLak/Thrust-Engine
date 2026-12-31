@@ -1,5 +1,4 @@
 use super::*;
-use std::time::Instant;
 
 fn windy(wind: f32) -> Swell {
     Swell::new(SwellDesc {
@@ -85,23 +84,18 @@ fn time_alone_decides_the_waves() {
 }
 
 #[test]
-#[ignore = "a measurement"]
-fn cost_of_swell() {
+#[ignore = "benchmark"]
+fn bench_swell() {
     let mut swell = windy(0.6);
-    let start = Instant::now();
-    for step in 1..=200 {
+    let mut step = 0;
+    thrust_counting::bench("physics/a sheet of swell", || {
+        step += 1;
         swell.go(f64::from(step) * BETWEEN);
-    }
-    let sheet = start.elapsed().as_secs_f64() / 200.0;
-    let start = Instant::now();
-    let mut sum = 0.0;
-    for index in 0..100_000 {
-        sum += swell.at(vec2(index as f32 * 0.37, index as f32 * 0.11)).height;
-    }
-    let point = start.elapsed().as_secs_f64() / 100_000.0;
-    println!(
-        "a sheet {:.0} us, a point {:.0} ns, {sum}",
-        sheet * 1e6,
-        point * 1e9
-    );
+    });
+    thrust_counting::bench("physics/1000 points of swell", || {
+        for index in 0..1000 {
+            let place = vec2(index as f32 * 0.37, index as f32 * 0.11);
+            std::hint::black_box(swell.at(place).height);
+        }
+    });
 }

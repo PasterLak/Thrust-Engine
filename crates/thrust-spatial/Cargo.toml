@@ -8,5 +8,8 @@ publish.workspace = true
 [dependencies]
 thrust-core.workspace = true
 
+[dev-dependencies]
+thrust-counting.workspace = true
+
 [lints]
 workspace = true

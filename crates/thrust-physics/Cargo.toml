@@ -14,5 +14,8 @@ thrust-spatial.workspace = true
 rapier3d.workspace = true
 rayon = { workspace = true, optional = true }
 
+[dev-dependencies]
+thrust-counting.workspace = true
+
 [lints]
 workspace = true

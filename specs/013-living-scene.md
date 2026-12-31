@@ -30,7 +30,7 @@ One unit is one metre in every scene, shader and simulation. Scanned models keep
 - `RigidBodies::way` moves a set of balls, such as a hand, from one place to another and slides it along fixed walls. `RigidBodies::squeeze` tells how deep it is in a movable body, `RigidBodies::lag` how far a held body stays behind the hand.
 - `Cloth::loosen` frees the attached edge, `Cloth::pin` holds any particle at a place, `Cloth::nearest` finds the one under a hand. Cloth that lies still without wind rests and costs only the contact search.
 - A sheet of 625 particles over a table and a ball costs 0.58 ms per frame, 0.03 ms of it for finding contacts (`cost_among_things`).
-- Cost: about 0.8 ms of CPU per frame for 1485 particles on an i7-12700K. `cost_per_frame` in the tests prints it. The demo pauses cloth beyond 100 m.
+- Cost: about 0.8 ms of CPU per frame for 1485 particles on an i7-12700K. `bench.sh all thrust-physics` measures it. The demo pauses cloth beyond 100 m.
 - `SceneMesh::flexible` marks a deforming mesh, `Renderer::pose` gives its vertices, the GPU copies them, refits the structure and keeps old positions for motion vectors. A pose that nobody asks for costs nothing: after `pose` a mesh is uploaded, copied and refitted for two frames, the second clears its motion. Ask only for the meshes that change.
 
 ## Water

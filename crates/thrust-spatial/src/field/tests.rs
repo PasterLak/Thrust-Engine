@@ -1,5 +1,4 @@
 use super::*;
-use std::time::Instant;
 use thrust_core::Random;
 use thrust_core::math::vec3;
 
@@ -109,14 +108,14 @@ fn what_cannot_be_made_is_refused() {
 }
 
 #[test]
-#[ignore = "a measurement"]
-fn cost_of_a_field() {
-    let (points, triangles) = cup(2000);
-    let start = Instant::now();
-    let field = DistanceField::new(&points, &triangles, &FieldDesc::default()).unwrap();
-    let built = start.elapsed();
+#[ignore = "benchmark"]
+fn bench_a_field() {
+    let (points, triangles) = cup(100);
+    let build = || DistanceField::new(&points, &triangles, &FieldDesc::default()).unwrap();
+    thrust_counting::bench_fresh("spatial/build a field", || (), |()| drop(build()));
+    let field = build();
     let mut random = Random::new(5);
-    let places: Vec<_> = (0..100_000)
+    let places: Vec<_> = (0..1000)
         .map(|_| {
             vec3(
                 random.range(-0.4, 0.4),
@@ -125,13 +124,7 @@ fn cost_of_a_field() {
             )
         })
         .collect();
-    let start = Instant::now();
-    let near = places.iter().filter(|place| field.at(**place).is_some()).count();
-    let each = start.elapsed().as_secs_f64() / places.len() as f64;
-    println!(
-        "{} triangles, {} KB, built in {built:.0?}, {:.0} ns a place, {near} near",
-        triangles.len(),
-        field.bytes() / 1024,
-        each * 1e9
-    );
+    thrust_counting::bench("spatial/1000 places in a field", || {
+        std::hint::black_box(places.iter().filter(|place| field.at(**place).is_some()).count());
+    });
 }

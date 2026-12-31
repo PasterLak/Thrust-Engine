@@ -295,3 +295,28 @@ fn cost() {
         count / 50
     );
 }
+
+#[test]
+#[ignore = "benchmark"]
+fn bench_digging() {
+    let ground = || {
+        let mut soil = Soil::new(SoilDesc::default(), hills);
+        soil.follow(&[DVec3::ZERO], 24.0);
+        soil
+    };
+    thrust_counting::bench_fresh("voxel/build the ground around a player", ground, |soil| {
+        build_all(soil);
+    });
+    let built = || {
+        let mut soil = ground();
+        build_all(&mut soil);
+        soil
+    };
+    thrust_counting::bench_fresh("voxel/10 digs with new meshes", built, |soil| {
+        for step in 0..10 {
+            let center = dvec3(f64::from(step) - 5.0, 0.0, 3.0);
+            soil.dig(&Brush::Ball { center, radius: 1.5 }, |_| true).unwrap();
+            build_all(soil);
+        }
+    });
+}

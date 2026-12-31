@@ -21,5 +21,6 @@ web-compare.sh [chrome|edge]	Draw a scene with every feature through WebGPU and 
 android.sh build|run <package> <program> [--abi arm64|x86|all] [--assets FOLDER]	Build a signed Android package of an example or library, and test it in an own emulator
 apple.sh	Check the types of thrust-metal for macOS on any computer, without linking or running
 pack.sh <package> <program> [options]	Pack a game for Linux, Windows and Android
+bench.sh [keep | all] [crates]	Measure time, allocations and memory of the CPU benchmarks and compare them with the kept numbers
 miri.sh [crate]	Tests of thrust-jobs and thrust-ecs under Miri, which finds undefined behaviour
 pictures.sh [keep] [--validation] [examples]	Run the examples that check their own pictures, and compare what they draw with the pictures kept before a change

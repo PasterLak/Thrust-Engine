@@ -118,17 +118,22 @@ impl RigidBodies {
             swell.go(swell.time() + f64::from(STEP));
         }
         for (index, body) in self.bodies.iter_mut().enumerate() {
+            let rides = |body: &Body| swell.as_ref().is_some_and(|(_, level)| body.rides(*level));
+            let fastest = self.surroundings.fastest;
+            let changes = |state: &RigidBody| {
+                let hurried = !body.swift && state.linvel().length() > fastest;
+                !state.is_fixed()
+                    && (!state.is_sleeping() || rides(body))
+                    && (water.is_some() || body.limp || hurried)
+            };
+            if body.held.is_some() || !self.world.bodies.get(body.handle).is_some_and(changes) {
+                continue;
+            }
             let Some(state) = self.world.bodies.get_mut(body.handle) else {
                 continue;
             };
-            if state.is_fixed() || body.held.is_some() {
-                continue;
-            }
             let height = state.translation().y;
             if state.is_sleeping() {
-                if !swell.as_ref().is_some_and(|(_, level)| body.rides(*level)) {
-                    continue;
-                }
                 state.wake_up(true);
             }
             let speed = state.linvel().length();

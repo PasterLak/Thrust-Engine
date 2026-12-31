@@ -244,24 +244,19 @@ fn a_troupe_needs_grades_that_reach_further() {
 }
 
 #[test]
-#[ignore = "timing"]
-fn cost_of_a_troupe() {
-    for members in [1000, 5000] {
-        let mut stage = Stage::new(desc(members, 32));
-        for member in 0..members {
+#[ignore = "benchmark"]
+fn bench_a_troupe() {
+    let enter = || {
+        let mut stage = Stage::new(desc(5000, 32));
+        for member in 0..5000 {
             let place = Vec3::new((member % 50) as f32 - 25.0, 0.0, (member / 50) as f32 + 2.0);
             stage
                 .troupe
                 .enter(member, place, member % 2, member as f32 * 0.37 % 1.0);
         }
-        let start = std::time::Instant::now();
-        for _ in 0..1000 {
-            stage.step();
-        }
-        let time = start.elapsed().as_secs_f32();
-        println!(
-            "{members} members, {} poses: {time:.4} ms",
-            stage.troupe.jobs().len()
-        );
-    }
+        stage
+    };
+    thrust_counting::bench_fresh("animation/100 frames of 5000 members", enter, |stage| {
+        (0..100).for_each(|_| stage.step());
+    });
 }

@@ -221,7 +221,10 @@ impl RigidBodies {
 
     pub(super) fn pull(&mut self, step: u32, steps: u32) {
         for body in &mut self.bodies {
-            let (Some(held), Some(state)) = (&mut body.held, self.world.bodies.get_mut(body.handle)) else {
+            let Some(held) = &mut body.held else {
+                continue;
+            };
+            let Some(state) = self.world.bodies.get_mut(body.handle) else {
                 continue;
             };
             let place = state.position();

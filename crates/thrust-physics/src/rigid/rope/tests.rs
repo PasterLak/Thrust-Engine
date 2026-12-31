@@ -233,22 +233,60 @@ fn a_rope_pulls_but_never_pushes() {
 }
 
 #[test]
-#[ignore = "measures"]
-fn cost() {
-    let mut bodies = world();
-    for index in 0..100 {
-        let x = index as f32;
-        let load = crate_at(&mut bodies, vec3(x, 2.7, 0.0), 0.2, 20.0);
-        bodies.add_rope(&RopeDesc {
-            ends: [vec3(x - 1.0, 5.0, 0.0), vec3(x, 2.9, 0.0)],
-            holds: [Hold::Place, Hold::Body(load)],
-            damping: 0.0,
-            ..RopeDesc::default()
-        });
-    }
-    run(&mut bodies, 0.5);
-    let start = std::time::Instant::now();
-    run(&mut bodies, 3.0);
-    let moving = start.elapsed().as_secs_f32() * 1e6 / 360.0 / 100.0;
-    println!("{moving:.2} µs per rope of 24 pieces with its crate and step");
+#[ignore = "benchmark"]
+fn bench_loaded_ropes() {
+    let hanging = || {
+        let mut bodies = world();
+        for index in 0..100 {
+            let x = index as f32;
+            let load = crate_at(&mut bodies, vec3(x, 2.7, 0.0), 0.2, 20.0);
+            bodies.add_rope(&RopeDesc {
+                ends: [vec3(x - 1.0, 5.0, 0.0), vec3(x, 2.9, 0.0)],
+                holds: [Hold::Place, Hold::Body(load)],
+                damping: 0.0,
+                ..RopeDesc::default()
+            });
+        }
+        run(&mut bodies, 0.5);
+        bodies
+    };
+    thrust_counting::bench_fresh("physics/60 steps of 100 loaded ropes", hanging, |bodies| {
+        run(bodies, 0.5);
+    });
+}
+
+#[test]
+#[ignore = "benchmark"]
+fn bench_crates() {
+    let stacked = || {
+        let mut bodies = world();
+        bodies.add_wall(vec3(70.0, -0.5, 0.0), vec3(90.0, 0.5, 10.0), 0.0);
+        for index in 0..1000 {
+            let [column, level] = [index % 200, index / 200].map(|step| step as f32);
+            let shift = level * 0.05;
+            let place = vec3(column * 0.7 + shift, 0.3 + level * 0.6, shift);
+            let body = crate_at(&mut bodies, place, 0.2, 20.0);
+            bodies.release(body, Vec3::ZERO, Vec3::ZERO);
+        }
+        bodies
+    };
+    let height = |bodies: &RigidBodies| bodies.bodies[999].now.1.y;
+    thrust_counting::bench_fresh("physics/60 steps of 1000 falling crates", stacked, |bodies| {
+        run(bodies, 0.5);
+        assert!(height(bodies) < 2.6);
+    });
+    let resting = || {
+        let mut bodies = stacked();
+        run(&mut bodies, 6.0);
+        let states = &bodies.world.bodies;
+        assert!(states.iter().filter(|(_, state)| state.is_sleeping()).count() >= 1000);
+        let last = crate_at(&mut bodies, vec3(-5.0, 8.0, 0.0), 0.2, 20.0);
+        bodies.release(last, Vec3::ZERO, Vec3::ZERO);
+        bodies
+    };
+    let name = "physics/60 steps of 1 falling and 1000 resting crates";
+    thrust_counting::bench_fresh(name, resting, |bodies| {
+        run(bodies, 0.5);
+        assert!(bodies.bodies[1000].now.1.y < 7.5);
+    });
 }

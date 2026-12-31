@@ -408,15 +408,17 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "timing"]
-    fn cost_per_frame() {
-        let mut cloth = Cloth::new(ClothDesc {
-            cells: [44, 32],
-            size: vec2(2.64, 1.92),
-            ..flag().desc
+    #[ignore = "benchmark"]
+    fn bench_a_flag() {
+        let hung = || {
+            Cloth::new(ClothDesc {
+                cells: [44, 32],
+                size: vec2(2.64, 1.92),
+                ..flag().desc
+            })
+        };
+        thrust_counting::bench_fresh("physics/60 frames of a flag", hung, |cloth| {
+            blow(cloth, 1.0, 8.0);
         });
-        let start = std::time::Instant::now();
-        blow(&mut cloth, 10.0, 8.0);
-        println!("{:.3} ms", start.elapsed().as_secs_f32() * 1000.0 / 600.0);
     }
 }

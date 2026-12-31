@@ -8,7 +8,7 @@ Format: state, id, specs, work, acceptance. States: space open, `~` active, `x` 
 - [ ] M0.3 | 001, 009 | Generational handles and typed pool | Property tests against a model, Miri clean
 - [ ] M0.4 | 001, 009 | Frame arena with reset per frame | Miri clean, benchmark against the global allocator
 - [x] M0.5 | 001, 006 | Error type with stable codes and structured log events | Repeated events are folded in a test
-- [ ] M0.6 | 009 | Benchmark harness and `bench.sh` with stored baselines, allocation counting and tagged memory with peaks | A planted slowdown and a planted memory increase are both reported
+- [x] M0.6 | 009 | Benchmark harness and `bench.sh` with stored baselines, allocation counting and tagged memory with peaks | A planted slowdown and a planted memory increase are both reported
 - [ ] M0.7 | 009 | `cargo deny` configuration (`deny.toml` exists) and CI on Linux and Windows | CI passes on a clean clone
 
 ## M1 GPU bring-up

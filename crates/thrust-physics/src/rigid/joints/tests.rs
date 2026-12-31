@@ -409,25 +409,21 @@ fn a_rusty_hinge_does_not_creep_under_a_load_it_can_hold() {
 }
 
 #[test]
-#[ignore = "a timing"]
-fn cost() {
-    let mut bodies = world();
-    for row in 0..200 {
-        let place = vec3(row as f32 * 3.0, 0.0, 0.0);
-        let arm = beam(&mut bodies, place + Vec3::X * 0.5, vec3(0.5, 0.05, 0.05), 5.0);
-        let joint = bodies.join(&JointDesc::to_world(arm, place, AHEAD)).unwrap();
-        bodies.power(
-            joint,
-            Motor::Speed {
-                goal: 1.0,
-                most: 500.0,
-            },
-        );
-    }
-    run(&mut bodies, 1.0);
-    let begun = std::time::Instant::now();
-    run(&mut bodies, 4.0);
-    let step = begun.elapsed().as_secs_f64() * 1e6 / 480.0;
-    println!("200 running motors {step:.1} us a step");
-    (0..200).for_each(|joint| bodies.power(joint, Motor::Off));
+#[ignore = "benchmark"]
+fn bench_motors() {
+    let running = || {
+        let mut bodies = world();
+        for row in 0..200 {
+            let place = vec3(row as f32 * 3.0, 0.0, 0.0);
+            let arm = beam(&mut bodies, place + Vec3::X * 0.5, vec3(0.5, 0.05, 0.05), 5.0);
+            let joint = bodies.join(&JointDesc::to_world(arm, place, AHEAD)).unwrap();
+            let (goal, most) = (1.0, 500.0);
+            bodies.power(joint, Motor::Speed { goal, most });
+        }
+        run(&mut bodies, 0.5);
+        bodies
+    };
+    thrust_counting::bench_fresh("physics/60 steps of 200 motors", running, |bodies| {
+        run(bodies, 0.5);
+    });
 }

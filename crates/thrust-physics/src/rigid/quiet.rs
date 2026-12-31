@@ -32,7 +32,7 @@ impl Calm {
         self.anchor.1 -= way;
     }
 
-    pub fn follow(&mut self, now: (Quat, Vec3), reach: f32, state: &mut RigidBody) {
+    pub fn follow(&mut self, now: (Quat, Vec3), reach: f32) -> bool {
         let turn = 2.0
             * (now.0.xyz() * self.anchor.0.w
                 - self.anchor.0.xyz() * now.0.w
@@ -44,14 +44,15 @@ impl Calm {
         } else {
             self.time += STEP;
         }
-        let is_calm = self.time >= PATIENCE;
-        if was_calm != is_calm {
-            state.activation_mut().normalized_linear_threshold = if is_calm {
-                SLACK
-            } else {
-                RigidBodyActivation::default_normalized_linear_threshold()
-            };
-        }
+        was_calm != (self.time >= PATIENCE)
+    }
+
+    pub fn soothe(&self, state: &mut RigidBody) {
+        state.activation_mut().normalized_linear_threshold = if self.time >= PATIENCE {
+            SLACK
+        } else {
+            RigidBodyActivation::default_normalized_linear_threshold()
+        };
     }
 }
 

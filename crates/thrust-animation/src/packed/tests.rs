@@ -1,7 +1,6 @@
 use super::*;
 use crate::testing::person;
 use thrust_asset::{Bind, Channel, Influence, Interpolation, Mesh, Track, Vertex};
-use thrust_core::math::Affine3A;
 
 fn body() -> (Skeleton, Shell) {
     let mut skeleton = person();
@@ -197,28 +196,17 @@ fn a_thinner_skeleton_takes_the_tracks_of_its_joints() {
 }
 
 #[test]
-#[ignore = "timing"]
-fn cost_of_a_sample() {
+#[ignore = "benchmark"]
+fn bench_samples_of_a_clip() {
     let (skeleton, shell) = body();
     let clip = walk(&skeleton, Interpolation::Linear);
     let packed = PackedClip::new(&clip, &skeleton, &shell, 0.002).unwrap();
     let mut pose = Pose::rest(&skeleton);
-    let mut matrices = vec![Affine3A::IDENTITY; skeleton.binds.len()];
-    let mut time = |clip: &dyn Fn(&mut Pose, f32)| {
-        let start = std::time::Instant::now();
-        for step in 0..200_000 {
-            clip(&mut pose, (step % 997) as f32 / 997.0);
-            std::hint::black_box(&pose);
-        }
-        start.elapsed().as_secs_f32() * 1e6 / 200_000.0
+    let mut step = 0;
+    let mut next = || {
+        step = (step + 1) % 997;
+        step as f32 / 997.0
     };
-    let raw = time(&|pose, at| pose.sample(&clip, at));
-    let small = time(&|pose, at| pose.sample(&packed, at));
-    println!(
-        "{} joints: raw {raw:.3} us, {} bytes, packed {small:.3} us, {} bytes",
-        skeleton.joints.len(),
-        raw_bytes(&clip),
-        packed.bytes()
-    );
-    pose.matrices(&skeleton, &mut matrices);
+    thrust_counting::bench("animation/sample a clip", || pose.sample(&clip, next()));
+    thrust_counting::bench("animation/sample a packed clip", || pose.sample(&packed, next()));
 }

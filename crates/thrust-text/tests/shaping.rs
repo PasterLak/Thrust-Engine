@@ -142,20 +142,19 @@ fn broken_fonts_are_errors() {
 }
 
 #[test]
-#[ignore = "measurement"]
-fn cost_of_shaping() -> Result<()> {
-    let mut setter = setter()?;
-    let lines: Vec<String> = (0..1000)
+#[ignore = "benchmark"]
+fn bench_shaping() {
+    let lines: Vec<String> = (0..100)
         .map(|index| format!("السلام عليكم नमस्ते {index}"))
         .collect();
-    for what in ["new", "known"] {
-        let start = std::time::Instant::now();
+    let set = |setter: &mut Setter| {
         for line in &lines {
-            setter.line(0, line)?;
+            setter.line(0, line).unwrap();
         }
-        println!("{what} {:.2} us a line", start.elapsed().as_secs_f64() * 1e3);
-    }
-    Ok(())
+    };
+    thrust_counting::bench_fresh("text/shape 100 new lines", || setter().unwrap(), set);
+    let mut known = setter().unwrap();
+    thrust_counting::bench("text/shape 100 known lines", || set(&mut known));
 }
 
 #[test]

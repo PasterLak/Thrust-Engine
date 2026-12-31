@@ -35,7 +35,7 @@ Part of `RigidBodies` in `thrust-physics`.
 ## Cost
 24 pieces with a moving crate: 6 µs per step of 1/120 s with 100 of them, 12th Gen Intel(R) Core(TM) i7-12700K. `cargo test --release -p thrust-physics --lib rope::tests::cost -- --ignored --nocapture`.
 
-Touching: a net of 110 ropes with 4500 pieces and 4000 close pairs, all moving, takes 3.4 ms per step, 0.58 ms without touching. Test `cost_of_touching`.
+Touching: a net of 110 ropes with 4500 pieces and 4000 close pairs, all moving, takes 3.4 ms per step, 0.58 ms without touching. Benchmark `bench_touching_ropes`.
 
 ## Acceptance
 Headless tests: 200 kg on a rope of 0.2 kg hang within 2 cm and rest, a winch lifts them. A pendulum keeps its period within 3 %. A loose rope hangs as deep as a catenary within 3 cm. A rope lies over a wall, tears, is cut, never pushes and does not feel a shift of the origin. Two hooked loops carry 60 kg and stay 3 cm apart, a sling over a bar carries 20 kg, a fallen rope makes a heap and rests.

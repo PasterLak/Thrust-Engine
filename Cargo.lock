@@ -3425,6 +3425,7 @@ name = "thrust-minds"
 version = "0.1.0"
 dependencies = [
  "thrust-core",
+ "thrust-counting",
 ]
 
 [[package]]
@@ -3463,6 +3464,7 @@ dependencies = [
  "rapier3d",
  "rayon",
  "thrust-core",
+ "thrust-counting",
  "thrust-spatial",
 ]
 
@@ -3584,6 +3586,7 @@ name = "thrust-spatial"
 version = "0.1.0"
 dependencies = [
  "thrust-core",
+ "thrust-counting",
 ]
 
 [[package]]
@@ -3592,6 +3595,7 @@ version = "0.1.0"
 dependencies = [
  "harfrust",
  "thrust-core",
+ "thrust-counting",
  "unicode-bidi",
 ]
 
@@ -3619,6 +3623,7 @@ version = "0.1.0"
 dependencies = [
  "thrust-asset",
  "thrust-core",
+ "thrust-counting",
  "thrust-physics",
 ]
 

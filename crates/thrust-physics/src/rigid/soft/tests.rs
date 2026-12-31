@@ -233,29 +233,22 @@ fn a_resting_ball_sleeps_and_moves_with_the_origin() {
 }
 
 #[test]
-#[ignore = "timing"]
-fn cost_of_soft_balls() {
+#[ignore = "benchmark"]
+fn bench_soft_balls() {
     let (points, triangles) = ball(0.3);
-    let mut bodies = flat();
-    for index in 0..10 {
-        let desc = SoftDesc {
-            position: vec3((index % 5) as f32 - 2.0, 1.0 + (index / 5) as f32, 0.0),
-            stiffness: 1.2e4,
-            ..SoftDesc::default()
-        };
-        bodies.add_soft(&points, &triangles, &desc).unwrap();
-    }
-    let body = &bodies.softs[0];
-    println!(
-        "{} nodes, {} cells, {} feelers for a ball",
-        body.gel.nodes.len(),
-        body.gel.cells.len(),
-        body.feelers.len()
-    );
-    let start = std::time::Instant::now();
-    run(&mut bodies, 120);
-    println!(
-        "10 balls {:.2} ms for a frame",
-        start.elapsed().as_secs_f64() * 1e3 / 120.0
-    );
+    let falling = || {
+        let mut bodies = flat();
+        for index in 0..10 {
+            let desc = SoftDesc {
+                position: vec3((index % 5) as f32 - 2.0, 1.0 + (index / 5) as f32, 0.0),
+                stiffness: 1.2e4,
+                ..SoftDesc::default()
+            };
+            bodies.add_soft(&points, &triangles, &desc).unwrap();
+        }
+        bodies
+    };
+    thrust_counting::bench_fresh("physics/60 frames of 10 soft balls", falling, |bodies| {
+        run(bodies, 60);
+    });
 }

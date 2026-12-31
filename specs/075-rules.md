@@ -36,7 +36,7 @@ With more changes the level is computed whole and compared with the last one. Bo
 `rules.text` with the line, `rules.relation` for a wrong number of columns or setting a result, `rules.limit` for more than `Limits::facts` rows in a relation (65 536) or `Limits::work` steps in a `solve` (4 194 304). After such an error the next `solve` computes everything again.
 
 ## Cost
-`cargo run --release -p thrust-rules --example rules_cost` on a Core i7-12700K, 1000 fighters, 5000 facts and 7 rules, median of 600 calls, against the version that computed every changed level whole:
+`bash tools/bench.sh all thrust-rules` on a Core i7-12700K, 1000 fighters, 5000 facts and 7 rules, median of 600 calls, against the version that computed every changed level whole:
 
 | Fighters that moved and were hurt | Whole levels | Now |
 |---|---|---|

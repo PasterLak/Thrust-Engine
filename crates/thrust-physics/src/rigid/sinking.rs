@@ -1,5 +1,5 @@
 use super::RigidBodies;
-use rapier3d::prelude::Vector;
+use rapier3d::prelude::{RigidBody, Vector};
 
 impl RigidBodies {
     pub fn set_floor(&mut self, height: Option<f32>) {
@@ -16,11 +16,14 @@ impl RigidBodies {
             return;
         };
         for body in &self.bodies {
-            let Some(state) = self.world.bodies.get_mut(body.handle) else {
-                continue;
+            let falls = |state: &RigidBody| {
+                let moves = state.is_dynamic() && state.is_enabled() && !state.is_sleeping();
+                moves && state.translation().y < floor
             };
-            let falls = state.is_dynamic() && state.is_enabled() && !state.is_sleeping();
-            if falls && body.held.is_none() && state.translation().y < floor {
+            if body.held.is_none()
+                && self.world.bodies.get(body.handle).is_some_and(falls)
+                && let Some(state) = self.world.bodies.get_mut(body.handle)
+            {
                 state.set_linvel(Vector::ZERO, false);
                 state.set_angvel(Vector::ZERO, false);
                 state.sleep();

@@ -195,9 +195,9 @@ fn a_falling_rope_makes_a_heap() {
 }
 
 #[test]
-#[ignore = "measures"]
-fn cost_of_touching() {
-    for touch in [false, true] {
+#[ignore = "benchmark"]
+fn bench_touching_ropes() {
+    let woven = |touch| {
         let mut bodies = world();
         bodies.let_ropes_touch(touch);
         for index in 0..100 {
@@ -221,9 +221,12 @@ fn cost_of_touching() {
             });
         }
         run(&mut bodies, 0.5);
-        let start = std::time::Instant::now();
-        run(&mut bodies, 1.0);
-        let spent = start.elapsed().as_secs_f32() * 1e3 / 120.0;
-        println!("touch {touch}: {spent:.3} ms per step for 110 ropes with 4500 pieces");
+        bodies
+    };
+    for (name, touch) in [
+        ("physics/30 steps of 4500 pieces of rope", false),
+        ("physics/30 steps of 4500 pieces of rope that touch", true),
+    ] {
+        thrust_counting::bench_fresh(name, || woven(touch), |bodies| run(bodies, 0.25));
     }
 }

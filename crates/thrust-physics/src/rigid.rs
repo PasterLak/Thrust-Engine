@@ -357,14 +357,18 @@ impl RigidBodies {
             self.feel_hits();
             self.sleep_on();
             for body in &mut self.bodies {
-                let Some(state) = self.world.bodies.get_mut(body.handle) else {
+                let Some(state) = self.world.bodies.get(body.handle) else {
                     continue;
                 };
                 body.before = body.now;
                 if !state.is_sleeping() && state.is_enabled() && !state.is_fixed() {
                     body.now = quiet::place(state);
                     body.moving = true;
-                    body.calm.follow(body.now, body.reach, state);
+                    if body.calm.follow(body.now, body.reach)
+                        && let Some(state) = self.world.bodies.get_mut(body.handle)
+                    {
+                        body.calm.soothe(state);
+                    }
                 }
             }
             self.stop_lost();

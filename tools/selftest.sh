@@ -57,6 +57,23 @@ expect "gpu passes the exit code" 7 bash tools/gpu.sh share bash -c "exit 7"
 expect "gpu usage" 1 bash tools/gpu.sh play
 expect "gpu queue is empty" 0 test -z "$(bash tools/gpu.sh list)"
 
+told() {
+  printf 'x\nbench\tmachine\t%s\t0\t0\nbench\ta/b\t%s\t%s\t%s\n' "$@" >"$work/bench.log"
+}
+told 100 1000 4 100000
+expect "keep benchmarks" 0 python tools/lib/bench.py keep "$work/bench" "$work/bench.log"
+told 100 1030 4 100000
+expect "equal benchmark" 0 python tools/lib/bench.py compare "$work/bench" "$work/bench.log"
+told 110 1100 4 100000
+expect "slower machine" 0 python tools/lib/bench.py compare "$work/bench" "$work/bench.log"
+told 100 1100 4 100000
+expect "slower benchmark" 1 python tools/lib/bench.py compare "$work/bench" "$work/bench.log"
+told 100 1000 5 100000
+expect "more allocations" 1 python tools/lib/bench.py compare "$work/bench" "$work/bench.log"
+told 100 1000 4 110000
+expect "more memory" 1 python tools/lib/bench.py compare "$work/bench" "$work/bench.log"
+expect "bench usage" 1 bash tools/bench.sh --fast
+
 expect "android usage" 1 bash tools/android.sh build thrust-gl
 expect "pack usage" 1 bash tools/pack.sh thrust-gl
 expect "pack for an unknown system" 1 bash tools/pack.sh thrust-gl stroll --for amiga

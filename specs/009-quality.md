@@ -42,7 +42,14 @@ Reference machine: RTX 3060 Ti, Windows 11, release build. These are targets, no
 - Development builds keep line numbers for traces, and dependencies have no debug symbols, because full symbols filled 60 GB. For a debugger set `CARGO_PROFILE_DEV_DEBUG=full`.
 
 ## Benchmarks
-CPU benchmarks are stored with machine details. A regression over 5% beyond noise blocks a change unless a decision accepts it. GPU numbers come from timestamps, with fixed resolution and camera.
+`bash tools/bench.sh` runs the CPU benchmarks alone on the PC and compares them with the kept numbers of the same processor in `tools/lib/bench/`. A regression over 5% beyond noise blocks a change unless a decision accepts it.
+- A benchmark is an ignored test named `bench_...` that calls `thrust_counting::bench` (one step, repeated) or `bench_fresh` (a scene made anew for each run, so that the work is the same every time). It checks that its scene does what the name says, where that is not obvious: things added to `RigidBodies` sleep until they are released.
+- Every benchmark gives time, heap allocations and the peak of the memory. The least time of three separate runs counts, a suspect gets three more. Allocations and memory may grow by 2%.
+- The benchmark `machine` never changes. The times are divided by its change, because one PC runs a few percent faster or slower from hour to hour.
+- `bench.sh keep` stores new numbers: after a gain, or after a loss that a decision accepts. `bench.sh all` prints every number. Both take names of crates.
+- `rapier3d` allocates on its own in every step in which bodies move, about 16 times with 200 of them. This is the one known exception to the budget.
+
+GPU numbers come from timestamps, with fixed resolution and camera.
 
 ## Code style
 - No comments. If code needs explaining, rename, split, or introduce a type. Reasons go into specs.

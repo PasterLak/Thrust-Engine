@@ -220,7 +220,7 @@ Milestones and their exit checks are in [`plan/ROADMAP.md`](plan/ROADMAP.md).
 
 ## Contributing
 
-Read [`AGENTS.md`](AGENTS.md) first. It holds the rules for people and AI agents alike. `bash tools/help.sh` lists the scripts, and `check.sh` and `test.sh` must pass before a change reaches `main`.
+Read [`AGENTS.md`](AGENTS.md) first. It holds the rules for people and AI agents alike. `bash tools/help.sh` lists the scripts, and `check.sh` and `test.sh` must pass before a change reaches `main`. `bench.sh` tells what became slower or needs more memory.
 
 ## License
 

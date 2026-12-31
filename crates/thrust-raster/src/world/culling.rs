@@ -211,7 +211,6 @@ impl Culling {
 mod tests {
     use super::*;
     use crate::cascades::Eye;
-    use std::time::Instant;
     use thrust_core::Random;
     use thrust_core::math::{Vec2, Vec3};
     use thrust_scene::Environment;
@@ -278,7 +277,7 @@ mod tests {
         }
     }
 
-    fn check(count: usize, rounds: usize, eye: Vec3) -> [f32; 2] {
+    fn staged(count: usize, eye: Vec3, show: impl FnOnce(&Instances, &[Volume], &Moment)) {
         let crowd = crowd(count);
         let all = Instances {
             records: &crowd.records,
@@ -306,41 +305,35 @@ mod tests {
                 volume.casting(0.2 * index as f32, 40.0 * index as f32)
             }
         });
-        let mut culling = Culling::new(count, MESHES, views.len());
-        let mut lists = vec![Vec::new(); MESHES * views.len()];
-        let mut times = [Vec::new(), Vec::new()];
-        for _ in 0..rounds {
-            let start = Instant::now();
-            one_by_one(&all, &views, &moment, &mut lists);
-            times[0].push(start.elapsed().as_secs_f32() * 1000.0);
-            let start = Instant::now();
-            culling.run(&all, &views, &moment);
-            times[1].push(start.elapsed().as_secs_f32() * 1000.0);
-        }
-        for (slot, list) in lists.iter().enumerate() {
-            let [start, count] = culling.group(slot / MESHES, slot % MESHES);
-            assert_eq!(&culling.visible[start as usize..][..count as usize], list);
-        }
-        assert!(culling.visible.len() > 100);
-        times.map(|mut times| {
-            times.sort_unstable_by(f32::total_cmp);
-            times[times.len() / 2]
-        })
+        show(&all, &views, &moment);
     }
 
     #[test]
     fn four_at_once_find_the_same_as_one_by_one() {
-        check(4096, 1, Vec3::new(3.0, 1.7, 5.0));
+        staged(4096, Vec3::new(3.0, 1.7, 5.0), |all, views, moment| {
+            let mut culling = Culling::new(4096, MESHES, views.len());
+            let mut lists = vec![Vec::new(); MESHES * views.len()];
+            one_by_one(all, views, moment, &mut lists);
+            culling.run(all, views, moment);
+            for (slot, list) in lists.iter().enumerate() {
+                let [start, count] = culling.group(slot / MESHES, slot % MESHES);
+                assert_eq!(&culling.visible[start as usize..][..count as usize], list);
+            }
+            assert!(culling.visible.len() > 100);
+        });
     }
 
     #[test]
-    #[ignore = "timing"]
-    fn culling_time() {
-        for (name, side) in [("many", 3.0), ("few", 290.0)] {
-            let [single, wide] = check(100_000, 300, Vec3::new(side, 1.7, 5.0));
-            println!(
-                "{name} of 100000 seen by 5 views: one by one {single:.3} ms, four at once {wide:.3} ms"
-            );
+    #[ignore = "benchmark"]
+    fn bench_culling() {
+        for (name, side) in [
+            ("raster/cull 100000 for 5 views, many seen", 3.0),
+            ("raster/cull 100000 for 5 views, few seen", 290.0),
+        ] {
+            staged(100_000, Vec3::new(side, 1.7, 5.0), |all, views, moment| {
+                let mut culling = Culling::new(100_000, MESHES, views.len());
+                thrust_counting::bench(name, || culling.run(all, views, moment));
+            });
         }
     }
 }

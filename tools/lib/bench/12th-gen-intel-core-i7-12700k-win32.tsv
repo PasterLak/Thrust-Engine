@@ -1,0 +1,40 @@
+name	nanoseconds	noise	allocations	bytes
+animation/100 frames of 5000 members	6624200.0	0.014	0.00	746097
+animation/100 searches for a motion	1256850.0	0.002	0.00	0
+animation/60 frames of 128 locks	17953500.0	0.004	11.00	1800048
+animation/sample a clip	440.7	0.001	0.00	0
+animation/sample a packed clip	397.5	0.003	0.00	0
+ecs/a new world of 100000 entities	1722300.0	0.068	210.00	3641342
+ecs/a schedule of 100 empty systems	11619.5	0.084	0.00	0
+ecs/insert and remove a component 10000 times	475525.0	0.028	0.00	0
+ecs/integrate 100000 entities	122768.8	0.014	0.00	0
+machine	5285.2	0.001	0.00	0
+minds/10000 guards decide	190906.2	0.010	0.00	0
+navigation/300 steps of 80 walkers	25427600.0	0.005	3.00	240300
+physics/10 frames of 4000 drops	32548200.0	0.004	134.00	3928288
+physics/1000 points of swell	187468.8	0.005	0.00	0
+physics/30 steps of 4500 pieces of rope	16981400.0	0.012	35.00	1145220
+physics/30 steps of 4500 pieces of rope that touch	76364800.0	0.010	37.00	2636044
+physics/60 frames of 10 soft balls	35466300.0	0.001	269.00	494192
+physics/60 frames of a flag	49156000.0	0.008	0.00	522476
+physics/60 steps of 1 falling and 1000 resting crates	924400.0	0.030	129.00	7173879
+physics/60 steps of 100 loaded ropes	25727600.0	0.005	424.00	1055130
+physics/60 steps of 1000 falling crates	39281900.0	0.001	30634.00	7173879
+physics/60 steps of 200 motors	17416700.0	0.014	964.00	1278423
+physics/a second of cloth over things	48923200.0	0.009	45.00	481353
+physics/a sheet of swell	432412.5	0.000	0.00	0
+raster/cull 100000 for 5 views, few seen	571475.0	0.002	0.00	0
+raster/cull 100000 for 5 views, many seen	988700.0	0.000	0.00	0
+rules/1 of 1000 fighters moves	1850.4	0.002	0.00	7168
+rules/100 of 1000 fighters move	239012.5	0.001	0.00	7168
+rules/1000 of 1000 fighters move	568650.0	0.002	0.00	0
+spatial/1000 places in a field	33003.1	0.012	0.00	0
+spatial/build a field	154201800.0	0.005	57.00	1160384
+text/shape 100 known lines	2139.4	0.010	0.00	0
+text/shape 100 new lines	1464300.0	0.000	7276.00	209062
+ui/1000 nodes in a grid of a tree	76396.9	0.018	0.00	0
+ui/1000 rows in a scroll	55121.9	0.004	0.00	0
+ui/100000 rows in a list	1015.2	0.015	0.00	0
+ui/5000 letters of text	11371.9	0.001	0.00	0
+voxel/10 digs with new meshes	34689400.0	0.012	1430.00	4500092
+voxel/build the ground around a player	316903600.0	0.000	2831.00	4500092

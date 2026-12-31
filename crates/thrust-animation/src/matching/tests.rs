@@ -114,23 +114,21 @@ fn the_body_stands_walks_runs_and_turns_as_wished() {
 }
 
 #[test]
-#[ignore = "timing"]
-fn cost_of_a_search() {
+#[ignore = "benchmark"]
+fn bench_a_search() {
     let turns: Vec<_> = (0..200).map(|index| (index as f32 * 0.37).sin() * 2.0).collect();
     let library = library(&recorded(&turns));
-    let start = std::time::Instant::now();
-    let rounds = 20_000;
-    for step in 0..rounds {
-        let angle = step as f32 * 0.4;
-        let wish = vec2(angle.sin(), angle.cos()) * (step % 5) as f32 * 0.6;
-        let way = Way::toward(vec2(0.0, 1.0), wish, wish.normalize_or(Vec2::Y), 0.3);
-        let query = library.query(step * 7 % library.frames(), &way);
-        std::hint::black_box(library.nearest(&query, (f32::MAX, 0)));
-    }
-    println!(
-        "{} frames, {} KB: {:.2} us for a search",
-        library.frames(),
-        library.bytes() / 1024,
-        start.elapsed().as_secs_f64() * 1e6 / f64::from(rounds as u32)
-    );
+    let queries: Vec<_> = (0..100)
+        .map(|step| {
+            let angle = step as f32 * 0.4;
+            let wish = vec2(angle.sin(), angle.cos()) * (step % 5) as f32 * 0.6;
+            let way = Way::toward(vec2(0.0, 1.0), wish, wish.normalize_or(Vec2::Y), 0.3);
+            library.query(step * 7 % library.frames(), &way)
+        })
+        .collect();
+    thrust_counting::bench("animation/100 searches for a motion", || {
+        for query in &queries {
+            std::hint::black_box(library.nearest(query, (f32::MAX, 0)));
+        }
+    });
 }

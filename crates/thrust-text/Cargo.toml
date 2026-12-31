@@ -10,5 +10,8 @@ harfrust.workspace = true
 thrust-core.workspace = true
 unicode-bidi.workspace = true
 
+[dev-dependencies]
+thrust-counting.workspace = true
+
 [lints]
 workspace = true

@@ -366,3 +366,25 @@ fn cost_of_water() {
         );
     }
 }
+
+#[test]
+#[ignore = "benchmark"]
+fn bench_water() {
+    let poured = || {
+        let mut bodies = RigidBodies::new(0.3, 1.7);
+        bodies.add_wall(Vec3::Y * -0.5, vec3(5.0, 0.5, 5.0), 0.0);
+        for side in [-0.6, 0.6] {
+            bodies.add_wall(vec3(side, 0.5, 0.0), vec3(0.01, 0.5, 0.6), 0.0);
+            bodies.add_wall(vec3(0.0, 0.5, side), vec3(0.6, 0.5, 0.01), 0.0);
+        }
+        let water = bodies.add_water(&WaterDesc {
+            most: 4000,
+            ..WaterDesc::default()
+        });
+        bodies.fill(water, vec3(-0.55, 0.0, -0.55), vec3(0.2, 3.0, 0.55));
+        bodies
+    };
+    thrust_counting::bench_fresh("physics/10 frames of 4000 drops", poured, |bodies| {
+        run(bodies, 1.0 / 6.0);
+    });
+}

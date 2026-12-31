@@ -209,18 +209,11 @@ fn wind_carries_hair_at_any_frame_rate() -> Result<()> {
 }
 
 #[test]
-#[ignore = "measures"]
-fn cost() -> Result<()> {
-    let mut head = head(128)?;
-    head.sway(nodding(0.0));
-    let start = std::time::Instant::now();
-    for frame in 0..600 {
-        head.sway(nodding(frame as f32 * FRAME));
-    }
-    let spent = start.elapsed().as_secs_f32() * 1e6 / 600.0;
-    println!(
-        "{spent:.0} µs per frame for {} locks of 9 points",
-        head.hair.locks.count()
+#[ignore = "benchmark"]
+fn bench_hair() {
+    thrust_counting::bench_fresh(
+        "animation/60 frames of 128 locks",
+        || head(128).unwrap(),
+        |head| (0..60).for_each(|frame| head.sway(nodding(frame as f32 * FRAME))),
     );
-    Ok(())
 }
