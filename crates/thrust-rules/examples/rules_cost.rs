@@ -65,6 +65,8 @@ fn main() -> Result<()> {
     report("every fighter moves and is hurt", FIGHTERS)?;
     report("1000 fighters, 5000 facts, nothing new", 0)?;
     report("10 fighters move and are hurt", 10)?;
+    report("1 fighter moves and is hurt", 1)?;
+    report("100 fighters move and are hurt", 100)?;
     println!("memory: {} KiB", rules.bytes() / 1024);
     Ok(())
 }

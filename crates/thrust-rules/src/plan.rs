@@ -1,5 +1,5 @@
 use crate::Value;
-use crate::read::{Clause, Compare, Literal, Term, wrong};
+use crate::read::{Atom, Clause, Compare, Literal, Term, wrong};
 use crate::rules::{MOST_COLUMNS, Relation};
 use thrust_core::Result;
 
@@ -41,12 +41,20 @@ pub(crate) struct Plan {
     pub head: Pattern,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum First {
+    None,
+    Condition(usize),
+    Result,
+}
+
 pub(crate) struct Rule {
     pub head: usize,
     pub line: usize,
     pub inputs: Vec<(usize, bool)>,
     pub whole: Plan,
-    pub fresh: Vec<(usize, Plan)>,
+    pub fresh: Vec<Plan>,
+    pub again: Plan,
 }
 
 pub(crate) trait Names {
@@ -113,21 +121,39 @@ impl<'a> Variables<'a> {
         let width = terms.len();
         Ok((Pattern { cells, width }, mask))
     }
+
+    fn each(&mut self, atom: &'a Atom, names: &mut dyn Names) -> Result<Step> {
+        let relation = names.relation(&atom.relation, atom.terms.len(), self.line)?.0;
+        let (pattern, mask) = self.pattern(&atom.terms, names)?;
+        Ok(Step::Each {
+            relation,
+            mask,
+            pattern,
+        })
+    }
 }
 
-fn plan(clause: &Clause, first: Option<usize>, names: &mut dyn Names) -> Result<Plan> {
+fn plan(clause: &Clause, first: First, names: &mut dyn Names) -> Result<Plan> {
     let mut variables = Variables {
         names: Vec::new(),
         bound: 0,
         line: clause.line,
     };
-    let mut waiting: Vec<_> = (0..clause.body.len())
-        .filter(|place| Some(*place) != first)
-        .collect();
-    if let Some(first) = first {
-        waiting.insert(0, first);
-    }
     let mut steps = Vec::new();
+    let begins = match first {
+        First::Condition(place) => match &clause.body[place] {
+            Literal::Holds(atom) | Literal::Fails(atom) => Some(atom),
+            Literal::Compares(..) => None,
+        },
+        First::Result => Some(&clause.head),
+        First::None => None,
+    };
+    if let Some(atom) = begins {
+        steps.push(variables.each(atom, names)?);
+    }
+    let done =
+        |place: usize| first == First::Condition(place) && matches!(clause.body[place], Literal::Holds(_));
+    let mut waiting: Vec<_> = (0..clause.body.len()).filter(|place| !done(*place)).collect();
     while !waiting.is_empty() {
         let ready = waiting.iter().position(|place| match &clause.body[*place] {
             Literal::Holds(_) => false,
@@ -137,8 +163,21 @@ fn plan(clause: &Clause, first: Option<usize>, names: &mut dyn Names) -> Result<
                 .all(|term| is_any(term) || variables.knows(term)),
             Literal::Compares(_, terms) => terms.iter().all(|term| variables.knows(term)),
         });
-        let holds = |place: &usize| matches!(clause.body[*place], Literal::Holds(_));
-        let Some(next) = ready.or_else(|| waiting.iter().position(holds)) else {
+        let known = |place: &usize| match &clause.body[*place] {
+            Literal::Holds(_) if first == First::None => Some(0),
+            Literal::Holds(atom) => Some(atom.terms.iter().filter(|term| variables.knows(term)).count()),
+            _ => None,
+        };
+        let holding = waiting
+            .iter()
+            .enumerate()
+            .filter_map(|(at, place)| Some((known(place)?, at)));
+        let best = || {
+            holding
+                .min_by_key(|(known, at)| (std::cmp::Reverse(*known), *at))
+                .map(|(_, at)| at)
+        };
+        let Some(next) = ready.or_else(best) else {
             let text = "a variable after not or in a comparison stands in no other condition";
             return Err(wrong(clause.line, text));
         };
@@ -147,15 +186,7 @@ fn plan(clause: &Clause, first: Option<usize>, names: &mut dyn Names) -> Result<
                 let cells = [variables.cell(left, names)?, variables.cell(right, names)?];
                 Step::Check(*compare, cells)
             }
-            Literal::Holds(atom) => {
-                let relation = names.relation(&atom.relation, atom.terms.len(), clause.line)?.0;
-                let (pattern, mask) = variables.pattern(&atom.terms, names)?;
-                Step::Each {
-                    relation,
-                    mask,
-                    pattern,
-                }
-            }
+            Literal::Holds(atom) => variables.each(atom, names)?,
             Literal::Fails(atom) => {
                 let relation = names.relation(&atom.relation, atom.terms.len(), clause.line)?.0;
                 let (pattern, mask) = variables.pattern(&atom.terms, names)?;
@@ -198,15 +229,14 @@ pub(crate) fn compile(clause: &Clause, names: &mut dyn Names) -> Result<Rule> {
         };
         let input = names.relation(&atom.relation, atom.terms.len(), line)?.0;
         inputs.push((input, holds));
-        if holds {
-            fresh.push((inputs.len() - 1, plan(clause, Some(place), names)?));
-        }
+        fresh.push(plan(clause, First::Condition(place), names)?);
     }
     Ok(Rule {
         head,
         line,
         inputs,
-        whole: plan(clause, None, names)?,
+        whole: plan(clause, First::None, names)?,
+        again: plan(clause, First::Result, names)?,
         fresh,
     })
 }

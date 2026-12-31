@@ -23,16 +23,32 @@ attacks(X, Y) :- near(X, Y), side(X, A), side(Y, B), war(A, B), health(X, H), H 
 - `reload` takes a new text while the game runs and keeps facts, handles and results. A wrong text changes nothing.
 
 ## Design
-Relations are ordered by what they need, and those that need each other share a level. `solve` skips each level whose inputs did not change, else computes it again and compares it with the last one, so changes stop where they make no difference. Inside a level only new rows meet the rules again. Rows are found through small tables of chains, one for each set of known columns. Nothing depends on addresses or the order of a hash table: the same calls give the same rows in the same order.
+Relations are ordered by what they need, and those that need each other share a level. `solve` skips each level whose inputs did not change. Inside a level only new rows meet the rules again.
+
+Every relation remembers which rows came and went, up to an eighth of its size and eight more. While that holds for all inputs of a level, only the results that touch those rows are looked at:
+1. A result that used a lost row, or a row that a new one now forbids, goes too, unless it still follows from rows that were derived before it. Asking for earlier rows keeps circles from proving themselves.
+2. What went but follows in another way comes back.
+3. New rows meet the rules.
+
+With more changes the level is computed whole and compared with the last one. Both ways give the same rows, in an order that depends on the calls so far. Rows are found through small tables of chains, one for each set of known columns. Nothing depends on addresses or the order of a hash table: the same calls give the same rows in the same order.
 
 ## Errors
 `rules.text` with the line, `rules.relation` for a wrong number of columns or setting a result, `rules.limit` for more than `Limits::facts` rows in a relation (65 536) or `Limits::work` steps in a `solve` (4 194 304). After such an error the next `solve` computes everything again.
 
 ## Cost
-`cargo run --release -p thrust-rules --example rules_cost` on a Core i7-12700K: 1000 fighters, 5000 facts and 7 rules take 0.28 ms when anything moved, whether 10 fighters or all, and nothing when not. No heap allocations once the tables have their size, 600 KiB. It adds 86 KB to a program for Windows.
+`cargo run --release -p thrust-rules --example rules_cost` on a Core i7-12700K, 1000 fighters, 5000 facts and 7 rules, median of 600 calls, against the version that computed every changed level whole:
+
+| Fighters that moved and were hurt | Whole levels | Now |
+|---|---|---|
+| 1 | 0.27 ms | 0.002 ms |
+| 10 | 0.27 ms | 0.011 ms |
+| 100 | 0.27 ms | 0.22 ms |
+| 1000 | 0.27 ms | 0.33 ms |
+
+Nothing when nothing changed. No heap allocations once the tables have their size, 880 KiB. 
 
 ## Limits
-A level is computed whole, not row by row, so thousands of facts that change in each frame belong into ordinary code. One thread.
+Facts of which more than an eighth change in each frame cost a whole solve, so thousands of them belong into ordinary code. One thread.
 
 ## Acceptance
-`cargo test -p thrust-rules`: ways through a graph of changing roads agree with a plain search over 400 rounds, each result can be explained, what is missing is named through several rules, circles end, wrong texts name their line, limits hold.
+`cargo test -p thrust-rules`: ways through a graph of changing roads agree with a plain search over 400 rounds, each result can be explained, what is missing is named through several rules, 280 rounds of random changes give the same results, reasons and news as a fresh start, circles end, wrong texts name their line, limits hold.

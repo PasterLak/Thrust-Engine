@@ -31,18 +31,23 @@ pub(crate) struct State {
     pub name: String,
     pub now: Table,
     pub old: Table,
+    pub came: Table,
+    pub gone: Table,
+    pub traced: bool,
+    pub kept: usize,
     pub derived: bool,
     pub changed: bool,
     pub level: usize,
     sized: bool,
     declared: bool,
     stated: bool,
-    dirty: bool,
+    pub dirty: bool,
 }
 
 pub(crate) struct Level {
     pub relations: Vec<usize>,
     pub rules: Vec<usize>,
+    pub stamp: u32,
 }
 
 pub struct Rules {
@@ -64,6 +69,10 @@ impl State {
             name: name.to_owned(),
             now: Table::new(width),
             old: Table::new(width),
+            came: Table::new(width),
+            gone: Table::new(width),
+            traced: false,
+            kept: 0,
             derived: false,
             changed: false,
             level: 0,
@@ -199,12 +208,13 @@ impl Rules {
 
     fn index(&mut self) {
         for rule in &self.rules {
-            for plan in rule.fresh.iter().map(|(_, plan)| plan).chain([&rule.whole]) {
+            for plan in rule.fresh.iter().chain([&rule.whole, &rule.again]) {
                 for step in &plan.steps {
                     if let Step::Each { relation, mask, .. } | Step::Unless { relation, mask, .. } = step {
                         let state = &mut self.relations[*relation];
-                        state.now.index(*mask);
-                        state.old.index(*mask);
+                        for table in [&mut state.now, &mut state.old, &mut state.gone] {
+                            table.index(*mask);
+                        }
                     }
                 }
             }
@@ -264,7 +274,7 @@ impl Rules {
             return Err(too_many(self.limits.facts, &state.name));
         }
         state.now.add(row, source);
-        state.dirty = true;
+        state.note(row, true);
         Ok(())
     }
 
@@ -280,7 +290,7 @@ impl Rules {
             return Ok(false);
         };
         state.now.remove(place);
-        state.dirty = true;
+        state.note(row, false);
         Ok(true)
     }
 
@@ -296,8 +306,11 @@ impl Rules {
             let mut same = state.now.matching(index, row);
             same.find(|place| &state.now.row(*place)[..keys.len()] == keys)
         } {
+            let mut lost = [Value::Number(0); MOST_COLUMNS];
+            let lost = &mut lost[..row.len()];
+            lost.copy_from_slice(state.now.row(place));
             state.now.remove(place);
-            state.dirty = true;
+            state.note(lost, false);
         }
         self.put(relation, row)
     }
@@ -308,12 +321,16 @@ impl Rules {
         let state = &mut self.relations[relation.0];
         state.dirty |= state.now.len() > 0;
         state.now.clear();
+        state.lose_track();
         Ok(())
     }
 
     pub(crate) fn settle(&mut self) {
         for state in &mut self.relations {
             state.changed = std::mem::take(&mut state.dirty);
+            if state.derived {
+                state.forget();
+            }
         }
     }
 
@@ -346,7 +363,10 @@ impl Rules {
 
     pub fn appeared(&self, relation: Relation) -> impl Iterator<Item = &[Value]> {
         let state = &self.relations[relation.0];
-        let fresh = move |row: &&[Value]| state.old.find(row).is_none();
+        let fresh = move |row: &&[Value]| match state.traced {
+            true => state.came.find(row).is_some(),
+            false => state.old.find(row).is_none(),
+        };
         let shown = state.changed && state.derived;
         self.rows(relation).filter(move |row| shown && fresh(row))
     }
@@ -355,7 +375,8 @@ impl Rules {
         let tables = self
             .relations
             .iter()
-            .map(|state| state.now.bytes() + state.old.bytes());
+            .flat_map(|state| [&state.now, &state.old, &state.came, &state.gone])
+            .map(Table::bytes);
         tables.sum::<usize>() + self.found.capacity() * size_of::<Value>() + self.codes.capacity() * 4
     }
 }

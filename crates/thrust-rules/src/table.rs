@@ -141,7 +141,7 @@ impl Table {
     }
 
     pub fn index(&mut self, mask: u32) -> usize {
-        if let Some(found) = self.indices.iter().position(|index| index.mask == mask) {
+        if let Some(found) = self.index_of(mask) {
             return found;
         }
         let mut index = Index::new(mask);
@@ -237,15 +237,27 @@ impl Table {
         self.values.capacity() * size_of::<Value>() + self.rounds.capacity() * 4 + linked.sum::<usize>()
     }
 
-    pub fn holds_the_same(&self, other: &Self) -> bool {
-        if self.count != other.count {
-            return false;
+    pub fn reserve(&mut self, count: usize) {
+        let more = count.saturating_sub(self.count);
+        self.values.reserve(more * self.width);
+        self.rounds.reserve(more);
+        for index in &mut self.indices {
+            for list in [&mut index.next, &mut index.before, &mut index.codes] {
+                list.reserve(more);
+            }
+            if index.heads.len() < count {
+                index.heads.resize(count.next_power_of_two(), NONE);
+                index.widen(self.count);
+            }
         }
-        self.values == other.values
-            || (0..self.count).all(|place| {
-                let code = self.indices[0].codes[place];
-                other.find_coded(self.row(place), code).is_some()
-            })
+    }
+
+    pub fn code_at(&self, place: usize) -> u32 {
+        self.indices[0].codes[place]
+    }
+
+    pub fn is_copy_of(&self, other: &Self) -> bool {
+        self.count == other.count && self.values == other.values
     }
 }
 
