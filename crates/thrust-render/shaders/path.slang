@@ -131,7 +131,7 @@ float3 follow(Frame* frame, float3 eye, float3 direction, float2 uv, float sprea
                 surface.albedo = float3(0.02);
                 surface.roughness = 0.04;
             }
-            if (mirrored || (surface.flags & (FLAG_LAMP | FLAG_LIGHT)) == 0) found = surface.emission;
+            if (mirrored || (surface.flags & (FLAG_LAMP | FLAG_LIGHT)) == 0 && !finished(surface.finish, FINISH_LIT)) found = surface.emission;
         }
         if (bounce == 0) distance = nearest >= 0.0 ? nearest : hit.valid ? hit.distance : FAR;
         bool foliage = has(surface.flags, FLAG_LEAFY);

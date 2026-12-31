@@ -966,6 +966,7 @@ static const uint FINISH_LAYERED = 2;
 static const uint FINISH_RUSTED = 4;
 static const uint FINISH_SHEER = 8;
 static const uint FINISH_GILDED = 16;
+static const uint FINISH_LIT = 32;
 static const uint FINISH_LACQUER = 1u << 8;
 static const uint FINISH_TILES = 1u << 9;
 static const uint FINISH_PUDDLES = 1u << 10;

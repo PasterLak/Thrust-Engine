@@ -457,7 +457,7 @@ Surface resolveMaterial(Frame* frame, Hit hit, float3 origin, float3 direction, 
     if (has(flags, FLAG_LAMP)) {
         surface.emission = float3(1.0, 0.68, 0.36) * material.emissive * frame->night;
     }
-    if (has(flags, FLAG_LIGHT)) {
+    if (has(flags, FLAG_LIGHT) || finished(material.finish, FINISH_LIT)) {
         surface.emission = surface.albedo * material.emissive;
         surface.albedo = float3(0.02);
     }

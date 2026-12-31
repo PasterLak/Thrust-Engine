@@ -7,6 +7,7 @@ Many local lights of every usual kind, lit by day and by night, for a cost that 
 - `SceneDesc::lamps` holds `Lamp`: a point with position, radius, color, `bulb` (size of the source, softens shadows) and `clearance` (distance around it that casts no shadow). `night_only` makes it follow the darkness like the older `SceneDesc::lights`, which keep their meaning.
 - `spot` makes a cone with half angles in radians and an optional cookie, a material whose albedo colors the cone. `panel` makes a rectangle that shines to one side. `profile` names an entry of `SceneDesc::profiles`, a `LightProfile` read from an IES file or made from a function.
 - A material with `MaterialFlags::LIGHT` makes every still or guided mesh that uses it a light source. Its light is `color * emissive`, triangles are picked by area. The mesh must belong to the loaded scene. `set_material` changes brightness and reach, also from dark to lit, and removing the instance removes its light.
+- A material with `MaterialFlags::LIT` only looks lit: it shows `color * emissive`, lights nothing and costs no light samples. Use it for lamp glass, signs and screens next to a `Lamp` that gives the real light.
 - Color is radiance at one meter for a point. A panel with the color `radiance * area / PI` equals a mesh of the same radiance.
 - `Renderer::set_lamp`, `add_lamp` and `remove_lamp` work while the scene runs. The ids are those of `SceneDesc::lamps`, places for new ones come from `SceneRoom::lamps`. A color of zero turns a lamp off.
 

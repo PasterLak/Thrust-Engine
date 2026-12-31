@@ -8,7 +8,7 @@ static const bool SINGLE_BOUNCE = false;
 
 Surface struckSurface(Frame* frame, Hit hit, float3 origin, float3 direction, float spread) {
     Surface surface = resolveSurface(frame, hit, origin, direction, spread, false);
-    if ((surface.flags & FLAG_LIGHT) != 0) surface.emission = float3(0.0);
+    if ((surface.flags & FLAG_LIGHT) != 0 || finished(surface.finish, FINISH_LIT)) surface.emission = float3(0.0);
     return surface;
 }
 

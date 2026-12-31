@@ -50,6 +50,7 @@ impl MaterialFlags {
     pub const RUSTED: Self = Self(1 << 34);
     pub const SHEER: Self = Self(1 << 35);
     pub const GILDED: Self = Self(1 << 36);
+    pub const LIT: Self = Self(1 << 37);
 
     pub const LACQUER: Self = Self(1 << 40);
     pub const TILES: Self = Self(1 << 41);
