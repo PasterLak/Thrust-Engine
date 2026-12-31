@@ -169,9 +169,9 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.135 | 004 | Opacity micromaps, not built: D88 measured the most they could give, 0.4 to 0.8 of 10 to 13 ms in the village | Taken up again for a project whose plants are mostly cutouts
 - [ ] X.136 | 053 | Impostors for far trees and houses | The change cannot be seen in a flight, memory has a limit, measured
 - [ ] X.137 | 049 | An ocean with waves from a spectrum, and things that float on it | Waves repeat with a seed on every machine, measured
-- [ ] X.138 | 017 | Animation graph of states and blends, and motion matching | A character starts, turns and stops without sliding feet, no allocation per frame
-- [ ] X.139 | 037 | Sound shaped by the head, after a look at what the mixer does today | A sound behind differs from one before, cost per voice measured
-- [ ] X.140 | 010, 057 | Replays of matches and choice of what each player needs to know | A replay gives the same hashes, 200 players stay in the packet limit
+- [x] X.138 | 017 | Animation graph of states and blends, and motion matching | A character starts, turns and stops without sliding feet, no allocation per frame
+- [x] X.139 | 037 | Sound shaped by the head, after a look at what the mixer does today | A sound behind differs from one before, cost per voice measured
+- [x] X.140 | 010, 057 | Replays of matches and choice of what each player needs to know | A replay gives the same hashes, 200 players stay in the packet limit
 - [ ] X.141 | 012, 009 | Bit set, short lists without the heap, ring buffer, radix sort, each where a measurement shows a gain | Every structure has a user in the engine and a benchmark before and after
 - [ ] X.142 | 012 | Distance fields of meshes | Distances match brute force, one user in the renderer or the particles
 - [x] X.143 | 075, 080 | Faster rules and minds, names resolved once | Benchmarks before and after, same results in all tests

@@ -6,7 +6,9 @@ mod lan;
 mod line;
 mod link;
 mod peers;
+mod relevance;
 mod rendezvous;
+mod replay;
 mod room;
 #[cfg(not(target_family = "wasm"))]
 mod seal;
@@ -27,7 +29,9 @@ pub use lan::{LanBeacon, LanGame, LanSearch, Reach};
 pub use link::UdpLink;
 pub use link::{Link, LoopLink, LoopNet};
 pub use peers::{MOST_SEATS, Peers, PeersDesc, PeersState, PeersStats, Rewind, Turn};
+pub use relevance::{Need, Relevance, RelevanceDesc};
 pub use rendezvous::{Friend, Rendezvous, RoomDesc, RoomState, Way};
+pub use replay::{Event, Recorder, Replay, ReplayDesc};
 pub use room::{Listing, MOST_INFO_BYTES, MOST_MEMBERS, RoomCode};
 #[cfg(not(target_family = "wasm"))]
 pub use seal::{HostKeys, Key, Sealed, Trust};

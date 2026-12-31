@@ -65,6 +65,12 @@ impl Shot {
         true
     }
 
+    pub(crate) fn copy(&mut self, other: &Shot) {
+        self.tick = other.tick;
+        self.entries.clone_from(&other.entries);
+        self.bytes.clone_from(&other.bytes);
+    }
+
     pub(crate) fn seal(&mut self) {
         self.entries.sort_unstable_by_key(|entry| (entry.id, entry.start));
         self.entries.dedup_by_key(|entry| entry.id);

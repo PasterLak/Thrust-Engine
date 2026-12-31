@@ -23,6 +23,21 @@ Players far apart share one world. The server decides, the own player reacts at 
 - Every packet confirms the last 33. Messages are sent again after 1.3 round trips.
 - The server keeps 32 snapshots and 64 commands per player, the client 32 and 256. Nothing is allocated per tick, only messages are.
 
+## Many players
+`Relevance` decides what a player needs to know, inside of `Authority::show`. The game names the things that matter with an urgency (`Need::by_distance`, `Need::ALWAYS` for the own player) and a function that writes one of them. What is not named is hidden.
+- Each shot, waiting things gather their urgency. The most urgent ones are written anew until `RelevanceDesc::bytes` are used, all others repeat what the player has, which costs nothing as a difference. So near things are fresh in every shot, far ones in turn, and none waits for ever.
+- New things weigh four times as much. A crowd that comes into view is spread over several shots instead of one that is too large.
+- Bytes count for one shot. Changes are repeated until the player confirms them, so the line carries them times the shots on their way.
+
+200 players on 600 m by 600 m, all moving, 50 ms and 3 % loss: 21 KB/s for each, no oversized shot, 25 us for a choice (i7-12700K, `tests/crowd.rs`).
+
+## Replays
+`Recorder` writes a match, `Replay` shows it. One file holds any mix of two things:
+- Shots, whole ones at times and differences between them. `Replay::seen(moment)` gives the two shots around a moment, like `Guest::seen`, forwards, backwards or by a jump. A game shows them with the code it has for other players.
+- Commands and hashes for games that calculate the same on every machine (`058-rollback.md`). `Replay::events` returns them in order, the game steps with them and compares.
+
+`Recorder::bytes` and `clear_written` let the game write the file while it plays. A file that ends in the middle opens up to its last whole part, damaged ones are refused or end early.
+
 ## Safety
 Sizes, numbers and rates from the network are checked, a damaged packet is dropped. Commands too old or more than 64 ticks ahead are ignored. Plain links are not encrypted: who can read them on their way can also write false ones. `Sealed` of `059-sealed-links.md` closes them.
 
@@ -31,4 +46,5 @@ i7-12700K, example `online`: two programs over UDP on one PC, 100 ms and up to 1
 
 ## Acceptance
 - Tests: 60 s of play with two players, 100 ms, 20 ms jitter and 5 % loss stay in step in 99 % of all snapshots. A push by the server is corrected within a second. Others move without jumps. Messages survive 25 % loss. Rubbish from strangers and damaged packets from players do no harm.
+- 200 players stay in the packet limit, hidden things leave, a replay gives the same hashes, and any moment of it equals what was recorded.
 - `cargo run --release -p thrust-net --example online` starts a server and a second program and fails when they are out of step. `--delay`, `--jitter` in ms, `--loss` in percent, `--seconds`.

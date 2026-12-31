@@ -53,7 +53,7 @@
 - **Minds:** what characters do next as a short text, 10 000 of them in 0.22 ms
 - **Patterns:** new maps of any size that look like a small drawn one
 - **Navigation:** walkable ground rebuilt while the game runs, crowds, sight, patrol and search
-- **Multiplayer:** server with prediction, rollback, lockstep, encryption, room codes, voice chat
+- **Multiplayer:** server with prediction for 200 players, replays, rollback, lockstep, encryption, room codes, voice chat
 - **Sound and video:** sound around the head with walls and echo, layered music, AV1 video, pictures of cameras on screens in the world
 - **VR:** OpenXR with controllers, haptics and optional foveation
 - **Core:** optional main loop with fixed steps, archetype ECS, work-stealing jobs, asset cache, hot reload, saves that still load after types change, translations, crash reports
