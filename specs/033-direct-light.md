@@ -21,20 +21,17 @@ Either one brings back the scene structure. Bounced light needs the denoiser and
 
 ### Frame
 1. `animate` offers every instance in view to the cluster path of `004-rendering.md`. A list of more than 16 clusters is written by the whole group of 64 threads, because a ground of thousands of clusters would otherwise hold up the pass. Below 3 pixels a triangle it offers the coarse shape, below a radius of 0.12 pixels nothing.
-2. `casters` finds the instances every due shadow map needs, then sorts their clusters into one opaque and one tested list a map. It leaves out what is smaller than a texel, what an inner map already covers, and what neither stands in the view nor can throw a shadow into it.
-3. One depth-only pass per map draws them.
-4. The clusters of the view go through both culling phases into the visibility buffer.
-5. `shade` finds the surface of a pixel, lights it and composes the colour in one pass. It replaces surfaces, lighting, denoising and composition. Normals, albedo and material are stored only when sprites or a debug view need them.
+2. The shadow pages that are missing or out of date are chosen, and drawn from the clusters that touch them. In rain and snow `casters` does the same for the map of roofs.
+3. The clusters of the view go through both culling phases into the visibility buffer.
+4. `shade` finds the surface of a pixel, lights it and composes the colour in one pass. It replaces surfaces, lighting, denoising and composition. Normals, albedo and material are stored only when sprites or a debug view need them.
 
 ### Coarse shapes
 Loading reduces every opaque part of 160 triangles or more to an eighth, but not below 64, on the vertices it already has. In painted parts each corner then moves to the vertex nearby whose colour is closest to the average around it. Otherwise a thin red twig could paint half a bush. The triangles lie behind the whole ones in the index buffer, so ray structures never see them. A mesh of about a thousand triangles or more gets a third shape of a 64th for the distance. Parts with a tested texture stay whole.
 
 ### Shadows
-- Three maps of 2048 texels cover the view between the two distances of `Renderer::shadow_range`. The slices are 70 % logarithmic. A camera high above the ground should pass the distance to the nearest ground, otherwise the first map is wasted on air.
-- A map is a square around the sphere of its slice, in steps of whole texels, so it does not crawl when the camera moves or turns.
-- The maps are drawn at most 120, 60 and 30 times a second, the second only in every second frame and the third in every fourth. Frames without a due map skip the casters too. All are drawn when a frame takes over 20 ms, and a map is drawn at once when its centre moved by 4 % of its radius.
-- Casters between the light and the map are pressed onto its near side by the depth clamp of the pipeline. Clamping vertices instead would tilt large triangles.
-- A fourth map looks straight down and replaces the rays that find what stands under a roof in rain and snow. It is drawn every 64 frames, only in such weather.
+- Virtual maps give every pixel shadows of its own size, keep what does not change and use fixed memory (`084-virtual-shadows.md`).
+- Casters between the light and a map are pressed onto its near side by the depth clamp of the pipeline. Clamping vertices instead would tilt large triangles.
+- A map of 1024 texels looks straight down and replaces the rays that find what stands under a roof in rain and snow. It is drawn every 64 frames, only in such weather.
 
 ### The rest of the picture
 - Ambient light is the sky seen along the normal, darkened by contact occlusion in screen space.
@@ -60,10 +57,10 @@ ThrustVillage without rays on an RTX 3060 Ti at 1920 x 1080: 11.8 ms at night, 1
 - Coats, sheen, brushed metal, skin and hair are drawn as plain surfaces.
 - Ray structures of still meshes are built at load time, so that rays can be switched on later.
 - Trampled grass stands upright, rooms behind windows are dark and drips are not drawn.
-- The maps and their lists take 58 MB and stay allocated after their first use.
+- The maps and their lists take 60 MB and stay allocated after their first use.
 
 ## Comparison program
-`cargo run --release -p thrust-render --example compare -- <count> still|moving [traced] [file.png] [--validation]` draws a plane with 2000 to 100000 bodies and prints frame, processor and pass times. The same scene can be built on another engine.
+`cargo run --release -p thrust-render --example compare -- <count> still|moving [low] [rest] [traced] [file.png] [--validation]` draws a plane with 2000 to 100000 bodies and prints frame, processor and pass times. `low` flies near the ground, `rest` holds the camera still. The same scene can be built on another engine.
 
 ## Acceptance
 - A plane of two triangles below thousands of bodies is lit evenly.

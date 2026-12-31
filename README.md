@@ -62,7 +62,7 @@
 
 | Renderer | For |
 |---|---|
-| **Vulkan** | Windows and Linux with ray tracing. Cards with mesh shaders but no ray tracing draw open worlds with shadow maps |
+| **Vulkan** | Windows and Linux with ray tracing. Cards with mesh shaders but no ray tracing draw open worlds with virtual shadow maps |
 | **OpenGL 3.3 / ES 3.0** | Older PCs, browsers through WebGL 2, and Android, so far tested only in the emulator |
 | **Metal** | Macs, tested on one Intel Mac |
 

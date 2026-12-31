@@ -39,6 +39,7 @@ expect "unknown task" 1 bash tools/task.sh show M99.99
 expect "next task" 0 bash tools/task.sh next
 
 export THRUST_GPU_QUEUE="$work/queue"
+expect "a check before a GPU program" 0 bash tools/gpu-check.sh
 if [[ -f "$HOME/.claude/tools/gpu.sh" ]]; then
 cat >"$work/turn.sh" <<'SOURCE'
 set -e

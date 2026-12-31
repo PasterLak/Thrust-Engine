@@ -142,6 +142,7 @@ fn main() -> Result<()> {
     let moving = arguments.iter().any(|argument| argument == "moving");
     let traced = arguments.iter().any(|argument| argument == "traced");
     let low = arguments.iter().any(|argument| argument == "low");
+    let rest = arguments.iter().any(|argument| argument == "rest");
     let validation = arguments.iter().any(|argument| argument == "--validation");
     let switching = arguments.iter().any(|argument| argument == "switch");
     let picture = arguments.iter().find(|argument| argument.ends_with(".png"));
@@ -224,7 +225,12 @@ fn main() -> Result<()> {
         let screen = renderer.screen();
         let mut commands = renderer.render(
             &mut gpu,
-            &view(time, [born.elapsed().as_secs_f32(), delta], frame == 0, low),
+            &view(
+                if rest { 1.0 } else { time },
+                [born.elapsed().as_secs_f32(), delta],
+                frame == 0,
+                low,
+            ),
             &environment,
         )?;
         if let Some(path) = picture.filter(|_| frame == 60) {

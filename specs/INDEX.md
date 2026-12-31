@@ -81,6 +81,7 @@
 | 081 | 081-patterns.md | new maps that look like a drawn one |
 | 082 | 082-zones.md | who enters a place, which bodies meet |
 | 083 | 083-world.md | entities of a world shown by any renderer |
+| 084 | 084-virtual-shadows.md | sun shadows of direct light in pages that are kept, at the sharpness of the pixel |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |
