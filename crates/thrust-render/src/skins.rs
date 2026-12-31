@@ -10,6 +10,7 @@ use thrust_core::bytemuck::{self, Pod, Zeroable};
 use thrust_core::math::Affine3A;
 use thrust_core::{Error, Result};
 use thrust_gpu::{BlasGeometry, BlasId, BufferId, BufferKind, Gpu, Uploader};
+use thrust_scene::Actor;
 
 const BONE_BYTES: usize = 48;
 const MORPH_BYTES: usize = 8;
@@ -33,11 +34,6 @@ struct SkinRecord {
     first_morph: u32,
     morph_count: u32,
     padding: [u32; 3],
-}
-
-pub struct Actor<'a> {
-    pub bones: &'a mut [Affine3A],
-    pub morphs: &'a mut [f32],
 }
 
 struct Member {

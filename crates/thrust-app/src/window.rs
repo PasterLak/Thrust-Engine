@@ -12,6 +12,10 @@ pub struct Moment<'a> {
 pub trait Show<G: Game> {
     fn start(&mut self, game: &mut G, window: &Window) -> Result<()>;
     fn listen(&mut self, input: &Input, delta: f32, command: &mut G::Command);
+    fn stepped(&mut self, _game: &mut G) -> Result<()> {
+        Ok(())
+    }
+
     fn draw(&mut self, game: &G, moment: &Moment<'_>) -> Result<Flow>;
 
     fn finish(&mut self, _game: &mut G) -> Result<()> {
@@ -58,9 +62,8 @@ impl<G: Game, S: Show<G>> Windowed<'_, G, S> {
         let delta = (now - last).as_secs_f32();
         let passed = if self.show.halted() { 0.0 } else { delta };
         let show = &mut *self.show;
-        let next = self
-            .app
-            .frame(passed, |command| show.listen(input, delta, command))?;
+        show.listen(input, delta, self.app.command());
+        let next = self.app.frame_watched(passed, |game| show.stepped(game))?;
         let moment = Moment {
             window,
             delta,

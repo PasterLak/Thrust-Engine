@@ -1,0 +1,30 @@
+actors	
+backdrop	
+debug_lines		slow
+digging		slow
+driving	--check	slow
+dressed		slow
+floating		slow
+fur		slow
+glass	
+lamps	
+layers		slow
+moving_origin		slow
+packed	
+pages		slow
+panes	
+particles		slow
+refused	
+screen_effects	
+sheet	
+skin		slow
+smoke	--check
+soft	--check
+space_flight	--check	slow
+spawning	
+stereo	
+swinging	
+traced_landing		slow
+traced_planets		slow
+breaking	--check
+water	--check

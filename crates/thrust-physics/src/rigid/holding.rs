@@ -1,7 +1,5 @@
 use super::{Place, RigidBodies, STEP, groups, pose, vector};
-use rapier3d::prelude::{
-    ColliderBuilder, Group, QueryFilter, Ray, RigidBodyBuilder, RigidBodyHandle, SharedShape, Vector,
-};
+use rapier3d::prelude::{ColliderBuilder, RigidBodyBuilder, RigidBodyHandle, SharedShape, Vector};
 use thrust_core::math::{Affine3A, Quat, Vec3};
 
 const PULL: f32 = 0.35;
@@ -162,25 +160,6 @@ impl RigidBodies {
             }
         }
         found
-    }
-
-    pub fn aim(&self, origin: Vec3, direction: Vec3, reach: f32) -> Option<Contact> {
-        let filter = QueryFilter::default().groups(groups(Group::ALL, super::REST));
-        let ray = Ray::new(vector(origin), vector(direction));
-        let (collider, hit) = self
-            .world
-            .query_pipeline_with_filter(filter)
-            .cast_ray_and_get_normal(&ray, reach, true)?;
-        let parent = self
-            .world
-            .colliders
-            .get(collider)
-            .and_then(|found| found.parent());
-        Some(Contact {
-            body: parent.and_then(|handle| self.bodies.iter().position(|body| body.handle == handle)),
-            distance: hit.time_of_impact,
-            normal: Vec3::from_array(hit.normal.to_array()),
-        })
     }
 
     pub fn add_pusher(&mut self, radius: f32) -> usize {

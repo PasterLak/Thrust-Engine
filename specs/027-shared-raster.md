@@ -34,6 +34,12 @@ A game gives a surface its own look without a change of the engine. A `SurfaceSh
 - `thrust-render` compiles all texts into every shader that meets a surface, so an own look also shows in reflections and its glow lights the scene. They are therefore given when the renderer is made. A pack holds the compiled code and refuses other texts. Renderers without own shaders keep their old code.
 - `cargo run --release -p thrust-gl --example surfaces`: seven looks on eight materials cost 0.07 ms at 1280x720 on an RTX 3060 Ti, and taking them off gives exactly the first picture back. `cargo run --release -p thrust-render --example dressed` shows the same looks with ray tracing for 0.4 ms and compares them with the path tracer.
 
+## One interface for all renderers
+`SceneHost` of `thrust-scene` holds what a program does to a scene: load, add, change, guide and remove, sky, ground, origin, boards. `thrust_raster::Renderer` is one, and `thrust_render::Renderer::host(&mut gpu)` gives one for traced light. `thrust-world` shows an ECS through it (`083-world.md`). It works as `dyn SceneHost`, called per change and never per vertex.
+- Drawing a frame is not part of it, because a traced frame returns `Commands` that the program completes. What only one renderer has stays on that renderer.
+- A new method that both renderers have belongs into the trait, in the same words.
+- `cargo run --release -p thrust-gl --example hosted -- --validation` sets up, changes and clears a scene in OpenGL and Vulkan with the same functions, and checks both pictures.
+
 ## Adding a feature
 1. A formula: change the shared shader. A new file goes into `shaders.rs` and into the lists in `programs.rs` and `pipelines.rs`.
 2. A pass over the scene: a new `Step` in `passes.rs`. Each backend says in `set_step` and `of` which state and shaders it uses.

@@ -35,6 +35,7 @@ Reference machine: RTX 3060 Ti, Windows 11, release build. These are targets, no
 | Unit and property | Logic, data structures |
 | Miri | `thrust-jobs` and `thrust-ecs`, `bash tools/miri.sh`, with Tree Borrows because `crossbeam-epoch` breaks the older model, and without the test `steady`, which only counts allocations |
 | GPU offscreen | Validation clean, golden images with tolerance |
+| Pictures | `bash tools/pictures.sh keep` before a change to the renderer, `bash tools/pictures.sh` after it. Runs the examples that check themselves and names each picture that differs by more than 1 of 255. `PICTURES_LIMIT` is the time of one example in seconds |
 | Scenario | Whole project behaviour, spec 006 |
 | Replay | Determinism by state hash |
 | Fuzz | Parsers and protocol, planned |

@@ -49,12 +49,12 @@ pub(crate) struct RasterHead {
     first_groups: [u32; 3],
     second_groups: [u32; 3],
     draws: [[u32; 3]; 4],
-    candidates: u32,
-    waiting: u32,
+    candidate_count: u32,
+    waiting_count: u32,
     drawn: [u32; 2],
     drawn_before: [u32; 2],
     limit: u32,
-    fine: u32,
+    fine_count: u32,
     addresses: [u64; 8],
 }
 

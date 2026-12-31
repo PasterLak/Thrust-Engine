@@ -79,6 +79,8 @@
 | 079 | 079-eyes.md | eyeballs with a bent view through the cornea, a pupil and lamp reflections |
 | 080 | 080-minds.md | behaviour of characters as text: conditions, wishes, deeds |
 | 081 | 081-patterns.md | new maps that look like a drawn one |
+| 082 | 082-zones.md | who enters a place, which bodies meet |
+| 083 | 083-world.md | entities of a world shown by any renderer |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

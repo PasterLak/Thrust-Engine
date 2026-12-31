@@ -88,6 +88,26 @@ impl<G: Game> App<G> {
         Ok(self.next())
     }
 
+    pub fn command(&mut self) -> &mut G::Command {
+        &mut self.command
+    }
+
+    pub fn frame_watched(
+        &mut self,
+        delta: f32,
+        mut stepped: impl FnMut(&mut G) -> Result<()>,
+    ) -> Result<Next> {
+        for number in self.steps.advance(delta) {
+            if self.ended {
+                self.steps.cut(number);
+                break;
+            }
+            self.step(number)?;
+            stepped(&mut self.game)?;
+        }
+        Ok(self.next())
+    }
+
     pub fn play(&mut self, count: u64, mut commands: impl FnMut(u64, &mut G::Command)) -> Result<Next> {
         for number in self.steps.skip(count) {
             if self.ended {

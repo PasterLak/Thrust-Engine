@@ -41,6 +41,7 @@ pub struct Gpu {
     pub(crate) buffers: Vec<Option<Buffer>>,
     pub(crate) images: Vec<Image>,
     pub(crate) free_buffers: Vec<BufferId>,
+    pub(crate) retired_buffers: Vec<(Buffer, u32)>,
     pub(crate) pipelines: Vec<vk::Pipeline>,
     pub(crate) work: PipelineWork,
     pub(crate) accels: Vec<Option<(Accel, Option<Refit>)>>,
@@ -118,6 +119,7 @@ impl Gpu {
             buffers: Vec::new(),
             images: Vec::new(),
             free_buffers: Vec::new(),
+            retired_buffers: Vec::new(),
             pipelines: Vec::new(),
             work: PipelineWork::default(),
             launched: Vec::new(),
@@ -175,7 +177,15 @@ impl Gpu {
     }
 
     pub fn create_buffer(&mut self, size: u64, kind: BufferKind) -> Result<BufferId> {
-        let buffer = Buffer::new(&self.context, &mut self.memory, size, kind)?;
+        let made = Buffer::new(&self.context, &mut self.memory, size, kind);
+        let buffer = match made {
+            Err(_) if !self.retired_buffers.is_empty() => {
+                self.wait_idle()?;
+                self.flush_retired();
+                Buffer::new(&self.context, &mut self.memory, size, kind)?
+            }
+            made => made?,
+        };
         let id = self.free_buffers.pop().unwrap_or_else(|| {
             self.buffers.push(None);
             BufferId(self.buffers.len() as u32 - 1)
@@ -224,9 +234,8 @@ impl Gpu {
     }
 
     pub fn release_buffer(&mut self, id: BufferId) -> Result<()> {
-        self.wait_idle()?;
         if let Some(buffer) = self.buffers[id.0 as usize].take() {
-            buffer.destroy(&self.context, &mut self.memory);
+            self.retired_buffers.push((buffer, FRAMES as u32));
         }
         Ok(())
     }
@@ -360,7 +369,8 @@ impl Drop for Gpu {
                 refit.destroy(&self.context, &mut self.memory);
             }
         }
-        for buffer in self.buffers.drain(..).flatten() {
+        let retired = self.retired_buffers.drain(..).map(|(buffer, _)| buffer);
+        for buffer in self.buffers.drain(..).flatten().chain(retired) {
             buffer.destroy(&self.context, &mut self.memory);
         }
         for image in self.images.drain(..) {

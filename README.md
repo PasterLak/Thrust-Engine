@@ -46,7 +46,7 @@
 
 ### Simulation and engine
 
-- **Physics:** rigid bodies on Rapier, joints and motors, vehicles, ropes, cloth, soft bodies, pouring water, things that break
+- **Physics:** rigid bodies on Rapier, joints and motors, vehicles, ropes, cloth, soft bodies, pouring water, things that break, collision layers and zones that notice who enters
 - **Animation:** glTF rigs, motion matching, inverse kinematics, ragdolls with muscles, faces that follow speech, crowds, cutscenes
 - **Worlds:** streamed open worlds, ground that can be dug, planets at true size with landings from orbit
 - **Rules:** quests, dialogues and decisions as readable facts and rules, reloaded while the game runs
@@ -195,7 +195,7 @@ Small crates in layers. A crate depends only on the layers below it.
 | **Simulation** | `thrust-physics` bodies and cloth · `thrust-animation` skeletons · `thrust-character` third-person character · `thrust-navigation` ways and crowds · `thrust-voxel` ground that is dug |
 | **Content** | `thrust-scene` scene description · `thrust-asset` models and textures · `thrust-audio` sound and music · `thrust-video` AV1 clips · `thrust-text` scripts and translations · `thrust-ui` widgets |
 | **Devices and network** | `thrust-platform` windows and input · `thrust-xr` headsets · `thrust-net` multiplayer |
-| **Foundation** | `thrust-app` optional main loop, with and without a window · `thrust-ecs` world and systems · `thrust-jobs` job system · `thrust-spatial` spatial structures · `thrust-rules` facts and rules as text for quests and decisions · `thrust-minds` behaviour as text · `thrust-patterns` maps by sample · `thrust-reflect` type data · `thrust-core` errors, events, random numbers |
+| **Foundation** | `thrust-app` optional main loop, with and without a window · `thrust-world` entities shown by any renderer · `thrust-ecs` world and systems · `thrust-jobs` job system · `thrust-spatial` spatial structures · `thrust-rules` facts and rules as text for quests and decisions · `thrust-minds` behaviour as text · `thrust-patterns` maps by sample · `thrust-reflect` type data · `thrust-core` errors, events, random numbers |
 | **Development** | `thrust-agent` observe, control, replay · `thrust-mcp` the same as MCP tools · `thrust-reload` hot reload |
 
 </details>

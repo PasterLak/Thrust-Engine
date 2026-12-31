@@ -7,6 +7,7 @@ mod effects;
 mod enlarging;
 mod eyes;
 mod framing;
+mod hosting;
 mod inhabitants;
 mod landing;
 mod moving;
@@ -76,6 +77,7 @@ use crate::turns::COPIES as FRAME_COPIES;
 const SHADOW_RANGE: [f32; 2] = [0.0, 300.0];
 
 pub(crate) use eyes::Camera;
+pub use hosting::Traced;
 pub use panes::{Lens, MAX_PANES, Pane, Panes};
 #[cfg(test)]
 pub(crate) use projection::projection;

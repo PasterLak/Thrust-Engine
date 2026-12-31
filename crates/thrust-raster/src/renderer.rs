@@ -1,8 +1,8 @@
 mod drawing;
 mod effects;
 mod ground;
+mod hosting;
 
-use crate::actors::Actor;
 use crate::backdrops::Shown;
 use crate::backend::{Backend, Limits};
 use crate::boards::Boards;
@@ -23,6 +23,7 @@ use thrust_asset::{AssetStore, TextureCoding, Vertex};
 use thrust_core::math::Affine3A;
 use thrust_core::world::{Origin, Shift};
 use thrust_core::{Error, HostLayer, Result, ScaleController, ScaleLimits, bytemuck};
+use thrust_scene::Actor;
 use thrust_scene::{
     Board, Burst, Canvas, Decal, Film, Instance, Lamp, MOST_SURFACE_SHADERS, Material, OwnAir, ParticleKind,
     SceneDesc, SceneMesh, SceneStats, Space, Studio, SurfaceShader,

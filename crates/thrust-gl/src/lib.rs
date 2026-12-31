@@ -10,6 +10,7 @@ mod texture;
 
 pub use backend::OpenGl;
 pub use canvas::GlCanvas;
+pub use thrust_raster::SceneHost;
 pub use thrust_raster::{
     Actor, Beam, Board, Burst, Decal, Effects, Environment, Eyes, Film, FrameStats, Globe, Ground,
     GroundLook, GuiseRoom, Haze, Impact, Instance, Lamp, LightSource, Material, MaterialFlags, MemoryUse,

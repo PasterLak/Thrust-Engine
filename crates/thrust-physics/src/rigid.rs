@@ -14,6 +14,7 @@ mod driving;
 mod feeling;
 mod holding;
 mod joints;
+mod layers;
 mod muscles;
 mod quiet;
 mod ragdoll;
@@ -24,6 +25,7 @@ pub(crate) mod soft;
 mod solid;
 mod tiles;
 mod water;
+mod zones;
 
 pub use barring::Spot;
 pub use breaking::{BreakDesc, Piece, Seam};
@@ -31,6 +33,7 @@ pub use doll::{BoneState, Doll, Sets};
 pub use driving::{Controls, VehicleDesc, WheelDesc, WheelState};
 pub use holding::{Contact, Surroundings};
 pub use joints::{JointDesc, JointKind, JointState, Motor};
+pub use layers::{EVERY_LAYER, Layers, MOST_LAYERS};
 pub use muscles::Bone;
 pub use ragdoll::Ragdoll;
 pub use rope::{Hold, RopeDesc};
@@ -38,6 +41,7 @@ pub use soft::SoftDesc;
 pub use solid::SolidGround;
 pub use tiles::GroundTiles;
 pub use water::{Skin, SkinDesc, WaterDesc};
+pub use zones::{Crossing, Visitor};
 
 pub type Place = (Quat, Vec3);
 
@@ -118,6 +122,7 @@ pub struct RigidBodies {
     crossings: rope::Crossings,
     waters: water::Waters,
     joints: joints::Joints,
+    zones: zones::Zones,
     crew: cores::Crew,
 }
 
@@ -198,6 +203,7 @@ impl RigidBodies {
             crossings: rope::Crossings::default(),
             waters: water::Waters::default(),
             joints: joints::Joints::default(),
+            zones: zones::Zones::default(),
             crew: cores::Crew::default(),
         }
     }
@@ -295,6 +301,7 @@ impl RigidBodies {
     }
 
     pub fn advance(&mut self, delta: f32, feet: Option<Vec3>, mut moved: impl FnMut(usize, Affine3A)) {
+        self.zones.begin();
         self.pending += delta.clamp(0.0, LONGEST_FRAME);
         let steps = (self.pending / STEP) as u32;
         let goal = feet.unwrap_or(Vec3::Y * -500.0) + Vec3::Y * self.walker_lift;
@@ -306,7 +313,11 @@ impl RigidBodies {
             self.changed = true;
         }
         if self.is_quiet(goal) {
+            let walked = self.walker_from != goal;
             self.skip(steps, goal);
+            if steps > 0 && (walked || self.zones.moved) {
+                self.watch_zones();
+            }
         } else {
             self.simulate(steps, goal);
         }
@@ -350,6 +361,7 @@ impl RigidBodies {
                 }
             }
             self.stop_lost();
+            self.watch_zones();
         }
     }
 

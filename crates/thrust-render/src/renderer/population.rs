@@ -10,13 +10,13 @@ use crate::references::check_references;
 use crate::ripples::Ripples;
 use crate::scene::{MaterialFlags, SceneDesc, SceneStats};
 use crate::shroud::{Shroud, ShroudDesc};
-use crate::skins::Actor;
 use std::sync::Arc;
 use thrust_asset::{AssetStore, Vertex};
 use thrust_core::math::{Affine3A, Vec3};
 use thrust_core::world::Origin;
 use thrust_core::{Error, Result};
 use thrust_gpu::Gpu;
+use thrust_scene::Actor;
 
 impl Renderer {
     pub fn unload_scene(&mut self, gpu: &mut Gpu) -> Result<()> {

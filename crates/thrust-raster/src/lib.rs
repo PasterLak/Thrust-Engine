@@ -36,7 +36,6 @@ mod splats;
 mod volume;
 mod world;
 
-pub use actors::Actor;
 pub use backend::Backend;
 pub use cook::cook_textures;
 pub use crowd::Crowd;
@@ -46,9 +45,9 @@ pub use painter::{Canvas, Painter, Quad};
 pub use quality::Quality;
 pub use renderer::{FrameStats, MemoryUse, Renderer, RendererConfig};
 pub use splats::SplatPlace;
+pub use thrust_scene::{Actor, BakedLight, BakedMood, SceneHost};
 #[cfg(not(target_family = "wasm"))]
 pub use thrust_scene::{BakeDesc, Detail, DetailDesc, DetailHost, DetailStats, DetailView, bake};
-pub use thrust_scene::{BakedLight, BakedMood};
 pub use thrust_scene::{
     Beam, Board, Burst, Canvas as Overlay, Decal, Environment, Eyes, Film, Globe, Ground, GroundLook,
     GuiseRoom, Haze, Impact, Instance, Lamp, LightSource, Material, MaterialFlags, Motion, OwnAir,

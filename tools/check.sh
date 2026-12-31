@@ -12,6 +12,7 @@ run_step safety '^error' python tools/lib/unsafe_register.py crates specs/safety
 if [[ $# -eq 0 ]] && command -v cargo-deny >/dev/null; then
   run_step licences '^error|rejected|license = ' cargo deny --offline check licenses bans sources || status=1
 fi
+run_step layouts '^error' python tools/lib/layouts.py crates/thrust-render/src crates/thrust-render/shaders || status=1
 scope=(--workspace)
 if [[ $# -gt 0 ]]; then
   scope=(-p "$1")

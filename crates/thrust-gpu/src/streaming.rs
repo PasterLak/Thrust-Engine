@@ -138,10 +138,27 @@ impl Gpu {
         for (_, frames) in &mut self.stream.retired {
             *frames = 0;
         }
+        for (_, frames) in &mut self.retired_buffers {
+            *frames = 0;
+        }
         self.release_retired();
     }
 
+    fn release_retired_buffers(&mut self) {
+        let mut index = 0;
+        while let Some((_, frames)) = self.retired_buffers.get_mut(index) {
+            if *frames > 0 {
+                *frames -= 1;
+                index += 1;
+                continue;
+            }
+            let (buffer, _) = self.retired_buffers.swap_remove(index);
+            buffer.destroy(&self.context, &mut self.memory);
+        }
+    }
+
     pub(crate) fn release_retired(&mut self) {
+        self.release_retired_buffers();
         let mut index = 0;
         while index < self.stream.retired.len() {
             let (id, frames) = self.stream.retired[index];

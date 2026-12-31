@@ -32,6 +32,7 @@ impl Clone for RigidBodies {
             crossings: self.crossings.clone(),
             waters: self.waters.clone(),
             joints: self.joints.clone(),
+            zones: self.zones.clone(),
             crew: self.crew.clone(),
             ..*self
         }

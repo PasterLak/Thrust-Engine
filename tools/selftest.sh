@@ -101,6 +101,32 @@ expect "notices of an unknown package" 1 python tools/lib/notices.py none LICENS
 expect "notices" 0 python tools/lib/notices.py thrust-text LICENSE "$work/notices.txt" < <(cargo metadata --format-version 1 --offline --filter-platform "$(rustc -vV | sed -n 's/^host: //p')")
 expect "notices name the software" 0 grep -q '^harfrust .*MIT' "$work/notices.txt"
 
+mkdir -p "$work/same/src" "$work/same/shaders"
+shared() {
+  printf '#[repr(C)]\nstruct Quad {\n    pub corner: [f32; 2],\n    pub %s,\n    pub %s,\n}\n' "$1" "$2" >"$work/same/src/a.rs"
+  python tools/lib/layouts.py "$work/same/src" "$work/same/shaders"
+}
+printf 'struct Quad {\n    float2 corner;\n    uint kind;\n    uint firstPage;\n};\n' >"$work/same/shaders/quad_common.slang"
+expect "equal layouts" 0 shared "kind: u32" "first_page: u32"
+expect "swapped fields" 1 shared "first_page: u32" "kind: u32"
+expect "another type" 1 shared "kind: f32" "first_page: u32"
+expect "another size" 1 shared "kind: u32" "first_page: [u32; 2]"
+
+if python -c "import PIL" 2>/dev/null; then
+  mkdir -p "$work/pictures/work" "$work/pictures/a"
+  paint() {
+    python -c "import sys; from PIL import Image; Image.new('RGB', (8, 8), (int(sys.argv[2]),) * 3).save(sys.argv[1])" "$work/pictures/a/one.png" "$1"
+  }
+  touch "$work/pictures/work/start"
+  paint 100
+  expect "keep pictures" 0 python tools/lib/pictures.py "$work/pictures" "$work/pictures/work" keep
+  paint 101
+  expect "nearly equal pictures" 0 python tools/lib/pictures.py "$work/pictures" "$work/pictures/work"
+  paint 110
+  expect "changed picture" 1 python tools/lib/pictures.py "$work/pictures" "$work/pictures/work"
+fi
+expect "unknown picture example" 1 bash tools/pictures.sh nothing
+
 if ((failures > 0)); then
   exit 1
 fi

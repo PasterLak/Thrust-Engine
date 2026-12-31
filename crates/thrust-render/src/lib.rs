@@ -64,7 +64,7 @@ pub use paths::PathSettings;
 pub use quads::{NO_CLIP, Quad, QuadFill, Quads, QuadsDesc};
 pub use renderer::{
     Eyes, FrameStats, Lens, MAX_PANES, Pane, Panes, Renderer, RendererConfig, Still, StillDesc,
-    StillProgress, UpscalerSupport,
+    StillProgress, Traced, UpscalerSupport,
 };
 pub use ripples::{MOST_STIRRERS, Stirrer};
 pub use ruts::{Rut, Ruts, RutsDesc};
@@ -78,13 +78,13 @@ pub use scene::{
 pub use settings::{Lighting, PictureFilter, Settings, Shadows, Upscaler};
 pub use sheet::{MAX_MARKS, Shape, Sheet, Sprite, Style};
 pub use shroud::ShroudDesc;
-pub use skins::Actor;
+
 pub use smoke::{MOST_SMOKE_BOXES, MOST_SMOKE_SOURCES, SmokeDesc, SmokeSource};
 pub use sprites::{SpriteShape, Sprites, SpritesDesc, WorldSprite};
 pub use sun::Environment;
+pub use thrust_scene::{Actor, BakedLight, BakedMood, SceneHost};
 #[cfg(not(target_family = "wasm"))]
 pub use thrust_scene::{BakeDesc, Detail, DetailDesc, DetailHost, DetailStats, DetailView, bake};
-pub use thrust_scene::{BakedLight, BakedMood};
 pub use thrust_text::Align;
 pub use tracks::{Footprint, Presser, Splash};
 pub use volumes::{VolumeEmitter, VolumeMedium};

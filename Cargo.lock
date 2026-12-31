@@ -3605,6 +3605,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "thrust-world"
+version = "0.1.0"
+dependencies = [
+ "thrust-app",
+ "thrust-asset",
+ "thrust-core",
+ "thrust-ecs",
+ "thrust-gl",
+ "thrust-gpu",
+ "thrust-physics",
+ "thrust-platform",
+ "thrust-reflect",
+ "thrust-render",
+ "thrust-scene",
+]
+
+[[package]]
 name = "thrust-xr"
 version = "0.1.0"
 dependencies = [

@@ -1,4 +1,4 @@
-use crate::actors::{Actor, Actors, Rest};
+use crate::actors::{Actors, Rest};
 use crate::backend::{Backend, BufferKind, BufferUse, Filter, Pixels, TextureLayout};
 use crate::crowd::Members;
 use crate::daylight::Daylight;
@@ -14,6 +14,7 @@ use crate::world::World;
 use thrust_asset::{AssetStore, Vertex};
 use thrust_core::math::{Affine3A, Vec3};
 use thrust_core::{Error, Result, Slots};
+use thrust_scene::Actor;
 use thrust_scene::{Decal, Instance, Material, ParticleRoom, SceneDesc, SceneMesh, SceneStats};
 
 pub(crate) const COPIES: usize = 3;
