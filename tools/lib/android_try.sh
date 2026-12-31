@@ -108,9 +108,9 @@ if [[ "$failed" != 0 ]]; then
   grep -E "RustStdoutStderr|DEBUG  *:|AndroidRuntime|NativeActivity" "$LOGS/android-log.log" | tail -n 40 | cut -c1-240
   exit 1
 fi
-ask input tap 800 1200
-ask input swipe 900 1300 500 1300 400
-ask input swipe 200 1600 200 1300 1200
+ask input tap 800 900
+ask input swipe 900 800 500 800 400
+ask input swipe 200 850 200 550 1200
 sleep 1
 shot touched
 check "touch arrives" "$(more 'finger 0' 2)" yes

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/lib/common.sh"
 source "$ROOT/tools/lib/android_sdk.sh"
-usage="usage: android.sh build|run <package> <example or library> [--abi arm64|x86|all] [--assets FOLDER] [--title TEXT] [--version 1.2.3] [--icon FILE.png] [--project FOLDER] [--output FILE]"
+usage="usage: android.sh build|run <package> <example or library> [--abi arm64|x86|all] [--assets FOLDER] [--title TEXT] [--version 1.2.3] [--icon FILE.png] [--identity NAME] [--screen free|landscape|portrait] [--project FOLDER] [--output FILE]"
 [[ $# -ge 3 && ("$1" == build || "$1" == run) ]] || die "$usage"
 action="$1" package="$2" program="$3"
 shift 3
-abi=all assets="" title="" version=1.0.0 picture="" project="$ROOT" result=""
+abi=all assets="" title="" version=1.0.0 picture="" project="$ROOT" result="" own="" screen=free
 while [[ $# -gt 0 ]]; do
   case "$1" in
   --abi) abi="${2:-}" ;;
@@ -13,6 +13,8 @@ while [[ $# -gt 0 ]]; do
   --title) title="${2:-}" ;;
   --version) version="${2:-}" ;;
   --icon) picture="${2:-}" ;;
+  --identity) own="${2:-}" ;;
+  --screen) screen="${2:-}" ;;
   --project) project="${2:-}" ;;
   --output) result="${2:-}" ;;
   *) die "$usage" ;;
@@ -26,11 +28,17 @@ x86) targets=(x86_64-linux-android) ;;
 all) targets=(aarch64-linux-android x86_64-linux-android) ;;
 *) die "$usage" ;;
 esac
+case "$screen" in
+free) held="" ;;
+landscape) held=' android:screenOrientation="sensorLandscape"' ;;
+portrait) held=' android:screenOrientation="sensorPortrait"' ;;
+*) die "$usage" ;;
+esac
 find_sdk
 command -v keytool >/dev/null || die "a JDK is missing, keytool is not in the path"
 
 name="${program//_/-}"
-identity="${ANDROID_PACKAGE_PREFIX:-dev.thrust}.${program//-/_}"
+identity="${own:-${ANDROID_PACKAGE_PREFIX:-dev.thrust}.${program//-/_}}"
 output=".cache/android"
 work="$output/build/$name"
 rm -rf "$work"
@@ -103,7 +111,7 @@ cat >"$work/AndroidManifest.xml" <<XML
 <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
 <application android:label="$title" ${icon}android:theme="@style/Game" android:hasCode="false" $debuggable
  android:extractNativeLibs="false" android:allowBackup="false" android:appCategory="game" android:enableOnBackInvokedCallback="false">
-<activity android:name="android.app.NativeActivity" android:exported="true" android:launchMode="singleTask" android:resizeableActivity="true"
+<activity android:name="android.app.NativeActivity" android:exported="true" android:launchMode="singleTask" android:resizeableActivity="true"$held
  android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode|fontScale|layoutDirection|locale|touchscreen|colorMode|mcc|mnc|fontWeightAdjustment|grammaticalGender|assetsPaths|resourcesUnused">
 <meta-data android:name="android.app.lib_name" android:value="${program//-/_}"/>
 <meta-data android:name="android.app.func_name" android:value="thrust_activity"/>
