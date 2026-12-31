@@ -7,6 +7,7 @@ pub const MOST_CLIPS: usize = 16;
 const LEAST: f32 = 1e-3;
 const CREEP: f32 = 0.05;
 const PACES: [f32; 2] = [0.45, 1.6];
+const LANDED: f32 = 0.8;
 
 #[derive(Clone, Debug)]
 pub enum Motion {
@@ -64,6 +65,7 @@ pub struct Player {
     shown: Shown,
     carry: Vec<Carry>,
     fade: [f32; 2],
+    lifted: [bool; 2],
     switched: bool,
 }
 
@@ -183,6 +185,7 @@ impl Player {
             },
             carry: vec![Carry::default(); skeleton.joints.len()],
             fade: [1.0, 0.0],
+            lifted: [false; 2],
             switched: false,
         }
     }
@@ -210,7 +213,12 @@ impl Player {
                 votes[usize::from(stride.stands(foot, phase))] += share;
             }
             let whole = votes[0] + votes[1];
-            if whole > 0.0 { votes[1] / whole } else { 1.0 }
+            let landing = self.lifted[foot] && self.fade[0] < self.fade[1] * LANDED;
+            match whole > 0.0 {
+                _ if landing => 0.0,
+                true => votes[1] / whole,
+                false => 1.0,
+            }
         })
     }
 
@@ -257,6 +265,7 @@ impl Player {
     }
 
     pub fn start(&mut self, state: usize, fade: f32, phase: f32) {
+        self.lifted = self.planted().map(|share| share < 0.5);
         self.state = state;
         self.phase = phase;
         self.fade = [0.0, fade];

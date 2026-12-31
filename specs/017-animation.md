@@ -17,12 +17,18 @@ Characters with skeletons and morph targets. Poses are computed headless on the 
 - Nothing allocates after a pose is created. The same input gives the same result on every machine with the same float unit settings.
 
 ## Playing
-- `Player` runs states. A state plays one clip, a line of clips by one value (speed) or a plane by two (direction), all in the same phase, at most 16 clips. A change of state keeps the offset and the speed of the old pose and lets them fade, so only the new state is sampled and a change may interrupt another. The project decides when to change.
+- `Player` runs states. A state plays one clip, a line of clips by one value (speed) or a plane by two (direction), all in the same phase, at most 16 clips. A change of state keeps the offset and the speed of the old pose and lets them fade, so only the new state is sampled and a change may interrupt another. The project decides when to change, by itself or with a graph.
 - `Motion::Gaits` mixes walks, runs and side steps by the wanted velocity in the space of the actor (`Player::aim`, x to its left, y ahead). `Player::measure` reads speed, length of a cycle and the time each foot stands from the clips, with or without a moving root. Clips are then lined up by the middle of a step, and the pace follows the asked speed exactly, between 0.45 and 1.6 of the natural one. A clip that stands still may be one of them.
 - `Player::planted` says how much each foot stands. `Pose::grip` keeps a standing foot where it landed in the world and lets go softly when it lifts or is more than `Grip::farthest` away. Call it after `advance` and before `stand`, and `Grip::shift` when the origin moves.
 - `Player::advance` returns the movement of the root joint for the actor and takes it out of the pose. It calls back for each `Cue` it passes, such as a footstep.
 - `Mask` gives each joint a share: `blend_masked` for a layer such as an upper body, `add` for the difference between two poses.
 - `Retarget` carries a pose to another skeleton by the turn from the rest pose. Both rest poses must have the same stance.
+
+## Graph
+- `Graph` holds rules and is shared by all characters of a kind. A `Rule` leads from one state, or from any other one, to a state when all its conditions hold: a value above or below a limit, a call, a share of the clip that has passed, its end, or `When::Passing`. The first rule that holds is taken, so rules for hits and falls stand first.
+- `Course` is the small part of each character: its values (`set`), its calls (`call`) and what it waits for. `Course::follow` runs before `Player::advance`. A call is used by one rule, or forgotten after `Graph::patience`, so a press a moment too early still counts.
+- Rules that name missing states or values, or have no condition, are refused by `Graph::new`.
+- Gaits begin and pass at the middle of a step, where the feet are side by side. `When::Passing` waits for it, so a character stops with its feet together. A foot in the air when the state changes counts as standing only after most of the fade. With both and `Pose::grip`, feet slide 8 mm on 15 m of starts, turns, changes of speed and stops.
 
 ## Motion matching
 For recordings instead of hand-made states: the engine picks the moment of the recordings that fits best.
