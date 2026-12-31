@@ -86,7 +86,6 @@ impl RigidBodies {
         let delta = STEP / steps as f32;
         for step in 0..steps {
             let share = (step + 1) as f32 / steps as f32;
-            crossings.begin(root, delta);
             for (_, rope) in group {
                 if let Some(rope) = awake(ropes, *rope) {
                     ropes[rope].begin(self.pull, share, delta);
@@ -99,7 +98,7 @@ impl RigidBodies {
                         .take(ropes, rope, group, alone, |rope| rope.hold_together(delta));
                 }
             }
-            crossings.part(root, ropes);
+            crossings.part(group, ropes, delta);
             for (_, rope) in group {
                 if let Some(rope) = awake(ropes, *rope) {
                     crossings

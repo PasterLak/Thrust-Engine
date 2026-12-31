@@ -22,6 +22,7 @@ Part of `RigidBodies` in `thrust-physics`.
 ## Ropes that touch
 - Pieces close to each other are found once per step along one axis, at most 8192 pairs. Neighbours in the same rope do not count.
 - Ropes that touch go through their small steps together. After the ropes are solved, each pair of pieces is pushed apart to the sum of the radii, with friction. A pair remembers its side, so a rope at 40 m/s does not pass.
+- A pair that is still apart is left alone until its ends have moved as far as the gap, or half the distance when that is less, so its remembered side stays true. In the net below 40 % of the checks fall away.
 - Bodies held by several ropes of such a group are kept equal between them after each solve.
 - Ropes that start inside each other part at 1 m/s. Resting ropes sleep together, and a moving one wakes those it touches.
 
@@ -33,9 +34,9 @@ Part of `RigidBodies` in `thrust-physics`.
 - At most 512 pieces. No twist, `stiffness` only makes bends rounder.
 
 ## Cost
-24 pieces with a moving crate: 6 µs per step of 1/120 s with 100 of them, 12th Gen Intel(R) Core(TM) i7-12700K. `cargo test --release -p thrust-physics --lib rope::tests::cost -- --ignored --nocapture`.
+24 pieces with a moving crate: 6 µs per step of 1/120 s with 100 of them, 12th Gen Intel(R) Core(TM) i7-12700K. `bash tools/bench.sh all thrust-physics`.
 
-Touching: a net of 110 ropes with 4500 pieces and 4000 close pairs, all moving, takes 3.4 ms per step, 0.58 ms without touching. Benchmark `bench_touching_ropes`.
+Touching: a net of 110 ropes with 4500 pieces and 4000 close pairs, all moving, takes 2.0 ms per step, 0.55 ms without touching. Benchmark `bench_touching_ropes`.
 
 ## Acceptance
 Headless tests: 200 kg on a rope of 0.2 kg hang within 2 cm and rest, a winch lifts them. A pendulum keeps its period within 3 %. A loose rope hangs as deep as a catenary within 3 cm. A rope lies over a wall, tears, is cut, never pushes and does not feel a shift of the origin. Two hooked loops carry 60 kg and stay 3 cm apart, a sling over a bar carries 20 kg, a fallen rope makes a heap and rests.

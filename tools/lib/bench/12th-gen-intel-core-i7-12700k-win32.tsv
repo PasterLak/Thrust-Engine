@@ -11,18 +11,18 @@ ecs/integrate 100000 entities	122768.8	0.014	0.00	0
 machine	5285.2	0.001	0.00	0
 minds/10000 guards decide	190906.2	0.010	0.00	0
 navigation/300 steps of 80 walkers	25427600.0	0.005	3.00	240300
-physics/10 frames of 4000 drops	32548200.0	0.004	134.00	3928288
-physics/1000 points of swell	187468.8	0.005	0.00	0
-physics/30 steps of 4500 pieces of rope	16981400.0	0.012	35.00	1145220
-physics/30 steps of 4500 pieces of rope that touch	76364800.0	0.010	37.00	2636044
-physics/60 frames of 10 soft balls	35466300.0	0.001	269.00	494192
-physics/60 frames of a flag	49156000.0	0.008	0.00	522476
-physics/60 steps of 1 falling and 1000 resting crates	924400.0	0.030	129.00	7173879
-physics/60 steps of 100 loaded ropes	25727600.0	0.005	424.00	1055130
-physics/60 steps of 1000 falling crates	39281900.0	0.001	30634.00	7173879
-physics/60 steps of 200 motors	17416700.0	0.014	964.00	1278423
-physics/a second of cloth over things	48923200.0	0.009	45.00	481353
-physics/a sheet of swell	432412.5	0.000	0.00	0
+physics/10 frames of 4000 drops	31243032.6	0.009	134.00	3928288
+physics/1000 points of swell	134283.6	0.000	0.00	0
+physics/30 steps of 4500 pieces of rope	16621979.5	0.002	35.00	1145220
+physics/30 steps of 4500 pieces of rope that touch	59325772.0	0.008	38.00	3017628
+physics/60 frames of 10 soft balls	34109063.5	0.001	269.00	494192
+physics/60 frames of a flag	47349620.5	0.004	0.00	522476
+physics/60 steps of 1 falling and 1000 resting crates	935835.0	0.004	129.00	7173879
+physics/60 steps of 100 loaded ropes	25182880.9	0.006	424.00	1055130
+physics/60 steps of 1000 falling crates	37785324.9	0.019	30634.00	7173879
+physics/60 steps of 200 motors	16978227.3	0.006	964.00	1278423
+physics/a second of cloth over things	47145309.0	0.006	45.00	481353
+physics/a sheet of swell	409415.8	0.012	0.00	0
 raster/cull 100000 for 5 views, few seen	571475.0	0.002	0.00	0
 raster/cull 100000 for 5 views, many seen	988700.0	0.000	0.00	0
 rules/1 of 1000 fighters moves	1850.4	0.002	0.00	7168

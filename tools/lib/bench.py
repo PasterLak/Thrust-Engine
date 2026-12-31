@@ -65,7 +65,7 @@ def time_of(nanoseconds):
 def worse(old, new):
     faults = []
     if new[0] > old[0] * (1 + ALLOWED + min(old[1] + new[1], 0.25)):
-        faults.append(f"{time_of(old[0])} -> {time_of(new[0])}, {new[0] / old[0] - 1:+.0%}")
+        faults.append("time")
     if new[2] > old[2] * 1.02 + 0.01:
         faults.append(f"allocations {old[2]:g} -> {new[2]:g}")
     if new[3] > old[3] * 1.02 + ROOM:
@@ -83,7 +83,8 @@ def main():
     pace = costs[MACHINE][0] / old[MACHINE][0] if MACHINE in costs and MACHINE in old else 1.0
     pace = min(max(pace, 1 - DRIFT), 1 + DRIFT)
     if mode == "keep":
-        write(path, old | costs)
+        steady = {name: [new[0] / pace, *new[1:]] for name, new in costs.items()}
+        write(path, old | steady | {name: old[name] for name in (MACHINE,) if name in old})
         print(f"kept {len(costs)} benchmarks in {path.as_posix()}")
         return
     costs.pop(MACHINE, None)
@@ -98,7 +99,7 @@ def main():
         slower += bool(faults)
         change = f"{time_of(old[name][0])} -> {time_of(new[0])}, {new[0] / old[name][0] - 1:+.0%}"
         if faults:
-            print(f"WORSE  {name}: {', '.join(faults)}")
+            print(f"WORSE  {name}: {change}, by {', '.join(faults)}")
         elif mode != "suspects" and new[0] < old[name][0] * (1 - ALLOWED - new[1] - old[name][1]):
             print(f"better {name}: {change}")
         elif mode == "all":

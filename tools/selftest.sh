@@ -66,6 +66,8 @@ told 100 1030 4 100000
 expect "equal benchmark" 0 python tools/lib/bench.py compare "$work/bench" "$work/bench.log"
 told 110 1100 4 100000
 expect "slower machine" 0 python tools/lib/bench.py compare "$work/bench" "$work/bench.log"
+expect "keep on a slower machine" 0 python tools/lib/bench.py keep "$work/bench" "$work/bench.log"
+expect "times of the first machine" 0 grep -q "^a/b.1000.0" -r "$work/bench"
 told 100 1100 4 100000
 expect "slower benchmark" 1 python tools/lib/bench.py compare "$work/bench" "$work/bench.log"
 told 100 1000 5 100000
