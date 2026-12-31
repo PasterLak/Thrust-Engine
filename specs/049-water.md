@@ -12,7 +12,7 @@ A few buckets of water that pour, fill vessels to the right level, spill over an
 ## Solver
 - Position based fluid: each step of the world (120 a second) finds pairs of drops nearer than 2 spacings, then 3 sweeps push drops apart until the density fits. Only pressure, no pull, so water does not cling.
 - A wall counts as the half space behind its nearest point. Without that, water would be too dense along walls. Drops on two sides of a wall do not feel each other, so walls may be thinner than a drop.
-- `RigidBodies::measure_solid` gives a mesh of `add_solid` a distance field (012). Drops, cloth, ropes and soft bodies then ask the field instead of the triangles, so the cost does not grow with them.
+- `RigidBodies::measure_solid` gives a mesh of `add_solid` a distance field (012). Drops, cloth, ropes and soft bodies then ask the field instead of the triangles, so the cost does not grow with them. 1584 drops in a bowl of 960, 8000 and 40 000 triangles take 2.2 ms a frame with a field and 7.7, 30 and 128 ms without (`cost_of_water_in_a_bowl`, one core of an i7-12700K).
 - Pressure and contact push bodies with the same impulse. Floating and sinking follow from that, `BodyDesc::buoyancy` stays 0.
 - A drop leaves a step at most 0.4 m/s faster than it came in, which stops drops from being shot out of tight corners.
 - Still water sleeps after a second and costs a search of its bounds.

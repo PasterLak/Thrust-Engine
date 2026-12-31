@@ -202,7 +202,8 @@ pub fn nearest(collider: &Collider, fields: &Fields, from: Vec3, reach: f32) -> 
     if let Some(mesh) = collider.shape().as_trimesh() {
         let pose = collider.position();
         let place = pose.inverse_transform_point(vector(from));
-        let (found, (triangle, _)) = mesh.project_local_point_and_get_location(place, false);
+        let (found, (triangle, _)) =
+            mesh.project_local_point_and_get_location_with_max_dist(place, false, reach.max(BEHIND))?;
         let surface = plain(pose.transform_point(found.point));
         let face = plain(pose.transform_vector(mesh.triangle(triangle).normal()?));
         let away = from - surface;

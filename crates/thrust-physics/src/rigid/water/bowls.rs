@@ -58,6 +58,43 @@ fn a_bowl_of_triangles_with_a_field_holds_water() {
     assert!(poured > 500 && kept > 0.97, "{kept} of {poured}");
 }
 
+fn over_hills(side: u32) -> (Vec3, f64) {
+    let mut bodies = RigidBodies::new(0.3, 1.7);
+    let place = |index: u32| {
+        let [x, z] = [index % (side + 1), index / (side + 1)].map(|step| step as f32 * 0.5);
+        let half = side as f32 * 0.25;
+        vec3(x - half, (x * 0.7).sin() * (z * 0.9).cos() * 0.3, z - half)
+    };
+    let points: Vec<_> = (0..(side + 1).pow(2)).map(place).collect();
+    let square = |index: u32| {
+        let row = side + 1;
+        let a = index / side * row + index % side;
+        [[a, a + row, a + 1], [a + 1, a + row, a + row + 1]]
+    };
+    let triangles = (0..side * side).flat_map(square).collect();
+    bodies.add_solid(Vec3::ZERO, points, triangles).unwrap();
+    let water = bodies.add_water(&WaterDesc {
+        most: 2500,
+        ..WaterDesc::default()
+    });
+    bodies.fill(water, vec3(-0.3, 4.0, -0.3), vec3(0.3, 4.6, 0.3));
+    let start = Instant::now();
+    for _ in 0..90 {
+        bodies.advance(1.0 / 60.0, None, |_, _| ());
+    }
+    let spent = start.elapsed().as_secs_f64() * 1e3 / 90.0;
+    (bodies.water_drops(water).sum(), spent)
+}
+
+#[test]
+#[ignore = "a measurement"]
+fn cost_of_water_over_hills() {
+    for side in [40, 400] {
+        let (sum, spent) = over_hills(side);
+        println!("{side} squares a side: {spent:.2} ms, places add up to {sum}");
+    }
+}
+
 #[test]
 #[ignore = "a measurement"]
 fn cost_of_water_in_a_bowl() {
