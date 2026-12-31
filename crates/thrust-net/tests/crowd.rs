@@ -238,7 +238,9 @@ impl Marbles {
     }
 }
 
-fn recorded() -> (Vec<u8>, Vec<Vec<(u32, Vec<u8>)>>) {
+type Records = Vec<(u32, Vec<u8>)>;
+
+fn recorded() -> (Vec<u8>, Vec<Records>) {
     let mut random = Random::new(8);
     let mut game = Marbles {
         places: (0..12).collect(),
