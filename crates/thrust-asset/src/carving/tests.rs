@@ -48,13 +48,41 @@ fn open_edges(meshes: &[Mesh]) -> usize {
     edges.values().filter(|sum| **sum != 0).count()
 }
 
+fn parted(mesh: &Mesh, count: usize) -> Vec<Mesh> {
+    let (triangles, _) = mesh.indices.as_chunks::<3>();
+    let own = |corners: &[u32; 3]| {
+        let place = |corner: u32| Vec3::from(mesh.vertices[corner as usize].position);
+        let middle: Vec3 = corners.iter().map(|corner| place(*corner)).sum();
+        ((middle.y.atan2(middle.x) + 3.2) * 4.0) as usize % count
+    };
+    let part = |index: usize| {
+        let indices: Vec<u32> = triangles
+            .iter()
+            .filter(|corners| own(corners) == index)
+            .flatten()
+            .copied()
+            .collect();
+        compact(mesh, &indices)
+    };
+    (0..count).map(part).collect()
+}
+
 #[test]
 fn every_cut_through_the_detail_is_closed() {
+    closed_everywhere(1);
+}
+
+#[test]
+fn materials_meet_without_a_gap_in_every_cut() {
+    closed_everywhere(3);
+}
+
+fn closed_everywhere(count: usize) {
     let mut mesh = ball(200);
     snap(&mut mesh);
     assert_eq!(open_edges(std::slice::from_ref(&mesh)), 0, "the source");
-    let path = std::env::temp_dir().join(format!("thrust-carving-{}.bin", std::process::id()));
-    std::fs::write(&path, carve(mesh.clone()).unwrap()).unwrap();
+    let path = std::env::temp_dir().join(format!("thrust-carving-{count}-{}.bin", std::process::id()));
+    std::fs::write(&path, carve_parts(parted(&mesh, count)).unwrap()).unwrap();
     let carving = Carving::open(&path).unwrap();
     assert_eq!(carving.triangles(), 480_000);
     for index in 0..carving.root() {
@@ -88,7 +116,7 @@ fn every_cut_through_the_detail_is_closed() {
             assert_eq!(triangles, 480_000);
         }
         if limit == f32::INFINITY {
-            assert!(triangles < 4000, "{triangles}");
+            assert!(triangles < 4000 * count, "{triangles}");
         }
     }
     std::fs::remove_file(&path).unwrap();

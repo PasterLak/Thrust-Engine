@@ -134,44 +134,35 @@ struct Host {
     places: Vec<Affine3A>,
 }
 
-struct Kept {
-    mesh: usize,
-    instance: Option<InstanceId>,
-}
-
 fn still(mesh: usize, transform: Affine3A) -> Instance {
     Instance::new(MeshId(mesh), transform)
 }
 
 impl DetailHost for Host {
-    type Kept = Kept;
+    type Kept = MeshId;
+    type Shown = InstanceId;
 
-    fn prepare(&mut self, _: usize, patch: &Mesh) -> Result<Option<Kept>> {
+    fn prepare(&mut self, _: usize, _: usize, patch: &Mesh) -> Result<Option<MeshId>> {
         let Stage { gpu, renderer, .. } = &mut self.stage;
         match renderer.add_mesh(gpu, &single(1, patch.clone())) {
-            Ok(mesh) => Ok(Some(Kept {
-                mesh: mesh.0,
-                instance: None,
-            })),
+            Ok(mesh) => Ok(Some(mesh)),
             Err(error) if error.code == "gpu.pool_busy" => Ok(None),
             Err(error) => Err(error),
         }
     }
 
-    fn show(&mut self, object: usize, kept: &mut Kept, shown: bool) -> Result<()> {
-        let renderer = &mut self.stage.renderer;
-        if let Some(instance) = kept.instance.take() {
-            renderer.remove_instance(instance)?;
-        }
-        if shown {
-            kept.instance = Some(renderer.add_instance(&still(kept.mesh, self.places[object]))?);
-        }
-        Ok(())
+    fn show(&mut self, object: usize, mesh: &MeshId) -> Result<InstanceId> {
+        let instance = still(mesh.0, self.places[object]);
+        self.stage.renderer.add_instance(&instance)
     }
 
-    fn release(&mut self, _: usize, kept: Kept) -> Result<()> {
+    fn hide(&mut self, _: usize, instance: InstanceId) -> Result<()> {
+        self.stage.renderer.remove_instance(instance)
+    }
+
+    fn release(&mut self, _: usize, mesh: MeshId) -> Result<()> {
         let Stage { gpu, renderer, .. } = &mut self.stage;
-        renderer.remove_mesh(gpu, MeshId(kept.mesh))
+        renderer.remove_mesh(gpu, mesh)
     }
 }
 

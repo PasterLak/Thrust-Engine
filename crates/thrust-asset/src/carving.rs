@@ -39,7 +39,8 @@ pub struct CarvedGroup {
 #[repr(C)]
 pub struct CarvedPatch {
     pub finer: u32,
-    vertices: u32,
+    vertices: u16,
+    pub material: u16,
     indices: u32,
     vertex_bytes: u32,
     index_bytes: u32,
@@ -72,6 +73,7 @@ impl CarvedPatch {
 struct Piece {
     indices: Vec<u32>,
     finer: u32,
+    material: u16,
 }
 
 #[derive(Default)]
@@ -188,11 +190,33 @@ fn adapter(mesh: &Mesh) -> Result<meshopt::VertexDataAdapter<'_>> {
     meshopt::VertexDataAdapter::new(data, size_of::<Vertex>(), 0).map_err(failed("positions"))
 }
 
-fn split(mesh: &Mesh, welded: &[u32]) -> Result<Vec<Vec<u32>>> {
-    if mesh.indices.len() <= PER_PATCH * TRIANGLES * 3 {
-        return Ok(vec![mesh.indices.clone()]);
+type Cuts = Vec<(Vec<u32>, u16)>;
+
+fn split(mesh: &Mesh, welded: &[u32], materials: &[u16]) -> Result<Cuts> {
+    let (own, _) = ranks(
+        mesh.indices
+            .iter()
+            .map(|corner| u32::from(materials[*corner as usize])),
+    );
+    let count = own.iter().max().map_or(0, |last| *last as usize + 1);
+    let mut lists = vec![Vec::new(); count];
+    for (corner, own) in mesh.indices.iter().zip(own) {
+        lists[own as usize].push(*corner);
     }
-    let meshlets = meshopt::build_meshlets(&mesh.indices, &adapter(mesh)?, CORNERS, TRIANGLES, 0.0);
+    let mut cuts = Vec::new();
+    for list in lists {
+        let material = materials[list[0] as usize];
+        let pieces = patches_of(mesh, list, welded)?;
+        cuts.extend(pieces.into_iter().map(|piece| (piece, material)));
+    }
+    Ok(cuts)
+}
+
+fn patches_of(mesh: &Mesh, indices: Vec<u32>, welded: &[u32]) -> Result<Vec<Vec<u32>>> {
+    if indices.len() <= PER_PATCH * TRIANGLES * 3 {
+        return Ok(vec![indices]);
+    }
+    let meshlets = meshopt::build_meshlets(&indices, &adapter(mesh)?, CORNERS, TRIANGLES, 0.0);
     let (owners, count) = partition(meshlets.iter().map(|meshlet| meshlet.vertices), welded, PER_PATCH);
     let mut pieces = vec![Vec::new(); count];
     for (meshlet, owner) in meshlets.iter().zip(owners) {
@@ -208,10 +232,10 @@ fn split(mesh: &Mesh, welded: &[u32]) -> Result<Vec<Vec<u32>>> {
 
 fn reduce(
     mesh: &Mesh,
-    welded: &[u32],
+    (welded, materials): (&[u32], &[u16]),
     locks: &[bool],
     group: &[Piece],
-) -> Result<Option<(Vec<Vec<u32>>, f32)>> {
+) -> Result<Option<(Cuts, f32)>> {
     let merged = group.iter().flat_map(|piece| &piece.indices).copied();
     let (mut part, sources) = part_of(mesh, merged);
     let locks: Vec<bool> = sources.iter().map(|source| locks[*source as usize]).collect();
@@ -230,8 +254,9 @@ fn reduce(
         return Ok(None);
     }
     let (welded, _) = ranks(sources.iter().map(|source| welded[*source as usize]));
-    let mut pieces = split(&part, &welded)?;
-    for index in pieces.iter_mut().flatten() {
+    let materials: Vec<u16> = sources.iter().map(|source| materials[*source as usize]).collect();
+    let mut pieces = split(&part, &welded, &materials)?;
+    for index in pieces.iter_mut().flat_map(|(piece, _)| piece) {
         *index = sources[*index as usize];
     }
     Ok(Some((pieces, error)))
@@ -265,7 +290,7 @@ impl Builder {
             let corners = meshopt::encode_index_buffer(&part.indices, part.vertices.len());
             let vertices = meshopt::encode_vertex_buffer(&part.vertices);
             Ok((
-                part.vertices.len() as u32,
+                u16::try_from(part.vertices.len()).map_err(Error::wrap("asset.carving", "a patch"))?,
                 corners.map_err(failed("indices"))?,
                 vertices.map_err(failed("vertices"))?,
             ))
@@ -274,6 +299,7 @@ impl Builder {
             self.patches.push(CarvedPatch {
                 finer: piece.finer,
                 vertices: count,
+                material: piece.material,
                 indices: piece.indices.len() as u32,
                 vertex_bytes: vertices.len() as u32,
                 index_bytes: corners.len() as u32,
@@ -295,21 +321,42 @@ impl Builder {
     }
 }
 
-pub fn carve(mut mesh: Mesh) -> Result<Vec<u8>> {
+pub fn carve(mesh: Mesh) -> Result<Vec<u8>> {
+    carve_parts(vec![mesh])
+}
+
+pub fn carve_parts(parts: Vec<Mesh>) -> Result<Vec<u8>> {
+    let (mut mesh, mut materials) = (Mesh::default(), Vec::new());
+    for (index, part) in parts.into_iter().enumerate() {
+        part.check()?;
+        let material = u16::try_from(index).map_err(Error::wrap("asset.carving", "too many parts"))?;
+        let start = mesh.vertices.len() as u32;
+        materials.extend(part.vertices.iter().map(|_| material));
+        mesh.vertices.extend(part.vertices);
+        mesh.indices
+            .extend(part.indices.iter().map(|corner| corner + start));
+    }
     if mesh.indices.is_empty() {
         return Err(Error::new("asset.carving", "the mesh has no triangles"));
     }
-    mesh.check()?;
     snap(&mut mesh);
     let welded = weld(&mesh);
     let sides = sides(&mesh);
     let mut builder = Builder::default();
     let mut roots = Vec::new();
-    let mut pieces: Vec<Piece> = split(&mesh, &welded)?
+    let mut pieces: Vec<Piece> = split(&mesh, &welded, &materials)?
         .into_iter()
-        .map(|indices| Piece { indices, finer: NONE })
+        .map(|(indices, material)| Piece {
+            indices,
+            finer: NONE,
+            material,
+        })
         .collect();
-    while pieces.len() > 1 || pieces.first().is_some_and(|piece| piece.indices.len() > SMALLEST) {
+    let kinds = ranks(pieces.iter().map(|piece| u32::from(piece.material)))
+        .1
+        .len();
+    let small = |piece: &Piece| piece.indices.len() <= SMALLEST;
+    while pieces.len() > kinds || !pieces.iter().all(small) {
         let lists = pieces.iter().map(|piece| piece.indices.as_slice());
         let (owners, count) = partition(lists, &welded, PER_GROUP);
         let groups = gather(pieces, &owners, count);
@@ -328,7 +375,9 @@ pub fn carve(mut mesh: Mesh) -> Result<Vec<u8>> {
             .iter()
             .map(|own| holders[*own as usize] == MEETING)
             .collect();
-        let reduced = parallel::map(&groups, |group| reduce(&mesh, &welded, &locks, group))?;
+        let reduced = parallel::map(&groups, |group| {
+            reduce(&mesh, (&welded, &materials), &locks, group)
+        })?;
         pieces = Vec::new();
         for (group, coarse) in groups.into_iter().zip(reduced) {
             let Some((coarse, error)) = coarse else {
@@ -341,7 +390,11 @@ pub fn carve(mut mesh: Mesh) -> Result<Vec<u8>> {
             let error =
                 finer.fold(0.0, |most: f32, group| most.max(group.error)) + error.max(f32::MIN_POSITIVE);
             let own = builder.close(&mesh, &group, error)?;
-            pieces.extend(coarse.into_iter().map(|indices| Piece { indices, finer: own }));
+            pieces.extend(coarse.into_iter().map(|(indices, material)| Piece {
+                indices,
+                finer: own,
+                material,
+            }));
         }
         smooth(&mut mesh, &pieces, &sides);
     }
@@ -448,11 +501,11 @@ impl Carving {
         let mut meshes = Vec::with_capacity(group.count as usize);
         for patch in self.patches(index) {
             let corners = take(patch.vertex_bytes).ok_or_else(short)?;
-            let vertices = meshopt::decode_vertex_buffer(corners, patch.vertices as usize);
+            let vertices = meshopt::decode_vertex_buffer(corners, usize::from(patch.vertices));
             let corners = take(patch.index_bytes).ok_or_else(short)?;
             let indices: Vec<u32> =
                 meshopt::decode_index_buffer(corners, patch.indices as usize).map_err(failed("indices"))?;
-            if indices.iter().any(|index| *index >= patch.vertices) {
+            if indices.iter().any(|index| *index >= u32::from(patch.vertices)) {
                 return Err(Error::new("asset.carving", "a patch is damaged"));
             }
             meshes.push(Mesh {

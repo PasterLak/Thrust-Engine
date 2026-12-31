@@ -6,12 +6,14 @@ Models of any size in a fixed amount of memory: a scan or sculpture of many mill
 ## Cutting
 `carve(mesh)` in `thrust-asset` makes a file once, on all processor cores:
 1. The mesh is cut into patches of about 2048 triangles.
-2. Four patches that touch form a group. The group is simplified to half of its triangles as one piece. Points that it shares with other groups do not move.
+2. Four patches that touch form a group, also over the border of two materials. The group is simplified to half of its triangles as one piece. Points that it shares with other groups do not move.
 3. The result is cut into patches again, and the next level starts with them, until one small patch is left.
 
 A group keeps a sphere and an error in metres, both never smaller than those of the groups it was made from. So any limit on the error gives a closed surface: at a border between two levels both sides still have the same points. Positions are rounded to one part in 262144 of the size of the model, before cutting and for all patches alike.
 
 Normals are renewed for every level from the triangles of that level, or coarse triangles would be lit by the finest bumps. Corners that had different normals at one place stay sharp.
+
+`carve_parts` takes a mesh for each material. A patch has one material, `CarvedPatch::material`, the number of its part. Parts that meet at equal points stay joined at every level.
 
 `Carving::open` reads only the table of groups and patches, 48 and 20 bytes each. `Carving::read` reads the patches of one group.
 
@@ -22,11 +24,13 @@ Normals are renewed for every level from the triangles of that level, or coarse 
 - Missing groups are read by threads, the largest error first. Groups that are not wanted stay until their place is needed, those unseen for longest go first.
 - A group replaces the coarser patches in the frame in which all its patches are ready, so there is neither a hole nor a surface twice.
 
-`DetailHost` is the renderer: `prepare` uploads a patch and returns nothing when the upload limit of the frame is used up, `show` adds or removes it, `release` frees it. A patch is an ordinary mesh added while the scene runs, with its own structure for rays, so shadows, reflections and the path tracer use the same triangles as the picture.
+Objects added with the same `Arc<Carving>` are copies. Patches are read, uploaded and counted once for all of them, each copy chooses its own detail by its distance.
+
+`DetailHost` is the renderer: `prepare` uploads a patch and returns nothing when the upload limit of the frame is used up, `show` adds an instance of it for an object and `hide` takes it away, `release` frees it. A patch is an ordinary mesh added while the scene runs, with its own structure for rays, so shadows, reflections and the path tracer use the same triangles as the picture.
 
 ## Limits
-- One material for each model, and no deforming models.
-- A model that stands in two places is held twice.
+- No deforming models: every patch would need its weights, a pose and a refitted structure in each frame.
+- Three materials that meet in one point hold this point at every level.
 - The coarsest patches of all models are always in memory.
 - A change of detail is not blended. Below an error of one pixel it is hard to see.
 - Not available on the web, which has no library for meshes.
@@ -38,5 +42,7 @@ OpenGL, example `detail` with 3 million triangles in memory: 3.2 ms a frame with
 
 ## Acceptance
 - Test of `thrust-asset`: every cut through the detail of a closed model is closed, from the coarsest to the finest.
+- The same with three materials.
+- Test of `thrust-scene`: two copies take exactly the memory of one, nine at different distances less than a tenth more, each without a hole.
 - Test of `thrust-scene`: a flight of 600 frames with a host that is busy now and then never uncovers a part and stays within the limit.
 - `cargo run --release -p thrust-render --example stones` fails when memory grows. `--stones=48` cuts fewer, `--measure` flies only. `cargo run --release -p thrust-gl --example detail -- --stones 48` shows the same stones with OpenGL.

@@ -41,10 +41,12 @@ pub struct DetailStats {
 
 pub trait DetailHost {
     type Kept;
+    type Shown;
 
-    fn prepare(&mut self, object: usize, patch: &Mesh) -> Result<Option<Self::Kept>>;
-    fn show(&mut self, object: usize, kept: &mut Self::Kept, shown: bool) -> Result<()>;
-    fn release(&mut self, object: usize, kept: Self::Kept) -> Result<()>;
+    fn prepare(&mut self, model: usize, material: usize, patch: &Mesh) -> Result<Option<Self::Kept>>;
+    fn show(&mut self, object: usize, kept: &Self::Kept) -> Result<Self::Shown>;
+    fn hide(&mut self, object: usize, shown: Self::Shown) -> Result<()>;
+    fn release(&mut self, model: usize, kept: Self::Kept) -> Result<()>;
 }
 
 type Key = (u32, u32);
@@ -52,20 +54,21 @@ type Asked = (Key, Arc<Carving>);
 type Read = (Key, Result<Vec<Mesh>>);
 
 struct Object {
+    model: u32,
     carving: Arc<Carving>,
     transform: Affine3A,
     scale: f32,
 }
 
-struct Patch<K> {
-    kept: K,
-    shown: bool,
-}
-
 struct Node<K> {
     meshes: Vec<Mesh>,
-    patches: Vec<Patch<K>>,
+    patches: Vec<K>,
     asked: bool,
+    wanted: u32,
+}
+
+struct Cut<S> {
+    shown: Vec<Option<S>>,
     wanted: u32,
     refined: u32,
 }
@@ -78,8 +81,10 @@ struct Wish {
 
 pub struct Detail<H: DetailHost> {
     desc: DetailDesc,
+    models: Vec<Arc<Carving>>,
     objects: Vec<Object>,
     nodes: QuickMap<Key, Node<H::Kept>>,
+    cuts: QuickMap<Key, Cut<H::Shown>>,
     open: BinaryHeap<Wish>,
     plan: Vec<Wish>,
     old: Vec<Key>,
@@ -132,10 +137,14 @@ impl Object {
         let share = if seen { 1.0 } else { UNSEEN_SHARE };
         group.error * self.scale / (away - radius).max(NEAREST) * view.pixels_per_radian * share
     }
+}
 
-    fn triangles(&self, group: u32) -> usize {
-        self.carving.group(group).triangles as usize
-    }
+fn is_refined<S>(cuts: &QuickMap<Key, Cut<S>>, key: Key, frame: u32) -> bool {
+    cuts.get(&key).is_some_and(|cut| cut.refined == frame)
+}
+
+fn triangles(carving: &Carving, group: u32) -> usize {
+    carving.group(group).triangles as usize
 }
 
 impl<H: DetailHost> Detail<H> {
@@ -157,8 +166,10 @@ impl<H: DetailHost> Detail<H> {
         )?;
         Ok(Self {
             desc,
+            models: Vec::new(),
             objects: Vec::new(),
             nodes: QuickMap::default(),
+            cuts: QuickMap::default(),
             open: BinaryHeap::new(),
             plan: Vec::new(),
             old: Vec::new(),
@@ -173,7 +184,13 @@ impl<H: DetailHost> Detail<H> {
     pub fn add(&mut self, carving: Arc<Carving>, transform: Affine3A) -> usize {
         let scale = transform.matrix3.x_axis.length();
         let scale = scale.max(transform.matrix3.y_axis.length());
+        let known = self.models.iter().position(|model| Arc::ptr_eq(model, &carving));
+        let model = known.unwrap_or(self.models.len()) as u32;
+        if known.is_none() {
+            self.models.push(carving.clone());
+        }
         self.objects.push(Object {
+            model,
             carving,
             transform,
             scale: scale.max(transform.matrix3.z_axis.length()),
@@ -190,11 +207,7 @@ impl<H: DetailHost> Detail<H> {
     }
 
     pub fn is_settled(&self) -> bool {
-        let refined = |wish: &Wish| {
-            self.nodes
-                .get(&wish.key)
-                .is_some_and(|node| node.refined == self.frame)
-        };
+        let refined = |wish: &Wish| is_refined(&self.cuts, wish.key, self.frame);
         self.frame > 0 && self.plan.iter().all(refined)
     }
 
@@ -212,7 +225,7 @@ impl<H: DetailHost> Detail<H> {
                     node.meshes.reverse();
                 }
                 Err(error) => {
-                    self.resident -= self.objects[key.0 as usize].triangles(key.1);
+                    self.resident -= triangles(&self.models[key.0 as usize], key.1);
                     return Err(error);
                 }
             }
@@ -246,22 +259,32 @@ impl<H: DetailHost> Detail<H> {
         let mut planned = 0;
         while let Some(wish) = self.open.pop() {
             let object = &self.objects[wish.key.0 as usize];
-            let node = self.nodes.get(&wish.key);
-            if node.is_some_and(|node| node.wanted == self.frame) {
+            let cut = self.cuts.get(&wish.key);
+            if cut.is_some_and(|cut| cut.wanted == self.frame) {
                 continue;
             }
-            planned += object.triangles(wish.key.1);
-            if planned > room && wish.error.is_finite() {
-                break;
+            let node = self
+                .nodes
+                .entry((object.model, wish.key.1))
+                .or_insert_with(|| Node {
+                    meshes: Vec::new(),
+                    patches: Vec::new(),
+                    asked: false,
+                    wanted: 0,
+                });
+            if node.wanted != self.frame {
+                planned += triangles(&object.carving, wish.key.1);
+                if planned > room && wish.error.is_finite() {
+                    break;
+                }
+                node.wanted = self.frame;
             }
-            let node = self.nodes.entry(wish.key).or_insert_with(|| Node {
-                meshes: Vec::new(),
-                patches: Vec::new(),
-                asked: false,
+            let cut = self.cuts.entry(wish.key).or_insert_with(|| Cut {
+                shown: Vec::new(),
                 wanted: 0,
                 refined: 0,
             });
-            node.wanted = self.frame;
+            cut.wanted = self.frame;
             self.plan.push(wish);
             for patch in object.carving.patches(wish.key.1) {
                 if patch.finer == Carving::NONE {
@@ -270,8 +293,8 @@ impl<H: DetailHost> Detail<H> {
                 let key = (wish.key.0, patch.finer);
                 let error = object.error(patch.finer, view);
                 let wanted = |group: &u32| {
-                    let node = self.nodes.get(&(key.0, *group));
-                    node.is_some_and(|node| node.wanted == self.frame)
+                    let cut = self.cuts.get(&(key.0, *group));
+                    cut.is_some_and(|cut| cut.wanted == self.frame)
                 };
                 if error > self.desc.pixels && object.carving.coarser(patch.finer).iter().all(wanted) {
                     self.open.push(Wish { error, key });
@@ -283,18 +306,21 @@ impl<H: DetailHost> Detail<H> {
     fn prepare(&mut self, host: &mut H) -> Result<()> {
         let mut left = self.desc.per_frame.max(1);
         for wish in &self.plan {
-            let Some(node) = self.nodes.get_mut(&wish.key) else {
+            let model = self.objects[wish.key.0 as usize].model;
+            let patches = self.models[model as usize].patches(wish.key.1);
+            let Some(node) = self.nodes.get_mut(&(model, wish.key.1)) else {
                 continue;
             };
             while let Some(mesh) = node.meshes.last() {
                 if left == 0 {
                     return Ok(());
                 }
-                let Some(kept) = host.prepare(wish.key.0 as usize, mesh)? else {
+                let material = patches[node.patches.len()].material;
+                let Some(kept) = host.prepare(model as usize, material.into(), mesh)? else {
                     return Ok(());
                 };
                 node.meshes.pop();
-                node.patches.push(Patch { kept, shown: false });
+                node.patches.push(kept);
                 left -= 1;
             }
         }
@@ -304,18 +330,17 @@ impl<H: DetailHost> Detail<H> {
     fn swap(&mut self, host: &mut H) -> Result<()> {
         let frame = self.frame;
         for wish in &self.plan {
-            let carving = &self.objects[wish.key.0 as usize].carving;
-            let above = |group: &u32| {
-                let node = self.nodes.get(&(wish.key.0, *group));
-                node.is_some_and(|node| node.refined == frame)
-            };
+            let Object { model, carving, .. } = &self.objects[wish.key.0 as usize];
+            let above = |group: &u32| is_refined(&self.cuts, (wish.key.0, *group), frame);
             let held = carving.coarser(wish.key.1).iter().all(above);
             let count = carving.group(wish.key.1).count as usize;
-            if let Some(node) = self.nodes.get_mut(&wish.key)
-                && held
-                && node.patches.len() == count
+            let node = self.nodes.get(&(*model, wish.key.1));
+            if held
+                && node.is_some_and(|node| node.patches.len() == count)
+                && let Some(cut) = self.cuts.get_mut(&wish.key)
             {
-                node.refined = frame;
+                cut.refined = frame;
+                cut.shown.resize_with(count, || None);
             }
         }
         self.stats = DetailStats {
@@ -324,53 +349,54 @@ impl<H: DetailHost> Detail<H> {
             ..DetailStats::default()
         };
         self.old.clear();
-        self.old.extend(self.nodes.keys());
+        self.old.extend(self.cuts.keys());
         for key in &self.old {
-            let carving = &self.objects[key.0 as usize].carving;
-            let Some(node) = self.nodes.get(key) else {
-                continue;
-            };
-            let refined = node.refined == frame;
-            for (index, patch) in carving.patches(key.1).iter().enumerate().take(node.patches.len()) {
-                let finer = self.nodes.get(&(key.0, patch.finer));
-                let shown = refined && finer.is_none_or(|node| node.refined != frame);
-                if shown {
+            let Object { model, carving, .. } = &self.objects[key.0 as usize];
+            let own = is_refined(&self.cuts, *key, frame);
+            for (index, patch) in carving.patches(key.1).iter().enumerate() {
+                let wanted = own && !is_refined(&self.cuts, (key.0, patch.finer), frame);
+                if wanted {
                     self.stats.shown_patches += 1;
                     self.stats.shown_triangles += patch.triangles();
                 }
-                let Some(own) = self
-                    .nodes
-                    .get_mut(key)
-                    .and_then(|node| node.patches.get_mut(index))
-                else {
+                let cut = self.cuts.get_mut(key);
+                let Some(slot) = cut.and_then(|cut| cut.shown.get_mut(index)) else {
                     break;
                 };
-                if own.shown != shown {
-                    own.shown = shown;
-                    host.show(key.0 as usize, &mut own.kept, shown)?;
+                match (wanted, slot.take()) {
+                    (true, None) => {
+                        let node = self.nodes.get(&(*model, key.1));
+                        if let Some(kept) = node.and_then(|node| node.patches.get(index)) {
+                            *slot = Some(host.show(key.0 as usize, kept)?);
+                        }
+                    }
+                    (false, Some(shown)) => host.hide(key.0 as usize, shown)?,
+                    (_, same) => *slot = same,
                 }
             }
         }
+        self.cuts.retain(|_, cut| cut.wanted == frame);
         Ok(())
     }
 
     fn ask(&mut self, host: &mut H) -> Result<()> {
-        self.old.retain(|key| {
-            self.nodes
-                .get(key)
-                .is_some_and(|node| node.wanted != self.frame && !node.asked)
-        });
         let frame = self.frame;
         self.nodes.retain(|_, node| {
             node.wanted == frame || node.asked || !node.patches.is_empty() || !node.meshes.is_empty()
         });
-        self.old.retain(|key| self.nodes.contains_key(key));
+        self.old.clear();
+        let idle = self
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.wanted != frame && !node.asked);
+        self.old.extend(idle.map(|(key, _)| *key));
         self.old
             .sort_unstable_by_key(|key| std::cmp::Reverse(self.nodes[key].wanted));
         let most = self.desc.threads * JOBS_PER_THREAD;
         for index in 0..self.plan.len() {
-            let key = self.plan[index].key;
-            let object = &self.objects[key.0 as usize];
+            let (object, group) = self.plan[index].key;
+            let model = self.objects[object as usize].model;
+            let (key, carving) = ((model, group), self.models[model as usize].clone());
             let node = &self.nodes[&key];
             if node.asked || !node.meshes.is_empty() || !node.patches.is_empty() {
                 continue;
@@ -378,14 +404,13 @@ impl<H: DetailHost> Detail<H> {
             if self.waiting >= most {
                 break;
             }
-            let triangles = object.triangles(key.1);
-            let carving = object.carving.clone();
+            let triangles = triangles(&carving, group);
             while self.resident + triangles > self.desc.triangles
                 && let Some(old) = self.old.pop()
             {
                 self.drop_node(old, host)?;
             }
-            if self.resident + triangles > self.desc.triangles && key.1 != carving.root() {
+            if self.resident + triangles > self.desc.triangles && group != carving.root() {
                 break;
             }
             self.workers.ask((key, carving))?;
@@ -405,20 +430,22 @@ impl<H: DetailHost> Detail<H> {
         if node.meshes.is_empty() && node.patches.is_empty() {
             return Ok(());
         }
-        self.resident -= self.objects[key.0 as usize].triangles(key.1);
-        for patch in node.patches {
-            host.release(key.0 as usize, patch.kept)?;
+        self.resident -= triangles(&self.models[key.0 as usize], key.1);
+        for kept in node.patches {
+            host.release(key.0 as usize, kept)?;
         }
         Ok(())
     }
 
     pub fn clear(&mut self, host: &mut H) -> Result<()> {
+        for (key, cut) in self.cuts.drain() {
+            for shown in cut.shown.into_iter().flatten() {
+                host.hide(key.0 as usize, shown)?;
+            }
+        }
         for (key, node) in self.nodes.drain() {
-            for mut patch in node.patches {
-                if patch.shown {
-                    host.show(key.0 as usize, &mut patch.kept, false)?;
-                }
-                host.release(key.0 as usize, patch.kept)?;
+            for kept in node.patches {
+                host.release(key.0 as usize, kept)?;
             }
         }
         while self.waiting > 0 && self.workers.wait().is_ok() {
@@ -426,6 +453,7 @@ impl<H: DetailHost> Detail<H> {
         }
         self.resident = 0;
         self.objects.clear();
+        self.models.clear();
         self.plan.clear();
         Ok(())
     }

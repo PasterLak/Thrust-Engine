@@ -27,11 +27,6 @@ struct Host {
     places: Vec<Affine3A>,
 }
 
-struct Kept {
-    mesh: usize,
-    instance: Option<InstanceId>,
-}
-
 fn single(material: usize, mesh: Mesh) -> SceneMesh {
     SceneMesh::new(MaterialId(material), mesh)
 }
@@ -41,29 +36,24 @@ fn still(mesh: usize, transform: Affine3A) -> Instance {
 }
 
 impl DetailHost for Host {
-    type Kept = Kept;
+    type Kept = MeshId;
+    type Shown = InstanceId;
 
-    fn prepare(&mut self, _: usize, patch: &Mesh) -> Result<Option<Kept>> {
-        let mesh = self.stage.renderer.add_mesh(&single(1, patch.clone()))?;
-        Ok(Some(Kept {
-            mesh: mesh.0,
-            instance: None,
-        }))
+    fn prepare(&mut self, _: usize, _: usize, patch: &Mesh) -> Result<Option<MeshId>> {
+        self.stage.renderer.add_mesh(&single(1, patch.clone())).map(Some)
     }
 
-    fn show(&mut self, object: usize, kept: &mut Kept, shown: bool) -> Result<()> {
-        if let Some(instance) = kept.instance.take() {
-            self.stage.renderer.remove_instance(instance)?;
-        }
-        if shown {
-            let instance = still(kept.mesh, self.places[object]);
-            kept.instance = Some(self.stage.renderer.add_instance(&instance)?);
-        }
-        Ok(())
+    fn show(&mut self, object: usize, mesh: &MeshId) -> Result<InstanceId> {
+        let instance = still(mesh.0, self.places[object]);
+        self.stage.renderer.add_instance(&instance)
     }
 
-    fn release(&mut self, _: usize, kept: Kept) -> Result<()> {
-        self.stage.renderer.remove_mesh(MeshId(kept.mesh))
+    fn hide(&mut self, _: usize, instance: InstanceId) -> Result<()> {
+        self.stage.renderer.remove_instance(instance)
+    }
+
+    fn release(&mut self, _: usize, mesh: MeshId) -> Result<()> {
+        self.stage.renderer.remove_mesh(mesh)
     }
 }
 

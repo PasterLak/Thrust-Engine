@@ -6,37 +6,42 @@ const SIDE: u32 = 512;
 
 #[derive(Default)]
 struct Host {
-    held: BTreeMap<usize, (Mesh, bool)>,
+    held: BTreeMap<usize, Mesh>,
+    shown: BTreeMap<(usize, usize), usize>,
+    materials: Vec<usize>,
     next: usize,
     calls: usize,
 }
 
 impl DetailHost for Host {
     type Kept = usize;
+    type Shown = usize;
 
-    fn prepare(&mut self, _: usize, patch: &Mesh) -> Result<Option<usize>> {
+    fn prepare(&mut self, _: usize, material: usize, patch: &Mesh) -> Result<Option<usize>> {
         self.calls += 1;
         if self.calls.is_multiple_of(7) {
             return Ok(None);
         }
         self.next += 1;
-        self.held.insert(self.next, (patch.clone(), false));
+        self.held.insert(self.next, patch.clone());
+        self.materials.push(material);
         Ok(Some(self.next))
     }
 
-    fn show(&mut self, _: usize, kept: &mut usize, shown: bool) -> Result<()> {
-        let held = self
-            .held
-            .get_mut(kept)
-            .ok_or_else(|| Error::new("test", "gone"))?;
-        assert_ne!(held.1, shown);
-        held.1 = shown;
+    fn show(&mut self, object: usize, kept: &usize) -> Result<usize> {
+        assert!(self.held.contains_key(kept));
+        assert_eq!(self.shown.insert((object, *kept), *kept), None);
+        Ok(*kept)
+    }
+
+    fn hide(&mut self, object: usize, shown: usize) -> Result<()> {
+        assert_eq!(self.shown.remove(&(object, shown)), Some(shown));
         Ok(())
     }
 
     fn release(&mut self, _: usize, kept: usize) -> Result<()> {
-        let held = self.held.remove(&kept);
-        assert_eq!(held.map(|held| held.1), Some(false));
+        assert!(self.held.remove(&kept).is_some());
+        assert!(!self.shown.values().any(|shown| *shown == kept));
         Ok(())
     }
 }
@@ -58,9 +63,10 @@ fn sheet() -> Mesh {
     mesh
 }
 
-fn covered(host: &Host) -> f64 {
+fn covered(host: &Host, object: usize) -> f64 {
     let mut area = 0.0;
-    for (mesh, _) in host.held.values().filter(|held| held.1) {
+    for ((_, kept), _) in host.shown.iter().filter(|((own, _), _)| *own == object) {
+        let mesh = &host.held[kept];
         for corners in mesh.indices.as_chunks::<3>().0 {
             let [a, b, c] = corners.map(|corner| {
                 let at = mesh.vertices[corner as usize].position;
@@ -108,9 +114,9 @@ fn a_flight_never_opens_a_hole_and_stays_within_its_memory() {
         let stats = detail.stats();
         most = most.max(stats.shown_triangles);
         assert!(stats.resident_triangles <= desc.triangles, "{stats:?}");
-        let held: usize = host.held.values().map(|held| held.0.triangle_count()).sum();
+        let held: usize = host.held.values().map(Mesh::triangle_count).sum();
         assert!(held <= desc.triangles);
-        let covered = covered(&host);
+        let covered = covered(&host, 0);
         assert!(
             (covered - whole).abs() < whole * 1e-3,
             "{covered} of {whole} in step {step}"
@@ -119,6 +125,68 @@ fn a_flight_never_opens_a_hole_and_stays_within_its_memory() {
     assert!(most > far.shown_triangles * 4, "{most}");
     detail.clear(&mut host).unwrap();
     assert!(host.held.is_empty());
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn copies_share_the_memory_of_one_and_choose_their_own_detail() {
+    let path = std::env::temp_dir().join(format!("thrust-copies-{}.bin", std::process::id()));
+    let mut parts = vec![sheet(), sheet()];
+    for (part, left) in parts.iter_mut().zip([true, false]) {
+        let vertices = &part.vertices;
+        let (triangles, _) = part.indices.as_chunks::<3>();
+        let side = |corners: &&[u32; 3]| {
+            let middle: f32 = corners
+                .iter()
+                .map(|corner| vertices[*corner as usize].position[0])
+                .sum();
+            (middle < 96.0) == left
+        };
+        part.indices = triangles.iter().filter(side).flatten().copied().collect();
+    }
+    std::fs::write(&path, thrust_asset::carve_parts(parts).unwrap()).unwrap();
+    let carving = Arc::new(Carving::open(&path).unwrap());
+    let desc = DetailDesc {
+        pixels: 0.5,
+        triangles: 700_000,
+        threads: 2,
+        per_frame: 50,
+    };
+    let view = DetailView {
+        eye: Vec3::new(32.0, 1.5, 32.0),
+        forward: Vec3::X,
+        half_angle: 1.0,
+        pixels_per_radian: 700.0,
+    };
+    let whole = f64::from(SIDE / 8).powi(2);
+    let mut resident = Vec::new();
+    for copies in [1, 2, 9] {
+        let mut detail = Detail::new(desc).unwrap();
+        let mut host = Host::default();
+        for copy in 0..copies {
+            let away = if copy < 2 { 0.0 } else { copy as f32 * 500.0 };
+            detail.add(carving.clone(), Affine3A::from_translation(Vec3::Z * away));
+        }
+        detail.finish(&view, &mut host).unwrap();
+        resident.push(detail.stats().resident_triangles);
+        for copy in 0..copies {
+            let covered = covered(&host, copy);
+            assert!(
+                (covered - whole).abs() < whole * 3e-3,
+                "{covered} of {whole} in copy {copy}"
+            );
+        }
+        let shown = |copy: usize| host.shown.keys().filter(|(own, _)| *own == copy).count();
+        assert!(copies < 9 || shown(8) * 4 < shown(0), "{} {}", shown(0), shown(8));
+        host.materials.sort_unstable();
+        host.materials.dedup();
+        assert_eq!(host.materials, [0, 1]);
+        detail.clear(&mut host).unwrap();
+        assert!(host.held.is_empty() && host.shown.is_empty());
+    }
+    println!("triangles in memory for 1, 2 and 9 copies: {resident:?}");
+    assert_eq!(resident[0], resident[1]);
+    assert!(resident[2] < resident[0] * 11 / 10, "{resident:?}");
     std::fs::remove_file(&path).unwrap();
 }
 

@@ -28,7 +28,7 @@ mod without_meshopt;
 
 pub use backdrop::{Backdrop, BackdropSun};
 #[cfg(not(target_family = "wasm"))]
-pub use carving::{CarvedGroup, CarvedPatch, Carving, carve};
+pub use carving::{CarvedGroup, CarvedPatch, Carving, carve, carve_parts};
 pub use cluster::{Cluster, Clusters, add_coarse, bounding_sphere, build_clusters};
 pub use faces::morph_names;
 pub use fur::Fur;
