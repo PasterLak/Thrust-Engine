@@ -32,7 +32,7 @@ memory.frame(pen, &Look::for_screen(&Screen::of(window, input.finger)), &input, 
 | `row`, `columns` (shares or fixed widths side by side), `rows` (the same for a height, 0 takes what is left), `grid`, `tiles`, `aligned`, `split`, `styled`, `enabled`, `shade`, `tip` | arrange |
 | `ask` (yes or no over everything), `say` (notices that leave by themselves), `appear`, `faded`, `ease` | come and go |
 | `rich` (`[accent]`, `[#ff8800]`, `[/]`, `[key:E]`, `[pic:3]` inside of a text), `hints`, `binding`, `bind` (with `Actions`) | keys and their signs, a key that is asked for |
-| `stick`, `round_button` (several fingers at once), `wheel`, `marker`, `map`, `letters_board`, `Slot::wait` | play |
+| `stick`, `round_button`, `round_picture` with a white picture in the color of the text (several fingers at once), `wheel`, `marker`, `map`, `letters_board`, `Slot::wait` | play |
 | `table`, `cell`, `branch`, `graph`, `menu_bar`, `shortcut` | programs |
 | `split_down`, `sideways` | arrange further |
 | `scroll`, `list` (builds only the rows that are seen), `journal` (stays at its end) | long contents |

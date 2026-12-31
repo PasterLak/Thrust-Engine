@@ -71,7 +71,7 @@ for target in "${targets[@]}"; do
   export "CFLAGS_$below=--target=$target$oldest" "CXXFLAGS_$below=--target=$target$oldest"
   export "CXXSTDLIB_$below=c++_static"
   export "CARGO_TARGET_${upper}_LINKER=$CLANG/clang$EXE"
-  export "CARGO_TARGET_${upper}_RUSTFLAGS=-C link-arg=--target=$target$oldest -C link-arg=-Wl,-z,max-page-size=16384"
+  export "CARGO_TARGET_${upper}_RUSTFLAGS=-C link-arg=--target=$target$oldest -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,defs -C link-arg=-lc++abi"
   CARGO_PROFILE_RELEASE_STRIP=symbols CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
     run_step "android-$target" '^error' cargo build --release --manifest-path "$project/Cargo.toml" --target "$target" -p "$package" "${kind[@]}" ||
     die "is the target installed? rustup target add $target"

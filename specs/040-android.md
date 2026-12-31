@@ -40,6 +40,7 @@ On other systems the line only checks the type of `play`. A game keeps its code 
 `bash tools/android.sh build|run <package> <example or library>` makes a signed debug package in `.cache/android/<name>.apk`. It needs an SDK with build tools, a platform and an NDK, and a JDK.
 
 - Rust builds with the clang of the NDK, `aapt2` writes manifest and resources, `zipalign` and `apksigner` finish. No `classes.dex`.
+- The C++ library is linked statically. A missing symbol stops the build instead of the program on the phone.
 - `--abi arm64|x86|all` chooses the processors, `all` is the default. `--assets FOLDER` puts files into the package.
 - Libraries and packs are stored uncompressed on 16 KB pages. Android maps them from the package and installs no second copy.
 - The debug key is made once in `.cache/android`. `ANDROID_KEY` and `ANDROID_KEY_PASSWORD` sign with your own key instead and drop `debuggable`.
@@ -47,7 +48,9 @@ On other systems the line only checks the type of `play`. A game keeps its code 
 
 ## Testing
 - `run` starts an own emulator with its own disk below `.cache/android`, installs the package, starts it, checks pause, screen off, rotation, back and a new start, takes pictures and searches the log for errors.
+- If the program draws nothing, it stops at once and shows its errors from the log.
 - It never speaks to a device that it did not start: every command names the serial number of the emulator. It never starts or stops the `adb` server. If the server speaks another protocol version than the client, which would make the client restart it, the script stops and asks for `ADB` to name a fitting client.
+- `ANDROID_PLAY="tap 540 1500; sleep 2"` gives commands for `input` of Android at the end, to get past a menu, and takes the picture `played`.
 - `ANDROID_ANGLE=1` runs the program on ANGLE inside the emulator. Unlike the usual driver there it has GPU timers, which `Quality::frame_budget` needs.
 - Times in the emulator are those of the PC and say nothing about a phone.
 

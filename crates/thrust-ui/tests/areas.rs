@@ -150,3 +150,24 @@ fn rows_share_the_height_as_columns_share_the_width() {
     stage.run(2, &mut |ui| tree.show(ui));
     assert_eq!(top(&stage, "b") - top(&stage, "a"), 204.0);
 }
+
+#[test]
+fn a_long_word_fits_its_round_button() {
+    let mut stage = Stage::new();
+    let mut show = |ui: &mut Ui<'_>| {
+        ui.round_button("Throw it", [100.0, 100.0, 80.0, 80.0]);
+    };
+    stage.run(2, &mut show);
+    assert!(stage.memory.seen().iter().all(|seen| !seen.cut));
+}
+
+#[test]
+fn a_round_picture_is_a_button_with_a_name() {
+    let mut stage = Stage::new();
+    let mut show = |ui: &mut Ui<'_>| {
+        ui.round_picture("jump", thrust_ui::PictureId(0), [100.0, 100.0, 80.0, 80.0]);
+    };
+    stage.run(2, &mut show);
+    let seen = stage.memory.seen();
+    assert!(seen.iter().any(|seen| seen.name == "jump" && !seen.cut));
+}

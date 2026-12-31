@@ -4,6 +4,7 @@ mod actions;
 pub mod android;
 mod clipboard;
 mod clock;
+mod combos;
 mod console;
 mod cores;
 #[cfg(not(target_family = "wasm"))]
@@ -49,6 +50,7 @@ pub use actions::{Action, Actions, Answer, Slot};
 pub use android::{data_folder, packaged_file};
 pub use clipboard::{clipboard, set_clipboard};
 pub use clock::{Instant, uptime};
+pub use combos::Combo;
 pub use console::{arguments, log};
 pub use cores::fast_cores;
 #[cfg(not(target_family = "wasm"))]

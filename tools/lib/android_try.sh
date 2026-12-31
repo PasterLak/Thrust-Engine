@@ -103,6 +103,11 @@ begin
 check "draws" "$(frames)" yes
 first="$(process)"
 shot start
+if [[ "$failed" != 0 ]]; then
+  device logcat -d | tr -d '\r' >"$LOGS/android-log.log"
+  grep -E "RustStdoutStderr|DEBUG  *:|AndroidRuntime|NativeActivity" "$LOGS/android-log.log" | tail -n 40 | cut -c1-240
+  exit 1
+fi
 ask input tap 800 1200
 ask input swipe 900 1300 500 1300 400
 ask input swipe 200 1600 200 1300 1200
@@ -143,6 +148,13 @@ done
 check "back ends the process" "$(process)" ""
 begin
 check "draws after a new start" "$(frames)" yes
+if [[ -n "${ANDROID_PLAY:-}" ]]; then
+  while read -r words; do
+    if [[ "$words" == sleep* ]]; then sleep "${words#sleep }"; else ask input $words; fi
+  done < <(tr ';' '\n' <<<"$ANDROID_PLAY")
+  shot played
+  check "draws while played" "$(frames)" yes
+fi
 ask am force-stop "$identity"
 
 device logcat -d | tr -d '\r' >"$LOGS/android-log.log"

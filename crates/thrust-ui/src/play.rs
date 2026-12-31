@@ -4,6 +4,9 @@ use crate::ui::{Role, Touch, Ui, holds};
 use crate::{Color, Finger, Picture, PictureId, Rect};
 use std::f32::consts::TAU;
 
+const WRITTEN: f32 = 1.6;
+const PICTURED: f32 = 0.62;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Dot {
     pub at: [f32; 2],
@@ -53,7 +56,34 @@ impl Ui<'_> {
     }
 
     pub fn round_button(&mut self, text: &str, area: Rect) -> Touch {
-        let id = mark(self.flow.parent, (text, "round"));
+        let touch = self.round(text, area);
+        let radius = area[2].min(area[3]) * 0.5;
+        let size = radius * 0.7;
+        let wide = self.text_width(text, size);
+        let size = size * (radius * WRITTEN / wide.max(1.0)).min(1.0);
+        self.write(text, area, 0.5, size, self.look.paint.text);
+        touch
+    }
+
+    pub fn round_picture(&mut self, name: &str, id: PictureId, area: Rect) -> Touch {
+        let touch = self.round(name, area);
+        let [left, top, width, height] = area;
+        let side = width.min(height) * PICTURED;
+        let place = [
+            left + (width - side) * 0.5,
+            top + (height - side) * 0.5,
+            side,
+            side,
+        ];
+        self.draw(&Picture {
+            tint: self.look.paint.text,
+            ..Picture::new(id, place)
+        });
+        touch
+    }
+
+    fn round(&mut self, name: &str, area: Rect) -> Touch {
+        let id = mark(self.flow.parent, (name, "round"));
         self.layer(id, area);
         let layer = std::mem::replace(&mut self.flow.layer, id);
         let held = self.grip(id, area).is_some() && self.input.down && self.input.fingers.is_empty();
@@ -65,8 +95,7 @@ impl Ui<'_> {
         let color = if held { paint.accent } else { paint.panel };
         let radius = area[2].min(area[3]) * 0.5;
         self.tile(area, radius, faded(color, 0.7));
-        self.write(text, area, 0.5, radius * 0.7, paint.text);
-        self.note(Role::Button, text, area, false, 0.0);
+        self.note(Role::Button, name, area, false, 0.0);
         Touch {
             held,
             pressed: held && before == 0.0,

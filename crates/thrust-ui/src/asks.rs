@@ -50,9 +50,14 @@ impl Sign<'static> {
     }
 
     pub fn of(input: &thrust_platform::Input, action: &thrust_platform::Action) -> Option<Self> {
-        let key = action.keys.iter().flatten().next().map(|key| Self::key(*key));
+        let key = action
+            .keys
+            .iter()
+            .flatten()
+            .next()
+            .map(|combo| Self::key(combo.last));
         let mut buttons = action.buttons.iter().flatten();
-        let button = buttons.next().map(|button| Self::button(*button));
+        let button = buttons.next().map(|combo| Self::button(combo.last));
         if input.uses_gamepad() {
             button.or(key)
         } else {
@@ -189,12 +194,26 @@ impl Ui<'_> {
         let Some(now) = actions.list().get(action) else {
             return;
         };
-        let sign = match slot {
-            Slot::Key(place) => now.keys.get(place).copied().flatten().map(Sign::key),
-            Slot::Button(place) => now.buttons.get(place).copied().flatten().map(Sign::button),
+        let mut signs = [Sign::Key(""); 3];
+        let mut count = 0;
+        let mut add = |sign| {
+            signs[count] = sign;
+            count += 1;
         };
+        match slot {
+            Slot::Key(place) => {
+                let combo = now.keys.get(place).copied().flatten();
+                let parts = combo.iter().flat_map(|combo| combo.parts());
+                parts.for_each(|key| add(Sign::key(key)));
+            }
+            Slot::Button(place) => {
+                let combo = now.buttons.get(place).copied().flatten();
+                let parts = combo.iter().flat_map(|combo| combo.parts());
+                parts.for_each(|button| add(Sign::button(button)));
+            }
+        }
         let asked = actions.asked() == Some((action, slot));
-        if self.binding(text, sign.as_slice(), asked.then_some(waiting)) {
+        if self.binding(text, &signs[..count], asked.then_some(waiting)) {
             self.memory.listens = true;
             actions.ask(action, slot);
         }
