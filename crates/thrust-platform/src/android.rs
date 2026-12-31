@@ -1,9 +1,11 @@
 #![allow(unsafe_code)]
 
 use crate::{PackagedFile, Play};
-use std::ffi::{CString, c_int, c_void};
+use std::ffi::{CStr, CString, c_int, c_void};
 use std::os::fd::AsRawFd;
 use std::path::PathBuf;
+use std::ptr::null_mut;
+use std::sync::atomic::{AtomicPtr, Ordering};
 use std::sync::{Mutex, PoisonError};
 use winit::error::EventLoopError;
 use winit::event_loop::EventLoop;
@@ -12,6 +14,7 @@ pub use winit::platform::android::activity::AndroidApp;
 use winit::platform::android::activity::ndk_sys::ANativeActivity;
 
 static APP: Mutex<Option<AndroidApp>> = Mutex::new(None);
+static ACTIVITY: AtomicPtr<ANativeActivity> = AtomicPtr::new(null_mut());
 
 unsafe extern "C" {
     fn ANativeActivity_onCreate(activity: *mut ANativeActivity, saved: *mut c_void, size: usize);
@@ -24,10 +27,40 @@ unsafe extern "C" fn thrust_activity(activity: *mut ANativeActivity, saved: *mut
         ANativeActivity_onCreate(activity, saved, size);
         (*(*activity).callbacks).onDestroy = Some(leave);
     }
+    ACTIVITY.store(activity, Ordering::Release);
 }
 
 unsafe extern "C" fn leave(_: *mut ANativeActivity) {
     unsafe { _exit(0) }
+}
+
+pub(crate) fn orient(wanted: c_int) -> bool {
+    let activity = ACTIVITY.load(Ordering::Acquire);
+    if activity.is_null() {
+        return false;
+    }
+    let turned = unsafe { call_with_number(activity, c"setRequestedOrientation", wanted) };
+    turned.is_some()
+}
+
+unsafe fn call_with_number(activity: *mut ANativeActivity, name: &CStr, number: c_int) -> Option<()> {
+    unsafe {
+        let (vm, object) = ((*activity).vm, (*activity).clazz);
+        let mut env = (*activity).env;
+        let attach = (**vm).AttachCurrentThread?;
+        if attach(vm, (&raw mut env).cast(), null_mut()) != 0 {
+            return None;
+        }
+        let class = (**env).GetObjectClass?(env, object);
+        let method = (**env).GetMethodID?(env, class, name.as_ptr(), c"(I)V".as_ptr());
+        if !method.is_null() {
+            (**env).CallVoidMethod?(env, object, method, number);
+        }
+        let failed = (**env).ExceptionCheck?(env);
+        (**env).ExceptionClear?(env);
+        (**env).DeleteLocalRef?(env, class);
+        (!method.is_null() && failed == 0).then_some(())
+    }
 }
 
 pub fn enter(app: AndroidApp, play: Play) {

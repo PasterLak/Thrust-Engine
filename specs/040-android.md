@@ -17,6 +17,7 @@ On other systems the line only checks the type of `play`. A game keeps its code 
 - The manifest declares every kind of configuration change, new wallpaper colours too, so Android never starts the activity anew inside a living process.
 - The back button and gesture are `Key::Escape`.
 - `Window::safe_area` is the part that no bar of the system covers. The picture also fills the cutout of the camera.
+- `set_orientation(Orientation::Landscape)` keeps the screen wide, both ways round, `Portrait` tall and `Free` leaves it to the system. It may be called at any time and does nothing on other systems.
 - `data_folder` is the private folder for saved games and caches. `packaged_file` tells where a file of the package lies: path, start and length inside the package. `AssetStore::pack_within` reads a pack from there, nothing is unpacked or copied.
 
 ## Life cycle

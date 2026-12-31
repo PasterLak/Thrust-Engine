@@ -34,6 +34,7 @@ mod message;
 #[cfg(all(feature = "metal", any(target_os = "macos", target_os = "ios")))]
 mod metal;
 mod names;
+mod orientation;
 mod packaged;
 mod picture;
 #[cfg(target_os = "macos")]
@@ -71,6 +72,7 @@ pub use memory::return_free_memory;
 pub use message::show_error;
 #[cfg(all(feature = "metal", any(target_os = "macos", target_os = "ios")))]
 pub use metal::MetalSurface;
+pub use orientation::{Orientation, set_orientation};
 pub use packaged::PackagedFile;
 #[cfg(not(target_os = "android"))]
 pub use packaged::packaged_file;
