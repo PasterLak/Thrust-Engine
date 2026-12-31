@@ -1,3 +1,4 @@
+use crate::canvas::GlCanvas;
 use crate::device::{Block, Buffer, Device, Target, Unit};
 use crate::extras::Extras;
 use crate::finish::{Finishing, cover, finish};
@@ -11,7 +12,7 @@ use thrust_raster::backend::{
     Aim, Backend, Batch, BufferKind, BufferUse, Frame, FrameData, GlobeData, INDEX, LampData, Limits, Look,
     Paint, Part, ShownSplats, Step, Target as Pass, TextureLayout,
 };
-use thrust_raster::{Quality, RendererConfig, SurfaceShader};
+use thrust_raster::{Quad, Quality, RendererConfig, SurfaceShader};
 
 const SHADOW_OFFSET: [f32; 2] = [1.6, 2.0];
 pub(crate) const MOST_LAYERS: usize = 16;
@@ -42,6 +43,7 @@ impl Backend for OpenGl {
     type Context = GlContext;
     type Buffer = Buffer;
     type Texture = Texture;
+    type Canvas = GlCanvas;
 
     fn new(context: GlContext, config: &RendererConfig) -> Result<Self> {
         let mut device = Device::new(context)?;
@@ -458,6 +460,14 @@ impl Backend for OpenGl {
 
     fn show_overlay(&mut self, picture: Option<([u32; 2], &[u8])>) -> Result<()> {
         self.put_overlay(picture)
+    }
+
+    fn canvas(&self, letters: usize, quads: usize) -> Result<GlCanvas> {
+        self.make_canvas(letters, quads)
+    }
+
+    fn paint_over(&mut self, canvas: &mut GlCanvas, quads: &[Quad]) -> Result<()> {
+        self.lay_canvas(canvas, quads)
     }
 
     fn gpu_milliseconds(&self) -> Option<f32> {

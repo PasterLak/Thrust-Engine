@@ -11,8 +11,10 @@ use crate::crowd::Crowd;
 use crate::effects::Effects;
 use crate::frame::FrameCopy;
 use crate::globes::Globes;
+use crate::glyphs::SIDE;
 use crate::lamp_shadows::LampShadows;
 use crate::materials::Layer;
+use crate::painter::Painter;
 use crate::probe::Probe;
 use crate::quality::Quality;
 use crate::scene::{COPIES, Scene};
@@ -263,6 +265,17 @@ impl<B: Backend> Renderer<B> {
     pub fn wait_idle(&self) -> Result<()> {
         self.device.make_current()?;
         self.device.wait_idle()
+    }
+
+    pub fn painter(&self, font: Vec<u8>, quads: usize) -> Result<Painter<B::Canvas>> {
+        self.device.make_current()?;
+        Painter::on(self.device.canvas(SIDE, quads)?, font, quads)
+    }
+
+    pub fn paint(&mut self, painter: &mut Painter<B::Canvas>) -> Result<()> {
+        self.device.make_current()?;
+        let (canvas, quads) = painter.drawn();
+        self.device.paint_over(canvas, quads)
     }
 
     pub fn present(&mut self) -> Result<()> {

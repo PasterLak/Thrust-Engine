@@ -1,14 +1,15 @@
 use crate::backend::OpenGl;
+use crate::canvas::GlCanvas;
 use crate::device::{Attribute, Block, Buffer, Device, Format, Program, Target, Unit};
 use crate::targets::{Mirror, Shadows};
 use crate::texture::Texture;
 use thrust_core::math::Mat4;
 use thrust_core::{HostLayer, Result};
-use thrust_raster::Quality;
 use thrust_raster::backend::{
     Batch, FAR_SHADE_SIDE, Filter, Frame, GroundVertex, INFLUENCE, KindData, Paint, Part, Pixels,
     ShownSplats, Speck, Step, TextureLayout, VERTEX, overlap,
 };
+use thrust_raster::{Quad, Quality};
 
 const SMALL: u32 = 4;
 
@@ -105,6 +106,24 @@ impl OpenGl {
             device.attribute(frame.vertices(), &vertex(1, 2, Format::SignedUnit16, 12));
         }
         device.attribute(frame.vertices(), &vertex(2, 2, Format::Float, 16));
+    }
+
+    pub(crate) fn make_canvas(&self, letters: usize, quads: usize) -> Result<GlCanvas> {
+        let canvas = GlCanvas::on(self.device.beside()?, letters, quads);
+        self.device.take_over();
+        canvas
+    }
+
+    pub(crate) fn lay_canvas(&mut self, canvas: &mut GlCanvas, quads: &[Quad]) -> Result<()> {
+        if quads.is_empty() {
+            return Ok(());
+        }
+        let target = (!self.device.has_window()).then(|| self.targets.finished());
+        self.device.begin(target, self.targets.output, false, false);
+        let drawn = canvas.draw(self.targets.output, quads);
+        self.device.blend(false);
+        self.device.take_over();
+        drawn
     }
 
     pub(crate) fn put_overlay(&mut self, picture: Option<([u32; 2], &[u8])>) -> Result<()> {

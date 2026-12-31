@@ -102,7 +102,9 @@ Start on the AMD Renoir laptop chip with Mesa, `opening` at 1280x720: first pict
 ## Painter
 The letters and the list of quads live in `thrust-raster`, `GlCanvas` draws them. `thrust-metal` has the same painter.
 
-`Painter` draws the flat interface of ordinary programs, without a scene. It takes a `GlContext` like the renderer, and a program uses one or the other.
+`Painter` draws the flat interface of ordinary programs, without a scene. It takes a `GlContext` like the renderer.
+
+A game with a scene asks the renderer instead: `renderer.painter(font, quads)` makes a painter in its context, and `renderer.paint(&mut painter)` lays what it holds over the finished picture, once a frame between `render` and `present`. Pictures read with `read_picture` hold it too. Only the quads travel to the GPU, unlike `show_overlay`, which sends a whole picture.
 
 - Coordinates are pixels from the upper left corner. Colours are plain 8 bit values and are not converted.
 - Rectangles and letters go into one instance buffer and are drawn in the order of the calls with one draw. Its capacity is fixed, what does not fit is left out and counted by `lost`.

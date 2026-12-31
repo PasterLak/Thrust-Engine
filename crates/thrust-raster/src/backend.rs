@@ -1,3 +1,4 @@
+use crate::painter::{Canvas, Quad};
 use crate::quality::Quality;
 use crate::renderer::RendererConfig;
 use thrust_asset::{TextureCoding, TextureKind};
@@ -96,6 +97,7 @@ pub trait Backend: Sized {
     type Context;
     type Buffer;
     type Texture;
+    type Canvas: Canvas;
     const FILMS_FROM_TOP: bool = false;
 
     fn new(context: Self::Context, config: &RendererConfig) -> Result<Self>;
@@ -182,6 +184,8 @@ pub trait Backend: Sized {
     fn show_overlay(&mut self, _: Option<([u32; 2], &[u8])>) -> Result<()> {
         Err(Error::new("raster.overlay", "this renderer has no overlay"))
     }
+    fn canvas(&self, letters: usize, quads: usize) -> Result<Self::Canvas>;
+    fn paint_over(&mut self, canvas: &mut Self::Canvas, quads: &[Quad]) -> Result<()>;
     fn gpu_milliseconds(&self) -> Option<f32>;
     fn present(&mut self) -> Result<()>;
     fn read_picture(&self) -> Result<Vec<u8>>;

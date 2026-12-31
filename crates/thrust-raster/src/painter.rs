@@ -62,8 +62,11 @@ pub(crate) fn wide(color: [u8; 4]) -> [u16; 4] {
 
 impl<C: Canvas> Painter<C> {
     pub fn new(context: C::Context, font: Vec<u8>, capacity: usize) -> Result<Self> {
+        Self::on(C::new(context, SIDE, capacity)?, font, capacity)
+    }
+
+    pub(crate) fn on(canvas: C, font: Vec<u8>, capacity: usize) -> Result<Self> {
         let glyphs = Glyphs::new(font)?;
-        let canvas = C::new(context, SIDE, capacity)?;
         canvas.write_letters([0, 0, 2, 2], &[255; 4])?;
         Ok(Self {
             canvas,
@@ -329,6 +332,10 @@ impl<C: Canvas> Painter<C> {
             return Ok(line.width * em + dots.advance);
         }
         Ok(line.width * em)
+    }
+
+    pub(crate) fn drawn(&mut self) -> (&mut C, &[Quad]) {
+        (&mut self.canvas, &self.quads)
     }
 
     pub fn present(&mut self, size: [u32; 2]) -> Result<()> {

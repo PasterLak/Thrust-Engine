@@ -1,23 +1,25 @@
 #![allow(unsafe_code)]
 
 use crate::backend::{Metal, Texture};
-use crate::context::Gpu;
+use crate::canvas::MetalCanvas;
+use crate::context::{Gpu, MetalContext, SCREEN};
 use crate::pass::{
     Encoder, Slot, Unit, bind_material, draw_part, draw_quads, fragment_bytes, fragment_texture, screen,
     vertex_bytes,
 };
-use crate::targets::{DEPTH, Image, PassPlan, Probe, RawTexture, Shadows, image, shadow_format};
+use crate::targets::{DEPTH, Image, PICTURE, PassPlan, Probe, RawTexture, Shadows, image, shadow_format};
 use crate::transfer::{origin, size};
 use objc2_metal::{
     MTLBlitCommandEncoder, MTLCommandEncoder, MTLRenderCommandEncoder, MTLScissorRect, MTLTexture,
 };
+use objc2_quartz_core::CAMetalDrawable;
 use thrust_core::Result;
 use thrust_core::bytemuck::{Pod, Zeroable};
 use thrust_core::math::Mat4;
-use thrust_raster::Quality;
 use thrust_raster::backend::{
     Backend, Filter, Frame, Paint, Part, Pixels, Step, Target, TextureLayout, overlap,
 };
+use thrust_raster::{Quad, Quality};
 
 const SMALL: u32 = 4;
 const SLICES: [usize; 6] = [0, 1, 3, 2, 4, 5];
@@ -249,6 +251,42 @@ impl Metal {
             encoder.endEncoding();
         }
         Ok(())
+    }
+
+    pub(crate) fn make_canvas(&self, letters: usize, quads: usize) -> Result<MetalCanvas> {
+        let context = MetalContext {
+            gpu: self.gpu.clone(),
+            surface: None,
+        };
+        let format = if self.surface.is_some() { SCREEN } else { PICTURE };
+        MetalCanvas::on(context, format, letters, quads)
+    }
+
+    pub(crate) fn lay_canvas(&mut self, canvas: &mut MetalCanvas, quads: &[Quad]) -> Result<()> {
+        if quads.is_empty() {
+            return Ok(());
+        }
+        canvas.send_letters();
+        let shown = self.surface.is_some();
+        if shown && self.drawable.is_none() {
+            self.finish()?;
+        }
+        let target = match &self.drawable {
+            Some(drawable) => drawable.texture(),
+            None if shown => return Ok(()),
+            None => self.targets.finished().clone(),
+        };
+        let color = unsafe { self.targets.cover.colorAttachments().objectAtIndexedSubscript(0) };
+        color.setTexture(Some(&target));
+        let encoder = self.encoder(&self.targets.cover);
+        color.setTexture(Some(&self.targets.picture));
+        let encoder = encoder?;
+        let drawn = canvas.draw_into(&encoder, self.targets.output, quads);
+        encoder.endEncoding();
+        if !shown {
+            self.recorder.get_mut().submit(false);
+        }
+        drawn
     }
 
     pub(crate) fn keep_overlay(&mut self, picture: Option<([u32; 2], &[u8])>) -> Result<()> {

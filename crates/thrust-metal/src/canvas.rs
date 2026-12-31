@@ -2,6 +2,7 @@
 
 use crate::MetalContext;
 use crate::context::{Gpu, SCREEN};
+use crate::pass::Encoder;
 use crate::pipelines::{Pipeline, failed};
 use crate::recorder::{RawBuffer, Recorder, fill, memory, shared_buffer};
 use crate::targets::RawTexture;
@@ -41,7 +42,7 @@ pub struct MetalCanvas {
     size: [u32; 2],
 }
 
-fn pipeline(gpu: &Gpu) -> Result<Pipeline> {
+fn pipeline(gpu: &Gpu, format: MTLPixelFormat) -> Result<Pipeline> {
     let library = gpu
         .newLibraryWithSource_options_error(&NSString::from_str(SOURCE), None)
         .map_err(failed("paint"))?;
@@ -56,7 +57,7 @@ fn pipeline(gpu: &Gpu) -> Result<Pipeline> {
     let fragment = function("paint_fragment")?;
     descriptor.setFragmentFunction(Some(&fragment));
     let color = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
-    color.setPixelFormat(SCREEN);
+    color.setPixelFormat(format);
     color.setBlendingEnabled(true);
     color.setSourceRGBBlendFactor(MTLBlendFactor::SourceAlpha);
     color.setDestinationRGBBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
@@ -93,17 +94,64 @@ fn area(width: usize, height: usize) -> MTLSize {
 }
 
 impl MetalCanvas {
+    pub(crate) fn on(
+        context: MetalContext,
+        format: MTLPixelFormat,
+        letters: usize,
+        quads: usize,
+    ) -> Result<Self> {
+        autoreleasepool(|_| {
+            let MetalContext { gpu, surface } = context;
+            let pass = MTLRenderPassDescriptor::new();
+            let color = unsafe { pass.colorAttachments().objectAtIndexedSubscript(0) };
+            color.setLoadAction(MTLLoadAction::Clear);
+            color.setStoreAction(MTLStoreAction::Store);
+            color.setClearColor(MTLClearColor {
+                red: 0.0,
+                green: 0.0,
+                blue: 0.0,
+                alpha: 1.0,
+            });
+            let bytes = (quads * size_of::<Quad>()).max(16);
+            let buffers = (0..COPIES).map(|_| shared_buffer(&gpu, bytes));
+            let canvas = Self {
+                recorder: RefCell::new(Recorder::new(&gpu)?),
+                pipeline: pipeline(&gpu, format)?,
+                pass,
+                buffers: buffers.collect::<Result<_>>()?,
+                next: 0,
+                letters: texture(
+                    &gpu,
+                    MTLPixelFormat::R8Unorm,
+                    [letters; 2],
+                    MTLTextureUsage::ShaderRead,
+                )?,
+                pictures: texture(
+                    &gpu,
+                    MTLPixelFormat::RGBA8Unorm,
+                    [1; 2],
+                    MTLTextureUsage::ShaderRead,
+                )?,
+                side: letters,
+                art_side: 1,
+                size: [0; 2],
+                gpu,
+                surface,
+            };
+            let whole = [0, 0, letters, letters];
+            canvas.upload((&canvas.letters, letters, 1), whole, &vec![0; letters * letters])?;
+            Ok(canvas)
+        })
+    }
+
     fn draw(
         &mut self,
         target: &ProtocolObject<dyn MTLTexture>,
         size: [u32; 2],
         quads: &[Quad],
     ) -> Result<()> {
+        let next = self.fill(quads)?;
         let recorder = self.recorder.get_mut();
-        recorder.finish(FRAMES_AHEAD);
-        let buffer = &self.buffers[self.next];
-        self.next = (self.next + 1) % COPIES;
-        fill(buffer, 0, cast_slice(quads))?;
         recorder.end_copies();
         let color = unsafe { self.pass.colorAttachments().objectAtIndexedSubscript(0) };
         color.setTexture(Some(target));
@@ -112,24 +160,49 @@ impl MetalCanvas {
             .renderCommandEncoderWithDescriptor(&self.pass);
         color.setTexture(None);
         let encoder = encoder.ok_or_else(|| Error::new("metal.memory", "no render encoder"))?;
-        if !quads.is_empty() {
-            let pixel = size.map(|side| 1.0 / side.max(1) as f32);
-            encoder.setRenderPipelineState(&self.pipeline);
-            unsafe {
-                encoder.setVertexBuffer_offset_atIndex(Some(buffer), 0, 0);
-                encoder.setVertexBytes_length_atIndex(NonNull::from(&pixel).cast(), size_of_val(&pixel), 1);
-                encoder.setFragmentTexture_atIndex(Some(&self.letters), 0);
-                encoder.setFragmentTexture_atIndex(Some(&self.pictures), 1);
-                encoder.drawPrimitives_vertexStart_vertexCount_instanceCount(
-                    MTLPrimitiveType::TriangleStrip,
-                    0,
-                    4,
-                    quads.len(),
-                );
-            }
-        }
+        self.lay(&encoder, next, size, quads.len());
         encoder.endEncoding();
         Ok(())
+    }
+
+    fn fill(&mut self, quads: &[Quad]) -> Result<usize> {
+        self.recorder.get_mut().finish(FRAMES_AHEAD);
+        let now = self.next;
+        self.next = (now + 1) % COPIES;
+        fill(&self.buffers[now], 0, cast_slice(quads))?;
+        Ok(now)
+    }
+
+    fn lay(&self, encoder: &Encoder, buffer: usize, size: [u32; 2], count: usize) {
+        if count == 0 {
+            return;
+        }
+        let pixel = size.map(|side| 1.0 / side.max(1) as f32);
+        encoder.setRenderPipelineState(&self.pipeline);
+        unsafe {
+            encoder.setVertexBuffer_offset_atIndex(Some(&self.buffers[buffer]), 0, 0);
+            encoder.setVertexBytes_length_atIndex(NonNull::from(&pixel).cast(), size_of_val(&pixel), 1);
+            encoder.setFragmentTexture_atIndex(Some(&self.letters), 0);
+            encoder.setFragmentTexture_atIndex(Some(&self.pictures), 1);
+            encoder.drawPrimitives_vertexStart_vertexCount_instanceCount(
+                MTLPrimitiveType::TriangleStrip,
+                0,
+                4,
+                count,
+            );
+        }
+    }
+
+    pub(crate) fn draw_into(&mut self, encoder: &Encoder, size: [u32; 2], quads: &[Quad]) -> Result<()> {
+        let next = self.fill(quads)?;
+        self.lay(encoder, next, size, quads.len());
+        Ok(())
+    }
+
+    pub(crate) fn send_letters(&mut self) {
+        let recorder = self.recorder.get_mut();
+        recorder.submit(false);
+        recorder.finish(0);
     }
 
     fn upload(
@@ -207,48 +280,7 @@ impl Canvas for MetalCanvas {
     type Context = MetalContext;
 
     fn new(context: MetalContext, letters: usize, quads: usize) -> Result<Self> {
-        autoreleasepool(|_| {
-            let MetalContext { gpu, surface } = context;
-            let pass = MTLRenderPassDescriptor::new();
-            let color = unsafe { pass.colorAttachments().objectAtIndexedSubscript(0) };
-            color.setLoadAction(MTLLoadAction::Clear);
-            color.setStoreAction(MTLStoreAction::Store);
-            color.setClearColor(MTLClearColor {
-                red: 0.0,
-                green: 0.0,
-                blue: 0.0,
-                alpha: 1.0,
-            });
-            let bytes = (quads * size_of::<Quad>()).max(16);
-            let buffers = (0..COPIES).map(|_| shared_buffer(&gpu, bytes));
-            let canvas = Self {
-                recorder: RefCell::new(Recorder::new(&gpu)?),
-                pipeline: pipeline(&gpu)?,
-                pass,
-                buffers: buffers.collect::<Result<_>>()?,
-                next: 0,
-                letters: texture(
-                    &gpu,
-                    MTLPixelFormat::R8Unorm,
-                    [letters; 2],
-                    MTLTextureUsage::ShaderRead,
-                )?,
-                pictures: texture(
-                    &gpu,
-                    MTLPixelFormat::RGBA8Unorm,
-                    [1; 2],
-                    MTLTextureUsage::ShaderRead,
-                )?,
-                side: letters,
-                art_side: 1,
-                size: [0; 2],
-                gpu,
-                surface,
-            };
-            let whole = [0, 0, letters, letters];
-            canvas.upload((&canvas.letters, letters, 1), whole, &vec![0; letters * letters])?;
-            Ok(canvas)
-        })
+        Self::on(context, SCREEN, letters, quads)
     }
 
     fn write_letters(&self, place: [usize; 4], pixels: &[u8]) -> Result<()> {

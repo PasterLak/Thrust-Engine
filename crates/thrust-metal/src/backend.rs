@@ -1,5 +1,6 @@
 #![allow(unsafe_code)]
 
+use crate::canvas::MetalCanvas;
 use crate::context::{Gpu, MetalContext, limits};
 use crate::extras::Extras;
 use crate::looks::{Finishing, Looks};
@@ -27,7 +28,7 @@ use thrust_raster::backend::{
     Backend, Batch, BufferKind, BufferUse, Frame, Limits, Look, Paint, Part, Pixels, ShownSplats, Step,
     Target, TextureLayout,
 };
-use thrust_raster::{Quality, RendererConfig, SurfaceShader};
+use thrust_raster::{Quad, Quality, RendererConfig, SurfaceShader};
 
 const SHADOW_SLOPE: f32 = 1.6;
 const SHADOW_UNITS: f32 = 2.0;
@@ -49,7 +50,7 @@ pub struct Texture {
 
 pub struct Metal {
     pub(crate) gpu: Gpu,
-    surface: Option<MetalSurface>,
+    pub(crate) surface: Option<MetalSurface>,
     limits: Limits,
     pub(crate) recorder: RefCell<Recorder>,
     pub(crate) shaders: Shaders,
@@ -70,7 +71,7 @@ pub struct Metal {
     pub(crate) hidden: bool,
     pub(crate) pass: Target,
     failure: Option<Error>,
-    drawable: Option<Retained<ProtocolObject<dyn CAMetalDrawable>>>,
+    pub(crate) drawable: Option<Retained<ProtocolObject<dyn CAMetalDrawable>>>,
 }
 
 fn possible(gpu: &Gpu, quality: &Quality) -> Quality {
@@ -101,7 +102,7 @@ impl Metal {
         Ok(encoder)
     }
 
-    fn finish(&mut self) -> Result<()> {
+    pub(crate) fn finish(&mut self) -> Result<()> {
         if let Some(error) = self.failure.take() {
             return Err(error);
         }
@@ -156,6 +157,7 @@ impl Backend for Metal {
     type Context = MetalContext;
     type Buffer = Buffer;
     type Texture = Texture;
+    type Canvas = MetalCanvas;
     const FILMS_FROM_TOP: bool = true;
 
     fn new(context: MetalContext, config: &RendererConfig) -> Result<Self> {
@@ -522,6 +524,14 @@ impl Backend for Metal {
         })
     }
 
+    fn canvas(&self, letters: usize, quads: usize) -> Result<MetalCanvas> {
+        self.make_canvas(letters, quads)
+    }
+
+    fn paint_over(&mut self, canvas: &mut MetalCanvas, quads: &[Quad]) -> Result<()> {
+        autoreleasepool(|_| self.lay_canvas(canvas, quads))
+    }
+
     fn gpu_milliseconds(&self) -> Option<f32> {
         self.recorder.borrow().milliseconds
     }
@@ -531,7 +541,9 @@ impl Backend for Metal {
             return Ok(());
         }
         autoreleasepool(|_| {
-            self.finish()?;
+            if self.drawable.is_none() {
+                self.finish()?;
+            }
             let recorder = self.recorder.get_mut();
             if let Some(drawable) = self.drawable.take() {
                 let drawable: &ProtocolObject<dyn MTLDrawable> = ProtocolObject::from_ref(&*drawable);

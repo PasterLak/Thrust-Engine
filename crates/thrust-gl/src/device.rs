@@ -91,6 +91,7 @@ pub(crate) struct Target {
     pub bytes: usize,
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct Capabilities {
     pub embedded: bool,
     pub coding: TextureCoding,
@@ -129,6 +130,7 @@ pub(crate) enum Format {
 pub(crate) struct Device {
     gl: glow::Context,
     context: GlContext,
+    layout: glow::VertexArray,
     pub can: Capabilities,
     messages: Arc<AtomicU32>,
     queries: Vec<glow::Query>,
@@ -153,6 +155,10 @@ fn functions(context: &GlContext) -> glow::Context {
     unsafe {
         glow::Context::from_loader_function_cstr(|name| context.function(name))
     }
+}
+
+fn new_layout(gl: &glow::Context) -> Result<glow::VertexArray> {
+    unsafe { gl.create_vertex_array() }.map_err(Error::wrap("gl.memory", "vertex array"))
 }
 
 fn below(what: &str) -> Error {
@@ -232,10 +238,8 @@ impl Device {
             }
         }
         let mut queries = Vec::new();
+        let layout = new_layout(&gl)?;
         unsafe {
-            let layout = gl
-                .create_vertex_array()
-                .map_err(Error::wrap("gl.memory", "vertex array"))?;
             gl.bind_vertex_array(Some(layout));
             for slot in WHOLE_NUMBERS {
                 gl.vertex_attrib_4_u32(slot, 0, 0, 0, 0);
@@ -254,12 +258,31 @@ impl Device {
         Ok(Self {
             gl,
             context,
+            layout,
             can,
             messages,
             queries,
             asked: Cell::new(0),
             answered: Cell::new(0),
         })
+    }
+
+    pub fn beside(&self) -> Result<Self> {
+        let gl = functions(&self.context);
+        Ok(Self {
+            layout: new_layout(&gl)?,
+            gl,
+            context: self.context.clone(),
+            can: self.can,
+            messages: self.messages.clone(),
+            queries: Vec::new(),
+            asked: Cell::new(0),
+            answered: Cell::new(0),
+        })
+    }
+
+    pub fn take_over(&self) {
+        unsafe { self.gl.bind_vertex_array(Some(self.layout)) };
     }
 
     pub fn choose_coding(&mut self, coding: Option<TextureCoding>) -> Result<()> {

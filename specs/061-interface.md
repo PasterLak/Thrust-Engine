@@ -15,7 +15,7 @@ memory.frame(pen, &Look::for_screen(&Screen::of(window, input.finger)), &input, 
 });
 ```
 - The program calls the widgets each frame with its own values. A widget changes the value and returns whether that happened. `Memory` keeps only what lies between frames: focus, scrolling, glow, the undo steps of a field.
-- `Pen` is what a renderer gives: width of a text, a tile, a text, a picture, an area to stay inside. `Sheet` (Vulkan), `Painter` (OpenGL, Metal) and `BoardPen` (boards in the world and in a headset) are pens.
+- `Pen` is what a renderer gives: width of a text, a tile, a text, a picture, an area to stay inside. `Sheet` (Vulkan), `Painter` (OpenGL, Metal, alone or over a scene with `Renderer::paint`) and `BoardPen` (boards in the world and in a headset) are pens.
 - `UiInput` can be filled by hand. The feature `window` adds `read` for the `Input` of `thrust-platform`, whose cursor goes from 0 to 1. A game returns `MENU_BUTTONS` from `Host::buttons` while a menu is open.
 - `takes_pointer` and `takes_text` tell the game to leave the mouse or the keys to the menu. `is_settled` is true when the next frame would look the same, so that a tool can stop drawing. `cursor` is the shape the mouse should have, `Window::shape_cursor(cursor.name())` shows it.
 - A tool that places everything itself, such as ThrustEditor, calls `open`, any number of `part` and `close` in place of `frame`. `feel` gives it the presses of its own places and shares the pointer with the widgets, `Draft` is a text being written with caret, chosen part and undo.

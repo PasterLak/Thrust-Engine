@@ -23,8 +23,34 @@ pub struct GlCanvas {
 }
 
 impl GlCanvas {
-    fn draw(&mut self, size: [u32; 2], quads: &[Quad]) -> Result<()> {
+    pub(crate) fn on(device: Device, letters: usize, quads: usize) -> Result<Self> {
+        let source = paint_source(device.can.embedded);
+        let program = device.program(&source.name, source.vertex, source.fragment)?;
+        device.take_over();
+        let corners = device.buffer(BufferKind::Indices, size_of_val(&CORNERS), BufferUse::Fixed)?;
+        device.write_buffer(&corners, 0, cast_slice(&CORNERS))?;
+        let bytes = quads * size_of::<Quad>();
+        let buffers = (0..COPIES)
+            .map(|_| device.buffer(BufferKind::Vertices, bytes, BufferUse::PerFrame))
+            .collect::<Result<_>>()?;
+        let blank = vec![0; letters * letters];
+        let size = [letters as u32; 2];
+        let layout = TextureLayout::plain(Pixels::Coverage, size, Filter::Exact, Some(&blank));
+        Ok(Self {
+            letters: device.texture(layout)?,
+            pictures: None,
+            texel: 1.0 / letters as f32,
+            device,
+            program,
+            corners,
+            buffers,
+            next: 0,
+        })
+    }
+
+    pub(crate) fn draw(&mut self, size: [u32; 2], quads: &[Quad]) -> Result<()> {
         let device = &self.device;
+        device.take_over();
         let buffer = &self.buffers[self.next];
         self.next = (self.next + 1) % COPIES;
         device.write_buffer(buffer, 0, cast_slice(quads))?;
@@ -62,28 +88,7 @@ impl Canvas for GlCanvas {
     type Context = GlContext;
 
     fn new(context: GlContext, letters: usize, quads: usize) -> Result<Self> {
-        let device = Device::new(context)?;
-        let source = paint_source(device.can.embedded);
-        let program = device.program(&source.name, source.vertex, source.fragment)?;
-        let corners = device.buffer(BufferKind::Indices, size_of_val(&CORNERS), BufferUse::Fixed)?;
-        device.write_buffer(&corners, 0, cast_slice(&CORNERS))?;
-        let bytes = quads * size_of::<Quad>();
-        let buffers = (0..COPIES)
-            .map(|_| device.buffer(BufferKind::Vertices, bytes, BufferUse::PerFrame))
-            .collect::<Result<_>>()?;
-        let blank = vec![0; letters * letters];
-        let size = [letters as u32; 2];
-        let layout = TextureLayout::plain(Pixels::Coverage, size, Filter::Exact, Some(&blank));
-        Ok(Self {
-            letters: device.texture(layout)?,
-            pictures: None,
-            texel: 1.0 / letters as f32,
-            device,
-            program,
-            corners,
-            buffers,
-            next: 0,
-        })
+        Self::on(Device::new(context)?, letters, quads)
     }
 
     fn write_letters(&self, place: [usize; 4], pixels: &[u8]) -> Result<()> {
@@ -284,6 +289,64 @@ mod tests {
             assert!(edge[2] == 0, "{edge:?}");
         }
         assert_eq!((painter.lost(), painter.problems()), (0, 0));
+    }
+
+    #[test]
+    fn an_interface_lies_over_the_scene_and_leaves_the_rest() {
+        use crate::{Environment, Quality, Renderer, RendererConfig, SceneDesc, SceneHost, Studio, View};
+        use thrust_core::math::Vec3;
+        let config = GlConfig {
+            flavor: GlFlavor::Desktop,
+            debug: true,
+            vertical_sync: false,
+        };
+        let (Ok(context), Some(font)) = (GlContext::offscreen(config), system_font()) else {
+            println!("skipped, no OpenGL or no font");
+            return;
+        };
+        let config = RendererConfig {
+            output: [64, 32],
+            quality: Quality {
+                studio: true,
+                ..Quality::phone()
+            },
+            coding: None,
+        };
+        let mut renderer = Renderer::new(context, &config).expect("renderer");
+        let folder = std::env::temp_dir();
+        let store = std::sync::Arc::new(thrust_asset::AssetStore::folder(&folder, &folder));
+        renderer.load_scene(&SceneDesc::default(), &store).expect("scene");
+        renderer.set_studio(Studio {
+            sky: Vec3::splat(0.5),
+            ..Studio::default()
+        });
+        let mut painter = renderer.painter(font, 64).expect("painter");
+        let view = View {
+            eye: Vec3::Y,
+            forward: Vec3::NEG_Z,
+            time: 0.0,
+            debug: 0,
+            vertical_fov: 0.9,
+            delta: 1.0 / 60.0,
+            reset: true,
+        };
+        let mut draw = |painted: bool| {
+            renderer.render(&view, &Environment::default()).expect("render");
+            painter.begin();
+            if painted {
+                painter.rect([8.0, 4.0, 16.0, 8.0], [200, 100, 50, 255]);
+                painter.text("A", [40.0, 4.0], 20, [255; 4], 20.0).expect("text");
+            }
+            renderer.paint(&mut painter).expect("paint");
+            renderer.read_picture().expect("picture")
+        };
+        let [bare, first, second, after] = [false, true, true, false].map(&mut draw);
+        let at = |x: usize, y: usize| (y * 64 + x) * 4;
+        assert_eq!((&first, &bare), (&second, &after));
+        assert_eq!(first[at(10, 6)..at(10, 6) + 3], [200, 100, 50]);
+        assert_eq!(first[at(2, 25)..at(2, 25) + 3], bare[at(2, 25)..at(2, 25) + 3]);
+        assert!((36..64).any(|x| first[at(x, 12)] != bare[at(x, 12)]));
+        assert_eq!(renderer.problems().expect("problems"), 0);
     }
 
     #[test]
