@@ -137,7 +137,7 @@ static const bool TRACES_PATHS = true;
 #else
 static const bool TRACES_PATHS = false;
 #endif
-static const uint LAMPS_WALKED = 16;
+static const uint LAMPS_WALKED = 32;
 static const uint LAMP_DRAWS = 8;
 
 struct LampAsk {

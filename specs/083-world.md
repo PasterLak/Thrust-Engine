@@ -7,7 +7,7 @@ A game in plain Rust, without the editor, gives entities a place and a look and 
 | Component | Holds |
 |---|---|
 | `Pose` | Position, rotation and one scale, relative to the parent of `thrust-ecs` |
-| `Model` | Mesh number, size per axis, visibility, motion, `shown` |
+| `Model` | `MeshId`, size per axis, visibility, motion, `shown` |
 | `Light` | A `Lamp`, its place and directions relative to the pose |
 | `Camera` | Field of view. It looks along -Z of its pose. With several, the oldest entity wins |
 

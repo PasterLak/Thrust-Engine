@@ -158,12 +158,12 @@ What other large engines have and this one lacks, in the planned order:
 - [ ] X.124 | 009 | `MemoryReport` in `thrust-core`, filled by each owner of memory and shown by the agent | A planted increase is reported with its owner
 - [ ] X.125 | 002, 069 | Reports for a lost GPU with the last finished pass, and for native crashes on Linux | A forced loss names the pass, a bad pointer in a test process leaves a report
 - [ ] X.126 | 061 | Input methods for Chinese, Japanese and Korean, the clipboard on Linux, and a spec for accessibility | Text typed through an input method reaches a field
-- [ ] X.127 | 001 | Typed ids such as `LampId`. The same calls for both renderers exist as `SceneHost` | A lamp id where a mesh id belongs does not compile
+- [x] X.127 | 001 | Typed ids such as `LampId`. The same calls for both renderers exist as `SceneHost` | A lamp id where a mesh id belongs does not compile
 - [x] X.128 | 080 | `thrust-minds`: behaviour of characters as text with conditions, wishes and deeds | 10 000 characters under 1 ms a step, errors with lines, a new text while the game runs
 - [x] X.129 | 081 | `thrust-patterns`: maps grown from a sample | Every small square of a new map occurs in the sample, fixed cells stay, equal seeds give equal maps
 - [x] X.130 | 082 | `thrust-physics`: layers of bodies and zones that notice who enters | Tests of pairs of layers, a run with zones has the same bits as one without
 - [x] X.131 | 083 | `thrust-world`: entities shown by any renderer without the editor | `tumble` gives the same scene in OpenGL and Vulkan, a world at rest calls the renderer never
-- [ ] X.132 | 019 | Lamps drawn from the lamp tree where more than 32 reach a point | 3000 overlapping lamps cost about as much as 300, brightness within 7 % of the path tracer
+- [x] X.132 | 019 | Lamps drawn from the lamp tree where more than 32 reach a point | 3000 overlapping lamps cost about as much as 300, brightness within 7 % of the path tracer
 - [ ] X.133 | 033 | Virtual shadow maps for direct light: cached pages in fixed memory | A still scene draws no page, sharper near the eye than the cascades, measured against them
 - [ ] X.134 | 033, 056 | Bounced light without rays from probes or the screen | A red wall colours the floor beside it, measured on the village street
 - [ ] X.135 | 004 | Opacity micromaps for leaves and nets where the card has them | Same picture, fewer tested hits, measured
@@ -174,5 +174,5 @@ What other large engines have and this one lacks, in the planned order:
 - [ ] X.140 | 010, 057 | Replays of matches and choice of what each player needs to know | A replay gives the same hashes, 200 players stay in the packet limit
 - [ ] X.141 | 012, 009 | Bit set, short lists without the heap, ring buffer, radix sort, each where a measurement shows a gain | Every structure has a user in the engine and a benchmark before and after
 - [ ] X.142 | 012 | Distance fields of meshes | Distances match brute force, one user in the renderer or the particles
-- [ ] X.143 | 075, 080 | Faster rules and minds, names resolved once | Benchmarks before and after, same results in all tests
+- [~] X.143 | 075, 080 | Faster rules and minds, names resolved once | Benchmarks before and after, same results in all tests
 - [ ] X.144 | 075, 080 | One way to attach a script language to the engine | A small new language is attached in a test without touching the others

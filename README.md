@@ -35,7 +35,7 @@
 
 ### Picture
 
-- **Light:** ray-traced shadows, reflections and global illumination, volumetric fog, a thousand lamps, baked light for weaker devices
+- **Light:** ray-traced shadows, reflections and global illumination, volumetric fog, thousands of lamps, baked light for weaker devices
 - **Materials:** skin, sweat, eyes, strand hair that swings, fur, lacquer, velvet, metal, tinted and frosted glass with caustics
 - **Nature:** FFT ocean, ray-marched clouds, rain, snow, northern lights, seasons, grass and footprints
 - **Effects:** particles that cast shadows, light the scene and leave trails, lit smoke, fire and explosions simulated as gas, decals

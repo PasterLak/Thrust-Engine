@@ -28,6 +28,7 @@ mind guard {
 - `read(text)` gives all minds of a file or an error `minds.text` with its line. `Formula::read` reads one formula, for links between values.
 - The game implements `Host`: `value` answers a question, `act` does a deed and tells `Busy`, `Done` or `Failed`, `leave` is called for a deed that was interrupted. `fresh` is true in the first step of a deed.
 - A deed that failed ends its block. A `when` that failed lets the next one run, and is tried again when that one is through or its condition was false in between.
+- `Mind::resolve` calls the game once for every question and deed of a mind and keeps the number it answers in `Ask::id`, so the game compares numbers instead of names while it runs. `Formula::resolve` does the same for one formula. Without it the id is `UNRESOLVED`.
 - `Mind::line` tells the line that a state is at, `Ask::line` where a question or deed stands.
 - `State` is 14 numbers, can be copied, and is all that has to be saved. After a new text it still fits or starts again, it never breaks.
 
