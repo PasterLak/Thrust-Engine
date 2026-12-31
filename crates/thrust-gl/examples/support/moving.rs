@@ -2,11 +2,11 @@ use super::scene::{ball, placed};
 use super::{Stage, Timing, difference};
 use std::collections::VecDeque;
 use std::f32::consts::TAU;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use thrust_animation::Pose;
 use thrust_asset::{Bind, Influence, Joint, Local, Mesh, MorphDelta, Skeleton, Vertex, encode_normal};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Random, Result};
+use thrust_counting::allocations;
 use thrust_raster::{
     Backend, Environment, InstanceId, Material, MaterialId, MeshId, Motion, Quality, SceneDesc, SceneHost,
     SceneMesh, SceneRoom, Skin, SkinPart,
@@ -109,10 +109,7 @@ fn deform(mesh: &Mesh, part: &SkinPart, bones: &[Affine3A], weight: f32) -> Mesh
 }
 
 fn single(material: usize, mesh: Mesh) -> SceneMesh {
-    SceneMesh {
-        parts: vec![(MaterialId(material), mesh)],
-        flexible: false,
-    }
+    SceneMesh::new(MaterialId(material), mesh)
 }
 
 fn ground() -> SceneDesc {
@@ -343,7 +340,7 @@ fn flexible<B: Backend>(stage: &mut Stage<B>) -> Result<()> {
     Ok(())
 }
 
-fn churn<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Result<()> {
+fn churn<B: Backend>(stage: &mut Stage<B>) -> Result<()> {
     let mut desc = ground();
     desc.meshes.push(single(1, ball(8)));
     desc.room = SceneRoom {
@@ -367,7 +364,7 @@ fn churn<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Result<
     let (mut memory, mut count) = (Vec::with_capacity(8), 0);
     for frame in 0..400 {
         if frame == 100 {
-            count = allocations.load(Ordering::Relaxed);
+            count = allocations();
         }
         for _ in 0..PER_FRAME {
             let spot = vec3(
@@ -388,7 +385,7 @@ fn churn<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Result<
             memory.push(stage.renderer.memory());
         }
     }
-    let count = allocations.load(Ordering::Relaxed) - count;
+    let count = allocations() - count;
     timing.report(&format!(
         "{PER_FRAME} instances added and removed a frame, {ALIVE} alive"
     ));
@@ -403,7 +400,7 @@ fn churn<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Result<
     stage.picture("churn").map(|_| ())
 }
 
-pub fn run<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Result<()> {
+pub fn run<B: Backend>(stage: &mut Stage<B>) -> Result<()> {
     stage.environment = Environment {
         hour: 11.0,
         cloud_cover: 0.1,
@@ -413,6 +410,6 @@ pub fn run<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Resul
     actors(stage)?;
     spawning(stage)?;
     flexible(stage)?;
-    churn(stage, allocations)?;
+    churn(stage)?;
     stage.finish()
 }

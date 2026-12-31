@@ -1,4 +1,5 @@
 use bytemuck::{Pod, Zeroable};
+use thrust_core::math::{Vec3, vec3};
 use thrust_core::{Error, Result};
 
 #[derive(Clone, Copy, Default, Pod, Zeroable, Debug, PartialEq)]
@@ -16,6 +17,25 @@ pub struct Mesh {
 }
 
 impl Mesh {
+    pub fn cuboid(half: Vec3) -> Self {
+        let mut mesh = Self::default();
+        for axis in 0..3 {
+            for side in [-1.0, 1.0] {
+                let mut normal = Vec3::ZERO;
+                normal[axis] = side;
+                let across = vec3(normal.y, normal.z, normal.x);
+                let along = normal.cross(across);
+                let spots = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+                let corners = spots.map(|[u, v]: [f32; 2]| {
+                    let turned = normal + across * (u * 2.0 - 1.0) + along * (v * 2.0 - 1.0);
+                    (turned * half).to_array()
+                });
+                mesh.quad(corners, spots, normal.to_array());
+            }
+        }
+        mesh
+    }
+
     pub fn triangle_count(&self) -> usize {
         self.indices.len() / 3
     }

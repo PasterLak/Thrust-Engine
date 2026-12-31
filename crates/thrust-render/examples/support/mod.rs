@@ -11,8 +11,8 @@ use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Gpu, GpuConfig};
 use thrust_render::{
-    Environment, FrameStats, Instance, Material, MaterialFlags, MaterialId, MeshId, Motion, Renderer,
-    RendererConfig, SceneDesc, SceneMesh, ScreenEffect, SurfaceShader, View, Visibility,
+    Environment, FrameStats, Instance, Material, MaterialFlags, MaterialId, MeshId, Renderer, RendererConfig,
+    SceneDesc, SceneMesh, ScreenEffect, SurfaceShader, View,
 };
 
 pub const SIZE: [u32; 2] = [1280, 720];
@@ -221,10 +221,7 @@ pub fn floor(material: usize, half: f32) -> SceneMesh {
         [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
         [0.0, 1.0, 0.0],
     );
-    SceneMesh {
-        parts: vec![(MaterialId(material), mesh)],
-        flexible: false,
-    }
+    SceneMesh::new(MaterialId(material), mesh)
 }
 
 pub fn colored(color: [f32; 3], roughness: f32) -> Material {
@@ -255,10 +252,7 @@ pub fn cube(material: usize) -> SceneMesh {
             );
         }
     }
-    SceneMesh {
-        parts: vec![(MaterialId(material), mesh)],
-        flexible: false,
-    }
+    SceneMesh::new(MaterialId(material), mesh)
 }
 
 pub fn ball(rings: u32, bumps: f32) -> Mesh {
@@ -290,38 +284,9 @@ pub fn bumpy(rings: u32, bumps: f32, height: f32) -> Mesh {
 }
 
 pub fn single(material: usize, mesh: Mesh) -> SceneMesh {
-    SceneMesh {
-        parts: vec![(MaterialId(material), mesh)],
-        flexible: false,
-    }
+    SceneMesh::new(MaterialId(material), mesh)
 }
 
 pub fn place(mesh: usize, position: Vec3) -> Instance {
-    Instance {
-        mesh: MeshId(mesh),
-        transform: Affine3A::from_translation(position),
-        visibility: Visibility::Solid,
-        motion: Motion::Still,
-    }
-}
-
-pub fn block(half: Vec3) -> Mesh {
-    let mut mesh = Mesh::default();
-    for axis in 0..3 {
-        for side in [-1.0, 1.0] {
-            let mut normal = Vec3::ZERO;
-            normal[axis] = side;
-            let across = vec3(normal.y, normal.z, normal.x);
-            let along = normal.cross(across);
-            let corner = |a: f32, b: f32| ((normal + across * a + along * b) * half).to_array();
-            let corners = [
-                corner(-1.0, -1.0),
-                corner(1.0, -1.0),
-                corner(1.0, 1.0),
-                corner(-1.0, 1.0),
-            ];
-            mesh.quad(corners, [[0.0; 2]; 4], normal.to_array());
-        }
-    }
-    mesh
+    Instance::new(MeshId(mesh), Affine3A::from_translation(position))
 }

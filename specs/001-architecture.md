@@ -8,7 +8,7 @@ A crate may use only crates from lower layers.
 
 | Layer | Crates |
 |---|---|
-| L0 | `thrust-core` math, errors, slots with generations (`Slots`), free ranges (`Ranges`), worker threads with bounded queues (`Workers`), quick maps, easing. `thrust-jobs` scheduler |
+| L0 | `thrust-core` math, errors, slots with generations (`Slots`), free ranges (`Ranges`), worker threads with bounded queues (`Workers`), quick maps, easing. `thrust-jobs` scheduler. `thrust-counting` allocator that counts, for tests and examples alone |
 | L1 | `thrust-platform` window, input, files, time. `thrust-text` order and shape of letters. `thrust-gpu` Vulkan. `thrust-ecs` world. `thrust-spatial` spatial queries. `thrust-rules` facts and rules. `thrust-minds` behaviour of characters as text. `thrust-patterns` maps that look like a sample |
 | L2 | `thrust-app` optional main loop (`076-app.md`). `thrust-graph` render graph. `thrust-shader` Slang. `thrust-asset` loading. `thrust-reflect` type data. `thrust-navigation` ways and crowds. `thrust-ui` menus |
 | L2 to L3 | `thrust-scene` scene description, shared by all renderers. `thrust-raster` CPU side, passes and shader formulas of the raster renderers |

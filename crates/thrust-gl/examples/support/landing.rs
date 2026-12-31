@@ -45,10 +45,7 @@ fn prepare<B: Backend>(stage: &mut Stage<B>) -> Result<()> {
     };
     stage.load(&SceneDesc {
         materials: vec![paint],
-        meshes: vec![SceneMesh {
-            parts: vec![(MaterialId(0), ball(24))],
-            flexible: false,
-        }],
+        meshes: vec![SceneMesh::new(MaterialId(0), ball(24))],
         instances: vec![placed(0, Vec3::ZERO, 0.0, 1.0, Motion::Guided)],
         ..SceneDesc::default()
     })?;

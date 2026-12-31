@@ -2,38 +2,16 @@
 
 mod support;
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::Cell;
 use support::{REACH, built, floor, put};
 use thrust_core::Fnv;
 use thrust_core::math::{I64Vec3, Vec2, Vec3, vec3};
 use thrust_core::world::Shift;
+use thrust_counting::allocations_here;
 use thrust_navigation::{
     BLOCKED, Builder, Costs, Crowd, Field, Gait, Jump, Mesh, Obstacle, Scenery, Shape, State, WalkerId,
 };
 
 const DELTA: f32 = 1.0 / 60.0;
-
-struct Counting;
-
-thread_local! {
-    static COUNT: Cell<usize> = const { Cell::new(0) };
-}
-
-#[allow(unsafe_code)]
-unsafe impl GlobalAlloc for Counting {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        COUNT.set(COUNT.get() + 1);
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        unsafe { System.dealloc(pointer, layout) }
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: Counting = Counting;
 
 fn door(width: f32) -> Scenery {
     let mut scenery = Scenery::new(Shape::default());
@@ -259,7 +237,7 @@ fn a_shift_changes_nothing_and_a_steady_step_allocates_nothing() {
         let mut before = 0;
         for step in 0..1500 {
             if step == 400 {
-                before = COUNT.get();
+                before = allocations_here();
             }
             if shifted && step == 700 {
                 mesh.shift(shift);
@@ -268,7 +246,7 @@ fn a_shift_changes_nothing_and_a_steady_step_allocates_nothing() {
             crowd.step(mesh, &[], &[], DELTA);
             crowd.glide(mesh, DELTA);
         }
-        let new = COUNT.get() - before;
+        let new = allocations_here() - before;
         assert_eq!(new, 0);
         let back = if shifted { shift.meters() } else { Vec3::ZERO };
         let places = ids.iter().map(|id| crowd.place(*id).unwrap() + back);

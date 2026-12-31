@@ -2,14 +2,14 @@
 mod shown;
 mod support;
 
-use shown::{Beat, Shown, asked, facing};
+use shown::{Play, Shown, asked, facing, play_in_window};
 use std::time::Instant;
-use support::{ball, block, colored, floor, place, single};
+use support::{ball, colored, floor, place, single};
 use thrust_asset::{Mesh, Vertex, decode_normal, encode_normal};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_physics::{BodyDesc, RigidBodies, Shape, SoftDesc, Terrain};
-use thrust_platform::{Flow, Host, Input, Key, Window, WindowConfig};
+use thrust_platform::{Input, Key, Window};
 use thrust_render::{
     Environment, Instance, InstanceId, Material, MeshId, Motion, SceneDesc, SceneMesh, Visibility,
 };
@@ -82,7 +82,7 @@ fn things() -> [Thing; SOFTS] {
         thing(scaled(0.42), round(-2.6, 0.45, 1.2e4, 0.0)),
         thing(scaled(0.3), round(-1.0, 2.2, 5e4, 0.6)),
         thing(
-            block(Vec3::splat(0.32)),
+            Mesh::cuboid(Vec3::splat(0.32)),
             SoftDesc {
                 rotation: Quat::from_rotation_z(0.6) * Quat::from_rotation_x(0.4),
                 damping: 1.0,
@@ -121,14 +121,14 @@ fn scene(things: &[Thing]) -> SceneDesc {
             ..single(index, thing.mesh.clone())
         })
         .collect();
-    meshes.push(single(4, block(CRATE)));
+    meshes.push(single(4, Mesh::cuboid(CRATE)));
     let mut shot = ball(24, 0.0);
     for vertex in &mut shot.vertices {
         vertex.position = vertex.position.map(|side| side * SHOT);
     }
     meshes.push(single(5, shot));
     meshes.push(floor(6, 40.0));
-    meshes.push(single(5, block(vec3(0.05, 0.85, 0.05))));
+    meshes.push(single(5, Mesh::cuboid(vec3(0.05, 0.85, 0.05))));
     let mut instances = vec![still(MeshId(SOFTS), lid(), Motion::Guided)];
     instances.extend((0..SHOTS).map(|_| still(MeshId(SOFTS + 1), Vec3::Y * -5.0, Motion::Guided)));
     instances.extend((0..SOFTS).map(|mesh| still(MeshId(mesh), Vec3::ZERO, Motion::Still)));
@@ -162,12 +162,10 @@ fn post(side: f32) -> Vec3 {
 }
 
 struct Game {
-    shown: Option<Shown>,
     bodies: RigidBodies,
     things: [Thing; SOFTS],
     fired: usize,
     view: [f32; 2],
-    beat: Beat,
     physics: [f64; 2],
 }
 
@@ -222,12 +220,10 @@ impl Game {
         }
         bodies.release(0, Vec3::ZERO, Vec3::ZERO);
         Ok(Self {
-            shown: None,
             bodies,
             things,
             fired: 0,
             view: [0.15, -0.16],
-            beat: Beat::start(),
             physics: [0.0; 2],
         })
     }
@@ -238,6 +234,14 @@ impl Game {
         self.bodies.put(shot, Quat::IDENTITY, from);
         self.bodies.release(shot, vec3(-0.8, 1.2, -13.0), Vec3::ZERO);
         self.fired += 1;
+    }
+}
+
+impl Play for Game {
+    const NAME: &'static str = "soft";
+
+    fn scene(&self) -> SceneDesc {
+        scene(&self.things)
     }
 
     fn play(&mut self, shown: &mut Shown, window: Option<&Window>, input: &Input, delta: f32) -> Result<()> {
@@ -286,30 +290,9 @@ impl Game {
     }
 }
 
-impl Host for Game {
-    fn start(&mut self, window: &Window) -> Result<()> {
-        self.shown = Some(Shown::new(Some(window), "soft", &scene(&self.things))?);
-        self.beat = Beat::start();
-        Ok(())
-    }
-
-    fn frame(&mut self, window: &Window, input: &Input) -> Result<Flow> {
-        let Some(mut shown) = self.shown.take() else {
-            return Ok(Flow::Exit);
-        };
-        let mut beat = self.beat;
-        let flow = beat.turn(&mut shown, window, |shown, delta| {
-            self.play(shown, Some(window), input, delta)
-        })?;
-        self.beat = beat;
-        self.shown = Some(shown);
-        Ok(flow)
-    }
-}
-
 fn check() -> Result<()> {
     let mut game = Game::new()?;
-    let mut shown = Shown::new(None, "soft", &scene(&game.things))?;
+    let mut shown = game.open(None)?;
     let mut input = Input::default();
     let frames = 420;
     for frame in 0..frames {
@@ -335,10 +318,5 @@ fn main() -> Result<()> {
     if asked("--check") {
         return check();
     }
-    let config = WindowConfig {
-        title: "Thrust soft bodies".into(),
-        width: 1600,
-        height: 900,
-    };
-    thrust_platform::run(config, &mut Game::new()?)
+    play_in_window(Game::new()?)
 }

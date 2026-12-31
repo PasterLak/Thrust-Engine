@@ -31,5 +31,8 @@ required-features = ["music"]
 name = "voice"
 required-features = ["voice"]
 
+[dev-dependencies]
+thrust-counting = { workspace = true }
+
 [lints]
 workspace = true

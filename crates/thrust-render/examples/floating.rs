@@ -1,6 +1,7 @@
 mod support;
 
-use support::{Stage, Timing, block, colored, cube, floor, place, single};
+use support::{Stage, Timing, colored, cube, floor, place, single};
+use thrust_asset::Mesh;
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_render::{
@@ -85,9 +86,9 @@ fn scene(extras: ParticleExtras) -> SceneDesc {
         ],
         meshes: vec![
             floor(0, 40.0),
-            single(1, block(vec3(1.5, 1.3, 0.05))),
+            single(1, Mesh::cuboid(vec3(1.5, 1.3, 0.05))),
             cube(2),
-            single(3, block(vec3(0.5, 0.25, 0.25))),
+            single(3, Mesh::cuboid(vec3(0.5, 0.25, 0.25))),
         ],
         instances: vec![place(0, Vec3::ZERO), wall, place(2, vec3(2.4, 0.5, -1.4))],
         particles: ParticleRoom {

@@ -8,8 +8,7 @@ use thrust_asset::{Carving, Mesh, Vertex, carve, encode_normal};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result, parallel};
 use thrust_render::{
-    Detail, DetailDesc, DetailHost, DetailView, Instance, InstanceId, MeshId, Motion, SceneDesc, SceneRoom,
-    Visibility,
+    Detail, DetailDesc, DetailHost, DetailView, Instance, InstanceId, MeshId, SceneDesc, SceneRoom,
 };
 
 const STONES: usize = 232;
@@ -137,16 +136,11 @@ struct Host {
 
 struct Kept {
     mesh: usize,
-    instance: Option<usize>,
+    instance: Option<InstanceId>,
 }
 
 fn still(mesh: usize, transform: Affine3A) -> Instance {
-    Instance {
-        mesh: MeshId(mesh),
-        transform,
-        visibility: Visibility::Solid,
-        motion: Motion::Still,
-    }
+    Instance::new(MeshId(mesh), transform)
 }
 
 impl DetailHost for Host {
@@ -167,10 +161,10 @@ impl DetailHost for Host {
     fn show(&mut self, object: usize, kept: &mut Kept, shown: bool) -> Result<()> {
         let renderer = &mut self.stage.renderer;
         if let Some(instance) = kept.instance.take() {
-            renderer.remove_instance(InstanceId(instance))?;
+            renderer.remove_instance(instance)?;
         }
         if shown {
-            kept.instance = Some((renderer.add_instance(&still(kept.mesh, self.places[object]))?).0);
+            kept.instance = Some(renderer.add_instance(&still(kept.mesh, self.places[object]))?);
         }
         Ok(())
     }

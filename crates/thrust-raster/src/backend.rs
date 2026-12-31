@@ -87,10 +87,6 @@ pub struct Aim {
 }
 
 impl Aim {
-    pub fn is_first(&self) -> bool {
-        self.eye == 0
-    }
-
     pub fn is_last(&self) -> bool {
         self.eye + 1 >= self.eyes
     }

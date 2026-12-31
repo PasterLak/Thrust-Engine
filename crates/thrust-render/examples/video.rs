@@ -2,14 +2,15 @@
 mod shown;
 mod support;
 
-use shown::{Beat, FONTS, Shown, asked, facing};
+use shown::{FONTS, Play, Shown, asked, facing, play_in_window};
 use std::sync::Arc;
 use std::time::Instant;
-use support::{block, colored, floor, place, single};
+use support::{colored, floor, place, single};
+use thrust_asset::Mesh;
 use thrust_audio::{Clip, Limits, Listener, Output, Sound, SoundId, Space};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
-use thrust_platform::{Flow, Host, Input, Key, Window, WindowConfig};
+use thrust_platform::{Input, Key, Window};
 use thrust_render::{Board, Canvas, Environment, SceneDesc};
 use thrust_video::{Movie, MovieDesc, Reel};
 
@@ -27,13 +28,11 @@ struct Speaker {
 }
 
 struct Game {
-    shown: Option<Shown>,
     movie: Movie,
     canvas: Canvas,
     speaker: Option<Speaker>,
     time: f64,
     paused: bool,
-    beat: Beat,
     painted: u32,
     worst: f64,
 }
@@ -54,9 +53,9 @@ fn scene(tall: f32) -> SceneDesc {
             colored([0.42, 0.42, 0.41], 0.7),
         ],
         meshes: vec![
-            single(0, block(frame)),
+            single(0, Mesh::cuboid(frame)),
             floor(1, 30.0),
-            single(0, block(vec3(0.05, 0.4, 0.05))),
+            single(0, Mesh::cuboid(vec3(0.05, 0.4, 0.05))),
         ],
         instances: vec![
             place(0, TELLY - Vec3::Z * 0.045),
@@ -79,7 +78,6 @@ impl Game {
         let font = FONTS.iter().find_map(|path| std::fs::read(path).ok());
         let font = font.ok_or_else(|| Error::new("video.example", "no font"))?;
         Ok(Self {
-            shown: None,
             movie: Movie::new(
                 reel,
                 &MovieDesc {
@@ -91,7 +89,6 @@ impl Game {
             speaker: None,
             time: 0.0,
             paused: false,
-            beat: Beat::start(),
             painted: 0,
             worst: 0.0,
         })
@@ -139,6 +136,14 @@ impl Game {
         speaker.space.update(delta, &());
         Ok(())
     }
+}
+
+impl Play for Game {
+    const NAME: &'static str = "video";
+
+    fn scene(&self) -> SceneDesc {
+        scene(self.tall())
+    }
 
     fn play(&mut self, shown: &mut Shown, window: Option<&Window>, input: &Input, delta: f32) -> Result<()> {
         self.paused ^= input.pressed(Key::Up);
@@ -179,39 +184,25 @@ impl Game {
         };
         shown.draw(window, (eye, look), &environment, delta)
     }
-}
 
-impl Host for Game {
-    fn start(&mut self, window: &Window) -> Result<()> {
-        self.shown = Some(Shown::new(Some(window), "video", &scene(self.tall()))?);
-        self.listen()?;
-        self.beat = Beat::start();
-        Ok(())
+    fn open(&mut self, window: Option<&Window>) -> Result<Shown> {
+        if window.is_some() {
+            self.listen()?;
+        }
+        Shown::new(window, Self::NAME, &self.scene())
     }
 
-    fn frame(&mut self, window: &Window, input: &Input) -> Result<Flow> {
-        let Some(mut shown) = self.shown.take() else {
-            return Ok(Flow::Exit);
-        };
-        let mut beat = self.beat;
-        let flow = beat.turn(&mut shown, window, |shown, delta| {
-            self.play(shown, Some(window), input, delta)
-        })?;
-        self.beat = beat;
-        if matches!(flow, Flow::Exit) {
-            println!(
-                "{} pictures in {:.2} s, {:.2} ms at most",
-                self.painted, self.time, self.worst
-            );
-        }
-        self.shown = Some(shown);
-        Ok(flow)
+    fn close(&mut self) {
+        println!(
+            "{} pictures in {:.2} s, {:.2} ms at most",
+            self.painted, self.time, self.worst
+        );
     }
 }
 
 fn check() -> Result<()> {
     let mut game = Game::new()?;
-    let mut shown = Shown::new(None, "video", &scene(game.tall()))?;
+    let mut shown = game.open(None)?;
     let input = Input::default();
     for frame in 0..FRAMES {
         game.play(&mut shown, None, &input, DELTA)?;
@@ -227,10 +218,5 @@ fn main() -> Result<()> {
     if asked("--check") {
         return check();
     }
-    let config = WindowConfig {
-        title: "Thrust video".into(),
-        width: 1600,
-        height: 900,
-    };
-    thrust_platform::run(config, &mut Game::new()?)
+    play_in_window(Game::new()?)
 }

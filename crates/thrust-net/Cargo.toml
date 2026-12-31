@@ -11,5 +11,8 @@ thrust-core.workspace = true
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 snow.workspace = true
 
+[dev-dependencies]
+thrust-counting = { workspace = true }
+
 [lints]
 workspace = true

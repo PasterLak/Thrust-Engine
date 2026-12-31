@@ -38,14 +38,6 @@ impl Family {
     pub fn parent(&self) -> Option<Entity> {
         self.parent
     }
-
-    pub fn first_child(&self) -> Option<Entity> {
-        self.first
-    }
-
-    pub fn next_sibling(&self) -> Option<Entity> {
-        self.next
-    }
 }
 
 #[derive(Clone, Copy)]

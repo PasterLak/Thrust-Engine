@@ -103,10 +103,6 @@ impl Doll {
         })
     }
 
-    pub fn is_limp(&self) -> bool {
-        self.limp
-    }
-
     pub fn restore(&mut self, bodies: &mut RigidBodySet, states: &[BoneState], limp: bool) {
         self.awake = true;
         self.limp = limp;

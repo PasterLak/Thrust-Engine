@@ -181,11 +181,6 @@ impl<V: Pod, I: Pod> MeshPool<V, I> {
         Ok(pool)
     }
 
-    pub fn without_base_instance(mut self) -> Self {
-        self.any_instance = false;
-        self
-    }
-
     fn connect(&self, gl: &Gl) {
         unsafe {
             gl.raw.bind_vertex_array(Some(self.array));
@@ -252,18 +247,6 @@ impl<V: Pod, I: Pod> MeshPool<V, I> {
 
     pub fn held_bytes(&self) -> u64 {
         self.vertices.held_bytes() + self.indices.held_bytes()
-    }
-
-    pub fn set_instances(&self, gl: &Gl, instances: &[I]) {
-        unsafe {
-            gl.raw.bind_buffer(glow::COPY_WRITE_BUFFER, Some(self.instances));
-            gl.raw.buffer_data_u8_slice(
-                glow::COPY_WRITE_BUFFER,
-                bytemuck::cast_slice(instances),
-                glow::STREAM_DRAW,
-            );
-            gl.raw.bind_buffer(glow::COPY_WRITE_BUFFER, None);
-        }
     }
 
     pub fn draw<'a>(&self, gl: &Gl, pieces: impl Iterator<Item = (&'a Piece, u32)>) -> u32 {

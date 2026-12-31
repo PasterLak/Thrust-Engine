@@ -8,7 +8,7 @@ use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gl::{
     Detail, DetailDesc, DetailHost, DetailView, Environment, Instance, InstanceId, Material, MaterialId,
-    MeshId, Motion, OpenGl, Quality, SceneDesc, SceneHost, SceneMesh, SceneRoom, Visibility,
+    MeshId, OpenGl, Quality, SceneDesc, SceneHost, SceneMesh, SceneRoom,
 };
 use thrust_platform::{GlConfig, GlContext, GlFlavor};
 
@@ -29,23 +29,15 @@ struct Host {
 
 struct Kept {
     mesh: usize,
-    instance: Option<usize>,
+    instance: Option<InstanceId>,
 }
 
 fn single(material: usize, mesh: Mesh) -> SceneMesh {
-    SceneMesh {
-        parts: vec![(MaterialId(material), mesh)],
-        flexible: false,
-    }
+    SceneMesh::new(MaterialId(material), mesh)
 }
 
 fn still(mesh: usize, transform: Affine3A) -> Instance {
-    Instance {
-        mesh: MeshId(mesh),
-        transform,
-        visibility: Visibility::Solid,
-        motion: Motion::Still,
-    }
+    Instance::new(MeshId(mesh), transform)
 }
 
 impl DetailHost for Host {
@@ -61,11 +53,11 @@ impl DetailHost for Host {
 
     fn show(&mut self, object: usize, kept: &mut Kept, shown: bool) -> Result<()> {
         if let Some(instance) = kept.instance.take() {
-            self.stage.renderer.remove_instance(InstanceId(instance))?;
+            self.stage.renderer.remove_instance(instance)?;
         }
         if shown {
             let instance = still(kept.mesh, self.places[object]);
-            kept.instance = Some((self.stage.renderer.add_instance(&instance)?).0);
+            kept.instance = Some(self.stage.renderer.add_instance(&instance)?);
         }
         Ok(())
     }

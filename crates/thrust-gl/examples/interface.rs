@@ -1,15 +1,12 @@
-#![allow(unsafe_code)]
-
 #[path = "support/menu.rs"]
 mod menu;
 
 use menu::Menu;
-use std::alloc::{GlobalAlloc, Layout, System};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Instant;
 use thrust_asset::{AssetStore, save_png};
 use thrust_core::{Error, Result};
+use thrust_counting::allocations;
 use thrust_gl::{Painter, SceneDesc};
 use thrust_gpu::{BufferId, BufferKind, Gpu, GpuConfig};
 use thrust_platform::{Flow, GlConfig, GlContext, GlFlavor, Host, Input, MENU_BUTTONS, Window, WindowConfig};
@@ -18,24 +15,6 @@ use thrust_render::{Environment, Renderer, RendererConfig, View};
 const SIZE: [u32; 2] = [1280, 720];
 const FRAMES: u32 = 600;
 const LIMIT: f32 = 6.0;
-
-static ALLOCATIONS: AtomicU32 = AtomicU32::new(0);
-
-struct Counting;
-
-unsafe impl GlobalAlloc for Counting {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        unsafe { System.dealloc(pointer, layout) }
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: Counting = Counting;
 
 fn wide(size: [u32; 2]) -> [f32; 2] {
     size.map(|side| side as f32)
@@ -141,15 +120,15 @@ fn proof() -> Result<()> {
             background(&mut painter, wide(SIZE));
             menu.show(&mut painter, wide(SIZE));
         }
-        let (mut allocations, start) = (ALLOCATIONS.load(Ordering::Relaxed), Instant::now());
+        let (before, start) = (allocations(), Instant::now());
         for _ in 0..FRAMES {
             background(&mut painter, wide(SIZE));
             menu.show(&mut painter, wide(SIZE));
         }
         let time = start.elapsed().as_secs_f32() * 1e6 / FRAMES as f32;
-        allocations = ALLOCATIONS.load(Ordering::Relaxed) - allocations;
-        println!("{name}: {time:.1} µs a frame, {allocations} allocations in {FRAMES} frames");
-        if allocations > 0 || painter.lost() > 0 || !menu.memory.is_settled() {
+        let made = allocations() - before;
+        println!("{name}: {time:.1} µs a frame, {made} allocations in {FRAMES} frames");
+        if made > 0 || painter.lost() > 0 || !menu.memory.is_settled() {
             return Err(Error::new("interface.steady", format!("{name} does not rest")));
         }
         let picture = painter.picture(SIZE)?;

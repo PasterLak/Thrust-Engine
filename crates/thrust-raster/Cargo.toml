@@ -15,6 +15,7 @@ ab_glyph.workspace = true
 bytemuck.workspace = true
 
 [dev-dependencies]
+thrust-counting = { workspace = true }
 thrust-platform.workspace = true
 
 [lints]

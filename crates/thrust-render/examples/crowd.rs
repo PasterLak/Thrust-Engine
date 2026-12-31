@@ -9,8 +9,8 @@ use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gpu::{Gpu, GpuConfig};
 use thrust_render::{
-    Environment, Instance, Material, MaterialId, MeshId, Motion, Renderer, RendererConfig, SceneDesc,
-    SceneMesh, Settings, View, Visibility,
+    Environment, Instance, Material, MaterialId, MeshId, Renderer, RendererConfig, SceneDesc, SceneMesh,
+    Settings, View,
 };
 
 const SIDE: usize = 316;
@@ -30,25 +30,17 @@ fn scene() -> SceneDesc {
         })
         .collect();
     let meshes = (0..materials.len())
-        .map(|material| SceneMesh {
-            parts: vec![(MaterialId(material), bumpy(RINGS, 2.0 + material as f32, 0.1))],
-            flexible: false,
-        })
+        .map(|material| SceneMesh::new(MaterialId(material), bumpy(RINGS, 2.0 + material as f32, 0.1)))
         .collect();
     let half = SIDE as f32 * SPACING * 0.5;
     let instances = (0..SIDE * SIDE + 144)
         .map(|index| {
             let (x, z) = ((index % SIDE) as f32, (index / SIDE) as f32);
             let turn = Quat::from_rotation_y(index as f32);
-            Instance {
-                mesh: MeshId(index * 7 % 4),
-                transform: Affine3A::from_rotation_translation(
-                    turn,
-                    vec3(x * SPACING - half, 0.0, z * SPACING - half),
-                ),
-                visibility: Visibility::Solid,
-                motion: Motion::Still,
-            }
+            Instance::new(
+                MeshId(index * 7 % 4),
+                Affine3A::from_rotation_translation(turn, vec3(x * SPACING - half, 0.0, z * SPACING - half)),
+            )
         })
         .collect();
     SceneDesc {

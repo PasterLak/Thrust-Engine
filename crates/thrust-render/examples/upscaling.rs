@@ -90,10 +90,7 @@ fn block(material: usize) -> SceneMesh {
 }
 
 fn whole(material: usize, mesh: Mesh) -> SceneMesh {
-    SceneMesh {
-        parts: vec![(MaterialId(material), mesh)],
-        flexible: false,
-    }
+    SceneMesh::new(MaterialId(material), mesh)
 }
 
 fn put(mesh: usize, scale: Vec3, turn: Quat, position: Vec3, motion: Motion) -> Instance {

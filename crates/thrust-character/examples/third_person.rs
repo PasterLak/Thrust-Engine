@@ -7,7 +7,7 @@ use thrust_core::math::{Affine3A, Vec3, vec2, vec3};
 use thrust_core::{Error, Result};
 use thrust_gl::{
     Environment, Instance, InstanceId, Material, MaterialId, MeshId, Motion, Quality, Renderer,
-    RendererConfig, SceneDesc, SceneHost, SceneMesh, View, Visibility,
+    RendererConfig, SceneDesc, SceneHost, SceneMesh, View,
 };
 use thrust_physics::RigidBodies;
 use thrust_platform::{GlConfig, GlContext, GlFlavor};
@@ -46,10 +46,7 @@ fn block(half: Vec3, material: usize) -> SceneMesh {
             mesh.quad(corners, uvs, normal.to_array());
         }
     }
-    SceneMesh {
-        parts: vec![(MaterialId(material), mesh)],
-        flexible: false,
-    }
+    SceneMesh::new(MaterialId(material), mesh)
 }
 
 fn height(place: Vec3) -> f32 {
@@ -62,12 +59,7 @@ fn height(place: Vec3) -> f32 {
 }
 
 fn scene(mannequin: &Mannequin) -> (SceneDesc, usize) {
-    let still = |mesh, transform| Instance {
-        mesh,
-        transform,
-        visibility: Visibility::Solid,
-        motion: Motion::Still,
-    };
+    let still = |mesh, transform| Instance::new(mesh, transform);
     let plain = |color| Material {
         color,
         roughness: 0.85,

@@ -1,42 +1,21 @@
-#![allow(unsafe_code)]
-
 mod stage;
 mod town;
 
 use stage::{Drawn, FIELD, Parts, SIZE, Stage, Traced, failed, view};
-use std::alloc::{GlobalAlloc, Layout, System};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 use thrust_animation::{Footage, Gaze, Player, Pose, Sight, State, Troupe, joint_named};
 use thrust_asset::{Channel, Clip, Skeleton, Track};
 use thrust_character::Mannequin;
 use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Result};
+use thrust_counting::allocations;
 use thrust_scene::View;
 use town::{Body, Walker, bodies, half, scene, troupe, walkers};
 
 const DELTA: f32 = 1.0 / 60.0;
 const WARM: usize = 60;
 const FRAMES: usize = 180;
-
-struct Counting;
-
-static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
-
-unsafe impl GlobalAlloc for Counting {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        unsafe { System.dealloc(pointer, layout) };
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: Counting = Counting;
 
 struct Crowd {
     troupe: Troupe,
@@ -155,16 +134,16 @@ impl Timing {
             parts: Vec::with_capacity(256),
             shown: Vec::with_capacity(256),
             poses: 0,
-            allocations: ALLOCATIONS.load(Ordering::Relaxed),
+            allocations: allocations(),
         }
     }
 
     fn stop(&mut self) {
-        self.allocations = ALLOCATIONS.load(Ordering::Relaxed) - self.allocations;
+        self.allocations = allocations() - self.allocations;
     }
 
     fn start(&mut self) {
-        self.allocations = ALLOCATIONS.load(Ordering::Relaxed);
+        self.allocations = allocations();
     }
 
     fn add(&mut self, own: f32, render: f32, cost: &stage::Cost) {

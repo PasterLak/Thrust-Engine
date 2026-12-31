@@ -1,27 +1,7 @@
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 use thrust_core::{Error, Random, Result};
+use thrust_counting::allocations;
 use thrust_rules::{Limits, Rules, Value};
-
-struct Counting;
-
-static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
-
-#[global_allocator]
-static ALLOCATOR: Counting = Counting;
-
-#[allow(unsafe_code)]
-unsafe impl GlobalAlloc for Counting {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        unsafe { System.dealloc(pointer, layout) }
-    }
-}
 
 const TEXT: &str = "
 war(orcs, humans).
@@ -62,7 +42,7 @@ fn main() -> Result<()> {
                 rules.set(health, &[fighter, Value::Number(pick(100) as i64)])?;
             }
             if frame == FRAMES {
-                before = ALLOCATIONS.load(Ordering::Relaxed);
+                before = allocations();
             }
             let start = Instant::now();
             rules.solve()?;
@@ -70,7 +50,7 @@ fn main() -> Result<()> {
                 times.push(start.elapsed().as_secs_f32() * 1000.0);
             }
         }
-        let made = ALLOCATIONS.load(Ordering::Relaxed) - before;
+        let made = allocations() - before;
         times.sort_unstable_by(f32::total_cmp);
         println!(
             "{name}: median {:.4} ms, 99 % {:.4} ms, {made} heap allocations",

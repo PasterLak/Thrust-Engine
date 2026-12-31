@@ -5,7 +5,7 @@ use support::{Stage, Timing, colored, difference, floor};
 use thrust_asset::{Fur, Mesh, Vertex, encode_normal};
 use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Result};
-use thrust_render::{Instance, Material, MaterialId, MeshId, Motion, SceneDesc, SceneMesh, Visibility};
+use thrust_render::{Instance, Material, MaterialId, MeshId, SceneDesc, SceneMesh};
 
 const SAMPLES: usize = 192;
 const LIMIT: f32 = 4.5;
@@ -83,12 +83,8 @@ fn scene(grown: bool) -> SceneDesc {
         meshes: vec![floor(0, 3.0)],
         ..SceneDesc::default()
     };
-    let place = |mesh: usize, position: Vec3| Instance {
-        mesh: MeshId(mesh),
-        transform: Affine3A::from_translation(position),
-        visibility: Visibility::Solid,
-        motion: Motion::Still,
-    };
+    let place =
+        |mesh: usize, position: Vec3| Instance::new(MeshId(mesh), Affine3A::from_translation(position));
     desc.instances.push(place(0, Vec3::ZERO));
     for (index, (fur, color, roughness)) in kinds().into_iter().enumerate() {
         let under = desc.materials.len();

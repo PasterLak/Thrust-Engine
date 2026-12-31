@@ -1,29 +1,9 @@
-#![allow(unsafe_code, clippy::unwrap_used)]
+#![allow(clippy::unwrap_used)]
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use thrust_animation::{Act, Grade, PackedClip, Shell, Sight, Troupe, TroupeDesc};
 use thrust_asset::{Bind, Channel, Clip, Interpolation, Joint, Local, Skeleton, Track};
 use thrust_core::math::{Affine3A, Quat, Vec3};
-
-struct Counting;
-
-static CALLS: AtomicUsize = AtomicUsize::new(0);
-
-unsafe impl GlobalAlloc for Counting {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        CALLS.fetch_add(1, Ordering::Relaxed);
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        CALLS.fetch_add(1, Ordering::Relaxed);
-        unsafe { System.dealloc(pointer, layout) };
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: Counting = Counting;
+use thrust_counting::allocations_and_frees;
 
 fn limb() -> (Skeleton, Clip) {
     let joint = |index: usize| Joint {
@@ -89,7 +69,7 @@ fn a_moving_crowd_neither_allocates_nor_frees() {
     let mut poses = 0;
     for frame in 0..400 {
         if frame == 10 {
-            calls = CALLS.load(Ordering::Relaxed);
+            calls = allocations_and_frees();
         }
         let turn = Quat::from_rotation_y(frame as f32 * 0.03);
         let sight = Sight::new(Vec3::new(0.0, 1.0, 12.0), turn * Vec3::Z, 0.9, 1.6);
@@ -107,6 +87,6 @@ fn a_moving_crowd_neither_allocates_nor_frees() {
             poses += 1;
         }
     }
-    assert_eq!(CALLS.load(Ordering::Relaxed) - calls, 0);
+    assert_eq!(allocations_and_frees() - calls, 0);
     assert!(poses > 400 * 24, "{poses}");
 }

@@ -1,15 +1,13 @@
-#[path = "support/counting.rs"]
-mod counting;
 #[path = "support/ring.rs"]
 #[allow(dead_code)]
 mod ring;
 
-use counting::allocations;
 use ring::Ring;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 use std::{env, thread};
 use thrust_core::{Error, Result};
+use thrust_counting::allocations;
 use thrust_net::{
     Key, Link, Peers, PeersDesc, PeersState, PeersStats, Sealed, Storm, Trust, UdpLink, Weather,
 };

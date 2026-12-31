@@ -107,10 +107,7 @@ fn floor(half: f32) -> SceneMesh {
     ];
     let uvs = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
     mesh.quad(corners, uvs, [0.0, 1.0, 0.0]);
-    SceneMesh {
-        parts: vec![(MaterialId(2), mesh)],
-        flexible: false,
-    }
+    SceneMesh::new(MaterialId(2), mesh)
 }
 
 pub fn scene(bodies: &[Body], desc: &TroupeDesc, alone: usize) -> SceneDesc {

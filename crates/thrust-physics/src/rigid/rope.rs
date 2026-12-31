@@ -265,10 +265,6 @@ impl RigidBodies {
         self.stir_rope(rope).chain.set_length(length.max(1e-3));
     }
 
-    pub fn rope_length(&self, rope: usize) -> f32 {
-        self.ropes[rope].chain.length()
-    }
-
     pub fn hold_rope(&mut self, rope: usize, end: usize, hold: Hold) {
         let nodes = &self.ropes[rope].chain.nodes;
         let place = nodes[if end == 0 { 0 } else { nodes.len() - 1 }].place;

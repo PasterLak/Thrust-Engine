@@ -63,10 +63,7 @@ pub fn scene() -> SceneDesc {
     let meshes = sizes
         .iter()
         .enumerate()
-        .map(|(material, half)| SceneMesh {
-            parts: vec![(MaterialId(material), block(*half))],
-            flexible: false,
-        })
+        .map(|(material, half)| SceneMesh::new(MaterialId(material), block(*half)))
         .collect();
     let place = |mesh, transform, motion| Instance {
         mesh,

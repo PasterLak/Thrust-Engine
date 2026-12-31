@@ -1,9 +1,9 @@
 use super::scene::{ball, block, placed};
 use super::{SIZE, Stage, Timing, asked, difference};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use thrust_asset::{Mesh, save_png};
 use thrust_core::math::{Affine3A, Mat3, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
+use thrust_counting::allocations;
 use thrust_raster::{
     Backend, Board, Effects, Film, InstanceId, Material, MaterialId, Motion, Quality, SceneDesc, SceneHost,
     SceneMesh,
@@ -15,10 +15,7 @@ const BEHIND: f32 = 6.0;
 fn scene() -> SceneDesc {
     let mut ground = Mesh::default();
     block(&mut ground, vec3(-30.0, -1.0, -30.0), vec3(30.0, 0.0, 30.0), 1.0);
-    let single = |material, mesh| SceneMesh {
-        parts: vec![(material, mesh)],
-        flexible: false,
-    };
+    let single = |material, mesh| SceneMesh::new(material, mesh);
     let color = |color| Material {
         color,
         ..Material::default()
@@ -63,7 +60,7 @@ fn settled<B: Backend>(stage: &mut Stage<B>, name: &str) -> Result<Vec<u8>> {
     Ok(pixels)
 }
 
-fn check<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Result<()> {
+fn check<B: Backend>(stage: &mut Stage<B>) -> Result<()> {
     let film = film();
     stage.renderer.set_effects(Effects {
         vignette: 0.0,
@@ -128,7 +125,7 @@ fn check<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Result<
     let mut before = 0;
     for frame in 0..160 {
         if frame == 40 {
-            before = allocations.load(Ordering::Relaxed);
+            before = allocations();
         }
         let turned = Quat::from_rotation_y(frame as f32 * 0.01) * film.forward;
         let moved = Film {
@@ -138,7 +135,7 @@ fn check<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Result<
         stage.renderer.film_board(0, Some(&moved))?;
         stage.draw(None)?;
     }
-    let made = allocations.load(Ordering::Relaxed) - before;
+    let made = allocations() - before;
     println!("heap allocations in 120 frames: {made}");
     if made > 0 || stage.renderer.problems()? > 0 {
         return Err(Error::new(
@@ -174,14 +171,14 @@ fn measure<B: Backend>(stage: &mut Stage<B>) -> Result<()> {
     Ok(())
 }
 
-pub fn run<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Result<()> {
+pub fn run<B: Backend>(stage: &mut Stage<B>) -> Result<()> {
     println!("{}", stage.renderer.device_name()?);
     stage.load(&scene())?;
     stage.environment.hour = 10.0;
     if asked("--measure") {
         measure(stage)?;
     } else {
-        check(stage, allocations)?;
+        check(stage)?;
     }
     stage.finish()
 }

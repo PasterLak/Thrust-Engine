@@ -154,25 +154,6 @@ impl Gl {
         }
     }
 
-    pub fn read_screen(&self) -> Vec<u8> {
-        let [width, height] = self.screen;
-        let row = width as usize * 4;
-        let mut pixels = vec![0; row * height as usize];
-        unsafe {
-            self.raw.bind_framebuffer(glow::FRAMEBUFFER, None);
-            self.raw.read_pixels(
-                0,
-                0,
-                width as i32,
-                height as i32,
-                glow::RGBA,
-                glow::UNSIGNED_BYTE,
-                glow::PixelPackData::Slice(Some(&mut pixels)),
-            );
-        }
-        pixels.chunks_exact(row).rev().flatten().copied().collect()
-    }
-
     pub fn check(&self) -> Result<()> {
         match unsafe { self.raw.get_error() } {
             glow::NO_ERROR => Ok(()),

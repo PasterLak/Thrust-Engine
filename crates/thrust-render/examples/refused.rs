@@ -5,8 +5,7 @@ use thrust_core::math::Affine3A;
 use thrust_core::{Error, Result};
 use thrust_gpu::{Gpu, GpuConfig};
 use thrust_render::{
-    Instance, Material, MaterialFlags, MaterialId, MeshId, Motion, Renderer, RendererConfig, SceneDesc,
-    SceneMesh, Visibility,
+    Instance, Material, MaterialFlags, MaterialId, MeshId, Renderer, RendererConfig, SceneDesc, SceneMesh,
 };
 
 fn scene(picture: Option<&str>, mesh: usize) -> SceneDesc {
@@ -21,16 +20,8 @@ fn scene(picture: Option<&str>, mesh: usize) -> SceneDesc {
             albedo: picture.map(Into::into),
             ..Material::default()
         }],
-        meshes: vec![SceneMesh {
-            parts: vec![(MaterialId(0), part)],
-            flexible: false,
-        }],
-        instances: vec![Instance {
-            mesh: MeshId(mesh),
-            transform: Affine3A::IDENTITY,
-            visibility: Visibility::Solid,
-            motion: Motion::Still,
-        }],
+        meshes: vec![SceneMesh::new(MaterialId(0), part)],
+        instances: vec![Instance::new(MeshId(mesh), Affine3A::IDENTITY)],
         ..SceneDesc::default()
     }
 }

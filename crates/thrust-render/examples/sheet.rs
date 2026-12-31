@@ -1,17 +1,12 @@
-#![allow(unsafe_code)]
-
 mod support;
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicU32, Ordering};
 use support::{SIZE, Stage, Timing, colored, difference, floor};
 use thrust_asset::save_png;
 use thrust_core::math::{Affine2, Affine3A, Vec2, vec2};
 use thrust_core::{Error, Result};
+use thrust_counting::allocations;
 use thrust_gpu::ImageId;
-use thrust_render::{
-    Align, Canvas, Instance, MeshId, Motion, SceneDesc, Settings, Shape, Sheet, Sprite, Style, Visibility,
-};
+use thrust_render::{Align, Canvas, Instance, MeshId, SceneDesc, Settings, Shape, Sheet, Sprite, Style};
 
 const SPRITES: usize = 10_000;
 const FRAMES: u32 = 120;
@@ -25,24 +20,6 @@ const WORDS: &str = "Fjord & Äpfel 0123 @%g{S}?";
 const LINE: &str =
     "The quick brown fox jumps over 13 lazy dogs & rests; pack my box with five dozen liquor jugs, please";
 const LETTERS: usize = 10_000;
-
-static ALLOCATIONS: AtomicU32 = AtomicU32::new(0);
-
-struct Counting;
-
-unsafe impl GlobalAlloc for Counting {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        unsafe { System.dealloc(pointer, layout) }
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: Counting = Counting;
 
 fn expect(holds: bool, reason: &'static str) -> Result<()> {
     if holds {
@@ -118,10 +95,10 @@ fn speed(stage: &mut Stage, picture: ImageId) -> Result<()> {
     let mut before = 0;
     for frame in 0..FRAMES {
         if frame == 30 {
-            before = ALLOCATIONS.load(Ordering::Relaxed);
+            before = allocations();
         }
         if frame == 40 {
-            let made = ALLOCATIONS.load(Ordering::Relaxed) - before;
+            let made = allocations() - before;
             expect(made == 0, "no allocation per frame")?;
         }
         let time = stage.time();
@@ -323,7 +300,7 @@ fn paragraphs(stage: &mut Stage) -> Result<()> {
     let mut before = 0;
     for frame in 0..20 {
         if frame == 10 {
-            before = ALLOCATIONS.load(Ordering::Relaxed);
+            before = allocations();
         }
         let sheet = stage.renderer.sheet();
         for (text, align) in columns {
@@ -331,7 +308,7 @@ fn paragraphs(stage: &mut Stage) -> Result<()> {
         }
         stage.draw(None)?;
     }
-    let made = ALLOCATIONS.load(Ordering::Relaxed) - before;
+    let made = allocations() - before;
     expect(made == 0, "a paragraph allocates nothing per frame")?;
     let sheet = stage.renderer.sheet();
     sheet.rect(full(), PAPER);
@@ -412,12 +389,7 @@ fn main() -> Result<()> {
     stage.load(&SceneDesc {
         materials: vec![colored([0.4; 3], 0.9)],
         meshes: vec![floor(0, 40.0)],
-        instances: vec![Instance {
-            mesh: MeshId(0),
-            transform: Affine3A::IDENTITY,
-            visibility: Visibility::Solid,
-            motion: Motion::Still,
-        }],
+        instances: vec![Instance::new(MeshId(0), Affine3A::IDENTITY)],
         ..SceneDesc::default()
     })?;
     let font = thrust_platform::system_font();

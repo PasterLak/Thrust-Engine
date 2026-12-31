@@ -13,6 +13,7 @@ thrust-platform = { workspace = true, features = ["gl"] }
 glow.workspace = true
 
 [dev-dependencies]
+thrust-counting = { workspace = true }
 thrust-animation.workspace = true
 thrust-audio = { workspace = true, features = ["music", "voice"] }
 thrust-spatial.workspace = true

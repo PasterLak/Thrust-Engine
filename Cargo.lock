@@ -3249,6 +3249,7 @@ version = "0.1.0"
 dependencies = [
  "thrust-asset",
  "thrust-core",
+ "thrust-counting",
 ]
 
 [[package]]
@@ -3289,6 +3290,7 @@ dependencies = [
  "opus-pure",
  "symphonia",
  "thrust-core",
+ "thrust-counting",
  "thrust-spatial",
  "wasm-bindgen",
  "web-sys",
@@ -3301,6 +3303,7 @@ dependencies = [
  "thrust-animation",
  "thrust-asset",
  "thrust-core",
+ "thrust-counting",
  "thrust-gl",
  "thrust-gpu",
  "thrust-navigation",
@@ -3320,10 +3323,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "thrust-counting"
+version = "0.1.0"
+
+[[package]]
 name = "thrust-ecs"
 version = "0.1.0"
 dependencies = [
  "thrust-core",
+ "thrust-counting",
  "thrust-jobs",
 ]
 
@@ -3336,6 +3344,7 @@ dependencies = [
  "thrust-asset",
  "thrust-audio",
  "thrust-core",
+ "thrust-counting",
  "thrust-gpu",
  "thrust-platform",
  "thrust-raster",
@@ -3405,6 +3414,7 @@ dependencies = [
  "thrust-animation",
  "thrust-asset",
  "thrust-core",
+ "thrust-counting",
  "thrust-gl",
  "thrust-platform",
  "thrust-raster",
@@ -3422,6 +3432,7 @@ name = "thrust-navigation"
 version = "0.1.0"
 dependencies = [
  "thrust-core",
+ "thrust-counting",
  "thrust-spatial",
 ]
 
@@ -3431,6 +3442,7 @@ version = "0.1.0"
 dependencies = [
  "snow",
  "thrust-core",
+ "thrust-counting",
 ]
 
 [[package]]
@@ -3485,6 +3497,7 @@ dependencies = [
  "bytemuck",
  "thrust-asset",
  "thrust-core",
+ "thrust-counting",
  "thrust-platform",
  "thrust-scene",
  "thrust-text",
@@ -3522,6 +3535,7 @@ dependencies = [
  "thrust-asset",
  "thrust-audio",
  "thrust-core",
+ "thrust-counting",
  "thrust-gpu",
  "thrust-graph",
  "thrust-physics",
@@ -3540,6 +3554,7 @@ name = "thrust-rules"
 version = "0.1.0"
 dependencies = [
  "thrust-core",
+ "thrust-counting",
 ]
 
 [[package]]

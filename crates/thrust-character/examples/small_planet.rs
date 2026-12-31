@@ -79,10 +79,7 @@ fn scene(mannequin: &Mannequin) -> SceneDesc {
         roughness: 0.9,
         ..Material::default()
     };
-    let part = |material, mesh| SceneMesh {
-        parts: vec![(material, mesh)],
-        flexible: false,
-    };
+    let part = |material, mesh| SceneMesh::new(material, mesh);
     let placed = |mesh, transform, motion| Instance {
         mesh,
         transform,

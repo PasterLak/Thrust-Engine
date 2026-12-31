@@ -1,34 +1,11 @@
 #![cfg(feature = "voice")]
-#![allow(unsafe_code)]
-
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::Cell;
 use std::f32::consts::TAU;
 use thrust_audio::{Gate, Stream, Talker, TalkerDesc, VoicePacket, speech};
 use thrust_core::Random;
+use thrust_counting::allocations_here;
 
 const RATE: f32 = 48_000.0;
 const TICK: usize = 480;
-
-struct Watching;
-
-thread_local! {
-    static TAKEN: Cell<usize> = const { Cell::new(0) };
-}
-
-unsafe impl GlobalAlloc for Watching {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let _ = TAKEN.try_with(|taken| taken.set(taken.get() + 1));
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn dealloc(&self, place: *mut u8, layout: Layout) {
-        unsafe { System.dealloc(place, layout) }
-    }
-}
-
-#[global_allocator]
-static WATCHING: Watching = Watching;
 
 fn is_spoken(time: f32) -> bool {
     (1.0..3.0).contains(&time) || (4.0..7.0).contains(&time)
@@ -95,9 +72,9 @@ fn call(desc: TalkerDesc, [loss, jitter]: [f32; 2], out: f32) -> Heard {
             }
             !is_due
         });
-        let before = TAKEN.get();
+        let before = allocations_here();
         assert!(ear.fill(&mut block, out));
-        taken += TAKEN.get() - before;
+        taken += allocations_here() - before;
         sound.extend_from_slice(&block);
     }
     Heard {

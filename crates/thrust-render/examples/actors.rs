@@ -6,9 +6,7 @@ use thrust_animation::Pose;
 use thrust_asset::{Bind, Influence, Joint, Local, Mesh, MorphDelta, Skeleton, Vertex, encode_normal};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
-use thrust_render::{
-    Instance, InstanceId, MaterialId, MeshId, Motion, SceneDesc, SceneMesh, Skin, SkinPart, Visibility,
-};
+use thrust_render::{Instance, InstanceId, MaterialId, MeshId, SceneDesc, SceneMesh, Skin, SkinPart};
 
 const BONES: usize = 24;
 const RINGS: usize = 96;
@@ -113,12 +111,7 @@ fn deform(mesh: &Mesh, part: &SkinPart, bones: &[Affine3A], weight: f32) -> Mesh
 }
 
 fn scene(mesh: Mesh, skin: Option<SkinPart>, places: &[Vec3]) -> SceneDesc {
-    let still = |mesh, transform| Instance {
-        mesh,
-        transform,
-        visibility: Visibility::Solid,
-        motion: Motion::Still,
-    };
+    let still = |mesh, transform| Instance::new(mesh, transform);
     let mut instances = vec![still(MeshId(0), Affine3A::IDENTITY)];
     instances.extend(
         places
@@ -127,13 +120,7 @@ fn scene(mesh: Mesh, skin: Option<SkinPart>, places: &[Vec3]) -> SceneDesc {
     );
     SceneDesc {
         materials: vec![colored([0.4; 3], 0.9), colored([0.7, 0.25, 0.15], 0.5)],
-        meshes: vec![
-            floor(0, 40.0),
-            SceneMesh {
-                parts: vec![(MaterialId(1), mesh)],
-                flexible: false,
-            },
-        ],
+        meshes: vec![floor(0, 40.0), SceneMesh::new(MaterialId(1), mesh)],
         instances,
         skins: skin
             .into_iter()

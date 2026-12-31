@@ -44,10 +44,7 @@ pub fn balls(amount: f32) -> SceneDesc {
         brushed([0.75, 0.75, 0.78], 0.45, 0.85),
         brushed([0.8, 0.5, 0.25], 0.4, -0.85),
     ];
-    let single = |(material, mesh)| SceneMesh {
-        parts: vec![(material, mesh)],
-        flexible: false,
-    };
+    let single = |(material, mesh)| SceneMesh::new(material, mesh);
     let still = |mesh, position| placed(mesh, position, 0.0, 1.0, Motion::Still);
     let shapes =
         (0..materials.len()).map(|index| (MaterialId(index), if index == 0 { floor() } else { ball(64) }));

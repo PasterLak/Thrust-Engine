@@ -1,14 +1,11 @@
-#![allow(unsafe_code)]
-
 mod support;
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Instant;
 use support::{SIZE, Stage, Timing, colored, difference, floor};
 use thrust_asset::{Mesh, save_png};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Eye, Fov, Pose, Result};
+use thrust_counting::allocations;
 use thrust_gpu::{BufferId, BufferKind};
 use thrust_render::{
     Burst, Decal, Eyes, Instance, Material, MaterialFlags, MaterialId, MeshId, Motion, ParticleKind,
@@ -29,24 +26,6 @@ const TARGETS: [(Vec3, [f32; 3]); 3] = [
     (vec3(0.3, 1.7, -4.0), [0.05, 0.9, 0.05]),
     (vec3(3.0, 2.4, -12.0), [0.05, 0.05, 0.9]),
 ];
-
-static ALLOCATIONS: AtomicU32 = AtomicU32::new(0);
-
-struct Counting;
-
-unsafe impl GlobalAlloc for Counting {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        unsafe { System.dealloc(pointer, layout) }
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: Counting = Counting;
 
 fn cube(half: f32) -> Mesh {
     let mut mesh = Mesh::default();
@@ -73,21 +52,10 @@ fn cube(half: f32) -> Mesh {
 
 fn scene() -> SceneDesc {
     let mut materials = vec![colored([0.4; 3], 0.9), colored([0.6, 0.5, 0.35], 0.4)];
-    let mut meshes = vec![
-        floor(0, 60.0),
-        SceneMesh {
-            parts: vec![(MaterialId(1), cube(0.4))],
-            flexible: false,
-        },
-    ];
+    let mut meshes = vec![floor(0, 60.0), SceneMesh::new(MaterialId(1), cube(0.4))];
     let mut instances = Vec::new();
     let mut place = |mesh, position| {
-        instances.push(Instance {
-            mesh,
-            transform: Affine3A::from_translation(position),
-            visibility: Visibility::Solid,
-            motion: Motion::Still,
-        });
+        instances.push(Instance::new(mesh, Affine3A::from_translation(position)));
     };
     place(MeshId(0), Vec3::ZERO);
     for index in 0..400 {
@@ -102,10 +70,7 @@ fn scene() -> SceneDesc {
             roughness: 1.0,
             ..colored(*color, 1.0)
         });
-        meshes.push(SceneMesh {
-            parts: vec![(MaterialId(index + 2), cube(0.02 * -position.z))],
-            flexible: false,
-        });
+        meshes.push(SceneMesh::new(MaterialId(index + 2), cube(0.02 * -position.z)));
         place(MeshId(index + 2), *position);
     }
     let glass = materials.len();
@@ -114,10 +79,7 @@ fn scene() -> SceneDesc {
         ..colored([0.9, 0.95, 0.9], 0.0)
     });
     materials.push(colored([0.7, 0.7, 0.1], 0.6));
-    meshes.push(SceneMesh {
-        parts: vec![(MaterialId(glass), cube(0.3))],
-        flexible: false,
-    });
+    meshes.push(SceneMesh::new(MaterialId(glass), cube(0.3)));
     instances.push(Instance {
         mesh: MeshId(meshes.len() - 1),
         transform: Affine3A::from_rotation_translation(Quat::from_rotation_y(0.5), vec3(1.0, 1.0, -3.0)),
@@ -180,7 +142,7 @@ struct Theatre {
     buffers: [BufferId; 2],
     keep: bool,
     frame: u32,
-    allocations: [u32; 2],
+    allocations: [usize; 2],
 }
 
 impl Theatre {
@@ -228,10 +190,10 @@ impl Theatre {
                     ..Burst::default()
                 })?;
             }
-            let before = ALLOCATIONS.load(Ordering::Relaxed);
+            let before = allocations();
             self.draw(chosen, None)?;
             if frame >= 60 {
-                self.allocations[chosen.len() - 1] += ALLOCATIONS.load(Ordering::Relaxed) - before;
+                self.allocations[chosen.len() - 1] += allocations() - before;
             }
         }
         self.keep = true;

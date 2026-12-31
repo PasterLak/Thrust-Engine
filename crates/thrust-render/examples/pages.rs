@@ -5,7 +5,7 @@ use support::{Stage, Timing, difference, floor};
 use thrust_asset::{AssetStore, TextureJob, TextureKind, open_pages, save_png};
 use thrust_core::math::{Affine3A, DVec2, Vec3, dvec2, vec3};
 use thrust_core::{Error, Result};
-use thrust_render::{Instance, Material, MeshId, Motion, SceneDesc, Settings, Visibility, rolling};
+use thrust_render::{Instance, Material, MeshId, SceneDesc, Settings, rolling};
 
 const LARGE: u32 = 8192;
 const WHOLE: u32 = 4096;
@@ -68,12 +68,7 @@ fn scene(side: u32, megabytes: u32) -> SceneDesc {
     });
     let place = |index: usize| {
         let [column, row] = [index % 3, index / 3].map(|side| (side as f32 - 1.0) * HALF * 2.0);
-        Instance {
-            mesh: MeshId(index),
-            transform: Affine3A::from_translation(vec3(column, 0.0, row)),
-            visibility: Visibility::Solid,
-            motion: Motion::Still,
-        }
+        Instance::new(MeshId(index), Affine3A::from_translation(vec3(column, 0.0, row)))
     };
     SceneDesc {
         materials: materials.collect(),

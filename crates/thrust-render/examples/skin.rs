@@ -5,8 +5,7 @@ use thrust_asset::{Mesh, Vertex, encode_normal};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_render::{
-    Instance, Lamp, Material, MaterialFlags, MaterialId, MeshId, Motion, SceneDesc, SceneMesh, SceneRoom,
-    Visibility,
+    Instance, Lamp, Material, MaterialFlags, MaterialId, MeshId, SceneDesc, SceneMesh, SceneRoom,
 };
 
 const SAMPLES: usize = 192;
@@ -35,10 +34,7 @@ fn capsule(material: usize, radius: f32, half: f32) -> SceneMesh {
             mesh.indices.extend([a, a + 1, b, b, a + 1, b + 1]);
         }
     }
-    SceneMesh {
-        parts: vec![(MaterialId(material), mesh)],
-        flexible: false,
-    }
+    SceneMesh::new(MaterialId(material), mesh)
 }
 
 fn scene(skin: bool, lamp: bool) -> SceneDesc {
@@ -50,11 +46,11 @@ fn scene(skin: bool, lamp: bool) -> SceneDesc {
         },
         ..colored([0.62, 0.4, 0.3], 0.45)
     };
-    let place = |mesh: usize, position: Vec3| Instance {
-        mesh: MeshId(mesh),
-        transform: Affine3A::from_rotation_translation(Quat::from_rotation_z(0.12), position),
-        visibility: Visibility::Solid,
-        motion: Motion::Still,
+    let place = |mesh: usize, position: Vec3| {
+        Instance::new(
+            MeshId(mesh),
+            Affine3A::from_rotation_translation(Quat::from_rotation_z(0.12), position),
+        )
     };
     let mut desc = SceneDesc {
         materials: vec![colored([0.35; 3], 0.9), flesh],

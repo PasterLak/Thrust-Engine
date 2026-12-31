@@ -1,29 +1,8 @@
-#![allow(unsafe_code)]
-
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::Cell;
 use std::time::Instant;
+use thrust_counting::allocations_here;
 use thrust_render::{Align, Sheet, Style};
 
 const ARABIC: &[u8] = include_bytes!("../../thrust-text/tests/fonts/arabic.ttf");
-
-thread_local!(static ALLOCATIONS: Cell<u32> = const { Cell::new(0) });
-
-struct Counting;
-
-unsafe impl GlobalAlloc for Counting {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        ALLOCATIONS.set(ALLOCATIONS.get() + 1);
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        unsafe { System.dealloc(pointer, layout) }
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: Counting = Counting;
 
 fn prepared() -> Option<(Sheet, [String; 2])> {
     let font = thrust_platform::system_font()?;
@@ -49,9 +28,9 @@ fn known_text_is_laid_out_without_an_allocation() {
     while sheet.count() <= 1 << 14 {
         fill(&mut sheet);
     }
-    let before = ALLOCATIONS.get();
+    let before = allocations_here();
     fill(&mut sheet);
-    assert_eq!(ALLOCATIONS.get(), before);
+    assert_eq!(allocations_here(), before);
 }
 
 #[test]

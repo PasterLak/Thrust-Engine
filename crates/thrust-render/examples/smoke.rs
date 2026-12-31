@@ -2,11 +2,12 @@
 mod shown;
 mod support;
 
-use shown::{Beat, Shown, asked, facing};
-use support::{ball, block, colored, floor, place, single};
+use shown::{Play, Shown, asked, facing, play_in_window};
+use support::{ball, colored, floor, place, single};
+use thrust_asset::Mesh;
 use thrust_core::math::{Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
-use thrust_platform::{Flow, Host, Input, Key, Window, WindowConfig};
+use thrust_platform::{Input, Key, Window};
 use thrust_render::{Environment, Lamp, LampId, SceneDesc, SceneRoom, SmokeDesc, SmokeSource};
 
 const DELTA: f32 = 1.0 / 60.0;
@@ -58,8 +59,8 @@ fn scene() -> SceneDesc {
         ],
         meshes: vec![
             floor(0, 40.0),
-            single(1, block(vec3(0.75, 0.08, 0.75))),
-            single(2, block(vec3(0.15, 1.2, 1.6))),
+            single(1, Mesh::cuboid(vec3(0.75, 0.08, 0.75))),
+            single(2, Mesh::cuboid(vec3(0.15, 1.2, 1.6))),
             single(2, ball(48, 0.0)),
         ],
         instances: vec![
@@ -77,45 +78,26 @@ fn scene() -> SceneDesc {
 }
 
 struct Game {
-    shown: Option<Shown>,
     smoke: usize,
     on: [bool; 2],
     blast: f32,
-    lamps: [usize; 2],
+    lamps: [LampId; 2],
     flash: f32,
     time: f32,
     view: [f32; 2],
-    beat: Beat,
 }
 
 impl Game {
     fn new() -> Self {
         Self {
-            shown: None,
             smoke: 0,
             on: [true; 2],
             blast: 0.0,
-            lamps: [0; 2],
+            lamps: [LampId::default(); 2],
             flash: 0.0,
             time: 0.0,
             view: [0.25, -0.12],
-            beat: Beat::start(),
         }
-    }
-
-    fn open(&mut self, window: Option<&Window>) -> Result<Shown> {
-        let mut shown = Shown::new(window, "smoke", &scene())?;
-        let desc = SmokeDesc {
-            low: vec3(-4.0, -0.1, -2.6),
-            cells: [96, 72, 64],
-            cell: 0.0833,
-            ..SmokeDesc::default()
-        };
-        self.smoke = shown.renderer.add_smoke(&mut shown.gpu, &desc)?;
-        for lamp in &mut self.lamps {
-            *lamp = (shown.renderer.add_lamp(&Lamp::default())?).0;
-        }
-        Ok(shown)
     }
 
     fn light(&mut self, shown: &mut Shown, delta: f32) -> Result<()> {
@@ -135,9 +117,32 @@ impl Game {
                 bulb: 0.3,
                 ..Lamp::default()
             };
-            shown.renderer.set_lamp(LampId(lamp), &look)?;
+            shown.renderer.set_lamp(lamp, &look)?;
         }
         Ok(())
+    }
+}
+
+impl Play for Game {
+    const NAME: &'static str = "smoke";
+
+    fn scene(&self) -> SceneDesc {
+        scene()
+    }
+
+    fn open(&mut self, window: Option<&Window>) -> Result<Shown> {
+        let mut shown = Shown::new(window, Self::NAME, &self.scene())?;
+        let desc = SmokeDesc {
+            low: vec3(-4.0, -0.1, -2.6),
+            cells: [96, 72, 64],
+            cell: 0.0833,
+            ..SmokeDesc::default()
+        };
+        self.smoke = shown.renderer.add_smoke(&mut shown.gpu, &desc)?;
+        for lamp in &mut self.lamps {
+            *lamp = shown.renderer.add_lamp(&Lamp::default())?;
+        }
+        Ok(shown)
     }
 
     fn play(&mut self, shown: &mut Shown, window: Option<&Window>, input: &Input, delta: f32) -> Result<()> {
@@ -180,27 +185,6 @@ impl Game {
         };
         let look = facing((middle - eye).normalize(), Vec3::Y);
         shown.draw(window, (eye, look), &environment, delta)
-    }
-}
-
-impl Host for Game {
-    fn start(&mut self, window: &Window) -> Result<()> {
-        self.shown = Some(self.open(Some(window))?);
-        self.beat = Beat::start();
-        Ok(())
-    }
-
-    fn frame(&mut self, window: &Window, input: &Input) -> Result<Flow> {
-        let Some(mut shown) = self.shown.take() else {
-            return Ok(Flow::Exit);
-        };
-        let mut beat = self.beat;
-        let flow = beat.turn(&mut shown, window, |shown, delta| {
-            self.play(shown, Some(window), input, delta)
-        })?;
-        self.beat = beat;
-        self.shown = Some(shown);
-        Ok(flow)
     }
 }
 
@@ -275,10 +259,5 @@ fn main() -> Result<()> {
     if asked("--check") {
         return check();
     }
-    let config = WindowConfig {
-        title: "Thrust smoke".into(),
-        width: 1600,
-        height: 900,
-    };
-    thrust_platform::run(config, &mut Game::new())
+    play_in_window(Game::new())
 }

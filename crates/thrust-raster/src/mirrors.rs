@@ -238,10 +238,7 @@ mod tests {
             [[0.0; 2]; 4],
             [0.0, 1.0, 0.0],
         );
-        let sheet = SceneMesh {
-            parts: vec![(MaterialId(3), mesh)],
-            flexible: false,
-        };
+        let sheet = SceneMesh::new(MaterialId(3), mesh);
         let smooth = Material {
             metal: 1.0,
             roughness: 0.02,

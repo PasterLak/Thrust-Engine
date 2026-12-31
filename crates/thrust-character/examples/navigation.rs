@@ -63,10 +63,7 @@ fn block(low: Vec3, high: Vec3, material: usize) -> SceneMesh {
             mesh.quad(corners, [[0.0; 2]; 4], normal.to_array());
         }
     }
-    SceneMesh {
-        parts: vec![(MaterialId(material), mesh)],
-        flexible: false,
-    }
+    SceneMesh::new(MaterialId(material), mesh)
 }
 
 fn collide(scenery: &mut Scenery, mesh: &SceneMesh) {
@@ -244,10 +241,7 @@ fn main() -> Result<()> {
         ..plain([1.0, 0.45, 0.05])
     });
     meshes.push(overlay(&mesh));
-    meshes.push(SceneMesh {
-        parts: vec![(MaterialId(LINE), lines)],
-        flexible: false,
-    });
+    meshes.push(SceneMesh::new(MaterialId(LINE), lines));
     let place = |mesh, motion| Instance {
         mesh,
         transform: Affine3A::IDENTITY,

@@ -18,10 +18,7 @@ const FRAMES: usize = 120;
 fn scene() -> SceneDesc {
     let mut ground = Mesh::default();
     block(&mut ground, vec3(-30.0, -1.0, -30.0), vec3(30.0, 0.0, 30.0), 1.0);
-    let single = |material, mesh| SceneMesh {
-        parts: vec![(material, mesh)],
-        flexible: false,
-    };
+    let single = |material, mesh| SceneMesh::new(material, mesh);
     SceneDesc {
         materials: vec![Material::default(), Material::default()],
         meshes: vec![single(MaterialId(0), ground), single(MaterialId(1), ball(32))],

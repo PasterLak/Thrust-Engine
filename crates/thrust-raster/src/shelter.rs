@@ -262,19 +262,11 @@ mod tests {
             [[0.0; 2]; 4],
             [0.0, 1.0, 0.0],
         );
-        SceneMesh {
-            parts: vec![(MaterialId(0), mesh)],
-            flexible: false,
-        }
+        SceneMesh::new(MaterialId(0), mesh)
     }
 
     fn scene(flags: MaterialFlags) -> SceneDesc {
-        let place = |mesh, height| Instance {
-            mesh,
-            transform: Affine3A::from_translation(vec3(5.0, height, -3.0)),
-            visibility: Visibility::Solid,
-            motion: Motion::Still,
-        };
+        let place = |mesh, height| Instance::new(mesh, Affine3A::from_translation(vec3(5.0, height, -3.0)));
         SceneDesc {
             materials: vec![Material {
                 flags,

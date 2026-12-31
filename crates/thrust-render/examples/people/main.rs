@@ -11,9 +11,7 @@ use thrust_asset::{Mesh, Skeleton};
 use thrust_core::math::{Affine3A, Quat, Vec2, Vec3, Vec3A, vec3};
 use thrust_core::{Error, Result};
 use thrust_physics::{Bone, Place, Ragdoll, RigidBodies};
-use thrust_render::{
-    Instance, InstanceId, MaterialId, MeshId, Motion, SceneDesc, SceneMesh, Skin, Visibility,
-};
+use thrust_render::{Instance, InstanceId, MaterialId, MeshId, Motion, SceneDesc, SceneMesh, Skin};
 
 const PEOPLE: usize = 4;
 const FIRST: usize = 9;
@@ -54,19 +52,11 @@ fn block(half: Vec3) -> SceneMesh {
             );
         }
     }
-    SceneMesh {
-        parts: vec![(MaterialId(6), mesh)],
-        flexible: false,
-    }
+    SceneMesh::new(MaterialId(6), mesh)
 }
 
 fn scene(parts: &[figure::Part], places: &[Affine3A]) -> SceneDesc {
-    let still = |mesh, transform| Instance {
-        mesh,
-        transform,
-        visibility: Visibility::Solid,
-        motion: Motion::Still,
-    };
+    let still = |mesh, transform| Instance::new(mesh, transform);
     let mut meshes = vec![floor(5, 30.0)];
     let mut instances = vec![still(MeshId(0), Affine3A::IDENTITY)];
     for (center, half) in STAIRS {

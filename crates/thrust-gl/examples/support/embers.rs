@@ -1,9 +1,9 @@
 use super::scene::{block, placed};
 use super::{Stage, Timing, asked, difference};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use thrust_asset::Mesh;
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
+use thrust_counting::allocations;
 use thrust_raster::{
     Backend, Burst, Impact, Material, MaterialId, MeshId, Motion, ParticleExtras, ParticleKind, ParticleRoom,
     ParticleShape, SceneDesc, SceneHost, SceneMesh,
@@ -78,10 +78,7 @@ fn kinds() -> Vec<ParticleKind> {
 fn cuboid(material: usize, half: Vec3) -> SceneMesh {
     let mut mesh = Mesh::default();
     block(&mut mesh, -half, half, 1.0);
-    SceneMesh {
-        parts: vec![(MaterialId(material), mesh)],
-        flexible: false,
-    }
+    SceneMesh::new(MaterialId(material), mesh)
 }
 
 fn scene(extras: ParticleExtras, capacity: usize) -> SceneDesc {
@@ -197,7 +194,7 @@ fn act<B: Backend>(stage: &mut Stage<B>, name: &str, extras: ParticleExtras) -> 
     Ok(())
 }
 
-fn cost<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Result<()> {
+fn cost<B: Backend>(stage: &mut Stage<B>) -> Result<()> {
     let cases = [
         ("no particles", FLAME, 0, ParticleExtras::default()),
         ("flames", FLAME, 60, ParticleExtras::default()),
@@ -229,11 +226,11 @@ fn cost<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Result<(
                 })?;
             }
             if frame == 130 {
-                before = allocations.load(Ordering::Relaxed);
+                before = allocations();
             }
             stage.draw((frame >= 130).then_some(&mut timing))?;
         }
-        let made = allocations.load(Ordering::Relaxed) - before;
+        let made = allocations() - before;
         timing.report(name);
         if made > 0 {
             let text = format!("{name}: {made} heap allocations in 200 frames");
@@ -243,10 +240,10 @@ fn cost<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Result<(
     Ok(())
 }
 
-pub fn run<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Result<()> {
+pub fn run<B: Backend>(stage: &mut Stage<B>) -> Result<()> {
     (stage.eye, stage.target) = (vec3(0.4, 1.9, 5.2), vec3(0.1, 0.9, -1.0));
     if asked("--measure") {
-        cost(stage, allocations)?;
+        cost(stage)?;
         return stage.finish();
     }
     for (name, hour, extras) in ACTS {

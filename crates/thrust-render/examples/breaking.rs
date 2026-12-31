@@ -2,14 +2,15 @@
 mod shown;
 mod support;
 
-use shown::{Beat, Shown, asked};
+use shown::{Play, Shown, asked, play_in_window};
 use std::time::Instant;
-use support::{Stage, ball, block, colored, floor, place, single};
+use support::{Stage, ball, colored, floor, place, single};
+use thrust_asset::Mesh;
 use thrust_asset::{Shard, seeds, shatter};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_physics::{BodyDesc, BreakDesc, Piece, RigidBodies, Seam, Shape, Surroundings};
-use thrust_platform::{Flow, Host, Input, Key, Window, WindowConfig};
+use thrust_platform::{Input, Key, Window};
 use thrust_render::{
     Environment, Instance, InstanceId, Material, MaterialId, MeshId, Motion, SceneDesc, SceneMesh, Visibility,
 };
@@ -157,7 +158,7 @@ impl Yard {
     fn new() -> Result<Self> {
         let shards = (0..THINGS.len() * ROWS).map(|index| {
             let thing = &THINGS[index % THINGS.len()];
-            let whole = block(thing.half);
+            let whole = Mesh::cuboid(thing.half);
             shatter(&whole, &seeds(&whole, thing.count, thing.focus, index as u64 + 5))
         });
         let mut yard = Self {
@@ -227,24 +228,20 @@ impl Yard {
 
 struct Game {
     yard: Yard,
-    shown: Option<Shown>,
     feet: Vec3,
     fall: f32,
     view: [f32; 2],
     next: usize,
-    beat: Beat,
 }
 
 impl Game {
     fn new() -> Result<Self> {
         Ok(Self {
             yard: Yard::new()?,
-            shown: None,
             feet: START,
             fall: 0.0,
             view: [0.0; 2],
             next: 0,
-            beat: Beat::start(),
         })
     }
 
@@ -306,6 +303,14 @@ impl Game {
         }
         Ok((eye, turn))
     }
+}
+
+impl Play for Game {
+    const NAME: &'static str = "breaking";
+
+    fn scene(&self) -> SceneDesc {
+        self.yard.scene()
+    }
 
     fn play(&mut self, shown: &mut Shown, window: Option<&Window>, input: &Input, delta: f32) -> Result<()> {
         let (eye, turn) = self.step(shown, input, delta)?;
@@ -328,30 +333,9 @@ impl Game {
     }
 }
 
-impl Host for Game {
-    fn start(&mut self, window: &Window) -> Result<()> {
-        self.shown = Some(Shown::new(Some(window), "breaking", &self.yard.scene())?);
-        self.beat = Beat::start();
-        Ok(())
-    }
-
-    fn frame(&mut self, window: &Window, input: &Input) -> Result<Flow> {
-        let Some(mut shown) = self.shown.take() else {
-            return Ok(Flow::Exit);
-        };
-        let mut beat = self.beat;
-        let flow = beat.turn(&mut shown, window, |shown, delta| {
-            self.play(shown, Some(window), input, delta)
-        })?;
-        self.beat = beat;
-        self.shown = Some(shown);
-        Ok(flow)
-    }
-}
-
 fn play_alone() -> Result<()> {
     let mut game = Game::new()?;
-    let mut shown = Shown::new(None, "breaking", &game.yard.scene())?;
+    let mut shown = game.open(None)?;
     let mut input = Input::default();
     let whole: usize = game
         .yard
@@ -391,12 +375,7 @@ fn main() -> Result<()> {
         play_alone()?;
         return check();
     }
-    let config = WindowConfig {
-        title: "Thrust breaking".into(),
-        width: 1600,
-        height: 900,
-    };
-    thrust_platform::run(config, &mut Game::new()?)
+    play_in_window(Game::new()?)
 }
 
 fn check() -> Result<()> {
@@ -409,7 +388,7 @@ fn check() -> Result<()> {
     let start = Instant::now();
     let mut things = Vec::new();
     for (index, thing) in THINGS.iter().enumerate() {
-        let whole = block(thing.half);
+        let whole = Mesh::cuboid(thing.half);
         let seeds = seeds(&whole, thing.count, thing.focus, index as u64 + 5);
         let shards = shatter(&whole, &seeds);
         things.push((add(&mut bodies, thing, Vec3::ZERO, &shards)?, instances.len()));

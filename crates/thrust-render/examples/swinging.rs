@@ -64,10 +64,7 @@ fn scene(hair: Mesh, influences: Vec<Influence>, bones: usize) -> SceneDesc {
             floor(0, 3.0),
             single(1, scaled(ball(48, 0.0), RADIUS)),
             single(1, scaled(ball(32, 0.0), NECK)),
-            SceneMesh {
-                parts: vec![(MaterialId(3), hair)],
-                flexible: false,
-            },
+            SceneMesh::new(MaterialId(3), hair),
         ],
         instances: vec![
             place(0, Vec3::ZERO),

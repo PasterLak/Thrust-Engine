@@ -1,9 +1,9 @@
 use super::scene::{ball, placed};
 use super::{Stage, Timing, difference};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use thrust_asset::Mesh;
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
+use thrust_counting::allocations;
 use thrust_raster::{
     Backend, Burst, Decal, DecalId, Impact, InstanceId, Lamp, Material, MaterialFlags, MaterialId, Motion,
     ParticleKind, ParticleRoom, Quality, SceneDesc, SceneHost, SceneMesh, SceneRoom,
@@ -34,10 +34,7 @@ fn wall(color: Material, half: [f32; 2]) -> (Material, SceneMesh) {
 }
 
 fn single(mesh: Mesh) -> SceneMesh {
-    SceneMesh {
-        parts: vec![(MaterialId(0), mesh)],
-        flexible: false,
-    }
+    SceneMesh::new(MaterialId(0), mesh)
 }
 
 fn scene() -> SceneDesc {
@@ -152,7 +149,7 @@ pub fn stand<B: Backend>(stage: &mut Stage<B>) {
     stage.environment.hour = 21.5;
 }
 
-pub fn run<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Result<()> {
+pub fn run<B: Backend>(stage: &mut Stage<B>) -> Result<()> {
     stand(stage);
     let all = show(stage, "all", quality(), [true; 2])?;
     let without = |change: fn(&mut Quality)| {
@@ -190,7 +187,7 @@ pub fn run<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Resul
     let mut count = 0;
     for frame in 0..400 {
         if frame == 100 {
-            count = allocations.load(Ordering::Relaxed);
+            count = allocations();
         }
         if let Some(decal) = decal {
             stage
@@ -199,7 +196,7 @@ pub fn run<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Resul
         }
         step(stage, true, (frame >= 100).then_some(&mut timing))?;
     }
-    let count = allocations.load(Ordering::Relaxed) - count;
+    let count = allocations() - count;
     timing.report("every effect at once");
     println!("heap allocations in 300 frames: {count}");
     if count > 0 {

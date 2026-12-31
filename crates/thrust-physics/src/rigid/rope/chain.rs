@@ -155,10 +155,6 @@ impl Chain {
         self.piece
     }
 
-    pub fn length(&self) -> f32 {
-        self.piece * self.links.len() as f32
-    }
-
     pub fn set_length(&mut self, length: f32) {
         self.wanted = length / self.links.len() as f32;
     }

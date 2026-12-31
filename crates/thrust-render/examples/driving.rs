@@ -2,14 +2,14 @@
 mod shown;
 mod support;
 
-use shown::{Beat, Shown, asked, facing};
+use shown::{Play, Shown, asked, facing, play_in_window};
 use std::f32::consts::TAU;
-use support::{block, colored, single};
+use support::{colored, single};
 use thrust_asset::{Mesh, Vertex, encode_normal};
 use thrust_core::math::{Affine3A, Quat, Vec2, Vec3, vec2, vec3};
 use thrust_core::{Error, Result};
 use thrust_physics::{BodyDesc, Controls, RigidBodies, Shape, Surroundings, Terrain, VehicleDesc, WheelDesc};
-use thrust_platform::{Flow, Host, Input, Key, Window, WindowConfig};
+use thrust_platform::{Input, Key, Window};
 use thrust_render::{
     Environment, Instance, InstanceId, Material, MaterialId, MeshId, Motion, SceneDesc, SceneMesh, Visibility,
 };
@@ -108,7 +108,7 @@ fn ground(heights: &[f32]) -> SceneMesh {
 }
 
 fn add_block(mesh: &mut Mesh, half: Vec3, turn: Affine3A) {
-    let part = block(half);
+    let part = Mesh::cuboid(half);
     let first = mesh.vertices.len() as u32;
     mesh.vertices.extend(part.vertices.iter().map(|vertex| {
         let normal = thrust_asset::decode_normal(vertex.normal);
@@ -239,9 +239,7 @@ struct Game {
     bodies: RigidBodies,
     crates: Vec<usize>,
     car: usize,
-    shown: Option<Shown>,
     eye: Option<Vec3>,
-    beat: Beat,
 }
 
 impl Game {
@@ -252,9 +250,7 @@ impl Game {
             bodies: RigidBodies::new(0.2, 1.7),
             crates: Vec::new(),
             car: 0,
-            shown: None,
             eye: None,
-            beat: Beat::start(),
         };
         game.build()?;
         Ok(game)
@@ -371,7 +367,7 @@ impl Game {
                 ground(&self.heights),
                 body(),
                 wheel(),
-                single(9, block(Vec3::splat(CRATE))),
+                single(9, Mesh::cuboid(Vec3::splat(CRATE))),
             ],
             instances,
             ..SceneDesc::default()
@@ -404,6 +400,14 @@ impl Game {
         self.eye = Some(eye);
         (eye, facing((middle + heading * 2.0 - eye).normalize(), Vec3::Y))
     }
+}
+
+impl Play for Game {
+    const NAME: &'static str = "driving";
+
+    fn scene(&self) -> SceneDesc {
+        self.scene()
+    }
 
     fn play(&mut self, shown: &mut Shown, window: Option<&Window>, input: &Input, delta: f32) -> Result<()> {
         if input.pressed(Key::Weather) {
@@ -429,30 +433,9 @@ impl Game {
     }
 }
 
-impl Host for Game {
-    fn start(&mut self, window: &Window) -> Result<()> {
-        self.shown = Some(Shown::new(Some(window), "driving", &self.scene())?);
-        self.beat = Beat::start();
-        Ok(())
-    }
-
-    fn frame(&mut self, window: &Window, input: &Input) -> Result<Flow> {
-        let Some(mut shown) = self.shown.take() else {
-            return Ok(Flow::Exit);
-        };
-        let mut beat = self.beat;
-        let flow = beat.turn(&mut shown, window, |shown, delta| {
-            self.play(shown, Some(window), input, delta)
-        })?;
-        self.beat = beat;
-        self.shown = Some(shown);
-        Ok(flow)
-    }
-}
-
 fn drive_alone() -> Result<()> {
     let mut game = Game::new()?;
-    let mut shown = Shown::new(None, "driving", &game.scene())?;
+    let mut shown = game.open(None)?;
     let mut input = Input::default();
     let (mut angle, mut lost, mut flown) = (0.0f32, 0.0f32, 0);
     let frames = 2400;
@@ -490,10 +473,5 @@ fn main() -> Result<()> {
     if asked("--check") {
         return drive_alone();
     }
-    let config = WindowConfig {
-        title: "Thrust driving".into(),
-        width: 1600,
-        height: 900,
-    };
-    thrust_platform::run(config, &mut Game::new()?)
+    play_in_window(Game::new()?)
 }

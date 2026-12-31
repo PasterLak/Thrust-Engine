@@ -4,7 +4,7 @@ use std::f32::consts::TAU;
 use support::{Stage, Timing, changed, colored, difference, floor};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
-use thrust_render::{Instance, Lines, MeshId, Motion, SceneDesc, Visibility};
+use thrust_render::{Instance, Lines, MeshId, SceneDesc};
 
 const FRAMES: u32 = 200;
 const MANY: usize = 20_000;
@@ -13,12 +13,7 @@ const CYAN: [u8; 4] = [60, 220, 240, 255];
 const WHITE: [u8; 4] = [255; 4];
 
 fn ground() -> Instance {
-    Instance {
-        mesh: MeshId(0),
-        transform: Affine3A::IDENTITY,
-        visibility: Visibility::Solid,
-        motion: Motion::Still,
-    }
+    Instance::new(MeshId(0), Affine3A::IDENTITY)
 }
 
 fn shapes(lines: &mut Lines) {

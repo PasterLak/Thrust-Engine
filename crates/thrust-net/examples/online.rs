@@ -1,14 +1,12 @@
 #[path = "support/arena.rs"]
 mod arena;
-#[path = "support/counting.rs"]
-mod counting;
 
 use arena::{Arena, Pilot};
-use counting::allocations;
 use std::net::SocketAddr;
 use std::process::Command;
 use std::time::{Duration, Instant};
 use thrust_core::{Error, Result};
+use thrust_counting::allocations;
 use thrust_net::{Guest, GuestDesc, Host, HostDesc, Storm, UdpLink, Weather};
 
 const WALKERS: usize = 300;

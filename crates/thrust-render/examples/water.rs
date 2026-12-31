@@ -2,14 +2,14 @@
 mod shown;
 mod support;
 
-use shown::{Beat, Shown, asked, facing};
+use shown::{Play, Shown, asked, facing, play_in_window};
 use std::time::Instant;
-use support::{ball, block, colored, floor, place, single};
+use support::{ball, colored, floor, place, single};
 use thrust_asset::{Mesh, encode_normal};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_physics::{BodyDesc, RigidBodies, Shape, Skin, SkinDesc, WaterDesc};
-use thrust_platform::{Flow, Host, Input, Key, Window, WindowConfig};
+use thrust_platform::{Input, Key, Window};
 use thrust_render::{
     Environment, Instance, InstanceId, Material, MaterialFlags, MeshId, Motion, SceneDesc, SceneMesh,
     Visibility,
@@ -74,11 +74,11 @@ fn scene() -> SceneDesc {
             ..single(0, sheet())
         },
         single(2, toy.clone()),
-        single(3, block(Vec3::splat(TOY))),
+        single(3, Mesh::cuboid(Vec3::splat(TOY))),
         single(4, toy),
         floor(5, 30.0),
-        single(6, block(vec3(0.75, TABLE * 0.5, 0.5))),
-        single(7, block(vec3(0.05, 0.12, 0.05))),
+        single(6, Mesh::cuboid(vec3(0.75, TABLE * 0.5, 0.5))),
+        single(7, Mesh::cuboid(vec3(0.05, 0.12, 0.05))),
     ];
     let mut instances: Vec<Instance> = (0..TOYS)
         .map(|toy| still(MeshId(1 + toy), Vec3::ZERO, Visibility::Solid, Motion::Guided))
@@ -99,7 +99,7 @@ fn scene() -> SceneDesc {
             Visibility::Shadowless,
             Motion::Still,
         ));
-        meshes.push(single(1, block(wall.half)));
+        meshes.push(single(1, Mesh::cuboid(wall.half)));
     }
     let clear = |color, ior| Material {
         ior,
@@ -127,14 +127,12 @@ fn scene() -> SceneDesc {
 }
 
 struct Game {
-    shown: Option<Shown>,
     bodies: RigidBodies,
     water: usize,
     skin: Skin,
     open: bool,
     afloat: bool,
     view: [f32; 2],
-    beat: Beat,
     spent: [f64; 3],
 }
 
@@ -191,16 +189,22 @@ impl Game {
             quads: QUADS,
         });
         Ok(Self {
-            shown: None,
             bodies,
             water,
             skin: skin.ok_or_else(missing)?,
             open: true,
             afloat: false,
             view: [0.35, -0.24],
-            beat: Beat::start(),
             spent: [0.0; 3],
         })
+    }
+}
+
+impl Play for Game {
+    const NAME: &'static str = "water";
+
+    fn scene(&self) -> SceneDesc {
+        scene()
     }
 
     fn play(&mut self, shown: &mut Shown, window: Option<&Window>, input: &Input, delta: f32) -> Result<()> {
@@ -260,30 +264,9 @@ impl Game {
     }
 }
 
-impl Host for Game {
-    fn start(&mut self, window: &Window) -> Result<()> {
-        self.shown = Some(Shown::new(Some(window), "water", &scene())?);
-        self.beat = Beat::start();
-        Ok(())
-    }
-
-    fn frame(&mut self, window: &Window, input: &Input) -> Result<Flow> {
-        let Some(mut shown) = self.shown.take() else {
-            return Ok(Flow::Exit);
-        };
-        let mut beat = self.beat;
-        let flow = beat.turn(&mut shown, window, |shown, delta| {
-            self.play(shown, Some(window), input, delta)
-        })?;
-        self.beat = beat;
-        self.shown = Some(shown);
-        Ok(flow)
-    }
-}
-
 fn check() -> Result<()> {
     let mut game = Game::new()?;
-    let mut shown = Shown::new(None, "water", &scene())?;
+    let mut shown = game.open(None)?;
     let mut input = Input::default();
     let frames = 960;
     for frame in 0..frames {
@@ -308,10 +291,5 @@ fn main() -> Result<()> {
     if asked("--check") {
         return check();
     }
-    let config = WindowConfig {
-        title: "Thrust water".into(),
-        width: 1600,
-        height: 900,
-    };
-    thrust_platform::run(config, &mut Game::new()?)
+    play_in_window(Game::new()?)
 }

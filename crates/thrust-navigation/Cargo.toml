@@ -9,5 +9,8 @@ publish.workspace = true
 thrust-core.workspace = true
 thrust-spatial = { path = "../thrust-spatial" }
 
+[dev-dependencies]
+thrust-counting = { workspace = true }
+
 [lints]
 workspace = true

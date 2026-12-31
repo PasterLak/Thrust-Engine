@@ -35,17 +35,8 @@ impl Mask {
         }
     }
 
-    pub fn inverted(mut self) -> Self {
-        self.shares.iter_mut().for_each(|share| *share = 1.0 - *share);
-        self
-    }
-
     pub fn shares(&self) -> &[f32] {
         &self.shares
-    }
-
-    pub fn shares_mut(&mut self) -> &mut [f32] {
-        &mut self.shares
     }
 }
 

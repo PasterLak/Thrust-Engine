@@ -174,13 +174,6 @@ impl<H: TileHost> Tiles<H> {
         })
     }
 
-    pub fn shown_mut(&mut self) -> impl Iterator<Item = (TileSpot, &mut H::Kept)> {
-        self.nodes.iter_mut().filter_map(|(spot, state)| match state {
-            State::Ready { kept, shown: true } => Some((*spot, kept)),
-            _ => None,
-        })
-    }
-
     pub fn is_settled(&self) -> bool {
         let shown = |spot| matches!(self.nodes.get(spot), Some(State::Ready { shown: true, .. }));
         self.planned.is_some() && self.wanted.iter().all(shown)

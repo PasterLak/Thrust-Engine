@@ -26,10 +26,7 @@ fn station() -> SceneDesc {
         [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
         [0.0, 1.0, 0.0],
     );
-    let single = |material, mesh| SceneMesh {
-        parts: vec![(material, mesh)],
-        flexible: false,
-    };
+    let single = |material, mesh| SceneMesh::new(material, mesh);
     let plain = |color, roughness| Material {
         color,
         roughness,

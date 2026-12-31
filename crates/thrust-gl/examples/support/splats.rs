@@ -1,11 +1,11 @@
 use super::scene::{ball, block, placed};
 use super::{SIZE, Stage, Timing, asked, difference, number};
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 use thrust_asset::{Mesh, Splat, Splats, save_png};
 use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
+use thrust_counting::allocations;
 use thrust_raster::{Backend, Material, MaterialId, Motion, SceneDesc, SceneMesh, SplatPlace};
 
 const SETTLE: Duration = Duration::from_millis(150);
@@ -13,10 +13,7 @@ const SETTLE: Duration = Duration::from_millis(150);
 fn scene() -> SceneDesc {
     let mut ground = Mesh::default();
     block(&mut ground, vec3(-30.0, -1.0, -30.0), vec3(30.0, 0.0, 30.0), 1.0);
-    let single = |material, mesh| SceneMesh {
-        parts: vec![(material, mesh)],
-        flexible: false,
-    };
+    let single = |material, mesh| SceneMesh::new(material, mesh);
     let color = |color| Material {
         color,
         ..Material::default()
@@ -86,7 +83,7 @@ fn wall(z: f32, color: [f32; 3]) -> impl Iterator<Item = Splat> {
     })
 }
 
-fn check<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Result<()> {
+fn check<B: Backend>(stage: &mut Stage<B>) -> Result<()> {
     let bare = settled(stage, "bare")?;
     let walls = wall(0.0, [1.0, 0.0, 0.0]).chain(wall(0.4, [0.0, 0.2, 1.0]));
     let walls = stage.renderer.add_splats(&Splats::collect(walls, "walls")?)?;
@@ -128,7 +125,7 @@ fn check<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Result<
     let mut before = 0;
     for frame in 0..240 {
         if frame == 40 {
-            before = allocations.load(Ordering::Relaxed);
+            before = allocations();
         }
         let turned = SplatPlace {
             transform: Affine3A::from_rotation_translation(
@@ -140,7 +137,7 @@ fn check<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Result<
         stage.renderer.place_splats(cloud, Some(turned))?;
         stage.draw(None)?;
     }
-    let made = allocations.load(Ordering::Relaxed) - before;
+    let made = allocations() - before;
     println!("heap allocations in 200 frames: {made}");
     if made > 0 {
         return Err(Error::new("splats.memory", "frames allocate"));
@@ -203,7 +200,7 @@ pub fn picture<B: Backend>(stage: &mut Stage<B>, suffix: &str) -> Result<Vec<u8>
     Ok(pixels)
 }
 
-pub fn run<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Result<()> {
+pub fn run<B: Backend>(stage: &mut Stage<B>) -> Result<()> {
     println!("{}", stage.renderer.device_name()?);
     stand(stage)?;
     let path: String = number("--file", String::new());
@@ -218,7 +215,7 @@ pub fn run<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Resul
     if asked("--measure") {
         measure(stage)?;
     } else {
-        check(stage, allocations)?;
+        check(stage)?;
     }
     stage.finish()
 }

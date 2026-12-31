@@ -225,10 +225,7 @@ fn tuft(random: &mut Random) -> SceneMesh {
             (lean + Vec3::Y * 0.4).normalize().to_array(),
         );
     }
-    SceneMesh {
-        parts: vec![(MaterialId(6), blades)],
-        flexible: false,
-    }
+    SceneMesh::new(MaterialId(6), blades)
 }
 
 fn flat(material: usize, [low, high]: [[f32; 2]; 2], height: f32, uvs: [[f32; 2]; 4]) -> SceneMesh {
@@ -243,10 +240,7 @@ fn flat(material: usize, [low, high]: [[f32; 2]; 2], height: f32, uvs: [[f32; 2]
         uvs,
         [0.0, 1.0, 0.0],
     );
-    SceneMesh {
-        parts: vec![(MaterialId(material), mesh)],
-        flexible: false,
-    }
+    SceneMesh::new(MaterialId(material), mesh)
 }
 
 fn materials() -> Vec<Material> {
@@ -335,10 +329,7 @@ pub fn village(grass: usize, trees: usize) -> SceneDesc {
             [[60.0, 0.0], [60.0, 0.0], [0.05, 0.0], [0.05, 0.0]],
         ),
         flat(8, [[-400.0, SHORE], [400.0, SHORE + 4.0]], -0.45, [[0.0; 2]; 4]),
-        SceneMesh {
-            parts: vec![(MaterialId(9), ball(24))],
-            flexible: false,
-        },
+        SceneMesh::new(MaterialId(9), ball(24)),
         SceneMesh {
             parts: vec![(MaterialId(4), post), (MaterialId(10), head)],
             flexible: false,

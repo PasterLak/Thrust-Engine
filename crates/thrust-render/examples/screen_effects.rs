@@ -1,6 +1,7 @@
 mod support;
 
-use support::{Stage, Timing, ball, block, colored, difference, floor, place, single};
+use support::{Stage, Timing, ball, colored, difference, floor, place, single};
+use thrust_asset::Mesh;
 use thrust_core::math::{Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_render::{EffectStage, SceneDesc, ScreenEffect};
@@ -43,7 +44,7 @@ fn scene() -> SceneDesc {
         [0.1, 0.35, 0.7],
         [0.8, 0.6, 0.15],
     ];
-    let shapes = [ball(48, 0.0), block(vec3(0.8, 1.3, 0.8)), ball(48, 5.0)];
+    let shapes = [ball(48, 0.0), Mesh::cuboid(vec3(0.8, 1.3, 0.8)), ball(48, 5.0)];
     let mut meshes = vec![floor(0, 60.0)];
     let mut instances = vec![place(0, Vec3::ZERO)];
     for (index, mesh) in shapes.into_iter().enumerate() {

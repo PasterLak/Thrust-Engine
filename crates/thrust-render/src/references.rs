@@ -44,7 +44,7 @@ mod tests {
     use super::*;
     use thrust_asset::Mesh;
     use thrust_core::math::{Affine3A, Vec3};
-    use thrust_scene::{Instance, Material, Motion, SceneMesh, Visibility};
+    use thrust_scene::{Instance, Material, SceneMesh};
 
     fn scene() -> SceneDesc {
         let part = Mesh {
@@ -53,16 +53,8 @@ mod tests {
         };
         SceneDesc {
             materials: vec![Material::default()],
-            meshes: vec![SceneMesh {
-                parts: vec![(MaterialId(0), part)],
-                flexible: false,
-            }],
-            instances: vec![Instance {
-                mesh: MeshId(0),
-                transform: Affine3A::IDENTITY,
-                visibility: Visibility::Solid,
-                motion: Motion::Still,
-            }],
+            meshes: vec![SceneMesh::new(MaterialId(0), part)],
+            instances: vec![Instance::new(MeshId(0), Affine3A::IDENTITY)],
             ..SceneDesc::default()
         }
     }

@@ -224,6 +224,15 @@ pub struct SceneMesh {
     pub flexible: bool,
 }
 
+impl SceneMesh {
+    pub fn new(material: MaterialId, mesh: Mesh) -> Self {
+        Self {
+            parts: vec![(material, mesh)],
+            flexible: false,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Motion {
     Still,
@@ -354,6 +363,17 @@ pub struct Instance {
     pub transform: Affine3A,
     pub visibility: Visibility,
     pub motion: Motion,
+}
+
+impl Instance {
+    pub fn new(mesh: MeshId, transform: Affine3A) -> Self {
+        Self {
+            mesh,
+            transform,
+            visibility: Visibility::Solid,
+            motion: Motion::Still,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]

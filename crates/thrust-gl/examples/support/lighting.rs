@@ -1,9 +1,9 @@
 use super::scene::{ball, block, placed};
 use super::{SIZE, Stage, Timing, asked, difference};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use thrust_asset::{Backdrop, Mesh, save_png};
 use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Result};
+use thrust_counting::allocations;
 use thrust_raster::{
     Backend, Effects, Environment, InstanceId, Material, MaterialFlags, MaterialId, Motion, Quality,
     SceneDesc, SceneHost, SceneMesh,
@@ -72,10 +72,7 @@ fn scene(skin: bool) -> SceneDesc {
             1.0,
         );
     }
-    let single = |material, mesh| SceneMesh {
-        parts: vec![(material, mesh)],
-        flexible: false,
-    };
+    let single = |material, mesh| SceneMesh::new(material, mesh);
     let still = |mesh, place, size| placed(mesh, place, 0.0, size, Motion::Still);
     SceneDesc {
         materials: materials(skin),
@@ -209,7 +206,7 @@ pub fn pictures<B: Backend>(stage: &mut Stage<B>, suffix: &str) -> Result<Vec<Ve
     Ok(output)
 }
 
-pub fn run<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Result<()> {
+pub fn run<B: Backend>(stage: &mut Stage<B>) -> Result<()> {
     println!("{}", stage.renderer.device_name()?);
     stand(stage);
     stage.load(&scene(false))?;
@@ -268,11 +265,11 @@ pub fn run<B: Backend>(stage: &mut Stage<B>, allocations: &AtomicUsize) -> Resul
     let mut count = 0;
     for frame in 0..240 {
         if frame == 40 {
-            count = allocations.load(Ordering::Relaxed);
+            count = allocations();
         }
         walk(stage, 0.02, None)?;
     }
-    let count = allocations.load(Ordering::Relaxed) - count;
+    let count = allocations() - count;
     println!("heap allocations in 200 frames: {count}");
     if count > 0 {
         return Err(Error::new("lighting.memory", "frames allocate"));

@@ -5,7 +5,7 @@ use thrust_asset::{AssetStore, save_png};
 use thrust_core::math::{Quat, Vec3};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind, Gpu, GpuConfig};
-use thrust_platform::{Flow, Window};
+use thrust_platform::{Flow, Host, Input, Window, WindowConfig};
 use thrust_render::{Environment, Renderer, RendererConfig, SceneDesc, Style, View};
 
 pub const FIELD: f32 = 1.05;
@@ -27,39 +27,67 @@ pub struct Shown {
     pub field: f32,
 }
 
-#[derive(Clone, Copy)]
-pub struct Beat {
+#[allow(dead_code)]
+pub trait Play {
+    const NAME: &'static str;
+
+    fn scene(&self) -> SceneDesc;
+    fn play(&mut self, shown: &mut Shown, window: Option<&Window>, input: &Input, delta: f32) -> Result<()>;
+
+    fn open(&mut self, window: Option<&Window>) -> Result<Shown> {
+        Shown::new(window, Self::NAME, &self.scene())
+    }
+
+    fn close(&mut self) {}
+}
+
+struct Playing<P> {
+    game: P,
+    shown: Option<Shown>,
     last: Instant,
     drawn: u32,
 }
 
-#[allow(dead_code)]
-impl Beat {
-    pub fn start() -> Self {
-        Self {
-            last: Instant::now(),
-            drawn: 0,
-        }
+impl<P: Play> Host for Playing<P> {
+    fn start(&mut self, window: &Window) -> Result<()> {
+        self.shown = Some(self.game.open(Some(window))?);
+        self.last = Instant::now();
+        Ok(())
     }
 
-    pub fn turn(
-        &mut self,
-        shown: &mut Shown,
-        window: &Window,
-        play: impl FnOnce(&mut Shown, f32) -> Result<()>,
-    ) -> Result<Flow> {
+    fn frame(&mut self, window: &Window, input: &Input) -> Result<Flow> {
+        let Some(shown) = &mut self.shown else {
+            return Ok(Flow::Exit);
+        };
         let delta = self.last.elapsed().as_secs_f32().min(0.05);
         self.last = Instant::now();
         if shown.follow(window)? {
-            play(shown, delta)?;
+            self.game.play(shown, Some(window), input, delta)?;
             self.drawn += 1;
         }
         if number("--frames=") != Some(self.drawn) {
             return Ok(Flow::Continue);
         }
         shown.finish()?;
+        self.game.close();
         Ok(Flow::Exit)
     }
+}
+
+#[allow(dead_code)]
+pub fn play_in_window<P: Play>(game: P) -> Result<()> {
+    let config = WindowConfig {
+        title: format!("Thrust {}", P::NAME),
+        width: 1600,
+        height: 900,
+    };
+    let mut playing = Playing {
+        game,
+        shown: None,
+        last: Instant::now(),
+        drawn: 0,
+    };
+    thrust_platform::run(config, &mut playing)
 }
 
 pub fn asked(name: &str) -> bool {

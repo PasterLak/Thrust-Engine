@@ -374,10 +374,7 @@ fn scene() -> SceneDesc {
     mesh.quad(corners, [[0.0; 2]; 4], [0.0, 0.0, 1.0]);
     SceneDesc {
         materials: vec![Material::default()],
-        meshes: vec![SceneMesh {
-            parts: vec![(MaterialId(0), mesh)],
-            flexible: false,
-        }],
+        meshes: vec![SceneMesh::new(MaterialId(0), mesh)],
         instances: vec![Instance {
             mesh: MeshId(0),
             transform: thrust_core::math::Affine3A::IDENTITY,

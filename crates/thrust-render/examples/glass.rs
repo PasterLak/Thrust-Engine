@@ -34,10 +34,7 @@ fn sphere(material: usize) -> SceneMesh {
             mesh.indices.extend([a, a + 1, b, b, a + 1, b + 1]);
         }
     }
-    SceneMesh {
-        parts: vec![(MaterialId(material), mesh)],
-        flexible: false,
-    }
+    SceneMesh::new(MaterialId(material), mesh)
 }
 
 fn block(material: usize) -> SceneMesh {
@@ -60,10 +57,7 @@ fn block(material: usize) -> SceneMesh {
             );
         }
     }
-    SceneMesh {
-        parts: vec![(MaterialId(material), mesh)],
-        flexible: false,
-    }
+    SceneMesh::new(MaterialId(material), mesh)
 }
 
 fn clear(color: [f32; 3], roughness: f32, ior: f32) -> Material {

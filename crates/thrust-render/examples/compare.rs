@@ -9,8 +9,8 @@ use thrust_core::math::{Affine3A, Quat, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferKind, Gpu, GpuConfig};
 use thrust_render::{
-    Environment, Instance, Lighting, Material, MaterialFlags, MaterialId, MeshId, Motion, NEUTRAL_TINT,
-    Renderer, RendererConfig, SceneDesc, SceneMesh, Settings, Shadows, View, Visibility,
+    Environment, Instance, Lighting, Material, MaterialFlags, MaterialId, MeshId, NEUTRAL_TINT, Renderer,
+    RendererConfig, SceneDesc, SceneMesh, Settings, Shadows, View,
 };
 
 const SPACING: f32 = 4.0;
@@ -65,20 +65,12 @@ fn scene(count: usize, moving: bool) -> SceneDesc {
             ..Material::default()
         })
         .collect();
-    let mesh = |material, shape| SceneMesh {
-        parts: vec![(material, shape)],
-        flexible: false,
-    };
+    let mesh = |material, shape| SceneMesh::new(material, shape);
     let mut meshes: Vec<_> = (0..4)
         .map(|kind| mesh(MaterialId(kind), bumpy(10, 2.0 + kind as f32, 0.1)))
         .collect();
     meshes.push(mesh(MaterialId(4), ground()));
-    let instance = |mesh, transform| Instance {
-        mesh,
-        transform,
-        visibility: Visibility::Solid,
-        motion: Motion::Still,
-    };
+    let instance = |mesh, transform| Instance::new(mesh, transform);
     let still = if moving { 0 } else { count };
     let mut instances = vec![instance(MeshId(4), Affine3A::IDENTITY)];
     instances.extend((0..still).map(|index| instance(MeshId(index * 7 % 4), place(index, count, 0.0))));

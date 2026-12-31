@@ -38,10 +38,7 @@ pub fn scene() -> SceneDesc {
         roughness,
         ..Material::default()
     };
-    let mesh = |material, size| SceneMesh {
-        parts: vec![(material, block(size))],
-        flexible: false,
-    };
+    let mesh = |material, size| SceneMesh::new(material, block(size));
     let place = |mesh, position, motion| Instance {
         mesh,
         transform: Affine3A::from_translation(position),

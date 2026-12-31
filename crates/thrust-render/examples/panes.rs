@@ -1,18 +1,15 @@
-#![allow(unsafe_code)]
-
 mod support;
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Instant;
 use support::{FIELD, SIZE, Stage, Timing, colored, difference, floor};
 use thrust_asset::{Mesh, save_png};
 use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Result};
+use thrust_counting::allocations;
 use thrust_gpu::{BufferId, BufferKind};
 use thrust_render::{
-    Canvas, EffectStage, Instance, Lens, Material, MaterialId, MeshId, Motion, Pane, Panes, SceneDesc,
-    SceneMesh, ScreenEffect, Visibility,
+    Canvas, EffectStage, Instance, Lens, Material, MaterialId, MeshId, Pane, Panes, SceneDesc, SceneMesh,
+    ScreenEffect,
 };
 
 const HALF: [u32; 2] = [SIZE[0] / 2, SIZE[1]];
@@ -22,24 +19,6 @@ const SCREEN_MATERIAL: usize = 1;
 const TURNED: &str = "vec3 paint(Pixel pixel) {\n    return 1.0 - picture(pixel.uv);\n}";
 const HEIGHT: f32 = 24.0;
 const RED: Vec3 = vec3(4.0, 0.5, 3.0);
-
-static ALLOCATIONS: AtomicU32 = AtomicU32::new(0);
-
-struct Counting;
-
-unsafe impl GlobalAlloc for Counting {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        unsafe { System.dealloc(pointer, layout) }
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: Counting = Counting;
 
 struct Show {
     stage: Stage,
@@ -88,10 +67,7 @@ fn scene() -> SceneDesc {
         (4, vec3(1.0, 0.8, 0.5)),
     ];
     let mut meshes = vec![floor(0, 60.0)];
-    meshes.extend(shapes.map(|(material, half)| SceneMesh {
-        parts: vec![(MaterialId(material), cuboid(half))],
-        flexible: false,
-    }));
+    meshes.extend(shapes.map(|(material, half)| SceneMesh::new(MaterialId(material), cuboid(half))));
     let mut places = vec![(0, Vec3::ZERO), (1, vec3(0.0, 2.2, -6.0)), (2, RED)];
     for index in 0..24 {
         let angle = index as f32 / 24.0 * std::f32::consts::TAU;
@@ -99,12 +75,9 @@ fn scene() -> SceneDesc {
         let height = [1.4, 0.8][index % 2];
         places.push((mesh, vec3(angle.cos() * 9.0, height, angle.sin() * 9.0)));
     }
-    let instances = places.into_iter().map(|(mesh, position)| Instance {
-        mesh: MeshId(mesh),
-        transform: Affine3A::from_translation(position),
-        visibility: Visibility::Solid,
-        motion: Motion::Still,
-    });
+    let instances = places
+        .into_iter()
+        .map(|(mesh, position)| Instance::new(MeshId(mesh), Affine3A::from_translation(position)));
     SceneDesc {
         instances: instances.collect(),
         materials,
@@ -274,11 +247,11 @@ fn shared_window(show: &mut Show) -> Result<()> {
         .show_pane(&mut stage.gpu, MaterialId(SCREEN_MATERIAL), Some(3))?;
     (0..90).try_for_each(|_| show.draw(&all, None, None))?;
     let mut timing = Timing::default();
-    let before = ALLOCATIONS.load(Ordering::Relaxed);
+    let before = allocations();
     for _ in 0..8 {
         show.draw(&all, None, None)?;
     }
-    let made = ALLOCATIONS.load(Ordering::Relaxed) - before;
+    let made = allocations() - before;
     for _ in 0..60 {
         show.draw(&all, None, Some(&mut timing))?;
     }

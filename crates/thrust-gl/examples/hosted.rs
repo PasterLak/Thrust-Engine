@@ -7,8 +7,8 @@ use thrust_asset::{AssetStore, Mesh, save_png};
 use thrust_core::math::{Affine3A, Vec3, vec3};
 use thrust_core::{Error, Result};
 use thrust_gl::{
-    Environment, Instance, InstanceId, Material, MaterialFlags, MaterialId, MeshId, Motion, OpenGl, Quality,
-    SceneDesc, SceneHost, SceneMesh, SceneRoom, View, Visibility,
+    Environment, Instance, InstanceId, Material, MaterialFlags, MaterialId, MeshId, OpenGl, Quality,
+    SceneDesc, SceneHost, SceneMesh, SceneRoom, View,
 };
 use thrust_gpu::{BufferKind, Gpu, GpuConfig};
 use thrust_platform::{GlConfig, GlContext, GlFlavor};
@@ -33,19 +33,11 @@ fn colored(color: [f32; 3]) -> Material {
 fn solid(low: Vec3, high: Vec3, material: usize) -> SceneMesh {
     let mut mesh = Mesh::default();
     block(&mut mesh, low, high, 1.0);
-    SceneMesh {
-        parts: vec![(MaterialId(material), mesh)],
-        flexible: false,
-    }
+    SceneMesh::new(MaterialId(material), mesh)
 }
 
 fn standing(mesh: usize) -> Instance {
-    Instance {
-        mesh: MeshId(mesh),
-        transform: Affine3A::IDENTITY,
-        visibility: Visibility::Solid,
-        motion: Motion::Still,
-    }
+    Instance::new(MeshId(mesh), Affine3A::IDENTITY)
 }
 
 fn furnish(host: &mut dyn SceneHost, store: &Arc<AssetStore>) -> Result<()> {

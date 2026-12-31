@@ -109,30 +109,7 @@ impl Game for Tumble {
 }
 
 fn cuboid(half: Vec3, material: usize) -> SceneMesh {
-    let mut mesh = Mesh::default();
-    for axis in 0..3 {
-        for sign in [-1.0, 1.0] {
-            let mut normal = Vec3::ZERO;
-            normal[axis] = sign;
-            let right = if axis == 1 { Vec3::X } else { Vec3::Y.cross(normal) };
-            let up = normal.cross(right);
-            let corner = |x: f32, y: f32| ((normal + right * x + up * y) * half).to_array();
-            mesh.quad(
-                [
-                    corner(-1.0, -1.0),
-                    corner(1.0, -1.0),
-                    corner(1.0, 1.0),
-                    corner(-1.0, 1.0),
-                ],
-                [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
-                normal.to_array(),
-            );
-        }
-    }
-    SceneMesh {
-        parts: vec![(MaterialId(material), mesh)],
-        flexible: false,
-    }
+    SceneMesh::new(MaterialId(material), Mesh::cuboid(half))
 }
 
 fn furnish(host: &mut dyn SceneHost, store: &Arc<AssetStore>) -> Result<()> {

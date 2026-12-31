@@ -1,31 +1,11 @@
-#![allow(unsafe_code, clippy::unwrap_used)]
+#![allow(clippy::unwrap_used)]
 
 mod support;
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use support::{FRAME, RATE, SECONDS, at, clip, hall, tone};
 use thrust_audio::{Limits, Material, Opening, Source, Space};
 use thrust_core::math::{Quat, Vec3};
-
-struct Counting;
-
-static CALLS: AtomicUsize = AtomicUsize::new(0);
-
-unsafe impl GlobalAlloc for Counting {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        CALLS.fetch_add(1, Ordering::Relaxed);
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        CALLS.fetch_add(1, Ordering::Relaxed);
-        unsafe { System.dealloc(pointer, layout) };
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: Counting = Counting;
+use thrust_counting::allocations_and_frees;
 
 #[test]
 fn neither_side_allocates_or_frees_while_playing() {
@@ -46,7 +26,7 @@ fn neither_side_allocates_or_frees_while_playing() {
     let mut counted = 0;
     for index in 0..300 {
         if index == 10 {
-            counted = CALLS.load(Ordering::Relaxed);
+            counted = allocations_and_frees();
         }
         let time = index as f32 * SECONDS;
         space.listener.turn = Quat::from_rotation_y(time * 3.0);
@@ -59,6 +39,6 @@ fn neither_side_allocates_or_frees_while_playing() {
         space.update(SECONDS, &walls);
         mixer.fill(&mut part, RATE);
     }
-    assert_eq!(CALLS.load(Ordering::Relaxed), counted);
+    assert_eq!(allocations_and_frees(), counted);
     assert!(started > 100, "{started}");
 }

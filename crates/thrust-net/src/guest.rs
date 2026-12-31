@@ -166,10 +166,6 @@ impl<L: Link> Guest<L> {
         self.link.send(self.host, &self.packet)
     }
 
-    pub fn newest_shot(&self) -> Option<&Shot> {
-        self.shot(self.newest)
-    }
-
     fn shot(&self, tick: u32) -> Option<&Shot> {
         self.shots.iter().find(|shot| shot.tick == tick && tick != 0)
     }
