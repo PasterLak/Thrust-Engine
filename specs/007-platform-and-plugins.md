@@ -55,6 +55,13 @@ On Windows a window is black from the moment it appears until the first frame, a
 ## Touch
 `Input::touches` lists up to ten fingers with place, start and movement since the last frame, as parts of the window like `Input::cursor`. A finger stays in the list for the frame in which it is lifted, so a short tap is never missed. The first finger also moves the cursor and holds `Key::Click`, so menus made for a mouse work. Nothing in it is special to iOS or Android.
 
+`Gestures` reads the same fingers once a frame: `update(touches, size, delta)`, with the size of the window in points, so a gesture is as long on every screen. A game passes only the fingers that are not on its stick or buttons. `found` lists what happened in this frame, places are parts of the window:
+- `Tap` with a `count`. The first of two taps is told at once, not after a wait, and the second has the count 2. It has to follow within 0.3 s and 40 points.
+- `Hold` once after 0.45 s without a move, while the finger is still down.
+- `Swipe` with a `Side` and a speed in points a second, when a finger leaves at 300 or faster. A held finger does not swipe.
+
+`drag` is one finger that went more than 10 points. `pair` is two fingers: the middle, its move, `zoom` as a factor and `turn` in radians, clockwise on the screen, all since the last frame. When one of two fingers leaves, the other goes on as a drag that never swipes. A third finger is ignored. Nothing is allocated.
+
 ## Typing
 `Input::typed` lists what was typed since the last frame, in order and with key repeat, at most 64 strokes. Text follows the keyboard layout. With Control or Alt a letter arrives as `Shortcut` and is named by its place on a US keyboard, so shortcuts work in every layout. Control and Alt together are AltGr and give text. On a Mac Command counts as Control, and Option gives text. There is no input method for scripts that need one. `Input::modifiers` holds the keys held now, for clicks. Programs that need the plain key use `presses`: every key press of the frame in order, with repeats and `held_modifiers`, at most 32. `text` joins what was typed, at most 256 bytes.
 

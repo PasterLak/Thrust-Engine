@@ -16,6 +16,7 @@ mod entry;
 mod entry_name;
 mod font;
 mod gamepad;
+mod gestures;
 #[cfg(all(feature = "gl", not(target_family = "wasm")))]
 mod gl;
 #[cfg(all(feature = "gl", target_family = "wasm"))]
@@ -62,6 +63,7 @@ pub use download::Download;
 pub use entry::Play;
 pub use font::system_font;
 pub use gamepad::{Button, GAMEPADS, Gamepad, GamepadState, Rumble};
+pub use gestures::{Drag, Gesture, Gestures, Pair, Side};
 #[cfg(feature = "gl")]
 pub use gl::{GlConfig, GlContext, GlFlavor, GlHelper};
 pub use headset::headset_runtime;
