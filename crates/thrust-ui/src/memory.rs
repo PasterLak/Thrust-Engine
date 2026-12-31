@@ -5,8 +5,8 @@ use crate::sheets::Sheets;
 use crate::sideways::Slip;
 use crate::table::Table;
 use crate::texts::Texts;
-use crate::ui::{Seen, Ui, holds};
-use crate::{Look, Pen, PictureId, Rect, UiInput};
+use crate::ui::{Seen, Touch, Ui, holds};
+use crate::{Cursor, Look, Pen, PictureId, Rect, UiInput};
 use std::fmt::Write;
 use std::hash::{Hash, Hasher};
 use thrust_core::{QuickHasher, QuickMap};
@@ -103,6 +103,7 @@ pub struct Memory {
     pub(crate) wanted: Option<u64>,
     rested: Vec<Option<u64>>,
     pub(crate) by_keys: bool,
+    pub(crate) cursor: Cursor,
     pub(crate) accepts: bool,
     pub(crate) backed: bool,
     pub(crate) grabbed: Option<u64>,
@@ -119,6 +120,7 @@ pub struct Memory {
     pub(crate) heights: Table<f32>,
     pub(crate) scrolls: Table<[f32; 2]>,
     pub(crate) moved: Table<[f32; 2]>,
+    pub(crate) sized: Table<[f32; 2]>,
     pub(crate) opened: Table<bool>,
     pub(crate) eased: Table<Option<f32>>,
     pub(crate) notices: Notices,
@@ -153,15 +155,76 @@ impl Memory {
         size: [f32; 2],
         fill: impl FnOnce(&mut Ui<'_>),
     ) {
+        self.open(look, input);
+        fill(&mut self.part(pen, look, input, size));
+        self.close(pen, look, input, size);
+    }
+
+    pub fn open(&mut self, look: &Look, input: &UiInput) {
         self.begin(input, look);
-        let mut ui = Ui::new(self, pen, look, input, size);
-        fill(&mut ui);
+    }
+
+    pub fn part<'a>(
+        &'a mut self,
+        pen: &'a mut dyn Pen,
+        look: &Look,
+        input: &'a UiInput,
+        size: [f32; 2],
+    ) -> Ui<'a> {
+        Ui::new(self, pen, look, input, size)
+    }
+
+    pub fn close(&mut self, pen: &mut dyn Pen, look: &Look, input: &UiInput, size: [f32; 2]) {
+        let mut ui = self.part(pen, look, input, size);
         ui.flush();
         ui.show_list();
         ui.show_notices();
         ui.show_carried();
         ui.show_tip();
         self.end(input);
+    }
+
+    pub fn is_held(&self) -> bool {
+        self.grabbed.is_some()
+    }
+
+    pub fn pressed_twice(&self) -> bool {
+        self.twice
+    }
+
+    pub fn is_covered(&self) -> bool {
+        self.top_level > 0
+    }
+
+    pub fn cursor(&self) -> Cursor {
+        self.cursor
+    }
+
+    pub fn feel(&mut self, id: u64, over: bool, input: &UiInput) -> Touch {
+        let grabbed = self.grabbed == Some(id);
+        let free = self.grabbed.is_none()
+            && (!input.down || self.fresh)
+            && self.swipe.is_none_or(|swipe| !swipe.active);
+        let hovered = over && (grabbed || free);
+        let pressed = hovered && self.fresh;
+        if pressed {
+            (self.grabbed, self.focus) = (Some(id), Some(id));
+            self.grabbed_at = input.pointer.unwrap_or_default();
+        }
+        let second = over && self.second;
+        if second {
+            self.grabbed = None;
+        }
+        let held = self.grabbed == Some(id) && !second;
+        Touch {
+            hovered,
+            focused: false,
+            pressed,
+            held: held && input.down,
+            clicked: hovered && grabbed && held && !input.down && self.carried.is_none(),
+            twice: pressed && self.twice,
+            second,
+        }
     }
 
     pub fn focus(&mut self, panel: &str, name: &str) {
@@ -175,6 +238,10 @@ impl Memory {
 
     pub fn takes_text(&self) -> bool {
         self.writing.id.is_some()
+    }
+
+    pub fn stop_writing(&mut self) {
+        self.writing.left = self.writing.id.take().or(self.writing.left);
     }
 
     pub fn copied(&mut self) -> Option<String> {
@@ -273,6 +340,7 @@ impl Memory {
         }
         (self.before, self.hovered) = (self.hovered, None);
         (self.settled, self.backed) = (true, false);
+        self.cursor = Cursor::Arrow;
         self.list.alive = false;
         self.tip_near = None;
     }
@@ -297,6 +365,7 @@ impl Memory {
             self.heights.sweep(self.frame);
             self.scrolls.sweep(self.frame);
             self.moved.trim(MOST_KEPT, self.frame);
+            self.sized.trim(MOST_KEPT, self.frame);
             self.opened.trim(MOST_KEPT, self.frame);
             self.eased.sweep(self.frame);
             self.cells.sweep(self.frame);
@@ -359,6 +428,9 @@ impl Memory {
         for (id, [x, y]) in self.moved.each().filter(|(_, moved)| **moved != [0.0; 2]) {
             let _ = writeln!(text, "moved {id} {x} {y}");
         }
+        for (id, [x, y]) in self.sized.each().filter(|(_, sized)| **sized != [0.0; 2]) {
+            let _ = writeln!(text, "sized {id} {x} {y}");
+        }
         for (id, _) in self.opened.each().filter(|(_, open)| **open) {
             let _ = writeln!(text, "open {id}");
         }
@@ -366,14 +438,16 @@ impl Memory {
     }
 
     pub fn load(&mut self, text: &str) {
-        for line in text.lines().take(MOST_KEPT * 2) {
+        for line in text.lines().take(MOST_KEPT * 3) {
             let mut words = line.split(' ');
             let (kind, id) = (words.next(), words.next().and_then(|id| id.parse().ok()));
             let mut number = || words.next()?.parse().ok().filter(|value: &f32| value.is_finite());
             match (kind, id) {
-                (Some("moved"), Some(id)) => {
+                (Some(kind @ ("moved" | "sized")), Some(id)) => {
                     if let (Some(x), Some(y)) = (number(), number()) {
-                        self.moved.put(id, self.frame, [x, y]);
+                        let sized = kind == "sized";
+                        let table = if sized { &mut self.sized } else { &mut self.moved };
+                        table.put(id, self.frame, [x, y]);
                     }
                 }
                 (Some("open"), Some(id)) => self.opened.put(id, self.frame, true),
@@ -382,7 +456,7 @@ impl Memory {
         }
     }
 
-    pub(crate) fn ease(&mut self, id: u64, target: f32, delta: f32) -> f32 {
+    pub fn ease(&mut self, id: u64, target: f32, delta: f32) -> f32 {
         let eased = self.eased.get(id, self.frame);
         let value = eased.get_or_insert(target);
         *value += (target - *value) * (delta * GLOW).min(1.0);
@@ -398,7 +472,7 @@ impl Memory {
         self.settled = false;
     }
 
-    pub(crate) fn glow(&mut self, id: u64, lit: bool, delta: f32) -> f32 {
+    pub fn glow(&mut self, id: u64, lit: bool, delta: f32) -> f32 {
         if !lit && !self.glow.known(id) {
             return 0.0;
         }

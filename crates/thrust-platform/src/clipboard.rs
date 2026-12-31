@@ -66,6 +66,7 @@ mod system {
     }
 
     pub fn write(text: &str) -> bool {
+        let text = text.replace("\r\n", "\n").replace('\n', "\r\n");
         let letters: Vec<u16> = text.encode_utf16().chain([0]).collect();
         let Some(_opened) = Opened::new() else {
             return false;
@@ -94,29 +95,90 @@ mod system {
 
     static KEPT: Mutex<String> = Mutex::new(String::new());
 
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    mod shared {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+
+        const PUT: [&[&str]; 3] = [&["pbcopy"], &["wl-copy"], &["xclip", "-selection", "clipboard"]];
+        const GET: [&[&str]; 3] = [
+            &["pbpaste"],
+            &["wl-paste", "-n"],
+            &["xclip", "-selection", "clipboard", "-o"],
+        ];
+
+        fn program(words: &[&str]) -> Command {
+            let mut command = Command::new(words[0]);
+            command.args(&words[1..]).stderr(Stdio::null());
+            if cfg!(target_os = "macos") {
+                command.env("LC_CTYPE", "UTF-8");
+            }
+            command
+        }
+
+        pub fn read() -> Option<String> {
+            let given = |words: &&[&str]| {
+                let output = program(words).output().ok()?;
+                let text = || String::from_utf8_lossy(&output.stdout).into_owned();
+                output.status.success().then(text)
+            };
+            GET.iter().find_map(given)
+        }
+
+        pub fn write(text: &str) {
+            for words in PUT {
+                let Ok(mut child) = program(words).stdin(Stdio::piped()).spawn() else {
+                    continue;
+                };
+                if let Some(mut pipe) = child.stdin.take() {
+                    let _sent = pipe.write_all(text.as_bytes());
+                }
+                if child.wait().is_ok_and(|status| status.success()) {
+                    return;
+                }
+            }
+        }
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    mod shared {
+        pub fn read() -> Option<String> {
+            None
+        }
+
+        #[cfg_attr(not(target_family = "wasm"), allow(unused_variables))]
+        pub fn write(text: &str) {
+            #[cfg(target_family = "wasm")]
+            if let Some(window) = web_sys::window() {
+                let clipboard = window.navigator().clipboard();
+                if !wasm_bindgen::JsValue::is_undefined(clipboard.as_ref()) {
+                    let _sent = clipboard.write_text(text);
+                }
+            }
+        }
+    }
+
     pub fn read(most: usize) -> Option<String> {
-        let kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
-        (!kept.is_empty()).then(|| kept.chars().take(most).collect())
+        let kept = || {
+            let kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+            (!kept.is_empty()).then(|| kept.clone())
+        };
+        let text = shared::read().or_else(kept)?;
+        Some(text.chars().take(most).collect())
     }
 
     pub fn write(text: &str) -> bool {
-        #[cfg(target_family = "wasm")]
-        if let Some(window) = web_sys::window() {
-            let clipboard = window.navigator().clipboard();
-            if !wasm_bindgen::JsValue::is_undefined(clipboard.as_ref()) {
-                let _sent = clipboard.write_text(text);
-            }
-        }
+        shared::write(text);
         let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
         text.clone_into(&mut kept);
         true
     }
 }
 
-const MOST_LETTERS: usize = 1 << 16;
+const MOST_LETTERS: usize = 1 << 20;
 
 pub fn clipboard() -> Option<String> {
-    system::read(MOST_LETTERS)
+    system::read(MOST_LETTERS).map(|text| text.replace("\r\n", "\n"))
 }
 
 pub fn set_clipboard(text: &str) -> bool {

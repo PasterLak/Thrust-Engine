@@ -1,6 +1,6 @@
 use crate::look::faded;
 use crate::memory::{EVERYTHING, Layer, Memory, Spot, mark};
-use crate::{Color, Look, Nine, Pen, Picture, Rect, Tile, UiInput};
+use crate::{Color, Cursor, Look, Nine, Pen, Picture, Rect, Tile, UiInput};
 use std::hash::Hash;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -363,32 +363,42 @@ impl<'a> Ui<'a> {
         if !on_top {
             return Touch::default();
         }
-        let grabbed = memory.grabbed == Some(id);
-        let free = memory.grabbed.is_none()
-            && (!self.input.down || memory.fresh)
-            && memory.swipe.is_none_or(|swipe| !swipe.active);
-        let hovered = over && (grabbed || free);
-        let pressed = hovered && memory.fresh;
-        if pressed {
-            (memory.grabbed, memory.focus) = (Some(id), Some(id));
-            memory.grabbed_at = self.input.pointer.unwrap_or_default();
-        }
-        let second = over && memory.second;
-        if second {
-            memory.grabbed = None;
-        }
-        let held = memory.grabbed == Some(id) && !second;
+        let touch = memory.feel(id, over, self.input);
         let focused = memory.by_keys && !memory.deaf && memory.focus == Some(id);
         let by_key = focused && self.input.accept && memory.accepts && memory.writing.id.is_none();
         Touch {
-            hovered,
             focused,
-            pressed,
-            held: held && self.input.down,
-            clicked: hovered && grabbed && held && !self.input.down && memory.carried.is_none() || by_key,
-            twice: pressed && memory.twice,
-            second,
+            clicked: touch.clicked || by_key,
+            ..touch
         }
+    }
+
+    pub(crate) fn point_with(&mut self, touch: Touch, cursor: Cursor) {
+        if touch.hovered || touch.held {
+            self.memory.cursor = cursor;
+        }
+    }
+
+    pub fn at(&mut self, name: impl Hash, place: Rect, fill: impl FnOnce(&mut Ui<'_>)) {
+        let id = mark(self.flow.parent, (name, "at"));
+        self.layer(id, place);
+        let before = self.flow;
+        let [left, y, width, height] = place;
+        self.flow = Flow {
+            parent: id,
+            layer: id,
+            scroll: None,
+            side: None,
+            clip: common(place, before.clip),
+            left,
+            y,
+            width,
+            bottom: y + height,
+        };
+        self.restore_clip();
+        fill(self);
+        self.flow = before;
+        self.restore_clip();
     }
 
     pub fn tip(&mut self, text: &str) {

@@ -52,6 +52,48 @@ pub struct UiInput {
 }
 
 #[cfg(feature = "window")]
+impl Edit {
+    pub fn read(stroke: &thrust_platform::Stroke, edits: &mut Vec<Self>) -> bool {
+        use thrust_platform::Typed;
+        let word = stroke.modifiers.control || stroke.modifiers.alt;
+        let go = |near: Step, far: Step| {
+            let step = if word { far } else { near };
+            if stroke.modifiers.shift {
+                Self::Select(step)
+            } else {
+                Self::Move(step)
+            }
+        };
+        let edit = match stroke.typed {
+            Typed::Text(letter) => Self::Write(letter),
+            Typed::Left => go(Step::Left, Step::WordLeft),
+            Typed::Right => go(Step::Right, Step::WordRight),
+            Typed::Up => go(Step::Up, Step::Up),
+            Typed::Down => go(Step::Down, Step::Down),
+            Typed::Home => go(Step::Home, Step::Home),
+            Typed::End => go(Step::End, Step::End),
+            Typed::Backspace => {
+                edits.extend(word.then_some(Self::Select(Step::WordLeft)));
+                Self::Erase
+            }
+            Typed::Delete => {
+                edits.extend(word.then_some(Self::Select(Step::WordRight)));
+                Self::Delete
+            }
+            Typed::Shortcut('z') if stroke.modifiers.shift => Self::Redo,
+            Typed::Shortcut('z') => Self::Undo,
+            Typed::Shortcut('y') => Self::Redo,
+            Typed::Shortcut('a') => Self::All,
+            Typed::Shortcut('c') => Self::Copy,
+            Typed::Shortcut('x') => Self::Cut,
+            _ => return false,
+        };
+        edits.push(edit);
+        true
+    }
+}
+
+#[cfg(feature = "window")]
 impl UiInput {
     pub fn read(&mut self, input: &thrust_platform::Input, size: [f32; 2], delta: f32) {
         use thrust_platform::{Key, Typed};
@@ -86,59 +128,23 @@ impl UiInput {
             if let Typed::Shortcut(letter) = stroke.typed {
                 self.shortcuts.push(letter);
             }
-            let word = stroke.modifiers.control || stroke.modifiers.alt;
-            let go = |near: Step, far: Step| {
-                let step = if word { far } else { near };
-                if stroke.modifiers.shift {
-                    Edit::Select(step)
-                } else {
-                    Edit::Move(step)
-                }
-            };
-            let edit = match stroke.typed {
-                Typed::Text(letter) => Edit::Write(letter),
-                Typed::Left => go(Step::Left, Step::WordLeft),
-                Typed::Right => go(Step::Right, Step::WordRight),
-                Typed::Home => go(Step::Home, Step::Home),
-                Typed::End => go(Step::End, Step::End),
-                Typed::Backspace | Typed::Delete => {
-                    let left = stroke.typed == Typed::Backspace;
-                    if word {
-                        let step = if left { Step::WordLeft } else { Step::WordRight };
-                        self.edits.push(Edit::Select(step));
-                    }
-                    if left { Edit::Erase } else { Edit::Delete }
-                }
-                Typed::Shortcut('z') if stroke.modifiers.shift => Edit::Redo,
-                Typed::Shortcut('z') => Edit::Undo,
-                Typed::Shortcut('y') => Edit::Redo,
-                Typed::Shortcut('a') => Edit::All,
-                Typed::Shortcut('c') => Edit::Copy,
-                Typed::Shortcut('x') => Edit::Cut,
+            match stroke.typed {
                 Typed::Shortcut('v') => {
                     self.pasted = thrust_platform::clipboard().unwrap_or_default();
-                    continue;
                 }
-                Typed::Tab => {
-                    self.tab = if stroke.modifiers.shift { -1 } else { 1 };
-                    continue;
-                }
-                Typed::Up => {
-                    self.step[1] = -1;
-                    go(Step::Up, Step::Up)
-                }
-                Typed::Down => {
-                    self.step[1] = 1;
-                    go(Step::Down, Step::Down)
-                }
-                _ => continue,
-            };
-            match edit {
-                Edit::Move(Step::Left) => self.step[0] = -1,
-                Edit::Move(Step::Right) => self.step[0] = 1,
+                Typed::Tab => self.tab = if stroke.modifiers.shift { -1 } else { 1 },
+                Typed::Up => self.step[1] = -1,
+                Typed::Down => self.step[1] = 1,
                 _ => {}
             }
-            self.edits.push(edit);
+            if !stroke.modifiers.shift && !stroke.modifiers.control && !stroke.modifiers.alt {
+                match stroke.typed {
+                    Typed::Left => self.step[0] = -1,
+                    Typed::Right => self.step[0] = 1,
+                    _ => {}
+                }
+            }
+            Edit::read(stroke, &mut self.edits);
         }
         for (key, axis, way) in [
             (Key::MenuLeft, 0, -1),

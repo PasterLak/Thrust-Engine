@@ -1,3 +1,4 @@
+use crate::Cursor;
 use crate::Rect;
 use crate::memory::mark;
 use crate::ui::{Role, Ui};
@@ -206,6 +207,7 @@ impl Ui<'_> {
     fn divide(&mut self, id: u64, grip: Rect, share: &mut f32, [start, room, down]: [f32; 3]) -> bool {
         let axis = usize::from(down > 0.0);
         let touch = self.sense(id, grip, axis == 0);
+        self.point_with(touch, [Cursor::Wide, Cursor::High][axis]);
         self.last = None;
         let before = *share;
         if self.grip(id, grip).is_some()

@@ -113,6 +113,10 @@ impl Window {
         self.cursors().show(cursor);
     }
 
+    pub fn shape_cursor(&self, name: &str) {
+        self.cursors().shape(name);
+    }
+
     pub fn confine_cursor(&self, confine: bool) {
         if self.cursors().confine(confine) {
             self.keep_cursor();

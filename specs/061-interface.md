@@ -17,17 +17,18 @@ memory.frame(pen, &Look::for_screen(&Screen::of(window, input.finger)), &input, 
 - The program calls the widgets each frame with its own values. A widget changes the value and returns whether that happened. `Memory` keeps only what lies between frames: focus, scrolling, glow, the undo steps of a field.
 - `Pen` is what a renderer gives: width of a text, a tile, a text, a picture, an area to stay inside. `Sheet` (Vulkan), `Painter` (OpenGL, Metal) and `BoardPen` (boards in the world and in a headset) are pens.
 - `UiInput` can be filled by hand. The feature `window` adds `read` for the `Input` of `thrust-platform`, whose cursor goes from 0 to 1. A game returns `MENU_BUTTONS` from `Host::buttons` while a menu is open.
-- `takes_pointer` and `takes_text` tell the game to leave the mouse or the keys to the menu. `is_settled` is true when the next frame would look the same, so that a tool can stop drawing.
+- `takes_pointer` and `takes_text` tell the game to leave the mouse or the keys to the menu. `is_settled` is true when the next frame would look the same, so that a tool can stop drawing. `cursor` is the shape the mouse should have, `Window::shape_cursor(cursor.name())` shows it.
+- A tool that places everything itself, such as ThrustEditor, calls `open`, any number of `part` and `close` in place of `frame`. `feel` gives it the presses of its own places and shares the pointer with the widgets, `Draft` is a text being written with caret, chosen part and undo.
 
 | Widget | Use |
 |---|---|
 | `title`, `label`, `text`, `paragraph`, `line`, `gap`, `progress`, `picture`, `bars` | show |
 | `button`, `button_in` (a `Tone`), `picture_button`, `entry`, `toggle`, `tabs`, `fold` | press |
-| `slider`, `choice`, `pick` (list that opens), `number`, `color` | choose a value |
+| `slider`, `choice`, `pick` (list that opens), `number` (calculates what is written, `2+3*4`), `color` | choose a value |
 | `slot`, `drag`, `dropped` | cells of an inventory, things dragged between any widgets |
 | `menu_button`, `menu` | list of orders, the second for the other mouse button or a long press |
 | `field`, `area` | text of one or many lines with a caret, a chosen part, copying and undo. Returns whether the text changed. `accepted` is Enter, `finished` is the end of writing, Escape brings the old text back |
-| `panel`, `panel_with`, `hud`, `window` | stand on the screen. A `hud` never takes the pointer, a `window` is moved by its title |
+| `panel`, `panel_with`, `hud`, `window` | stand on the screen. A `hud` never takes the pointer, a `window` is moved by its title, `stretched` is a window that also changes its size by its corner. `at` fills a place that the program chose |
 | `row`, `columns`, `grid`, `tiles`, `aligned`, `split`, `styled`, `enabled`, `shade`, `tip` | arrange |
 | `ask` (yes or no over everything), `say` (notices that leave by themselves), `appear`, `faded`, `ease` | come and go |
 | `rich` (`[accent]`, `[#ff8800]`, `[/]`, `[key:E]`, `[pic:3]` inside of a text), `hints`, `binding`, `bind` (with `Actions`) | keys and their signs, a key that is asked for |
@@ -83,7 +84,7 @@ A `PictureId` belongs to its pen. On Vulkan it is `picture_id(image)` of a loade
 ## Limits
 - Joined scripts are drawn right, but widgets are not mirrored for them, and the caret of a field counts from the left.
 - No input windows of Asian languages, one font per pen, and signs of gamepad buttons have the letters of Xbox. `rich` texts are written from the left only.
-- The clipboard of the system works on Windows. Browsers take what a game copies, but give nothing back. Elsewhere it lasts only inside the game.
+- The clipboard of the system works on Windows and macOS, on Linux through `wl-copy` or `xclip`. Browsers take what a game copies, but give nothing back. On phones it lasts only inside the game.
 - On OpenGL and Metal corners with a radius over 64 pixels are stretched, so their edge shows steps, and pictures have no round corners.
 - `format!` in the program allocates, widgets at rest do not.
 

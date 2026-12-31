@@ -1,8 +1,10 @@
+use crate::draft::{Line, nearest, pasted};
 use crate::memory::{Carried, NOTHING, mark};
+use crate::numbers::calculate;
 use crate::texts::Row;
 use crate::ui::{Role, Touch, Ui, common};
 use crate::writing::Caret;
-use crate::{Edit, Pen, Rect, Step};
+use crate::{Cursor, Edit, Pen, Rect, Step};
 use std::fmt::Write;
 use std::ops::RangeInclusive;
 
@@ -31,18 +33,6 @@ impl Default for Number<'_> {
     }
 }
 
-fn nearest(pen: &mut dyn Pen, text: &str, size: f32, x: f32) -> usize {
-    let ends = text.char_indices().map(|(place, _)| place).chain([text.len()]);
-    let mut best = (f32::MAX, 0);
-    for end in ends {
-        let off = (pen.width(&text[..end], size) - x).abs();
-        if off < best.0 {
-            best = (off, end);
-        }
-    }
-    best.1
-}
-
 impl Ui<'_> {
     pub fn accepted(&self) -> bool {
         self.last
@@ -66,6 +56,7 @@ impl Ui<'_> {
         let id = self.id(text);
         let was = self.memory.writing.id == Some(id);
         let touch = self.sense(id, place, was);
+        self.point_with(touch, Cursor::Text);
         self.note(Role::Field, text, place, false, 0.0);
         let area = self.field_area(id, text, place, touch);
         self.point(id, value, area, touch);
@@ -183,25 +174,14 @@ impl Ui<'_> {
         for edit in &self.input.edits {
             match edit {
                 Edit::Undo | Edit::Redo => {
-                    writing.travel(value, &mut caret, *edit == Edit::Undo);
+                    writing.past.travel(value, &mut caret, *edit == Edit::Undo);
                     travelled = true;
                 }
                 _ => caret.edit(value, *edit, most, &mut writing.copied),
             }
         }
         if !self.input.pasted.is_empty() {
-            let spaced = |letter: char| match letter {
-                '\n' if lines => '\n',
-                _ if letter.is_whitespace() => ' ',
-                _ => letter,
-            };
-            let pasted = if lines {
-                self.input.pasted.as_str()
-            } else {
-                self.input.pasted.trim()
-            };
-            let pasted = pasted.chars().filter(|letter| *letter != '\r').map(spaced);
-            caret.write(value, pasted, most);
+            caret.write(value, pasted(&self.input.pasted, lines), most);
         }
         if lines && self.input.accept {
             caret.write(value, ['\n'].into_iter(), most);
@@ -209,7 +189,7 @@ impl Ui<'_> {
         writing.caret = caret.kept(value);
         let changed = *value != old.0;
         if changed && !travelled {
-            writing.remember(old);
+            writing.past.remember(old);
         }
         changed
     }
@@ -221,31 +201,18 @@ impl Ui<'_> {
     }
 
     fn show_edited(&mut self, value: &str, area: Rect, size: f32) {
-        let caret = self.memory.writing.caret.kept(value);
-        let whole = self.pen.width(value, size);
-        let bar = self.look.px(2.0).max(1.0);
-        let mut along = |place: usize| self.pen.width(&value[..place], size);
-        let (at, from) = (along(caret.place), along(caret.from));
-        let shift = self.memory.writing.shift.max(at + bar - area[2]).min(at);
-        let shift = shift.clamp(0.0, (whole + bar - area[2]).max(0.0));
-        self.memory.writing.shift = shift;
-        let high = size * 1.2;
-        let top = area[1] + (area[3] - high) * 0.5;
-        let clip = common(area, self.flow.clip);
-        self.pen.clip(Some(clip));
-        let (lit, accent) = (self.look.paint.lit, self.look.paint.accent);
-        if at != from {
-            let start = area[0] + at.min(from) - shift;
-            self.tile([start, top, (at - from).abs(), high], 0.0, lit);
-        }
-        if clip[2] > 0.0 && clip[3] > 0.0 {
-            let baseline = area[1] + area[3] * 0.5 + size * 0.35;
-            let color = self.text_color();
-            self.pen.text(value, [area[0] - shift, baseline], size, color);
-        }
-        if self.blinks() {
-            self.tile([area[0] + at - shift, top, bar, high], 0.0, accent);
-        }
+        let line = Line {
+            area,
+            clip: common(area, self.flow.clip),
+            size,
+            bar: self.look.px(2.0).max(1.0),
+            text: self.text_color(),
+            chosen: self.look.paint.lit,
+            caret: self.look.paint.accent,
+            blink: self.blinks(),
+        };
+        let writing = &mut self.memory.writing;
+        line.show(self.pen, value, writing.caret, &mut writing.shift);
         self.restore_clip();
     }
 
@@ -254,6 +221,8 @@ impl Ui<'_> {
         let id = self.id(text);
         let was = self.memory.writing.id == Some(id);
         let touch = self.sense(id, place, true);
+        let cursor = if was { Cursor::Text } else { Cursor::Wide };
+        self.point_with(touch, cursor);
         self.note(Role::Field, text, place, false, 0.0);
         let area = self.field_area(id, text, place, touch);
         let before = *value;
@@ -287,8 +256,7 @@ impl Ui<'_> {
             *value += f64::from(self.input.step[0]) * number.step;
         }
         if self.memory.writing.left == Some(id) && !self.input.back {
-            let typed = draft.trim().replace(',', ".").parse::<f64>().ok();
-            *value = typed.filter(|typed| typed.is_finite()).unwrap_or(*value);
+            *value = calculate(&draft).unwrap_or(*value);
             self.memory.writing.done = Some(id);
         }
         *value = value.max(*number.range.start()).min(*number.range.end());
@@ -311,6 +279,7 @@ impl Ui<'_> {
         let id = self.id(name);
         let was = self.memory.writing.id == Some(id);
         let touch = self.sense(id, place, was);
+        self.point_with(touch, Cursor::Text);
         self.note(Role::Field, name, place, false, 0.0);
         let (pad, size) = (self.look.px(self.look.gap), self.letters());
         let border = if was { 1.5 } else { 1.0 };

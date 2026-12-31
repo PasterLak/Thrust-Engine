@@ -21,6 +21,8 @@ pub(crate) struct Cursors {
     entries: Vec<Option<Entry>>,
     wanted: Option<CursorId>,
     shown: Option<CursorId>,
+    shape: CursorIcon,
+    dressed: CursorIcon,
     pub confined: bool,
 }
 
@@ -37,17 +39,21 @@ impl Cursors {
         self.wanted = cursor.filter(|id| id.0 < self.entries.len());
     }
 
+    pub fn shape(&mut self, name: &str) {
+        self.shape = name.parse().unwrap_or_default();
+    }
+
     pub fn confine(&mut self, confine: bool) -> bool {
         std::mem::replace(&mut self.confined, confine) != confine
     }
 
     pub fn change(&mut self, target: &ActiveEventLoop) -> Option<Cursor> {
-        if self.wanted == self.shown {
+        if self.wanted == self.shown && (self.wanted.is_some() || self.shape == self.dressed) {
             return None;
         }
-        self.shown = self.wanted;
+        (self.shown, self.dressed) = (self.wanted, self.shape);
         let Some(CursorId(index)) = self.wanted else {
-            return Some(CursorIcon::Default.into());
+            return Some(self.shape.into());
         };
         let ready = match self.entries[index].take()? {
             Entry::Waiting(source) => target.create_custom_cursor(source),
@@ -61,6 +67,15 @@ impl Cursors {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_shape_is_known_by_its_name() {
+        let mut cursors = Cursors::default();
+        cursors.shape("ew-resize");
+        assert_eq!(cursors.shape, CursorIcon::EwResize);
+        cursors.shape("no such shape");
+        assert_eq!(cursors.shape, CursorIcon::Default);
+    }
 
     #[test]
     fn a_cursor_needs_matching_pixels_and_only_known_ones_are_wanted() {

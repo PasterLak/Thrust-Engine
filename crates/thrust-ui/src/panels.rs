@@ -1,9 +1,10 @@
 use crate::memory::{View, mark};
 use crate::ui::{Flow, Role, Ui, common};
-use crate::{Rect, look::faded};
+use crate::{Cursor, Rect, look::faded};
 
 const SCROLL_ROWS: f32 = 1.5;
 pub(crate) const BAR: f32 = 6.0;
+const CORNER: f32 = 18.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Place {
@@ -181,18 +182,86 @@ impl Ui<'_> {
         width: f32,
         fill: impl FnOnce(&mut Ui<'_>),
     ) -> bool {
+        self.window_of(name, start, [width, 0.0], None, fill)
+    }
+
+    pub fn stretched(
+        &mut self,
+        name: &str,
+        start: [f32; 2],
+        size: [f32; 2],
+        least: [f32; 2],
+        fill: impl FnOnce(&mut Ui<'_>),
+    ) -> bool {
+        self.window_of(name, start, size, Some(least), fill)
+    }
+
+    fn stretch(&mut self, id: u64, [left, top]: [f32; 2], size: [f32; 2], least: [f32; 2]) {
+        let side = self.look.px(CORNER);
+        let full = size.map(|side| self.look.px(side));
+        let corner = [left + full[0] - side, top + full[1] - side, side, side];
+        let own = mark(id, "corner");
+        let held = self.grip(own, corner);
+        let lit = held.is_some() || self.is_over(corner);
+        let paint = self.look.paint;
+        let ink = if lit { paint.accent } else { paint.faint };
+        if lit {
+            self.memory.cursor = Cursor::Wide;
+        }
+        for part in 1..4_u8 {
+            let step = side * 0.2 * f32::from(part);
+            let dot = self.look.px(2.0).max(1.0);
+            let end = [left + full[0] - side * 0.2, top + full[1] - side * 0.2];
+            for back in 0..part {
+                let across = side * 0.2 * f32::from(back);
+                self.tile([end[0] - across, end[1] - step + across, dot, dot], 0.0, ink);
+            }
+        }
+        if let Some(by) = held {
+            let safe = self.look.safe(self.size);
+            let scale = self.look.scale;
+            let room = [safe[0] + safe[2] - left, safe[1] + safe[3] - top].map(|room| room / scale);
+            let kept = self.memory.sized.hold(id, self.memory.frame);
+            for axis in 0..2 {
+                let wanted = (size[axis] + by[axis] / scale).min(room[axis]);
+                kept[axis] = wanted.max(least[axis]);
+            }
+            self.memory.unsettle();
+        }
+    }
+
+    fn window_of(
+        &mut self,
+        name: &str,
+        start: [f32; 2],
+        size: [f32; 2],
+        least: Option<[f32; 2]>,
+        fill: impl FnOnce(&mut Ui<'_>),
+    ) -> bool {
         let id = mark(self.flow.parent, (name, "window"));
         let frame = self.memory.frame;
+        let kept = least.map(|_| *self.memory.sized.hold(id, frame));
+        let size = kept.filter(|kept| kept[0] > 0.0).unwrap_or(size);
         let moved = *self.memory.moved.hold(id, frame);
         let start = [0, 1].map(|axis| self.look.px(start[axis] + moved[axis]));
         let mut closed = false;
         self.apart(id, |ui| {
-            ui.panel(name, Place::At(start), width, |ui| {
+            let panel = Panel {
+                place: Place::At(start),
+                width: size[0],
+                height: least.map(|_| size[1]),
+                ..Panel::default()
+            };
+            ui.panel_with(name, &panel, |ui| {
+                if let Some(least) = least {
+                    ui.stretch(id, start, size, least);
+                }
                 let bar = ui.space(ui.look.row * 0.8);
                 let close = [bar[0] + bar[2] - bar[3], bar[1], bar[3], bar[3]];
                 let grip = [bar[0], bar[1], bar[2] - bar[3], bar[3]];
                 let held = ui.grip(mark(id, "bar"), grip);
                 if let Some([x, y]) = held {
+                    ui.memory.cursor = Cursor::Move;
                     let scale = ui.look.scale;
                     let safe = ui.look.safe(ui.size);
                     let slack = ui.look.px(ui.look.margin);
@@ -213,7 +282,13 @@ impl Ui<'_> {
                 ui.body(id, close, touch);
                 ui.write("×", close, 0.5, ui.letters() * 1.2, text);
                 closed = touch.clicked;
-                fill(ui);
+                if least.is_none() {
+                    return fill(ui);
+                }
+                let top = ui.flow.y;
+                let body = [ui.flow.left, top, ui.flow.width, (ui.flow.bottom - top).max(0.0)];
+                ui.view(mark(id, "body"), body, false, fill);
+                ui.flow.y = ui.flow.bottom + ui.look.px(ui.look.gap);
             })
         });
         closed

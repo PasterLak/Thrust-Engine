@@ -131,7 +131,12 @@ pub(crate) struct Writing {
     pub accepted: Option<u64>,
     pub done: Option<u64>,
     before: String,
-    past: Vec<(String, Caret)>,
+    pub past: Past,
+}
+
+#[derive(Default)]
+pub(crate) struct Past {
+    behind: Vec<(String, Caret)>,
     ahead: Vec<(String, Caret)>,
 }
 
@@ -141,7 +146,6 @@ impl Writing {
             self.before.clear();
             self.before.push_str(text);
             self.past.clear();
-            self.ahead.clear();
             self.shift = 0.0;
         }
         (self.id, self.edited, self.caret) = (Some(id), Some(id), caret);
@@ -161,20 +165,27 @@ impl Writing {
         self.edited = self.edited.filter(|_| self.id.is_some());
         (self.accepted, self.done) = (None, None);
     }
+}
+
+impl Past {
+    fn clear(&mut self) {
+        self.behind.clear();
+        self.ahead.clear();
+    }
 
     pub fn remember(&mut self, before: (String, Caret)) {
-        if self.past.len() == MOST_UNDO {
-            self.past.remove(0);
+        if self.behind.len() == MOST_UNDO {
+            self.behind.remove(0);
         }
-        self.past.push(before);
+        self.behind.push(before);
         self.ahead.clear();
     }
 
     pub fn travel(&mut self, text: &mut String, caret: &mut Caret, back: bool) {
         let (from, to) = if back {
-            (&mut self.past, &mut self.ahead)
+            (&mut self.behind, &mut self.ahead)
         } else {
-            (&mut self.ahead, &mut self.past)
+            (&mut self.ahead, &mut self.behind)
         };
         if let Some((next, place)) = from.pop() {
             to.push((std::mem::replace(text, next), std::mem::replace(caret, place)));

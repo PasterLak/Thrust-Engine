@@ -75,7 +75,7 @@ On Windows a window is black from the moment it appears until the first frame, a
 - Motion sensors and battery state are not covered.
 
 ## Cursor
-`Window::add_cursor` takes RGBA pixels and a hotspot once, `show_cursor` selects one of them or the arrow of the system. `confine_cursor` keeps the cursor inside the window while it has the focus. The wish is renewed when the focus comes back.
+`Window::add_cursor` takes RGBA pixels and a hotspot once, `show_cursor` selects one of them or the arrow of the system. `shape_cursor` takes the CSS name of a shape the system has, such as `text` or `ew-resize`. `confine_cursor` keeps the cursor inside the window while it has the focus. The wish is renewed when the focus comes back.
 ## Application icon
 Every Windows program that links `thrust-platform` gets the engine icon, for the file, the window and the taskbar. `build.rs` turns `icon.ico` into a resource with id 32000, without a resource compiler. A project replaces it by linking its own icon resource with id 1: Windows and the window code both prefer the lower id. `tools/pack.sh` does this (`070-packing.md`).
 
