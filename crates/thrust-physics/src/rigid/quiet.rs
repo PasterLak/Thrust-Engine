@@ -68,7 +68,12 @@ impl RigidBodies {
             let up = Vec3::Y * (center.y - walker.y).clamp(-half, half);
             passes(center, reach + radius, self.walker_from + up, walker + up)
         };
-        if self.changed || !self.softs_rest(near) || !self.ropes_rest(near) || !self.waters_rest() {
+        if self.changed
+            || !self.softs_rest(near)
+            || !self.ropes_rest(near)
+            || !self.waters_rest()
+            || !self.swell_rests()
+        {
             return false;
         }
         self.bodies.iter().all(|body| {
@@ -90,6 +95,9 @@ impl RigidBodies {
             return;
         }
         self.pending -= steps as f32 * STEP;
+        if let Some(swell) = &mut self.swell {
+            swell.go(swell.time() + f64::from(STEP) * f64::from(steps));
+        }
         self.walker_from = walker;
         self.stale = true;
         for pusher in &mut self.pushers {

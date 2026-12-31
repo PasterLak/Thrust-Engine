@@ -1,10 +1,39 @@
+use super::soft::touch::plain;
 use super::{RigidBodies, vector};
-use rapier3d::prelude::{ColliderBuilder, ColliderHandle, TriMeshFlags};
+use rapier3d::prelude::{Collider, ColliderBuilder, ColliderHandle, TriMeshFlags};
+use std::sync::Arc;
 use thrust_core::math::Vec3;
 use thrust_core::{Error, Result};
+use thrust_spatial::{DistanceField, FieldDesc};
 
 #[derive(Debug)]
 pub struct SolidGround(ColliderHandle);
+
+#[derive(Clone, Default)]
+pub(super) struct Fields(Vec<Option<Arc<DistanceField>>>);
+
+impl Fields {
+    pub fn of(&self, collider: &Collider) -> Option<&DistanceField> {
+        let slot = (collider.user_data as usize).checked_sub(1)?;
+        self.0.get(slot)?.as_deref()
+    }
+
+    fn keep(&mut self, field: DistanceField) -> u128 {
+        let slot = self.0.iter().position(Option::is_none).unwrap_or(self.0.len());
+        if slot == self.0.len() {
+            self.0.push(None);
+        }
+        self.0[slot] = Some(Arc::new(field));
+        slot as u128 + 1
+    }
+
+    fn drop_of(&mut self, collider: &Collider) {
+        let slot = (collider.user_data as usize).checked_sub(1);
+        if let Some(field) = slot.and_then(|slot| self.0.get_mut(slot)) {
+            *field = None;
+        }
+    }
+}
 
 impl RigidBodies {
     pub fn add_solid(
@@ -21,8 +50,25 @@ impl RigidBodies {
         Ok(SolidGround(self.world.colliders.insert(solid)))
     }
 
+    pub fn measure_solid(&mut self, solid: &SolidGround, desc: &FieldDesc) -> Result<usize> {
+        let gone = || Error::new("physics.solid", "the solid ground is not there");
+        let collider = self.world.colliders.get_mut(solid.0).ok_or_else(gone)?;
+        let mesh = collider.shape().as_trimesh().ok_or_else(gone)?;
+        let points: Vec<_> = mesh.vertices().iter().map(|point| plain(*point)).collect();
+        let field = DistanceField::new(&points, mesh.indices(), desc)?;
+        let bytes = field.bytes();
+        self.fields.drop_of(collider);
+        collider.user_data = self.fields.keep(field);
+        self.stir_all();
+        self.wake_waters();
+        Ok(bytes)
+    }
+
     pub fn remove_solid(&mut self, solid: SolidGround) {
         let world = &mut self.world;
+        if let Some(collider) = world.colliders.get(solid.0) {
+            self.fields.drop_of(collider);
+        }
         world.colliders.remove(
             solid.0,
             &mut world.islands,

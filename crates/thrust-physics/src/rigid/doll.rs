@@ -1,6 +1,7 @@
+use super::floating::{SETTLING, SLOW, SLOW_TURN};
 use super::muscles::{self, Bone, Muscle};
 use super::ragdoll::PARKED;
-use super::{Place, SETTLING, SLOW, SLOW_TURN, Shape, pose, vector};
+use super::{Place, Shape, pose, vector};
 use rapier3d::prelude::{
     ColliderBuilder, ColliderSet, ImpulseJointSet, InteractionGroups, RigidBodyBuilder, RigidBodyHandle,
     RigidBodySet, Vector,

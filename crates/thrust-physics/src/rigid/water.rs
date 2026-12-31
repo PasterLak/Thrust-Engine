@@ -357,6 +357,7 @@ impl RigidBodies {
             };
             let things = Things {
                 world: &self.world,
+                fields: &self.fields,
                 softs: &self.softs,
                 sheets: &sheets,
                 edges,
@@ -405,5 +406,7 @@ impl RigidBodies {
     }
 }
 
+#[cfg(test)]
+mod bowls;
 #[cfg(test)]
 mod tests;

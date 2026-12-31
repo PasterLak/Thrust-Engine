@@ -46,7 +46,7 @@
 
 ### Simulation and engine
 
-- **Physics:** rigid bodies on Rapier, joints and motors, vehicles, ropes, cloth, soft bodies, pouring water, things that break, collision layers and zones that notice who enters
+- **Physics:** rigid bodies on Rapier, joints and motors, vehicles, ropes, cloth, soft bodies, pouring water, things that float on the waves of the sea, things that break, collision layers and zones that notice who enters
 - **Animation:** glTF rigs, motion matching, inverse kinematics, ragdolls with muscles, faces that follow speech, crowds, cutscenes
 - **Worlds:** streamed open worlds, ground that can be dug, planets at true size with landings from orbit
 - **Rules:** quests, dialogues and decisions as readable facts and rules, reloaded while the game runs

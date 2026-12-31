@@ -3,6 +3,7 @@ use super::surface::{Crowd, Hit, Surface, mix};
 use super::{Drops, STEP};
 use crate::rigid::soft::Soft;
 use crate::rigid::soft::touch::{Partner, nearest, plain};
+use crate::rigid::solid::Fields;
 use crate::rigid::vector;
 use rapier3d::prelude::{Aabb, PhysicsWorld, QueryFilter};
 use thrust_core::math::Vec3;
@@ -41,6 +42,7 @@ pub struct Coast {
 #[derive(Clone, Copy)]
 pub struct Things<'a> {
     pub world: &'a PhysicsWorld,
+    pub fields: &'a Fields,
     pub softs: &'a [Soft],
     pub sheets: &'a Sheets,
     pub edges: [Vec3; 2],
@@ -118,7 +120,7 @@ impl Coast {
                 {
                     continue;
                 }
-                if let Some((place, normal)) = nearest(collider, *drop, reach) {
+                if let Some((place, normal)) = nearest(collider, things.fields, *drop, reach) {
                     self.shores.push(Shore {
                         drop: (self.from + index) as u32,
                         partner,

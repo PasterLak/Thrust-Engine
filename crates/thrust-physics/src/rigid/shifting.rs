@@ -1,5 +1,6 @@
 use super::{RigidBodies, vector};
 use rapier3d::prelude::Vector;
+use thrust_core::math::vec2;
 use thrust_core::world::Shift;
 
 impl RigidBodies {
@@ -37,6 +38,9 @@ impl RigidBodies {
         self.shift_softs(way);
         self.shift_ropes(way);
         self.shift_waters(way);
+        if let Some(swell) = &mut self.swell {
+            swell.shift(vec2(way.x, way.z));
+        }
         self.zones.shift(way);
         self.walker_from -= way;
         if let Some(water) = &mut self.surroundings.water {

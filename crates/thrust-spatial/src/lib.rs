@@ -1,5 +1,6 @@
 mod bvh;
 mod dynamic_tree;
+mod field;
 mod kd_tree;
 mod loose_tree;
 mod rect;
@@ -10,6 +11,7 @@ mod sweep;
 
 pub use bvh::{Bvh, RayHit};
 pub use dynamic_tree::{DynamicTree, ProxyId};
+pub use field::{DistanceField, FieldDesc, Near};
 pub use kd_tree::{KdTree, Neighbor};
 pub use loose_tree::{Flat, LooseId, LooseTree, Octree, Quadtree, Solid, Space};
 pub use rect::Rect;

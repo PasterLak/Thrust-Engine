@@ -12,6 +12,7 @@ mod cores;
 mod doll;
 mod driving;
 mod feeling;
+mod floating;
 mod holding;
 mod joints;
 mod layers;
@@ -31,6 +32,7 @@ pub use barring::Spot;
 pub use breaking::{BreakDesc, Piece, Seam};
 pub use doll::{BoneState, Doll, Sets};
 pub use driving::{Controls, VehicleDesc, WheelDesc, WheelState};
+pub use floating::Dip;
 pub use holding::{Contact, Surroundings};
 pub use joints::{JointDesc, JointKind, JointState, Motor};
 pub use layers::{EVERY_LAYER, Layers, MOST_LAYERS};
@@ -49,11 +51,7 @@ const STEP: f32 = 1.0 / 120.0;
 const LONGEST_FRAME: f32 = 1.0 / 20.0;
 const HULL_DIRECTIONS: usize = 96;
 const GRAVITY: f32 = 9.81;
-const WATER_DRAG: f32 = 2.2;
 const FASTEST: f32 = 9.0;
-const SLOW: f32 = 0.15;
-const SLOW_TURN: f32 = 1.0;
-const SETTLING: f32 = 0.9;
 const WALKER: Group = Group::GROUP_1;
 const REST: Group = Group::GROUP_2;
 
@@ -98,6 +96,7 @@ struct Body {
     limp: bool,
     asleep: bool,
     swift: bool,
+    wet: bool,
 }
 
 pub struct RigidBodies {
@@ -121,6 +120,9 @@ pub struct RigidBodies {
     ropes: Vec<rope::Rope>,
     crossings: rope::Crossings,
     waters: water::Waters,
+    fields: solid::Fields,
+    swell: Option<crate::Swell>,
+    dips: Vec<Dip>,
     joints: joints::Joints,
     zones: zones::Zones,
     crew: cores::Crew,
@@ -202,6 +204,9 @@ impl RigidBodies {
             ropes: Vec::new(),
             crossings: rope::Crossings::default(),
             waters: water::Waters::default(),
+            fields: solid::Fields::default(),
+            swell: None,
+            dips: Vec::new(),
             joints: joints::Joints::default(),
             zones: zones::Zones::default(),
             crew: cores::Crew::default(),
@@ -284,6 +289,7 @@ impl RigidBodies {
             limp: false,
             asleep: false,
             swift: false,
+            wet: false,
         });
         self.changed = true;
         self.bodies.len() - 1
@@ -302,6 +308,7 @@ impl RigidBodies {
 
     pub fn advance(&mut self, delta: f32, feet: Option<Vec3>, mut moved: impl FnMut(usize, Affine3A)) {
         self.zones.begin();
+        self.dips.clear();
         self.pending += delta.clamp(0.0, LONGEST_FRAME);
         let steps = (self.pending / STEP) as u32;
         let goal = feet.unwrap_or(Vec3::Y * -500.0) + Vec3::Y * self.walker_lift;
@@ -381,38 +388,6 @@ impl RigidBodies {
             };
             let corner = middle - rotation * body.center;
             moved(index, Affine3A::from_rotation_translation(rotation, corner));
-        }
-    }
-
-    fn float(&mut self) {
-        for body in &self.bodies {
-            let Some(state) = self.world.bodies.get_mut(body.handle) else {
-                continue;
-            };
-            if state.is_sleeping() || state.is_fixed() || body.held.is_some() {
-                continue;
-            }
-            let speed = state.linvel().length();
-            if speed > self.surroundings.fastest && !body.swift {
-                let slower = state.linvel() * (self.surroundings.fastest / speed);
-                state.set_linvel(slower, false);
-            }
-            if body.limp && speed < SLOW && state.angvel().length() < SLOW_TURN {
-                state.set_linvel(state.linvel() * SETTLING, false);
-                state.set_angvel(state.angvel() * SETTLING, false);
-            }
-            let Some(water) = self.surroundings.water else {
-                continue;
-            };
-            let deep = ((body.reach + water - state.translation().y) / (2.0 * body.reach)).clamp(0.0, 1.0);
-            if deep > 0.0 {
-                let mass = state.mass();
-                let lift = vector(self.pull * -(mass * body.buoyancy * deep * STEP));
-                let slow = 1.0 - (WATER_DRAG * deep * STEP).min(1.0);
-                state.apply_impulse(lift, false);
-                state.set_linvel(state.linvel() * slow, false);
-                state.set_angvel(state.angvel() * slow, false);
-            }
         }
     }
 }

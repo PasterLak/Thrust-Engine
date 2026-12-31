@@ -146,6 +146,7 @@ impl RigidBodies {
                 limp: false,
                 asleep: false,
                 swift: false,
+                wet: false,
             });
         }
         let mut breakable = Breakable {

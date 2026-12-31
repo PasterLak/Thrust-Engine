@@ -144,7 +144,8 @@ impl RigidBodies {
             {
                 let feel = [rope.desc.friction, 0.0];
                 let (feelers, places) = (&rope.feelers, &rope.places);
-                rope.touches.find(feelers, places, feel, collider, &world.bodies);
+                rope.touches
+                    .find(feelers, places, feel, (collider, &self.fields), &world.bodies);
             }
         }
         rope.reels = rope.chain.reel(rope.desc.reel * STEP);

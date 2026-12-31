@@ -262,8 +262,13 @@ impl RigidBodies {
                 });
                 if !own {
                     let feel = [desc.friction, desc.bounce];
-                    soft.touches
-                        .find(&soft.feelers, &soft.places, feel, collider, &world.bodies);
+                    soft.touches.find(
+                        &soft.feelers,
+                        &soft.places,
+                        feel,
+                        (collider, &self.fields),
+                        &world.bodies,
+                    );
                 }
             }
             soft.step(self.pull, &self.bodies);

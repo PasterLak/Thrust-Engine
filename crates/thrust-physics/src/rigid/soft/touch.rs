@@ -1,5 +1,6 @@
 use super::lattice::Bound;
 use super::solve::Node;
+use crate::rigid::solid::Fields;
 use crate::rigid::vector;
 use rapier3d::parry::query::PointQueryWithLocation;
 use rapier3d::prelude::{Collider, Ray, RigidBody, RigidBodyHandle, RigidBodySet, Vector};
@@ -174,7 +175,18 @@ fn turning(state: &RigidBody) -> Mat3 {
     Mat3::from_cols(axis(Vec3::X), axis(Vec3::Y), axis(Vec3::Z))
 }
 
-pub fn nearest(collider: &Collider, from: Vec3, reach: f32) -> Option<(Vec3, Vec3)> {
+pub fn nearest(collider: &Collider, fields: &Fields, from: Vec3, reach: f32) -> Option<(Vec3, Vec3)> {
+    if let Some(field) = fields.of(collider) {
+        let pose = collider.position();
+        let place = plain(pose.inverse_transform_point(vector(from)));
+        if let Some(near) = field.at(place) {
+            let normal = plain(pose.transform_vector(vector(near.normal)));
+            return (near.distance < reach).then_some((from - normal * near.distance, normal));
+        }
+        if !field.is_inside(place) {
+            return None;
+        }
+    }
     if collider.shape().as_heightfield().is_some() {
         let turn = Quat::from_array(collider.rotation().to_array());
         let up = turn * Vec3::Y;
@@ -230,7 +242,7 @@ impl Touches {
         feelers: &[Bound],
         places: &[Vec3],
         [grip, bounce]: [f32; 2],
-        collider: &Collider,
+        (collider, fields): (&Collider, &Fields),
         bodies: &RigidBodySet,
     ) {
         let reach = REACH + self.thick;
@@ -242,7 +254,7 @@ impl Touches {
             if place.cmplt(low).any() || place.cmpgt(high).any() {
                 continue;
             }
-            if let Some((surface, normal)) = nearest(collider, *place, reach) {
+            if let Some((surface, normal)) = nearest(collider, fields, *place, reach) {
                 self.list.push(Touch {
                     feeler: feeler as u16,
                     partner,

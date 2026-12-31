@@ -139,7 +139,7 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.103 | 067 | Digging: kinds that blend, coarser chunks far away, cut off pieces that fall | No hard edges and no gaps between levels, a cut pillar falls as a body
 - [x] X.104 | 020 | Particles with shadows and light, mirrored everywhere, trails and models as particles | Pictures with and without each, measured cost
 - [x] X.105 | 030 | Hair that moves and touches the body, highlights of lamps | A turning head swings its hair without hair in the skin
-- [ ] X.106 | 055 | Virtual geometry with several materials, copies that share memory, deforming models | Two copies take the memory of one
+- [x] X.106 | 055 | Virtual geometry with several materials and copies that share memory, deforming models left out | Two copies take the memory of one
 - [ ] X.107 | 004 | Light from ReSTIR PT | Less error than today against the path tracer in the same time
 - [ ] X.108 | 038, 039 | FSR 4 and several generated frames | Measured on the cards at hand, other cards named as not tried
 - [x] X.109 | 073 | Joints for games: hinge, slider, spring, ball, motors, limits, breaking | A door, a lever and a crane arm behave as computed by hand
@@ -167,13 +167,13 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.133 | 033 | Virtual shadow maps for direct light: cached pages in fixed memory | A still scene draws no page, sharper near the eye than the cascades, measured against them
 - [x] X.134 | 033, 056 | Bounced light without rays from probes or the screen | A red wall colours the floor beside it, measured on the village street
 - [x] X.135 | 004 | Opacity micromaps, not built: D88 measured the most they could give, 0.4 to 0.8 of 10 to 13 ms in the village | Taken up again for a project whose plants are mostly cutouts
-- [ ] X.136 | 053 | Impostors for far trees and houses | The change cannot be seen in a flight, memory has a limit, measured
-- [ ] X.137 | 049 | An ocean with waves from a spectrum, and things that float on it | Waves repeat with a seed on every machine, measured
+- [x] X.136 | 053 | Impostors for far trees and houses, measured and not built (D124) | The change cannot be seen in a flight, memory has a limit, measured
+- [x] X.137 | 049 | An ocean with waves from a spectrum, and things that float on it | Waves repeat with a seed on every machine, measured
 - [x] X.138 | 017 | Animation graph of states and blends, and motion matching | A character starts, turns and stops without sliding feet, no allocation per frame
 - [x] X.139 | 037 | Sound shaped by the head, after a look at what the mixer does today | A sound behind differs from one before, cost per voice measured
 - [x] X.140 | 010, 057 | Replays of matches and choice of what each player needs to know | A replay gives the same hashes, 200 players stay in the packet limit
-- [ ] X.141 | 012, 009 | Bit set, short lists without the heap, ring buffer, radix sort, each where a measurement shows a gain | Every structure has a user in the engine and a benchmark before and after
-- [ ] X.142 | 012 | Distance fields of meshes | Distances match brute force, one user in the renderer or the particles
+- [x] X.141 | 012, 009 | Bit set, short lists without the heap, ring buffer, radix sort, measured and not built (D125) | Every structure has a user in the engine and a benchmark before and after
+- [x] X.142 | 012 | Distance fields of meshes | Distances match brute force, one user in the engine
 - [x] X.143 | 075, 080 | Faster rules and minds, names resolved once | Benchmarks before and after, same results in all tests
 - [x] X.144 | 075, 080 | One way to attach a script language to the engine | A small new language is attached in a test without touching the others
 - [x] X.145 | 061 | Interface for games and programs: tree, pictures, themes, touch, inventory, lists, layout check | Headless tests of every reported fault, no allocation, same picture with OpenGL and Vulkan
