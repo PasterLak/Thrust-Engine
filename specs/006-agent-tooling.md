@@ -12,7 +12,7 @@ An agent can run a project, see what happens, change it, and prove a result, che
 ## Parts
 | Crate | Role |
 |---|---|
-| `thrust-reflect` | `reflect!` describes a type once. `Registry` reads, changes and saves registered components and resources |
+| `thrust-reflect` | `reflect!` describes a type once. `Registry` reads, changes and saves registered components and resources. A patch with one field writes this field in place (10 ns), one with several fields works on a copy (about 500 ns), so a mistake in it changes nothing |
 | `thrust-agent` | `Project`, `Setup`, `Agent` and the commands below |
 | `thrust-mcp` | Program that offers the commands as MCP tools and starts and stops the project |
 

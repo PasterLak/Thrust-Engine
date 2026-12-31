@@ -96,6 +96,14 @@ macro_rules! reflect {
 
             fn patch(&mut self, value: &$crate::Value) -> $crate::Result<()> {
                 let known = [$(stringify!($field)),+];
+                if value.as_object().is_some_and(|fields| fields.len() == 1) {
+                    return $crate::patch_fields(value, &known, |name, value| {
+                        $(if name == stringify!($field) {
+                            return $crate::Reflect::patch(&mut self.$field, value);
+                        })+
+                        Ok(())
+                    });
+                }
                 $crate::patch_fields(value, &known, |_, _| Ok(()))?;
                 let mut bytes = Vec::new();
                 $crate::Reflect::encode(self, &mut bytes);

@@ -28,6 +28,12 @@ struct Body {
 reflect!(struct Body { position, mass, mood, target, notes });
 impl Component for Body {}
 
+struct Pair {
+    first: Body,
+    second: u32,
+}
+reflect!(struct Pair { first, second });
+
 struct Marker;
 reflect!(struct Marker);
 impl Component for Marker {}
@@ -93,7 +99,20 @@ fn a_failed_patch_changes_nothing() {
         "reflect.mismatch"
     );
     assert_eq!(code(body.patch(&json!({"mess": 3}))), "reflect.unknown_field");
+    assert_eq!(code(body.patch(&json!({"mass": "heavy"}))), "reflect.mismatch");
     assert_eq!(body.mass, 2.0);
+    let mut outer = Pair {
+        first: body,
+        second: 5,
+    };
+    assert!(
+        outer
+            .patch(&json!({"first": {"mass": 7, "mood": "Bored"}}))
+            .is_err()
+    );
+    assert_eq!(outer.first.mass, 2.0);
+    outer.patch(&json!({"first": {"mass": 7}})).unwrap();
+    assert_eq!((outer.first.mass, outer.second), (7.0, 5));
     assert_eq!(
         Body::parse(&json!({"mass": 1})).unwrap_err().code,
         "reflect.missing_field"
