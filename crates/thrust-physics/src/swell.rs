@@ -205,16 +205,25 @@ fn fill(sheet: &mut [Vec3], sources: &[Source], time: f64) {
     }
 }
 
-fn sample(sheet: &[Vec3], place: Vec2) -> Vec3 {
-    let spot = place * (SIDE as f32 / TILE);
-    let base = spot.floor();
-    let part = spot - base;
-    let [x, y] = base.to_array().map(|base| base as i32 as usize % SIDE);
-    let row = |y: usize| {
-        let line = y % SIDE * SIDE;
-        sheet[line + x].lerp(sheet[line + (x + 1) % SIDE], part.x)
+fn wrap(place: Vec2) -> Vec2 {
+    let turned = |part: f32| match part {
+        part if part < 0.0 => part + TILE,
+        part if part >= TILE => part - TILE,
+        part => part,
     };
-    row(y).lerp(row(y + 1), part.y)
+    vec2(turned(place.x), turned(place.y))
+}
+
+fn sample(sheets: [&[Vec3; CELLS]; 2], place: Vec2) -> [Vec3; 2] {
+    let spot = place * (SIDE as f32 / TILE);
+    let [x, y] = spot.to_array().map(|part| part as i32 as usize % SIDE);
+    let part = spot - spot.trunc();
+    let rows = [y * SIDE, (y + 1) % SIDE * SIDE];
+    let next = (x + 1) % SIDE;
+    sheets.map(|sheet| {
+        let [near, far] = rows.map(|row| sheet[row + x].lerp(sheet[row + next], part.x));
+        near.lerp(far, part.y)
+    })
 }
 
 fn weights(part: f32) -> [f32; 4] {
@@ -227,19 +236,22 @@ fn weights(part: f32) -> [f32; 4] {
     ]
 }
 
-fn smooth(sheet: &[Vec3], place: Vec2) -> Vec3 {
+fn smooth(sheets: [&[Vec3; CELLS]; 2], place: Vec2) -> [Vec3; 2] {
     let spot = place * (SIDE as f32 / TILE);
-    let base = spot.floor();
+    let base = spot.trunc();
     let [across, down] = (spot - base).to_array().map(weights);
-    let [x, y] = base.to_array().map(|base| base as usize + SIDE - 1);
-    let mut total = Vec3::ZERO;
+    let [x, y] = base.to_array().map(|base| base as i32 as usize + SIDE - 1);
+    let mut totals = [Vec3::ZERO; 2];
     for (row, down) in down.into_iter().enumerate() {
         let line = (y + row) % SIDE * SIDE;
         for (column, across) in across.into_iter().enumerate() {
-            total += sheet[line + (x + column) % SIDE] * (down * across);
+            let cell = line + (x + column) % SIDE;
+            for (total, sheet) in totals.iter_mut().zip(sheets) {
+                *total += sheet[cell] * (down * across);
+            }
         }
     }
-    total
+    totals
 }
 
 impl Swell {
@@ -306,14 +318,16 @@ impl Swell {
     pub fn at(&self, place: Vec2) -> Wave {
         let place = (place + self.origin).rem_euclid(Vec2::splat(TILE));
         let part = (self.time / BETWEEN - self.key as f64) as f32;
+        let [Some(now), Some(soon)] = [0, 1].map(|sheet| self.sheets[sheet].first_chunk()) else {
+            return Wave::default();
+        };
         let mut spot = place;
-        let mut both = [Vec3::ZERO; 2];
-        for search in 0..=SEARCHES {
-            let read = if search < SEARCHES { sample } else { smooth };
-            both = [0, 1].map(|sheet| read(&self.sheets[sheet], spot));
-            let moved = both[0].lerp(both[1], part);
-            spot = (place - vec2(moved.x, moved.z)).rem_euclid(Vec2::splat(TILE));
+        for _ in 0..SEARCHES {
+            let [first, second] = sample([now, soon], spot);
+            let moved = first.lerp(second, part);
+            spot = wrap(place - vec2(moved.x, moved.z));
         }
+        let both = smooth([now, soon], spot);
         Wave {
             height: both[0].y + (both[1].y - both[0].y) * part,
             speed: (both[1] - both[0]) / BETWEEN as f32,
