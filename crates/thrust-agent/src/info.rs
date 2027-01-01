@@ -3,7 +3,7 @@ use crate::listing::Listing;
 use crate::project::Project;
 use crate::session::Session;
 use serde_json::{Map, Value, json};
-use thrust_core::{Error, EventLog, Result};
+use thrust_core::{Error, EventLog, MemoryKind, MemoryRow, Result};
 use thrust_reflect::{Reflect, short_name};
 
 const DEFAULT_EVENTS: u64 = 20;
@@ -13,9 +13,10 @@ impl<P: Project> Session<P> {
         match arguments.text("what")?.unwrap_or("catalogue") {
             "catalogue" => self.catalogue(project, arguments),
             "stats" => Ok(self.stats(project)),
+            "memory" => Ok(self.owners(project, arguments.count("bytes")?)),
             "events" => events(project, arguments),
             other => Err(bad(format_args!(
-                "unknown topic {other}, only catalogue, stats and events"
+                "unknown topic {other}, only catalogue, stats, memory and events"
             ))),
         }
     }
@@ -95,6 +96,46 @@ impl<P: Project> Session<P> {
             "measures": measures,
         })
     }
+
+    fn owners(&mut self, project: &mut P, bytes: Option<u64>) -> Value {
+        self.memory.begin();
+        project.world().report(&mut self.memory);
+        let saved = self.saved.iter().map(|saved| saved.bytes.len()).sum();
+        self.memory.add("saved states", MemoryKind::Ram, saved);
+        project.memory(&mut self.memory);
+        self.memory.finish();
+        let mut rows: Vec<_> = self.memory.rows().to_vec();
+        rows.sort_by_key(|row| std::cmp::Reverse((row.grown, row.bytes)));
+        let mut owners = Listing::new(usize::MAX, bytes);
+        for row in &rows {
+            owners.push(owner(row));
+        }
+        let mut answer = Map::new();
+        answer.insert("step".into(), self.step.into());
+        answer.insert("ram".into(), self.memory.total(MemoryKind::Ram).into());
+        answer.insert("vram".into(), self.memory.total(MemoryKind::Vram).into());
+        owners.finish("owners", &mut answer);
+        answer.into()
+    }
+}
+
+fn owner(row: &MemoryRow) -> Value {
+    let kind = match row.kind {
+        MemoryKind::Ram => "ram",
+        MemoryKind::Vram => "vram",
+    };
+    let mut answer = json!({
+        "owner": row.owner,
+        "kind": kind,
+        "bytes": row.bytes,
+        "peak": row.peak,
+        "grown": row.grown,
+    });
+    if let (Some(fields), Some(limit)) = (answer.as_object_mut(), row.limit) {
+        fields.insert("limit".into(), limit.into());
+        fields.insert("over".into(), row.is_over().into());
+    }
+    answer
 }
 
 fn events<P: Project>(project: &mut P, arguments: &Arguments<'_>) -> Result<Value> {

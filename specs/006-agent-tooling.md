@@ -33,7 +33,7 @@ A request is `{"do": command, "id": any, ...}`, an answer `{"ok": ...}` or `{"er
 
 | Command | Does |
 |---|---|
-| `info` | Catalogue of components, resources, systems and the input type. Step times, memory and measures. Events since a cursor |
+| `info` | Catalogue of components, resources, systems and the input type. Step times and measures. Memory of each owner, its peak and its growth since the last question. Events since a cursor |
 | `query` | One entity, one resource, or a search with components, conditions, distance and paging |
 | `change` | Spawn, set, remove, parent, despawn, change resources |
 | `time` | Step a number of times or until conditions hold, pause, resume at a speed, hold an input |

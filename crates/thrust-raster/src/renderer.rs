@@ -23,7 +23,7 @@ use crate::soil::Soil;
 use crate::splats::Clouds;
 use thrust_asset::{AssetStore, TextureCoding};
 use thrust_core::world::Origin;
-use thrust_core::{Error, HostLayer, Result, ScaleController, ScaleLimits};
+use thrust_core::{Error, HostLayer, MemoryKind, MemoryReport, Result, ScaleController, ScaleLimits};
 use thrust_scene::{Actor, Film, MOST_SURFACE_SHADERS, OwnAir, Studio, SurfaceShader};
 
 pub struct RendererConfig {
@@ -244,6 +244,13 @@ impl<B: Backend> Renderer<B> {
                 + self.soil.as_ref().map_or(0, Soil::bytes),
             targets: self.device.target_bytes(),
         }
+    }
+
+    pub fn report(&self, report: &mut MemoryReport) {
+        let memory = self.memory();
+        report.add("textures", MemoryKind::Vram, memory.textures);
+        report.add("geometry", MemoryKind::Vram, memory.geometry);
+        report.add("targets", MemoryKind::Vram, memory.targets);
     }
 
     pub fn texture_side(&self) -> u32 {

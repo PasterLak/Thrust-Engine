@@ -5,6 +5,7 @@ work="$ROOT/.cache/pictures"
 logs="$LOGS/pictures"
 at_once="${PICTURES_AT_ONCE:-2}"
 limit="${PICTURES_LIMIT:-60}"
+built="${CARGO_TARGET_DIR:-target}/debug/examples"
 find_vulkan
 keep=""
 checked=()
@@ -37,7 +38,7 @@ try() {
   local name="$1" arguments code=0 start=$SECONDS
   arguments="$(grep "^$name"$'\t' "$table" | cut -f2)"
   read -ra arguments <<<"$arguments"
-  bash tools/gpu.sh share --limit "$limit" "target/debug/examples/$name" "${arguments[@]}" "${checked[@]}" >"$logs/$name.log" 2>&1 || code=$?
+  bash tools/gpu.sh share --limit "$limit" "$built/$name" "${arguments[@]}" "${checked[@]}" >"$logs/$name.log" 2>&1 || code=$?
   echo "$code $((SECONDS - start))" >"$logs/$name.code"
 }
 
@@ -46,6 +47,13 @@ for name in "${names[@]}"; do
   try "$name" &
 done
 wait
+for name in "${names[@]}"; do
+  read -r code seconds <"$logs/$name.code"
+  if [[ "$code" == 124 ]]; then
+    echo "again $name: its first start compiles pipelines, limit $((limit * 4)) s"
+    limit=$((limit * 4)) try "$name"
+  fi
+done
 failed=0
 for name in "${names[@]}"; do
   read -r code seconds <"$logs/$name.code"

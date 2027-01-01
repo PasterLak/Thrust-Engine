@@ -20,7 +20,8 @@ Reference machine: RTX 3060 Ti, Windows 11, release build. These are targets, no
 | Memory growth over a one-hour steady run | 0 |
 
 ## Memory
-- Every subsystem reports current and peak RAM and VRAM under its own tag. Untagged allocation is a defect.
+- `MemoryReport` of `thrust-core` holds a row for each owner: bytes, the highest value seen, growth since the last report and an optional limit. `World::report` and `report` of the raster renderers fill in theirs. A game adds the others between `begin` and `finish` with `add`, or in `Project::memory` for an agent, from the `bytes` or `memory` that the caches, meshes and mixers of the engine tell. The peak is that of the moments somebody asked.
+- `thrust-render` has no rows yet, `Gpu::reserved_memory` gives its sum.
 - Every pool, cache and queue has a configured limit and a defined behaviour when full.
 - Nothing is reserved for a feature that is not used. Buffers start small and grow at safe points, never during a frame.
 - CPU copies of meshes and textures are released after upload unless the project asks to keep them.
@@ -35,7 +36,7 @@ Reference machine: RTX 3060 Ti, Windows 11, release build. These are targets, no
 | Unit and property | Logic, data structures |
 | Miri | `thrust-jobs` and `thrust-ecs`, `bash tools/miri.sh`, with Tree Borrows because `crossbeam-epoch` breaks the older model, and without the test `steady`, which only counts allocations |
 | GPU offscreen | Validation clean, golden images with tolerance |
-| Pictures | `bash tools/pictures.sh keep` before a change to the renderer, `bash tools/pictures.sh` after it. Runs the examples that check themselves and names each picture that differs by more than 1 of 255. `PICTURES_LIMIT` is the time of one example in seconds |
+| Pictures | `bash tools/pictures.sh keep` before a change to the renderer, `bash tools/pictures.sh` after it. Runs the examples that check themselves and names each picture that differs by more than 1 of 255. `PICTURES_LIMIT` is the time of one example in seconds, 60 by default. One that needs longer, because it compiles its pipelines for the first time, gets a second try with four times as much |
 | Scenario | Whole project behaviour, spec 006 |
 | Replay | Determinism by state hash |
 | Damage | Readers of files, packets and texts, `thrust_counting::harm`, see below |

@@ -54,6 +54,7 @@ fn default_answers_stay_short() {
     for request in [
         json!({"do": "info"}),
         json!({"do": "info", "what": "stats"}),
+        json!({"do": "info", "what": "memory"}),
         json!({"do": "info", "what": "events"}),
         json!({"do": "query"}),
         json!({"do": "query", "with": ["Position", "Health"], "limit": 1000}),
@@ -66,6 +67,24 @@ fn default_answers_stay_short() {
     }
     let long = json!({"do": "query", "with": ["Position"], "limit": 1000, "bytes": 1_000_000});
     assert_eq!(bench.ok(long)["rows"].as_array().unwrap().len(), 1000);
+}
+
+#[test]
+fn a_planted_increase_is_told_with_its_owner() {
+    let mut bench = Bench::new("memory");
+    let ask = json!({"do": "info", "what": "memory"});
+    bench.ok(ask.clone());
+    bench.game.leak = vec![0; 5000];
+    let answer = bench.ok(ask.clone());
+    let first = &answer["owners"][0];
+    assert_eq!(
+        (&first["owner"], &first["grown"], &first["over"]),
+        (&json!("leak"), &json!(5000), &json!(true))
+    );
+    assert!(answer["ram"].as_u64().unwrap() > 5000);
+    let again = bench.ok(ask);
+    let rows = again["owners"].as_array().unwrap();
+    assert!(rows.iter().all(|row| row["grown"] == 0), "{again}");
 }
 
 #[test]

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 use thrust_core::math::Vec3;
-use thrust_core::{Error, Result};
+use thrust_core::{Error, MemoryReport, Result};
 use thrust_ecs::{Component, Entity, Resource, World};
 use thrust_reflect::{Reflect, Registry};
 
@@ -51,6 +51,8 @@ pub trait Project {
     fn measures(&mut self) -> Vec<(&'static str, f64)> {
         Vec::new()
     }
+
+    fn memory(&mut self, _report: &mut MemoryReport) {}
 }
 
 type FindBounds = Box<dyn Fn(&World, Entity) -> Option<Bounds>>;

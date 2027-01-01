@@ -8,7 +8,7 @@ use crate::sparse::SparseSet;
 use crate::structure::{BundleInfo, Transition};
 use std::any::{TypeId, type_name};
 use std::sync::atomic::{AtomicU64, Ordering};
-use thrust_core::Result;
+use thrust_core::{MemoryKind, MemoryReport, Result};
 
 static NEXT_WORLD: AtomicU64 = AtomicU64::new(1);
 
@@ -127,6 +127,12 @@ impl World {
             entity_bytes: self.entities.bytes(),
             sparse_bytes: self.sparse.iter().flatten().map(SparseSet::bytes).sum(),
         }
+    }
+
+    pub fn report(&self, report: &mut MemoryReport) {
+        let memory = self.memory();
+        let bytes = memory.chunk_bytes + memory.entity_bytes + memory.sparse_bytes;
+        report.add("world", MemoryKind::Ram, bytes);
     }
 
     pub(crate) fn component<T: Component>(&mut self) -> ComponentId {

@@ -5,7 +5,7 @@ use crate::scene::Scene;
 use crate::state::Saved;
 use crate::time::Timings;
 use serde_json::{Value, json};
-use thrust_core::{Error, Result};
+use thrust_core::{Error, MemoryReport, Result};
 use thrust_reflect::Registry;
 
 pub struct Session<P: Project> {
@@ -20,6 +20,7 @@ pub struct Session<P: Project> {
     pub(crate) saved: Vec<Saved>,
     pub(crate) recorder: Option<Recorder>,
     pub(crate) quit: bool,
+    pub(crate) memory: MemoryReport,
 }
 
 pub(crate) fn describe(error: &Error) -> Value {
@@ -40,6 +41,7 @@ impl<P: Project> Session<P> {
             saved: Vec::new(),
             recorder: None,
             quit: false,
+            memory: MemoryReport::default(),
         }
     }
 

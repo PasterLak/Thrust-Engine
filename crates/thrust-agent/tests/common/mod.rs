@@ -3,7 +3,7 @@
 use serde_json::Value;
 use thrust_agent::{Bounds, Camera, Picture, Project, Session, Setup};
 use thrust_core::math::Vec3;
-use thrust_core::{Error, EventLog, Result};
+use thrust_core::{Error, EventLog, MemoryKind, MemoryReport, Result};
 use thrust_ecs::{
     Commands, Component, Entity, Query, RandomStream, Res, ResMut, Resource, Schedule, ScheduleBuilder, With,
     World,
@@ -76,6 +76,7 @@ pub struct Game {
     schedule: Schedule,
     jobs: Jobs,
     pub hidden: f32,
+    pub leak: Vec<u8>,
 }
 
 impl Game {
@@ -109,6 +110,7 @@ impl Game {
             schedule,
             jobs,
             hidden: 0.0,
+            leak: Vec::new(),
         }
     }
 
@@ -165,6 +167,11 @@ impl Project for Game {
 
     fn measures(&mut self) -> Vec<(&'static str, f64)> {
         vec![("answer", 42.0)]
+    }
+
+    fn memory(&mut self, report: &mut MemoryReport) {
+        report.add("leak", MemoryKind::Ram, self.leak.len());
+        report.limit("leak", MemoryKind::Ram, 1000);
     }
 }
 
