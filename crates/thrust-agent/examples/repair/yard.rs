@@ -299,6 +299,22 @@ pub fn setup(name: &str) -> Setup {
         .resource::<Rules>()
         .resource::<Truck>()
         .resource::<Score>()
+        .notes(&[
+            ("Position", "metres"),
+            ("Carrier.pace", "share of Rules.walk"),
+            ("Carrier.battery", "0 flat, 1 full, slower below"),
+            ("Route", "from a pile, to a depot"),
+            ("Depot", "crates in it and the most it takes"),
+            ("Charger.power", "batteries a second, shared by its plugs"),
+            ("Rules.walk", "metres a second"),
+            ("Rules.reach", "metres at which a carrier has arrived"),
+            ("Rules.drain", "battery a second while walking"),
+            ("Rules.low_battery", "below it a carrier goes to charge"),
+            ("Rules.spread", "metres a second away from the crowd"),
+            ("Truck.every", "steps between two visits"),
+            ("Truck.takes", "most crates from each depot"),
+            ("Truck.waited", "steps since the last visit"),
+        ])
         .bounds::<Position>(|position| Bounds {
             center: position.0,
             radius: 0.5,

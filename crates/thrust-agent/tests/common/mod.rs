@@ -195,6 +195,7 @@ pub fn setup(name: &str) -> Setup {
         .component::<Door>()
         .resource::<Steer>()
         .resource::<Score>()
+        .notes(&[("Health.armor", "0 to 1"), ("Health.armour", "misspelt")])
         .bounds::<Position>(|position| Bounds {
             center: position.0,
             radius: 0.5,

@@ -1,4 +1,4 @@
-use thrust_ui::{Kind, Look, Memory, Node, Place, Ruler, Tree, Ui, UiInput};
+use thrust_ui::{Curve, Kind, Look, Memory, Node, Place, Ruler, Tree, Ui, UiInput};
 
 const SIZE: [f32; 2] = [1920.0, 1080.0];
 
@@ -33,6 +33,19 @@ fn bench_interface() {
     cost("ui/5000 letters of text", &mut |ui| {
         ui.panel("menu", Place::Middle, 500.0, |ui| {
             ui.scroll("page", 400.0, |ui| ui.text(&text))
+        });
+    });
+    let values = [
+        58.0, 60.0, 59.0, 44.0, 52.0, 60.0, 60.0, 57.0, 38.0, 55.0, 60.0, 59.0,
+    ];
+    let curve = Curve {
+        name: "Frames a second",
+        values: &values,
+        color: [90, 160, 240, 255],
+    };
+    cost("ui/graph 800 wide", &mut |ui| {
+        ui.panel("menu", Place::Middle, 900.0, |ui| {
+            ui.graph(130.0, 0.0..=80.0, &[curve]);
         });
     });
     let mut tree = Tree::default();

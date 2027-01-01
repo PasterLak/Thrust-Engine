@@ -42,6 +42,7 @@ A request is `{"do": command, "id": any, ...}`, an answer `{"ok": ...}` or `{"er
 | `quit` | Orderly exit |
 
 - An entity is written `12v0`, or as a component that only one entity has, such as `Player`.
+- `Setup::notes(&[("Rules.reach", "metres")])` gives types and fields a unit or a meaning, shown by the catalogue up to 900 bytes. A note for a field that does not exist is named in `notes_without_a_field`.
 - Conditions: `Health.points < 20`, `Player.Position.x > 3`, `Score.points >= 5`, `count(Enemy) = 0`, `distance(Player, Door) < 1.5`. A list means all of them.
 - Lists stop at 1700 bytes or at the row limit, `more` counts the rest and `cut_by` names which of the two it was. `bytes` and `limit` change that.
 - A step request ends after 20 seconds of real time by default and 50 at most.

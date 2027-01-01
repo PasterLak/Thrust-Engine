@@ -64,6 +64,7 @@ pub struct Setup {
     pub folder: PathBuf,
     pub registry: Registry,
     bounds: Vec<FindBounds>,
+    pub(crate) notes: Vec<(&'static str, &'static str)>,
 }
 
 impl Setup {
@@ -75,6 +76,7 @@ impl Setup {
             folder: PathBuf::from(".cache/agent"),
             registry: Registry::default(),
             bounds: Vec::new(),
+            notes: Vec::new(),
         }
     }
 
@@ -92,6 +94,23 @@ impl Setup {
         self.bounds
             .push(Box::new(move |world, entity| world.get::<T>(entity).map(bounds)));
         self
+    }
+
+    pub fn notes(mut self, notes: &[(&'static str, &'static str)]) -> Self {
+        self.notes.extend_from_slice(notes);
+        self
+    }
+
+    pub(crate) fn has_path(&self, path: &str) -> bool {
+        let (owner, field) = path.split_once('.').unwrap_or((path, ""));
+        let component = self.registry.find_component(owner).map(|found| (found.kind)());
+        let kind = component.or_else(|_| self.registry.find_resource(owner).map(|found| (found.kind)()));
+        kind.is_ok_and(|kind| {
+            field.is_empty() || {
+                let mut names = kind.trim_matches(['{', '}']).split(", ");
+                names.any(|name| name.strip_prefix(field).is_some_and(|rest| rest.starts_with(':')))
+            }
+        })
     }
 
     pub(crate) fn bounds_of(&self, world: &World, entity: Entity) -> Option<Bounds> {

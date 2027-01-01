@@ -37,7 +37,16 @@ pub struct Painter<C: Canvas> {
     pub(crate) lost: usize,
 }
 
+pub(crate) fn whole(value: f32) -> f32 {
+    (value + 0.5_f32.copysign(value)) as i32 as f32
+}
+
 fn cut(mut quad: Quad, area: [f32; 4]) -> Option<Quad> {
+    let [left, top, width, height] = quad.place;
+    let across = left >= area[0] && left + width <= area[0] + area[2];
+    if across && top >= area[1] && top + height <= area[1] + area[3] && width > 0.0 && height > 0.0 {
+        return Some(quad);
+    }
     for axis in 0..2 {
         let (start, size) = (quad.place[axis], quad.place[axis + 2]);
         let before = (area[axis] - start).clamp(0.0, size);
@@ -271,7 +280,7 @@ impl<C: Canvas> Painter<C> {
 
     fn place(&mut self, glyph: Glyph, [x, y]: [f32; 2], color: [u8; 4]) {
         if glyph.source[2] > 0 {
-            let [left, top] = [x.round() + glyph.offset[0], y.round() + glyph.offset[1]];
+            let [left, top] = [whole(x) + glyph.offset[0], whole(y) + glyph.offset[1]];
             let [width, height] = [glyph.source[2], glyph.source[3]].map(f32::from);
             self.push(Quad {
                 place: [left, top, width, height],

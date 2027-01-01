@@ -268,6 +268,8 @@ fn views_and_pictures_describe_the_scene() {
 fn the_catalogue_names_everything() {
     let mut bench = Bench::new("info");
     let answer = bench.ok(json!({"do": "info"}));
+    assert_eq!(answer["notes"], json!({"Health.armor": "0 to 1"}));
+    assert_eq!(answer["notes_without_a_field"], json!(["Health.armour"]));
     assert_eq!(answer["input"], "{x: f32, fail: bool}");
     assert_eq!(
         answer["components"][1],

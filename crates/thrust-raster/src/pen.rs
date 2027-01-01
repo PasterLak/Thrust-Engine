@@ -1,4 +1,4 @@
-use crate::painter::{Canvas, Painter, Quad, wide};
+use crate::painter::{Canvas, Painter, Quad, whole, wide};
 use thrust_core::Result;
 use thrust_ui::{Color, Pen, Picture, Rect, Tile};
 
@@ -39,7 +39,13 @@ impl<C: Canvas> Painter<C> {
     }
 
     fn shape(&mut self, tile: &Tile) -> Result<()> {
-        let place = tile.place.map(f32::round);
+        let place = tile.place.map(whole);
+        if tile.radius < 1.0 && tile.border < 0.5 {
+            if tile.color[3] > 0 {
+                self.solid(place, tile.color);
+            }
+            return Ok(());
+        }
         let [left, top, width, height] = place;
         let most = (width.min(height) * 0.5).max(0.0);
         let radius = tile.radius.min(most).floor();
@@ -113,6 +119,109 @@ impl<C: Canvas> Pen for Painter<C> {
                 color: wide(picture.tint),
             }),
             None => self.lost += 1,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Nowhere;
+
+    impl Canvas for Nowhere {
+        type Context = ();
+
+        fn new((): (), _: usize, _: usize) -> Result<Self> {
+            Ok(Self)
+        }
+
+        fn write_letters(&self, _: [usize; 4], _: &[u8]) -> Result<()> {
+            Ok(())
+        }
+
+        fn open_pictures(&mut self, _: usize) -> Result<()> {
+            Ok(())
+        }
+
+        fn write_picture(&self, _: [usize; 4], _: &[u8]) -> Result<()> {
+            Ok(())
+        }
+
+        fn present(&mut self, _: [u32; 2], _: &[Quad]) -> Result<()> {
+            Ok(())
+        }
+
+        fn picture(&mut self, _: [u32; 2], _: &[Quad]) -> Result<Vec<u8>> {
+            Ok(Vec::new())
+        }
+
+        fn describe(&self) -> String {
+            String::new()
+        }
+
+        fn problems(&self) -> u32 {
+            0
+        }
+    }
+
+    fn painter() -> Option<Painter<Nowhere>> {
+        let Some(font) = thrust_platform::system_font() else {
+            println!("skipped, no system font");
+            return None;
+        };
+        Some(Painter::new((), font, 4096).expect("painter"))
+    }
+
+    fn tile(place: Rect, radius: f32, border: f32) -> Tile {
+        let color = [90, 160, 240, 255];
+        Tile {
+            place,
+            radius,
+            border,
+            color,
+            edge: color,
+        }
+    }
+
+    #[test]
+    fn whole_numbers_are_those_of_round() {
+        for step in -4000..4000 {
+            let value = step as f32 * 0.25;
+            assert_eq!(whole(value), value.round(), "{value}");
+        }
+    }
+
+    #[test]
+    fn a_tile_inside_its_area_is_not_cut() {
+        let Some(mut painter) = painter() else { return };
+        painter.begin();
+        Painter::clip(&mut painter, Some([10.0, 10.0, 100.0, 100.0]));
+        for place in [
+            [10.0, 10.0, 100.0, 100.0],
+            [0.0, 20.0, 30.0, 10.0],
+            [200.0, 20.0, 5.0, 5.0],
+        ] {
+            painter.tile(&tile(place, 0.0, 0.0));
+        }
+        let (_, quads) = painter.drawn();
+        let places: Vec<_> = quads.iter().map(|quad| quad.place).collect();
+        assert_eq!(places, [[10.0, 10.0, 100.0, 100.0], [10.0, 20.0, 20.0, 10.0]]);
+    }
+
+    #[test]
+    #[ignore = "benchmark"]
+    fn bench_tiles() {
+        let Some(mut painter) = painter() else { return };
+        for (name, radius, border) in [("plain", 0.0, 0.0), ("round", 6.0, 1.0)] {
+            thrust_counting::bench(&format!("raster/400 {name} tiles"), || {
+                painter.begin();
+                Painter::clip(&mut painter, Some([10.0, 10.0, 900.0, 900.0]));
+                for index in 0..400_u16 {
+                    let place = [f32::from(index) * 2.0 + 20.3, 30.7, 2.0, 21.4];
+                    painter.tile(&tile(place, radius, border));
+                }
+            });
         }
     }
 }

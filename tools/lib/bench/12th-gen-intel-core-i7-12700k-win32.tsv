@@ -23,8 +23,10 @@ physics/60 steps of 1000 falling crates	37785324.9	0.019	30634.00	7173879
 physics/60 steps of 200 motors	16978227.3	0.006	964.00	1278423
 physics/a second of cloth over things	47145309.0	0.006	45.00	481353
 physics/a sheet of swell	409415.8	0.012	0.00	0
-raster/cull 100000 for 5 views, few seen	571475.0	0.002	0.00	0
-raster/cull 100000 for 5 views, many seen	988700.0	0.000	0.00	0
+raster/400 plain tiles	8958.8	0.010	0.00	0
+raster/400 round tiles	64471.0	0.016	0.00	0
+raster/cull 100000 for 5 views, few seen	570458.1	0.002	0.00	0
+raster/cull 100000 for 5 views, many seen	985784.4	0.002	0.00	0
 rules/1 of 1000 fighters moves	1850.4	0.002	0.00	7168
 rules/100 of 1000 fighters move	239012.5	0.001	0.00	7168
 rules/1000 of 1000 fighters move	568650.0	0.002	0.00	0
@@ -32,9 +34,10 @@ spatial/1000 places in a field	33003.1	0.012	0.00	0
 spatial/build a field	154201800.0	0.005	57.00	1160384
 text/shape 100 known lines	2139.4	0.010	0.00	0
 text/shape 100 new lines	1464300.0	0.000	7276.00	209062
-ui/1000 nodes in a grid of a tree	76396.9	0.018	0.00	0
-ui/1000 rows in a scroll	55121.9	0.004	0.00	0
-ui/100000 rows in a list	1015.2	0.015	0.00	0
-ui/5000 letters of text	11371.9	0.001	0.00	0
+ui/1000 nodes in a grid of a tree	77954.2	0.032	0.00	0
+ui/1000 rows in a scroll	55979.3	0.002	0.00	0
+ui/100000 rows in a list	1035.1	0.000	0.00	0
+ui/5000 letters of text	11565.0	0.000	0.00	0
+ui/graph 800 wide	5141.4	0.000	0.00	0
 voxel/10 digs with new meshes	34689400.0	0.012	1430.00	4500092
 voxel/build the ground around a player	316903600.0	0.000	2831.00	4500092

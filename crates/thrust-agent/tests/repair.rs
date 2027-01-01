@@ -58,7 +58,14 @@ fn each_fault_breaks_the_yard_and_can_be_repaired_through_requests() {
                     yard: task::broken(level).unwrap(),
                     session: Session::new(setup),
                 };
-                assert!(desk.ask(json!({"do": "info"}))["step_seconds"].is_number());
+                let info = desk.ask(json!({"do": "info"}));
+                assert!(info["step_seconds"].is_number());
+                assert_eq!(info["notes"]["Truck.every"], "steps between two visits");
+                assert!(
+                    info.get("more_notes")
+                        .or(info.get("notes_without_a_field"))
+                        .is_none()
+                );
                 let info = desk.ask(json!({"do": "info", "what": "events"}));
                 assert!(info.to_string().contains("yard.brief"), "{info}");
                 desk.ask(json!({"do": "time", "action": "step", "count": 7200}));

@@ -9,6 +9,7 @@ use thrust_reflect::{Reflect, short_name};
 
 const DEFAULT_EVENTS: u64 = 20;
 const DEFAULT_BROKEN: u64 = 20;
+const NOTE_BYTES: usize = 900;
 
 impl<P: Project> Session<P> {
     pub(crate) fn info(&mut self, project: &mut P, arguments: &Arguments<'_>) -> Result<Value> {
@@ -62,6 +63,32 @@ impl<P: Project> Session<P> {
             .map(|resource| format!("{} {}", resource.name, (resource.kind)()).into())
             .collect();
         answer.insert("resources".into(), resources.into());
+        let (known, strange): (Vec<_>, Vec<_>) = scene
+            .setup
+            .notes
+            .iter()
+            .filter(|(path, _)| wanted(path))
+            .partition(|(path, _)| scene.setup.has_path(path));
+        if !known.is_empty() {
+            let mut notes = Map::new();
+            let mut room = bytes.map_or(NOTE_BYTES, |bytes| bytes as usize);
+            for (path, note) in &known {
+                let size = path.len() + note.len() + 6;
+                if size > room {
+                    break;
+                }
+                room -= size;
+                notes.insert((*path).into(), (*note).into());
+            }
+            if notes.len() < known.len() {
+                answer.insert("more_notes".into(), (known.len() - notes.len()).into());
+            }
+            answer.insert("notes".into(), notes.into());
+        }
+        if !strange.is_empty() {
+            let paths: Vec<_> = strange.iter().map(|(path, _)| *path).collect();
+            answer.insert("notes_without_a_field".into(), paths.into());
+        }
         let hidden: Vec<_> = scene
             .world
             .unsaved_resources(scene.setup.registry.codecs())
