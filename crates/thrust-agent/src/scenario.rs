@@ -10,8 +10,8 @@ use thrust_ecs::World;
 
 pub struct Scenario<P: Project> {
     name: String,
-    project: P,
-    session: Session<P>,
+    pub(crate) project: P,
+    pub(crate) session: Session<P>,
 }
 
 pub struct Report {
@@ -100,7 +100,7 @@ impl<P: Project> Scenario<P> {
         Err(Error::new("scenario.unexpected", missing))
     }
 
-    fn missing(&mut self, conditions: &[Condition]) -> Result<String> {
+    pub(crate) fn missing(&mut self, conditions: &[Condition]) -> Result<String> {
         let scene = self.session.scene(&mut self.project);
         let mut missing = String::new();
         for condition in conditions {

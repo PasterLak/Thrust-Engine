@@ -62,6 +62,13 @@ A request is `{"do": command, "id": any, ...}`, an answer `{"ok": ...}` or `{"er
 - A failure writes a recording, the last state and, if the project draws, a picture to `Setup::folder` and returns one `Report` with their full paths. A step that failed or panicked is in the recording, so a replay meets it again. Success writes nothing.
 - The first picture of a scenario fails and names the file to look at and keep.
 
+## Exploration
+`play.explore(&Search { .. }, |random, world| input)` inside a scenario plays on its own, as fast as the steps run. The closure gives the next input, at random or guided by what it reads in the world, and each input is held for a random number of steps up to `hold`. The same `seed` plays the same way.
+- It ends as a failure, with the evidence of a scenario, at a failed step, a panic, a number that is not finite in any registered component or resource, an entity whose centre leaves `area`, or a value in `moves` that stays the same for `patience` steps.
+- Everything is looked at each `every` steps (16 by default), which costs a text form of the whole world. `every: 1` names the exact step.
+- `over` holds the conditions of a finished game, which end the search without a failure.
+- A text field that holds only `NaN` or `inf` counts as a broken number.
+
 ## MCP bridge
 `thrust-mcp` offers `project` and the commands above as seven tools. It holds no engine logic. Few tools with clear parameters are better than many, since every tool definition costs context. `project` starts a command, attaches to a project that already runs, reads its console output and stops it. Only a project it started is stopped or killed. A picture is returned as an image only with `inline`.
 
@@ -91,7 +98,6 @@ i7-12700K, release build, 100 000 entities with two components, `cargo run --rel
 | Search with one condition | 8.2 ms |
 
 ## Planned
-- **Exploration.** A random or guided input driver runs a game faster than real time and searches for crashes, invalid numbers, entities out of bounds and stuck states. Each finding becomes a recording.
 - **Graph resources.** Capture of any render graph resource and pass timings (spec 003).
 
 ## Acceptance

@@ -78,6 +78,7 @@ pub struct Game {
     pub hidden: f32,
     pub leak: Vec<u8>,
     pub fuse: Option<u32>,
+    pub plant: Option<fn(&mut World)>,
 }
 
 impl Game {
@@ -113,6 +114,7 @@ impl Game {
             hidden: 0.0,
             leak: Vec::new(),
             fuse: None,
+            plant: None,
         }
     }
 
@@ -147,7 +149,11 @@ impl Project for Game {
             ..*input
         };
         *self.world.resource_mut::<Steer>().unwrap() = steer;
-        self.schedule.run(&mut self.world, &self.jobs)
+        self.schedule.run(&mut self.world, &self.jobs)?;
+        if let Some(plant) = self.plant {
+            plant(&mut self.world);
+        }
+        Ok(())
     }
 
     fn camera(&mut self) -> Option<Camera> {
