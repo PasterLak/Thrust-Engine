@@ -18,6 +18,11 @@ jobs:
       - run: rustup toolchain install stable --component clippy,rustfmt --target wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libwayland-dev libxkbcommon-dev glslang-tools
+      - uses: actions/cache@v4
+        with:
+          path: third_party/sdk/vulkan
+          key: sdk-${{ runner.os }}-${{ hashFiles('tools/setup-sdk.sh') }}
+      - run: bash tools/setup-sdk.sh
       - run: bash tools/check.sh
       - run: bash tools/test.sh
       - run: bash tools/selftest.sh | tee .cache/logs/selftest.log

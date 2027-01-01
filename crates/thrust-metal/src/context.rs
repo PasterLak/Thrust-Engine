@@ -44,9 +44,13 @@ fn saving(_: MetalConfig) -> Option<Gpu> {
     None
 }
 
+fn usual() -> Option<Gpu> {
+    MTLCreateSystemDefaultDevice()
+}
+
 fn choose(config: MetalConfig) -> Result<Gpu> {
     saving(config)
-        .or_else(|| MTLCreateSystemDefaultDevice())
+        .or_else(usual)
         .ok_or_else(|| Error::new("metal.context", "this computer has no Metal device"))
 }
 

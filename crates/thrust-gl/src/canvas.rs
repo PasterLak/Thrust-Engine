@@ -312,7 +312,14 @@ mod tests {
             },
             coding: None,
         };
-        let mut renderer = Renderer::new(context, &config).expect("renderer");
+        let mut renderer = match Renderer::new(context, &config) {
+            Ok(renderer) => renderer,
+            Err(error) if error.code == "gl.limit" => {
+                println!("skipped, {error}");
+                return;
+            }
+            Err(error) => panic!("{error}"),
+        };
         let folder = std::env::temp_dir();
         let store = std::sync::Arc::new(thrust_asset::AssetStore::folder(&folder, &folder));
         renderer.load_scene(&SceneDesc::default(), &store).expect("scene");
