@@ -33,7 +33,7 @@ A request is `{"do": command, "id": any, ...}`, an answer `{"ok": ...}` or `{"er
 
 | Command | Does |
 |---|---|
-| `info` | Catalogue of components, resources, systems and the input type. Step times and measures. Memory of each owner, its peak and its growth since the last question. Events since a cursor |
+| `info` | Catalogue of components, resources, systems, the input type and the length of a step. Step times and measures. Memory of each owner, its peak and its growth since the last question. Events since a cursor. `broken`: numbers that are NaN or infinite, with their paths |
 | `query` | One entity, one resource, or a search with components, conditions, distance and paging |
 | `change` | Spawn, set, remove, parent, despawn, change resources |
 | `time` | Step a number of times or until conditions hold, pause, resume at a speed, hold an input |
@@ -43,7 +43,7 @@ A request is `{"do": command, "id": any, ...}`, an answer `{"ok": ...}` or `{"er
 
 - An entity is written `12v0`, or as a component that only one entity has, such as `Player`.
 - Conditions: `Health.points < 20`, `Player.Position.x > 3`, `Score.points >= 5`, `count(Enemy) = 0`, `distance(Player, Door) < 1.5`. A list means all of them.
-- Lists stop at 1700 bytes or at the row limit, and `more` counts the rest. `bytes` and `limit` change that.
+- Lists stop at 1700 bytes or at the row limit, `more` counts the rest and `cut_by` names which of the two it was. `bytes` and `limit` change that.
 - A step request ends after 20 seconds of real time by default and 50 at most.
 - A field that a command does not know is an error that names the known ones, so a typing mistake never does something else.
 - `set` changes only the given fields. If one value is refused, none is applied.
@@ -74,6 +74,7 @@ A request is `{"do": command, "id": any, ...}`, an answer `{"ok": ...}` or `{"er
 `cargo run -p thrust-agent --example repair play <level>` runs a small yard of carriers, depots, chargers and a truck with one planted fault, and states in the event `yard.brief` what a sound yard achieves. Each of the 6 levels is harder to trace: from nothing moves to a fault that first shows after many steps, far from its cause. The faults are in the data of the world, so `change` is enough to repair them.
 - The agent may use the commands only, not the source. `repair ask <endpoint file> <request>` sends one request where no MCP is at hand.
 - It saves the repaired yard with `file`. `repair judge <state file>` restarts that yard from three sets of places in a new process and checks the brief. Too many crates fail as well, so a yard made easier does not pass.
+- Trials on 2027-01-01 with an agent that knew neither the faults nor the source: it repaired one yard alone (level 5) at the first judgement with 28 requests. Before that it repaired all six side by side, where the odd values also stood out by comparison.
 - A test proves that each fault breaks the brief, that requests alone repair it, and that no answer on the way passes 2 KB.
 
 ## MCP bridge

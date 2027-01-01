@@ -1,4 +1,5 @@
 use crate::condition::Condition;
+use crate::numbers::each_broken;
 use crate::project::Project;
 use crate::scenario::Scenario;
 use crate::scene::Scene;
@@ -39,50 +40,14 @@ struct Watched<'a> {
     since: u64,
 }
 
-fn broken_number(value: &Value, path: &mut String) -> bool {
-    let inside = |path: &mut String, name: &str, value: &Value| {
-        let length = path.len();
-        path.push('.');
-        path.push_str(name);
-        let broken = broken_number(value, path);
-        if !broken {
-            path.truncate(length);
-        }
-        broken
-    };
-    match value {
-        Value::String(text) => matches!(text.as_str(), "NaN" | "inf" | "-inf"),
-        Value::Array(items) => {
-            let mut items = items.iter().enumerate();
-            items.any(|(index, item)| inside(path, &index.to_string(), item))
-        }
-        Value::Object(fields) => fields.iter().any(|(name, field)| inside(path, name, field)),
-        _ => false,
-    }
-}
-
 fn check_numbers(scene: &Scene<'_>) -> Result<()> {
-    let registry = &scene.setup.registry;
-    let check = |owner: &str, name: &str, value: Option<Value>| {
-        let mut path = name.to_owned();
-        if value.is_some_and(|value| broken_number(&value, &mut path)) {
-            return Err(Error::new(
-                "explore.invalid_number",
-                format_args!("{path} of {owner} is not a finite number"),
-            ));
-        }
-        Ok(())
-    };
-    for resource in registry.resources() {
-        check("the world", resource.name, (resource.pick)(scene.world, &[]))?;
-    }
-    for entity in scene.world.entities() {
-        for component in registry.components() {
-            let value = (component.pick)(scene.world, entity, &[]);
-            check(&format!("{entity:?}"), component.name, value)?;
-        }
-    }
-    Ok(())
+    each_broken(scene, |owner, path| {
+        let owner = owner.map_or("the world".into(), |entity| format!("{entity:?}"));
+        Err(Error::new(
+            "explore.invalid_number",
+            format_args!("{path} of {owner} is not a finite number"),
+        ))
+    })
 }
 
 fn check_area(scene: &Scene<'_>, [low, high]: [Vec3; 2]) -> Result<()> {
@@ -166,22 +131,5 @@ impl<P: Project> Scenario<P> {
             self.session.advance(&mut self.project, &input)?;
         }
         Ok(search.steps)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn broken_numbers_are_named_by_their_path() {
-        let mut path = String::from("Body");
-        let value = json!({"name": "crate", "speed": [0.0, 1.0, "NaN"], "mass": 3});
-        assert!(broken_number(&value, &mut path));
-        assert_eq!(path, "Body.speed.2");
-        let mut path = String::from("Body");
-        assert!(!broken_number(&json!({"at": [1, 2], "name": "in"}), &mut path));
-        assert_eq!(path, "Body");
     }
 }

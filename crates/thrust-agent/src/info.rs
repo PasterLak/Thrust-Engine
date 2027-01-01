@@ -1,5 +1,6 @@
 use crate::arguments::{Arguments, bad};
 use crate::listing::Listing;
+use crate::numbers::each_broken;
 use crate::project::Project;
 use crate::session::Session;
 use serde_json::{Map, Value, json};
@@ -7,6 +8,7 @@ use thrust_core::{Error, EventLog, MemoryKind, MemoryRow, Result};
 use thrust_reflect::{Reflect, short_name};
 
 const DEFAULT_EVENTS: u64 = 20;
+const DEFAULT_BROKEN: u64 = 20;
 
 impl<P: Project> Session<P> {
     pub(crate) fn info(&mut self, project: &mut P, arguments: &Arguments<'_>) -> Result<Value> {
@@ -15,8 +17,9 @@ impl<P: Project> Session<P> {
             "stats" => Ok(self.stats(project)),
             "memory" => Ok(self.owners(project, arguments.count("bytes")?)),
             "events" => events(project, arguments),
+            "broken" => self.broken(project, arguments),
             other => Err(bad(format_args!(
-                "unknown topic {other}, only catalogue, stats, memory and events"
+                "unknown topic {other}, only catalogue, stats, memory, events and broken"
             ))),
         }
     }
@@ -48,6 +51,7 @@ impl<P: Project> Session<P> {
         let mut answer = Map::new();
         answer.insert("project".into(), scene.setup.name.as_str().into());
         answer.insert("input".into(), P::Input::kind().into());
+        answer.insert("step_seconds".into(), scene.setup.step_seconds.show());
         components.finish("components", &mut answer);
         let resources: Vec<Value> = scene
             .setup
@@ -95,6 +99,23 @@ impl<P: Project> Session<P> {
             "saved_state_bytes": self.saved.iter().map(|saved| saved.bytes.len()).sum::<usize>(),
             "measures": measures,
         })
+    }
+
+    fn broken(&mut self, project: &mut P, arguments: &Arguments<'_>) -> Result<Value> {
+        let limit = arguments.count("limit")?.unwrap_or(DEFAULT_BROKEN) as usize;
+        let mut rows = Listing::new(limit, arguments.count("bytes")?);
+        each_broken(&self.scene(project), |owner, path| {
+            let mut row = json!({ "path": path });
+            if let Some(entity) = owner {
+                row["id"] = format!("{entity:?}").into();
+            }
+            rows.push(row);
+            Ok(())
+        })?;
+        let mut answer = Map::new();
+        answer.insert("step".into(), self.step.into());
+        rows.finish("broken", &mut answer);
+        Ok(answer.into())
     }
 
     fn owners(&mut self, project: &mut P, bytes: Option<u64>) -> Value {

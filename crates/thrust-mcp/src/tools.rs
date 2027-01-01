@@ -65,9 +65,9 @@ pub fn definitions() -> Vec<Value> {
         ),
         tool(
             "info",
-            "catalogue: components, resources, systems and the input type. stats: step time, measures. memory: bytes, peak and growth since the last question for each owner, the most grown first. events: what the project logged.",
+            "catalogue: components, resources, systems and the input type. stats: step time, measures. memory: bytes, peak and growth since the last question for each owner, the most grown first. events: what the project logged. broken: numbers that are NaN or infinite.",
             json!({
-                "what": one_of(&["catalogue", "stats", "memory", "events"]),
+                "what": one_of(&["catalogue", "stats", "memory", "events", "broken"]),
                 "find": text("catalogue: part of a name"),
                 "since": whole("events: cursor of the last answer"),
                 "limit": limit(),

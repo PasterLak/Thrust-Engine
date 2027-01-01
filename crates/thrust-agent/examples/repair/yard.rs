@@ -268,6 +268,24 @@ impl Project for Yard {
     fn systems(&mut self) -> Vec<&'static str> {
         self.schedule.system_names().collect()
     }
+
+    fn measures(&mut self) -> Vec<(&'static str, f64)> {
+        let carriers = self
+            .world
+            .entities()
+            .filter_map(|entity| self.world.get::<Carrier>(entity));
+        let (mut trips, mut least, mut flat) = (0, u32::MAX, 0);
+        for carrier in carriers {
+            trips += carrier.trips;
+            least = least.min(carrier.trips);
+            flat += u32::from(carrier.battery <= 0.0);
+        }
+        vec![
+            ("delivered", trips.into()),
+            ("least_trips", least.into()),
+            ("flat_batteries", flat.into()),
+        ]
+    }
 }
 
 pub fn setup(name: &str) -> Setup {

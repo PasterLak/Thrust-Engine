@@ -8,6 +8,7 @@ mod explore;
 mod info;
 mod link;
 mod listing;
+mod numbers;
 mod picture;
 mod project;
 mod query;

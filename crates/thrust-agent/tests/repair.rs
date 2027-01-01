@@ -58,10 +58,15 @@ fn each_fault_breaks_the_yard_and_can_be_repaired_through_requests() {
                     yard: task::broken(level).unwrap(),
                     session: Session::new(setup),
                 };
+                assert!(desk.ask(json!({"do": "info"}))["step_seconds"].is_number());
                 let info = desk.ask(json!({"do": "info", "what": "events"}));
                 assert!(info.to_string().contains("yard.brief"), "{info}");
-                desk.ask(json!({"do": "time", "action": "step", "count": 3000}));
-                desk.ask(json!({"do": "query", "with": ["Carrier"]}));
+                desk.ask(json!({"do": "time", "action": "step", "count": 7200}));
+                let carriers = desk.ask(json!({"do": "query", "with": ["Carrier", "Route", "Position"]}));
+                assert_eq!(carriers["cut_by"], "bytes");
+                let broken = desk.ask(json!({"do": "info", "what": "broken"}));
+                let rows = broken["broken"].as_array().unwrap();
+                assert_eq!(rows.is_empty(), level != 6, "{broken}");
                 desk.ask(repairs(level));
                 let name = format!("level-{level}");
                 let saved = desk.ask(json!({"do": "state", "action": "save", "name": name, "file": true}));
