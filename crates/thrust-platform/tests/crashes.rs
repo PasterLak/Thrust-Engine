@@ -34,6 +34,7 @@ fn child() {
         "panic" => panic!("the bridge broke"),
         "error" => crashes.failed(&thrust_core::Error::new("game.level", "level 7 is missing")),
         "memory" => unsafe { std::ptr::without_provenance_mut::<u8>(0x40).write_volatile(1) },
+        "abort" => std::process::abort(),
         _ => println!("{}", deeper(0)),
     }
 }
@@ -61,6 +62,11 @@ fn every_way_to_fall_leaves_a_report() {
     if cfg!(windows) {
         ways.push(("memory", "forbidden memory (0xc0000005)"));
         ways.push(("stack", "the stack is full"));
+    }
+    if cfg!(all(target_os = "linux", target_env = "gnu")) {
+        ways.push(("memory", "forbidden memory (signal 11)"));
+        ways.push(("stack", "the stack is full"));
+        ways.push(("abort", "the program gave up (signal 6)"));
     }
     for (way, cause) in ways {
         assert!(!folder.exists() || std::fs::remove_dir_all(&folder).is_ok());

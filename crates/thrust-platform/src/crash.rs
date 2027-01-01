@@ -1,4 +1,11 @@
-#[cfg(windows)]
+#[cfg(any(
+    windows,
+    all(
+        target_os = "linux",
+        target_env = "gnu",
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    )
+))]
 mod fault;
 mod report;
 
@@ -87,7 +94,14 @@ impl Crashes {
             own.0.write(&panic.to_string(), &report::from_panic(&stack));
             before(panic);
         }));
-        #[cfg(windows)]
+        #[cfg(any(
+            windows,
+            all(
+                target_os = "linux",
+                target_env = "gnu",
+                any(target_arch = "x86_64", target_arch = "aarch64")
+            )
+        ))]
         fault::watch(own.0)?;
         Ok(own)
     }

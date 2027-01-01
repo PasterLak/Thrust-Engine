@@ -191,7 +191,7 @@ impl Gpu {
         let start = Instant::now();
         let fence = self.frames[self.frame].fence;
         unsafe { self.context.device.wait_for_fences(&[fence], true, u64::MAX) }
-            .map_err(failed("wait for frame"))?;
+            .map_err(self.lost("wait for frame"))?;
         let waited = start.elapsed();
         self.pacer.planner.note_blocked(waited);
         Ok(waited > NOTICED)
@@ -394,9 +394,10 @@ impl Commands<'_> {
             device.reset_fences(&[fence]).map_err(failed("reset fence"))?;
             device
                 .queue_submit(queue, &[submit], fence)
-                .map_err(failed("submit frame"))?;
+                .map_err(gpu.refused("submit frame"))?;
         }
         gpu.frame = (gpu.frame + 1) % gpu.frames.len();
+        let pacer = &mut gpu.pacer;
         pacer.planner.note_submit(Instant::now());
         mark(&pacer.reflex, &[Marker::RENDERSUBMIT_END]);
         let input = pacer.planner.input();

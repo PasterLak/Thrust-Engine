@@ -290,7 +290,7 @@ impl Commands<'_> {
             device.reset_fences(&[fence]).map_err(failed("reset fence"))?;
             device
                 .queue_submit(self.gpu.context.queue, &[submit], fence)
-                .map_err(failed("submit frame"))?;
+                .map_err(self.gpu.refused("submit frame"))?;
         }
         self.gpu.frame = (self.gpu.frame + 1) % self.gpu.frames.len();
         Ok(())

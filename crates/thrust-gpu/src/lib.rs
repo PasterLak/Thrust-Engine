@@ -17,6 +17,7 @@ mod heap;
 mod host;
 mod latency;
 mod launch;
+mod loss;
 mod memory;
 #[cfg(all(feature = "dlss", windows))]
 mod neural;
