@@ -70,7 +70,7 @@ impl<P: Project> Session<P> {
         }
     }
 
-    fn save(&mut self, project: &mut P, arguments: &Arguments<'_>) -> Result<Value> {
+    pub(crate) fn save(&mut self, project: &mut P, arguments: &Arguments<'_>) -> Result<Value> {
         let name = arguments.required("name")?;
         let file = file_in(&self.setup.folder, name, "state")?;
         let codecs = self.setup.registry.codecs();

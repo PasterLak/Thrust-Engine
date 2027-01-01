@@ -27,7 +27,7 @@
 - 🔦 **Ray tracing first.** Shadows, reflections, bounce light and refraction are traced. A built-in path tracer shows what the picture should look like.
 - ⚡ **Built for speed.** GPU-driven, with fixed memory limits and a steady frame that aims for zero heap allocations.
 - 🧩 **Code first.** A project is a normal Rust crate: easy to diff, review and automate.
-- 🤖 **Made for AI agents.** An agent or a test can read, change, step and replay a running project through MCP.
+- 🤖 **Made for AI agents.** An agent or a test can read, change, step and replay a running project through MCP. A failed scenario leaves a recording, its last state and a picture.
 - 🖥️ **Headless when needed.** Physics, animation and ECS run without a window, GPU or audio.
 - 🎛️ **An editor if you want one.** [Thrust Editor](https://github.com/PasterLak/Thrust-Engine-Editor) is a separate program built on the engine. The engine never needs it.
 

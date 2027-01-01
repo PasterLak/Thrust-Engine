@@ -59,11 +59,12 @@ impl<P: Project> Session<P> {
         if let Some(mut log) = project.world().resource_mut::<EventLog>() {
             log.set_step(self.step);
         }
+        self.record_input(input);
         let begun = Instant::now();
         let outcome = project.step(input);
         self.timings.push(begun.elapsed().as_secs_f32() * 1000.0);
         self.step += 1;
-        self.record_step(project, input)?;
+        self.record_hash(project)?;
         if let Err(error) = outcome {
             self.running = false;
             if let Some(mut log) = project.world().resource_mut::<EventLog>() {

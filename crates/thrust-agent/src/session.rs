@@ -63,7 +63,7 @@ impl<P: Project> Session<P> {
         answer
     }
 
-    fn dispatch(&mut self, project: &mut P, request: &Value) -> Result<Value> {
+    pub(crate) fn dispatch(&mut self, project: &mut P, request: &Value) -> Result<Value> {
         let arguments = Arguments(request);
         match arguments.required("do")? {
             "info" => self.info(project, &arguments),

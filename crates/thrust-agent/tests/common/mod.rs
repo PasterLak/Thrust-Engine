@@ -77,6 +77,7 @@ pub struct Game {
     jobs: Jobs,
     pub hidden: f32,
     pub leak: Vec<u8>,
+    pub fuse: Option<u32>,
 }
 
 impl Game {
@@ -111,6 +112,7 @@ impl Game {
             jobs,
             hidden: 0.0,
             leak: Vec::new(),
+            fuse: None,
         }
     }
 
@@ -135,6 +137,10 @@ impl Project for Game {
     fn step(&mut self, input: &Steer) -> Result<()> {
         if input.fail {
             return Err(Error::new("game.failed", "the input asked for it"));
+        }
+        if let Some(fuse) = &mut self.fuse {
+            *fuse -= 1;
+            assert!(*fuse > 0, "the fuse burnt down");
         }
         let steer = Steer {
             x: input.x + self.hidden,

@@ -37,7 +37,7 @@ Format: state, id, specs, work, acceptance. States: space open, `~` active, `x` 
 - [x] M5.1 | 005, 006 | `thrust-reflect`, exact world snapshots and state hashes | A restored world and a replay in a new process give the same hash
 - [x] M5.2 | 006 | `thrust-agent`: info, query, change, time, see, state over a loopback socket | Default answers under 2 KB, strangers without the token get no answer
 - [x] M5.3 | 006 | `thrust-mcp`: seven tools, start, attach and stop a project | A test plays the headless sample through the bridge
-- [ ] M5.4 | 006 | Scenarios as ordinary tests with saved evidence | A failing scenario prints one report with working paths
+- [x] M5.4 | 006 | Scenarios as ordinary tests with saved evidence | A failing scenario prints one report with working paths
 - [ ] M5.5 | 006 | Exploration with random and guided input | Planted invalid numbers, stuck states and lost entities are found and replay
 - [ ] M5.6 | 006 | Use the interface in ThrustVillage, with pictures from the GPU | An agent walks through the village and compares pictures
 - [ ] M5.7 | 006 | Reference task with planted bugs of graded difficulty | An agent finds and fixes them through the interface only

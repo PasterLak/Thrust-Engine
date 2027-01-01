@@ -112,11 +112,16 @@ impl<P: Project> Session<P> {
         Ok(json!({ "recording": name, "step": self.step }))
     }
 
-    pub(crate) fn record_step(&mut self, project: &mut P, input: &P::Input) -> Result<()> {
-        let Some(recorder) = &mut self.recorder else {
+    pub(crate) fn record_input(&mut self, input: &P::Input) {
+        if let Some(recorder) = &mut self.recorder {
+            recorder.step(input);
+        }
+    }
+
+    pub(crate) fn record_hash(&mut self, project: &mut P) -> Result<()> {
+        let Some(recorder) = &self.recorder else {
             return Ok(());
         };
-        recorder.step(input);
         if (self.step - recorder.start).is_multiple_of(HASH_INTERVAL) {
             let hash = self.hash(project)?;
             if let Some(recorder) = &mut self.recorder {

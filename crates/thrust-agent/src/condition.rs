@@ -33,6 +33,7 @@ enum Operand {
 
 #[derive(Debug)]
 pub(crate) struct Condition {
+    pub text: String,
     left: Operand,
     test: Test,
     right: Value,
@@ -90,6 +91,7 @@ impl Condition {
             Operand::Path(left.into())
         };
         Ok(Self {
+            text: text.into(),
             left,
             test,
             right: serde_json::from_str(right).unwrap_or_else(|_| right.into()),
@@ -101,6 +103,10 @@ impl Condition {
     }
 
     pub fn holds(&self, scene: &Scene<'_>) -> Result<bool> {
+        Ok(self.broken_by(scene)?.is_none())
+    }
+
+    pub fn broken_by(&self, scene: &Scene<'_>) -> Result<Option<Value>> {
         let left = match &self.left {
             Operand::Count(names) => {
                 let components = names
@@ -120,7 +126,7 @@ impl Condition {
                 scene.value(steps[0], &steps[1..])?
             }
         };
-        Ok(compare(&left, self.test, &self.right))
+        Ok((!compare(&left, self.test, &self.right)).then_some(left))
     }
 
     pub fn holds_for(&self, scene: &Scene<'_>, entity: Entity) -> Result<bool> {

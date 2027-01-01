@@ -55,6 +55,13 @@ A request is `{"do": command, "id": any, ...}`, an answer `{"ok": ...}` or `{"er
 - Up to 8 states and 512 MB stay in memory. With `file` a state is also written to the folder in `Setup::folder`, `.cache/agent` by default, and a later process can load it.
 - A recording holds a snapshot, every input, every change made by the agent and a state hash each 64 steps. Replay reports whether the hashes match and between which steps they first differ. It ends at 64 MB.
 
+## Scenarios
+`Scenario::run(name, setup, project, |play| ...)` is an ordinary test of a whole project without a window or a port. `hold` keeps an input for a number of steps, `until` holds it until conditions are met and fails after the given number of steps, `expect` checks conditions, `looks_like` compares a picture with a kept file, `ask` takes any request of the protocol, `world` is there to read.
+- Steps are counted, never seconds, so a slow machine gives the same result.
+- A failed condition names the value that was found. Errors of a step and panics, `assert!` included, end the scenario the same way.
+- A failure writes a recording, the last state and, if the project draws, a picture to `Setup::folder` and returns one `Report` with their full paths. A step that failed or panicked is in the recording, so a replay meets it again. Success writes nothing.
+- The first picture of a scenario fails and names the file to look at and keep.
+
 ## MCP bridge
 `thrust-mcp` offers `project` and the commands above as seven tools. It holds no engine logic. Few tools with clear parameters are better than many, since every tool definition costs context. `project` starts a command, attaches to a project that already runs, reads its console output and stops it. Only a project it started is stopped or killed. A picture is returned as an image only with `inline`.
 
@@ -84,7 +91,6 @@ i7-12700K, release build, 100 000 entities with two components, `cargo run --rel
 | Search with one condition | 8.2 ms |
 
 ## Planned
-- **Scenarios.** Ordinary tests that hold inputs and expect distances, values and pictures. A failure saves the recording, the last state and a picture, and prints one short report with their paths.
 - **Exploration.** A random or guided input driver runs a game faster than real time and searches for crashes, invalid numbers, entities out of bounds and stuck states. Each finding becomes a recording.
 - **Graph resources.** Capture of any render graph resource and pass timings (spec 003).
 
