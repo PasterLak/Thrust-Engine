@@ -8,7 +8,61 @@ pub(crate) fn bad(message: impl std::fmt::Display) -> Error {
 
 pub(crate) struct Arguments<'a>(pub &'a Value);
 
+const KNOWN: [(&str, &[&str]); 7] = [
+    ("info", &["what", "find", "since", "limit", "bytes"]),
+    (
+        "query",
+        &[
+            "entity", "resource", "with", "without", "where", "near", "show", "limit", "offset", "bytes",
+        ],
+    ),
+    (
+        "change",
+        &[
+            "spawn", "resource", "entity", "set", "remove", "parent", "despawn",
+        ],
+    ),
+    ("time", &["action", "count", "until", "input", "seconds", "speed"]),
+    (
+        "see",
+        &[
+            "what",
+            "with",
+            "limit",
+            "bytes",
+            "name",
+            "region",
+            "width",
+            "compare",
+            "tolerance",
+            "inline",
+        ],
+    ),
+    (
+        "state",
+        &["action", "name", "file", "other", "count", "limit", "bytes"],
+    ),
+    ("quit", &[]),
+];
+
 impl<'a> Arguments<'a> {
+    pub fn check_names(&self, command: &str) -> Result<()> {
+        let Some((_, known)) = KNOWN.iter().find(|(name, _)| *name == command) else {
+            let commands = KNOWN.map(|(name, _)| name).join(", ");
+            return Err(bad(format_args!("unknown command {command}, only {commands}")));
+        };
+        let given = self.0.as_object().into_iter().flat_map(|fields| fields.keys());
+        let strange = given
+            .map(String::as_str)
+            .find(|name| !matches!(*name, "do" | "id") && !known.contains(name));
+        strange.map_or(Ok(()), |name| {
+            Err(bad(format_args!(
+                "{command} does not know {name}, only {}",
+                known.join(", ")
+            )))
+        })
+    }
+
     pub fn get(&self, name: &str) -> Option<&'a Value> {
         self.0.get(name).filter(|value| !value.is_null())
     }

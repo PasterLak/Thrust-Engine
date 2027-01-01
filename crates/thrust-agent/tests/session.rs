@@ -35,6 +35,7 @@ fn queries_find_filter_and_sort() {
         (json!({"entity": "Health"}), "agent.many_entities"),
         (json!({"entity": "99v0"}), "agent.dead_entity"),
         (json!({"limit": -1}), "agent.arguments"),
+        (json!({"wher": "Health.points > 3"}), "agent.arguments"),
     ] {
         let mut request = request;
         request["do"] = "query".into();

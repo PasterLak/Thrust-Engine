@@ -1,4 +1,4 @@
-use crate::arguments::{Arguments, bad};
+use crate::arguments::Arguments;
 use crate::project::{Project, Setup};
 use crate::recording::Recorder;
 use crate::scene::Scene;
@@ -65,20 +65,19 @@ impl<P: Project> Session<P> {
 
     pub(crate) fn dispatch(&mut self, project: &mut P, request: &Value) -> Result<Value> {
         let arguments = Arguments(request);
-        match arguments.required("do")? {
+        let command = arguments.required("do")?;
+        arguments.check_names(command)?;
+        match command {
             "info" => self.info(project, &arguments),
             "query" => self.query(project, &arguments),
             "change" => self.change(project, &arguments),
             "time" => self.time(project, &arguments),
             "see" => self.see(project, &arguments),
             "state" => self.state(project, &arguments),
-            "quit" => {
+            _ => {
                 self.quit = true;
                 Ok(json!({ "step": self.step }))
             }
-            other => Err(bad(format_args!(
-                "unknown command {other}, only info, query, change, time, see, state and quit"
-            ))),
         }
     }
 

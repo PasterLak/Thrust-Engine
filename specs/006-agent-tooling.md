@@ -45,6 +45,7 @@ A request is `{"do": command, "id": any, ...}`, an answer `{"ok": ...}` or `{"er
 - Conditions: `Health.points < 20`, `Player.Position.x > 3`, `Score.points >= 5`, `count(Enemy) = 0`, `distance(Player, Door) < 1.5`. A list means all of them.
 - Lists stop at 1700 bytes or at the row limit, and `more` counts the rest. `bytes` and `limit` change that.
 - A step request ends after 20 seconds of real time by default and 50 at most.
+- A field that a command does not know is an error that names the known ones, so a typing mistake never does something else.
 - `set` changes only the given fields. If one value is refused, none is applied.
 
 `view` lists entities with screen rectangle, distance and coverage, from the bounding spheres given in `Setup::bounds`. It answers most questions about a picture for far fewer tokens. It ignores occlusion.
@@ -68,6 +69,12 @@ A request is `{"do": command, "id": any, ...}`, an answer `{"ok": ...}` or `{"er
 - Everything is looked at each `every` steps (16 by default), which costs a text form of the whole world. `every: 1` names the exact step.
 - `over` holds the conditions of a finished game, which end the search without a failure.
 - A text field that holds only `NaN` or `inf` counts as a broken number.
+
+## Repair task
+`cargo run -p thrust-agent --example repair play <level>` runs a small yard of carriers, depots, chargers and a truck with one planted fault, and states in the event `yard.brief` what a sound yard achieves. Each of the 6 levels is harder to trace: from nothing moves to a fault that first shows after many steps, far from its cause. The faults are in the data of the world, so `change` is enough to repair them.
+- The agent may use the commands only, not the source. `repair ask <endpoint file> <request>` sends one request where no MCP is at hand.
+- It saves the repaired yard with `file`. `repair judge <state file>` restarts that yard from three sets of places in a new process and checks the brief. Too many crates fail as well, so a yard made easier does not pass.
+- A test proves that each fault breaks the brief, that requests alone repair it, and that no answer on the way passes 2 KB.
 
 ## MCP bridge
 `thrust-mcp` offers `project` and the commands above as seven tools. It holds no engine logic. Few tools with clear parameters are better than many, since every tool definition costs context. `project` starts a command, attaches to a project that already runs, reads its console output and stops it. Only a project it started is stopped or killed. A picture is returned as an image only with `inline`.

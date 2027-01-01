@@ -40,7 +40,7 @@ Format: state, id, specs, work, acceptance. States: space open, `~` active, `x` 
 - [x] M5.4 | 006 | Scenarios as ordinary tests with saved evidence | A failing scenario prints one report with working paths
 - [x] M5.5 | 006 | Exploration with random and guided input | Planted invalid numbers, stuck states and lost entities are found and replay
 - [ ] M5.6 | 006 | Use the interface in ThrustVillage, with pictures from the GPU | An agent walks through the village and compares pictures
-- [ ] M5.7 | 006 | Reference task with planted bugs of graded difficulty | An agent finds and fixes them through the interface only
+- [~] M5.7 | 006 | Reference task with planted bugs of graded difficulty | An agent finds and fixes them through the interface only
 
 ## M8 Hot reload
 - [x] M8.1 | 007 | `thrust-reload`: project code as a library, types moved by field name | 100 reloads keep the state hash and world memory, a changed layout keeps its values
