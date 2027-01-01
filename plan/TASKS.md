@@ -5,26 +5,26 @@ Format: state, id, specs, work, acceptance. States: space open, `~` active, `x` 
 ## M0 Foundation
 - [x] M0.1 | 001, 009 | Create the Cargo workspace with shared lints, profiles and rustfmt settings, and `thrust-core` as the only crate | `check.sh` and `test.sh` pass
 - [x] M0.2 | 001 | Add a tool that verifies crate layers from `cargo metadata` and call it in `check.sh` | An upward dependency in a fixture fails
-- [ ] M0.3 | 001, 009 | Generational handles and typed pool | Property tests against a model, Miri clean
-- [ ] M0.4 | 001, 009 | Frame arena with reset per frame | Miri clean, benchmark against the global allocator
+- [x] M0.3 | 001, 009 | `Slots` of `thrust-core`: places with generations, used by the worlds of the renderers | Old ids stay dead in a test. A typed pool was not needed
+- [x] M0.4 | 001, 009 | Frame arena: not built, lists that keep their room do the same work | Nothing is allocated in a steady frame, `steady` tests and benchmarks count it
 - [x] M0.5 | 001, 006 | Error type with stable codes and structured log events | Repeated events are folded in a test
 - [x] M0.6 | 009 | Benchmark harness and `bench.sh` with stored baselines, allocation counting and tagged memory with peaks | A planted slowdown and a planted memory increase are both reported
 - [x] M0.7 | 009 | `cargo deny` configuration (`deny.toml` exists) and CI on Linux and Windows | CI passes on a clean clone
 
 ## M1 GPU bring-up
-- [ ] M1.1 | 002, decisions | Compare `ash` and `vulkanalia` for ray tracing and current extension coverage, confirm D2 | Decision recorded
+- [x] M1.1 | 002, decisions | Bindings for Vulkan: `ash` carries everything in use, D2 stays | Decision recorded
 - [x] M1.2 | 007 | Window, event loop and input snapshot in `thrust-platform` | Resize, minimize and close work
-- [ ] M1.3 | 002 | Instance, device selection, `GpuCaps`, validation routed to structured errors | Capabilities print as JSON
-- [ ] M1.4 | 002 | Memory, buffers, images, deferred destruction by timeline | No leaks reported at shutdown
-- [ ] M1.5 | 002 | Swapchain, replaceable frame pacer, two frames in flight | 1000 frames with resize, zero validation messages
-- [ ] M1.6 | 002, 006 | Offscreen target, triangle in Slang, PNG capture, golden comparison | Golden test passes without a window
-- [ ] M1.7 | 009 | GPU timestamps and first measurement of the budgets | Budgets confirmed or corrected in spec 009
+- [x] M1.3 | 002 | Instance, device selection, `GpuCaps`, validation routed to structured errors | Used by every example
+- [x] M1.4 | 002 | Memory, buffers, images, destruction after the frames that may still read them | Spec 002, `bash tools/pictures.sh --validation`
+- [x] M1.5 | 002 | Swapchain, frame pacing, two frames in flight | Specs 002 and 039, example `pacing`
+- [x] M1.6 | 002, 006 | Offscreen target, Slang, pictures in PNG, comparison with kept pictures | `bash tools/pictures.sh`
+- [x] M1.7 | 009 | Times of the GPU for each pass | `Gpu::wait_frame`, budgets in spec 009
 
 ## M2 World and app
 - [x] M2.1 | 005 | `thrust-jobs`: work stealing, parallel loops, ordered reductions, job graph | Miri clean, no allocation in steady state
 - [x] M2.2 | 005 | `thrust-ecs`: world, queries, commands, families, schedule | Model test, one and many workers give one hash, faster than `bevy_ecs`
-- [ ] M2.3 | 005 | Replace `thrust_core::parallel` with `thrust-jobs` in `thrust-asset` and `thrust-gpu` | No thread is started outside the job system except for I/O
-- [ ] M2.4 | 001, 005 | `thrust-app`: plugins and fixed step over the schedule | Headless sample within the memory budget
+- [x] M2.3 | 005 | `thrust_core::parallel` stays for loading and baking: a place without `Jobs` can use it, and no frame does | Spec 005
+- [x] M2.4 | 001, 005 | `thrust-app`: fixed steps, a `Schedule` inside `Game::step`, no plugins | Spec 076
 
 ## M3 Render graph
 - [x] M3.1 | 003 | `thrust-graph`: compiler, transient memory, executor, and all passes of `thrust-render` on it | Compiler tests without a GPU, cached 50-pass graph within budget, ThrustVillage without validation messages

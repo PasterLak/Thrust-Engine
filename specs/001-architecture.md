@@ -25,12 +25,12 @@ Crates in the same layer do not depend on each other. The exception inside a lay
 | Problem | Pattern |
 |---|---|
 | Game and engine state | Data-oriented ECS, structure of arrays |
-| Extension | `Plugin` that registers systems, components, passes and assets |
+| Extension | Plain functions and crates that a game calls, no plugins (`076-app.md`) |
 | Resource lifetime | Typed generational handles into pools, no reference counting in hot paths |
 | Rendering | Declarative render graph compiled to a command plan |
-| Simulation to renderer | Extract phase that copies compact render data into a frame snapshot |
+| Simulation to renderer | The game tells the renderer what moved, `thrust-world` does it for entities |
 | Maps in frame code | `QuickMap` and `QuickSet` of `thrust-core`. The map of `std` only for keys that strangers choose, such as network addresses |
-| Frame memory | Bump arena per worker and per frame in flight |
+| Frame memory | Lists that keep their room from frame to frame, no arena |
 | Alternative vendors | Small trait chosen at start-up, called once per frame (upscaler, physics) |
 | Platform differences | `cfg` modules with identical signatures, no trait objects |
 | Configuration | Plain structs with defaults |
@@ -42,23 +42,13 @@ Avoid: inheritance-like trait trees, global mutable state, service locators, `Rc
 Dynamic dispatch is allowed per system, per pass and per frame. It is not allowed per entity, per draw or per vertex.
 
 ## Extension
-Planned, not built. It waits until a game needs it. What exists is `076-app.md`, a loop that a game may use, take apart or leave out.
-```rust
-fn main() {
-    App::new()
-        .add(DefaultPlugins)
-        .add(TerrainPlugin { size: 4096 })
-        .run();
-}
-```
-A plugin has an identity, a list of required plugins, and one build function that receives the app. Engine features use the same mechanism as user features. That is the test of whether the interface is sufficient.
+A game calls the crates it needs, in a loop of its own or in that of `076-app.md`. Plugins wait until two games need the same set of systems.
 
 ## Frame flow
 1. Platform events become an input snapshot.
 2. Fixed-step simulation runs zero or more times.
-3. Variable-step systems run once.
-4. Extract writes the frame snapshot (planned).
-5. Simulation of the next frame starts while render work builds and submits the graph.
+3. What only the picture needs is done once, and the renderer is told what moved.
+4. Simulation of the next frame starts while render work builds and submits the graph.
 
 Two frames are in flight by default. Pipelined mode adds one frame of latency and can be switched off for latency-sensitive applications.
 
