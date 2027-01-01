@@ -15,7 +15,7 @@ mod wave;
 
 pub use clip::{Clip, Playhead};
 #[cfg(feature = "music")]
-pub use decode::Track;
+pub use decode::{Reader as TrackReader, Track};
 #[cfg(feature = "music")]
 pub use music::{Band, Change, MOST_LAYERS, Music, Song};
 pub use output::Output;

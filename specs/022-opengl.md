@@ -97,6 +97,8 @@ RTX 3060 Ti and i7-12700K, desktop context, 1280x720, medians. This says nothing
 
 `lighting` at 1280x720 on an AMD Renoir laptop chip, runs interleaved, GPU time against the same scene without effects: occlusion 1.26 times, soft shadows 1.17, shafts with 12 steps 1.54, motion blur 1.02, colour within the noise, all at once 2.0.
 
+Shadow maps above 1024 texels a side keep 24 bits. With 16 bits `village` saves 24 MB and no time, and thin shadows of grass change in up to 1 % of the pixels.
+
 Start on the AMD Renoir laptop chip with Mesa, `opening` at 1280x720: first picture after 4.4 s without helpers and 0.3 to 0.6 s with them when the driver cache is empty, 0.24 s and 0.16 s when it is filled. While the rest is built, frames stay at 8 ms on a quiet computer and reach 65 ms on a busy one. An exported game with 132 things: 6.1 s and 0.9 to 1.8 s, its memory after 6 s 278 MB and 204 MB. With a filled cache it keeps 9 MB more than without helpers.
 
 ## Painter

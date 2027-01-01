@@ -5,7 +5,7 @@ Compressed music that starts at once, repeats without a seam, changes on the bea
 
 ## Interface
 Behind the feature `music` of `thrust-audio`.
-- `Track::open(bytes)` takes a whole Ogg Vorbis, MP3, FLAC or WAV file. It stays compressed in memory. `Clip::decode` unpacks such a file at once into a mono `Clip` for sounds in space.
+- `Track::open(bytes)` takes a whole Ogg Vorbis, MP3, FLAC or WAV file. It stays compressed in memory. `Clip::decode` unpacks such a file at once into a mono `Clip` for sounds in space. `Track::reader` gives a `TrackReader`, which unpacks the file piece by piece with `read` and jumps with `seek`, for programs that mix themselves.
 - `Music::new()` returns `Music` for the game and `Band`, a `Source`. `Mixer::under(band)` plays it below the sounds of `037-spatial-audio.md`, `Output::start(band)` alone.
 - `play(&song, change)` crosses from the present song in `Change::fade` seconds. With `at_bar` the new song begins on the next bar of the present one, `Song::bar` seconds long, at full level.
 - `Song::layered` plays up to 8 tracks of one sample rate in step. `set_layer(index, level, seconds)` brings drums or strings in and out as the game gets tense.

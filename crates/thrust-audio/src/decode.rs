@@ -20,7 +20,7 @@ pub struct Track {
     turn: Option<[u64; 2]>,
 }
 
-pub(crate) struct Reader {
+pub struct Reader {
     format: Box<dyn FormatReader>,
     decoder: Box<dyn AudioDecoder>,
     track: u32,
@@ -46,7 +46,7 @@ fn number(value: &RawValue) -> Option<u64> {
 }
 
 impl Reader {
-    pub fn open(bytes: Arc<[u8]>) -> Result<Self> {
+    pub(crate) fn open(bytes: Arc<[u8]>) -> Result<Self> {
         let stream =
             MediaSourceStream::new(Box::new(Cursor::new(bytes)), MediaSourceStreamOptions::default());
         let format = symphonia::default::get_probe()
@@ -222,7 +222,7 @@ impl Track {
         }
     }
 
-    pub(crate) fn reader(&self) -> Result<Reader> {
+    pub fn reader(&self) -> Result<Reader> {
         Reader::open(self.bytes.clone())
     }
 }
