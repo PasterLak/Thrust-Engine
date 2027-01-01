@@ -16,6 +16,7 @@ mod plain;
 mod reduce;
 mod repaint;
 mod rig;
+mod scene_file;
 mod shatter;
 mod simplify;
 mod splats;

@@ -1,6 +1,7 @@
 use crate::AssetStore;
 use crate::mesh::Mesh;
 use crate::model::{MaterialSource, beside, read_material, read_primitive};
+use crate::scene_file::{open_gltf, read_gltf};
 use bytemuck::{Pod, Zeroable};
 use gltf::animation::util::ReadOutputs;
 use std::borrow::Cow;
@@ -123,7 +124,7 @@ fn damaged(what: &str) -> Error {
 }
 
 fn cook(path: &Path) -> Result<Vec<u8>> {
-    let document = gltf::Gltf::open(path).map_err(Error::wrap("asset.gltf", path.display()))?;
+    let document = open_gltf(path)?;
     let folder = path.parent().unwrap_or(Path::new("."));
     let mut root = document.document.clone().into_json();
     for material in document.materials() {
@@ -190,8 +191,7 @@ struct Reading<'a> {
 }
 
 pub fn read_rig(glb: &[u8], folder: &str) -> Result<Rig> {
-    let gltf::Gltf { document, blob } =
-        gltf::Gltf::from_slice(glb).map_err(Error::wrap("asset.gltf", folder))?;
+    let gltf::Gltf { document, blob } = read_gltf(glb, folder)?;
     let mut reading = Reading {
         data: vec![blob.unwrap_or_default()],
         order: vec![usize::MAX; document.nodes().len()],
@@ -590,5 +590,8 @@ mod tests {
         assert_eq!(rig.skeleton.morphs, [0.5]);
         assert_eq!((rig.clips[0].duration, rig.clips[0].tracks[0].joint), (2.0, tip));
         assert!(read_rig(&cooked[..cooked.len() / 2], "").is_err());
+        thrust_counting::harm(&cooked, 300_000, 1 << 24, |bytes| {
+            let _ = read_rig(bytes, "");
+        });
     }
 }

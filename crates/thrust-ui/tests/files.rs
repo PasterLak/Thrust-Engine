@@ -138,3 +138,10 @@ fn a_window_of_a_tree_closes() {
     stage.run(2, &mut |ui| tree.show(ui));
     assert!(!stage.shows("Inside"));
 }
+
+#[test]
+fn a_damaged_tree_does_no_harm() {
+    thrust_counting::harm_text(&whole().save(), 3000, 1 << 26, |text| {
+        let _ = Tree::load(text);
+    });
+}

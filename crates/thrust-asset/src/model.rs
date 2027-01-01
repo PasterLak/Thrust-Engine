@@ -1,6 +1,7 @@
 use crate::AssetStore;
 use crate::mesh::{Mesh, Vertex, encode_normal};
 use crate::needles::draw_needles;
+use crate::scene_file::open_gltf;
 use crate::simplify::{simplify, simplify_smooth, thin_foliage};
 use crate::texture::alpha_path;
 use std::fs;
@@ -77,7 +78,7 @@ fn is_twig(material: &MaterialSource) -> bool {
 }
 
 fn cook(path: &Path, detail: Detail) -> Result<Vec<u8>> {
-    let document = gltf::Gltf::open(path).map_err(Error::wrap("asset.gltf", path.display()))?;
+    let document = open_gltf(path)?;
     let folder = path.parent().unwrap_or(Path::new("."));
     let conifer = matches!(detail, Detail::Conifer { .. });
     let mut materials: Vec<_> = document
@@ -394,6 +395,9 @@ mod tests {
             (3, &mesh.vertices)
         );
         assert!(decode(&bytes[..bytes.len() - 4], "").is_none());
+        thrust_counting::harm(&bytes, 20_000, 1 << 24, |bytes| {
+            let _ = decode(bytes, "");
+        });
     }
 
     fn triangle(name: &str, [positions, normals]: [usize; 2], indices: &[u32]) -> Result<Model> {

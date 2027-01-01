@@ -342,4 +342,16 @@ mod tests {
         }
         std::fs::remove_dir_all(&root).unwrap();
     }
+
+    #[test]
+    fn a_damaged_picture_does_no_harm() {
+        let path = std::env::temp_dir().join(format!("thrust-hurt-{}.png", std::process::id()));
+        crate::save_png(&path, [8, 8], &[90; 256]).unwrap();
+        let png = std::fs::read(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        thrust_counting::harm(&png, 5000, 1 << 29, |bytes| {
+            let _ = decode_picture(bytes);
+            let _ = decode_heights(bytes);
+        });
+    }
 }

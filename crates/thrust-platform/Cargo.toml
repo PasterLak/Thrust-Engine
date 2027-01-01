@@ -45,5 +45,8 @@ gl = ["dep:glutin"]
 webgpu = []
 metal = ["dep:objc2-app-kit", "dep:objc2-core-foundation", "dep:objc2-core-graphics", "dep:objc2-quartz-core", "dep:objc2-ui-kit"]
 
+[dev-dependencies]
+thrust-counting.workspace = true
+
 [lints]
 workspace = true

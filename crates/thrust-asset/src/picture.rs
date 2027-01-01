@@ -123,6 +123,11 @@ mod tests {
         }
         assert!(save_pfm(&pfm, [3, 3], &light).is_err());
         assert!(decode_pfm(b"PF\n4 4\n-1.0\nshort").is_none());
+        let pfm = [b"PF\n2 1\n-1.0\n", [7; 24].as_slice()].concat();
+        assert!(decode_pfm(&pfm).is_some());
+        thrust_counting::harm(&pfm, 20_000, 1 << 20, |bytes| {
+            decode_pfm(bytes);
+        });
     }
 
     #[test]

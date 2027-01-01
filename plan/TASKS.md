@@ -154,7 +154,7 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.120 | 001, 010, 076 | `thrust-app`: an optional main loop with fixed step, interpolation, commands and orderly end | `kickabout` gives the same state hash without a window, with uneven frames and with a loop of its own
 - [ ] X.121 | 058, 064 | Bytes for `RigidBodies`: the state of `rapier3d` and everything around it, with a version | A world loaded in a new process goes on bit by bit
 - [ ] X.122 | 005 | `portable` determinism, only when a game needs lockstep between systems (D116) | Windows and Linux give one hash after 10 minutes of a strategy game
-- [ ] X.123 | 009 | Fuzz targets for packets, packs, snapshots, IVF and rules. `tools/pictures.sh` runs the examples that check their own pictures | A planted error is found
+- [x] X.123 | 009 | Fuzz targets for packets, packs, snapshots, IVF and rules. `tools/pictures.sh` runs the examples that check their own pictures | A planted error is found
 - [ ] X.124 | 009 | `MemoryReport` in `thrust-core`, filled by each owner of memory and shown by the agent | A planted increase is reported with its owner
 - [ ] X.125 | 002, 069 | Reports for a lost GPU with the last finished pass, and for native crashes on Linux | A forced loss names the pass, a bad pointer in a test process leaves a report
 - [ ] X.126 | 061 | Input methods for Chinese, Japanese and Korean, the clipboard on Linux, and a spec for accessibility | Text typed through an input method reaches a field

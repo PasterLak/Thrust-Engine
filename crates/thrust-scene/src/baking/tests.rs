@@ -153,6 +153,9 @@ fn baked_light_survives_its_file() {
     assert_eq!(BakedLight::from_bytes(&bytes).ok(), Some(light.clone()));
     assert!(BakedLight::from_bytes(&bytes[..bytes.len() - 1]).is_err());
     assert!(BakedLight::from_bytes(&[0; 64]).is_err());
+    thrust_counting::harm(&bytes, 2000, 1 << 26, |bytes| {
+        let _ = BakedLight::from_bytes(bytes);
+    });
     let mut whole = vec![[0; 4]; (light.atlas()[0] * light.atlas()[1]) as usize];
     let mut parts = whole.clone();
     light.compose(&NOON, 0..light.atlas()[1], &mut whole);

@@ -180,6 +180,9 @@ fn a_save_holds_only_changes_and_damage_is_noticed() {
     for length in [0, 3, 11, 12, 40, bytes.len() / 2, bytes.len() - 1] {
         assert!(other.load(&bytes[..length]).is_err());
     }
+    thrust_counting::harm(&bytes, 300, 1 << 26, |bytes| {
+        let _ = other.load(bytes);
+    });
     let few = SoilDesc {
         most_changed: 1,
         ..SoilDesc::default()

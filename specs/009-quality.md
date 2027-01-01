@@ -38,8 +38,9 @@ Reference machine: RTX 3060 Ti, Windows 11, release build. These are targets, no
 | Pictures | `bash tools/pictures.sh keep` before a change to the renderer, `bash tools/pictures.sh` after it. Runs the examples that check themselves and names each picture that differs by more than 1 of 255. `PICTURES_LIMIT` is the time of one example in seconds |
 | Scenario | Whole project behaviour, spec 006 |
 | Replay | Determinism by state hash |
-| Fuzz | Parsers and protocol, planned |
+| Damage | Readers of files, packets and texts, `thrust_counting::harm`, see below |
 - Development builds keep line numbers for traces, and dependencies have no debug symbols, because full symbols filled 60 GB. For a debugger set `CARGO_PROFILE_DEV_DEBUG=full`.
+- Everything that reads a file, a packet or a text is tested with `thrust_counting::harm` or `harm_text`: the same damaged copies of a good sample in each run, with a limit for one allocation. A reader answers damage with an error, it never panics and never asks for more memory than the file justifies. A failure prints the round, which repeats it.
 
 ## Benchmarks
 `bash tools/bench.sh` runs the CPU benchmarks alone on the PC and compares them with the kept numbers of the same processor in `tools/lib/bench/`. A regression over 5% beyond noise blocks a change unless a decision accepts it.

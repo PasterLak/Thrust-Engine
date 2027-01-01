@@ -17,5 +17,8 @@ texpresso.workspace = true
 meshopt.workspace = true
 zstd.workspace = true
 
+[dev-dependencies]
+thrust-counting.workspace = true
+
 [lints]
 workspace = true

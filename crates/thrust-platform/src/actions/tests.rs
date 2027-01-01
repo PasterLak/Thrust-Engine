@@ -181,6 +181,9 @@ fn a_player_binds_a_combination_or_the_lead_alone() {
     let text = actions.save();
     let mut read = combos();
     read.load(&text).unwrap();
+    thrust_counting::harm_text(&text, 5000, 1 << 24, |text| {
+        let _ = combos().load(text);
+    });
     assert_eq!(read.list(), actions.list());
     assert!(text.contains("Right Ctrl & S\tLeft Alt"));
 }

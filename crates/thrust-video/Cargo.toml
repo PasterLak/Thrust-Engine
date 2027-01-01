@@ -9,5 +9,8 @@ publish.workspace = true
 rav1d.workspace = true
 thrust-core.workspace = true
 
+[dev-dependencies]
+thrust-counting.workspace = true
+
 [lints]
 workspace = true

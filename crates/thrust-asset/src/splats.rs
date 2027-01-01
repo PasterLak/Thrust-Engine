@@ -303,5 +303,8 @@ mod tests {
         }
         let text = String::from_utf8_lossy(&whole[..60]).replace("vertex", "chunk");
         assert!(Splats::read(&[text.as_bytes(), b"\nend_header\n"].concat(), "a").is_err());
+        thrust_counting::harm(&whole, 20_000, 1 << 24, |bytes| {
+            let _ = Splats::read(bytes, "a");
+        });
     }
 }

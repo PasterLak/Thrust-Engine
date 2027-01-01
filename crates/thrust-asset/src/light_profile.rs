@@ -122,5 +122,13 @@ mod tests {
         assert!(LightProfile::parse(&format!("{head} 0 180 0 90 10")).is_err());
         assert!(LightProfile::parse("TILT=INCLUDE\n1").is_err());
         assert!(LightProfile::parse("nothing").is_err());
+        thrust_counting::harm_text(
+            &format!("{head} 0 180 0 90 10 10 20 20"),
+            20_000,
+            1 << 24,
+            |text| {
+                let _ = LightProfile::parse(text);
+            },
+        );
     }
 }

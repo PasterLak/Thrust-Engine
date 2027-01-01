@@ -3278,6 +3278,7 @@ dependencies = [
  "png",
  "texpresso",
  "thrust-core",
+ "thrust-counting",
  "zstd",
 ]
 
@@ -3485,6 +3486,7 @@ dependencies = [
  "objc2-ui-kit 0.3.2",
  "raw-window-handle",
  "thrust-core",
+ "thrust-counting",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -3568,6 +3570,7 @@ dependencies = [
  "fontdue",
  "thrust-asset",
  "thrust-core",
+ "thrust-counting",
  "thrust-platform",
  "thrust-spatial",
  "thrust-text",
@@ -3615,6 +3618,7 @@ version = "0.1.0"
 dependencies = [
  "rav1d",
  "thrust-core",
+ "thrust-counting",
 ]
 
 [[package]]

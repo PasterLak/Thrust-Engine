@@ -1,4 +1,5 @@
 use crate::AssetStore;
+use crate::scene_file::open_gltf;
 use std::path::Path;
 use thrust_core::{Error, Result};
 
@@ -14,7 +15,7 @@ pub fn morph_names(store: &AssetStore, source: &str) -> Result<Vec<String>> {
 }
 
 fn list(path: &Path) -> Result<Vec<String>> {
-    let document = gltf::Gltf::open(path).map_err(Error::wrap("asset.gltf", path.display()))?;
+    let document = open_gltf(path)?;
     let mut names = Vec::new();
     for node in document.nodes() {
         let Some(mesh) = node.mesh() else { continue };

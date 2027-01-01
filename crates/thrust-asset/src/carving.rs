@@ -436,8 +436,12 @@ impl Carving {
         let patches: Vec<CarvedPatch> = items(&mut file, header.patches as usize).map_err(wrap())?;
         let mut coarser = vec![Vec::new(); groups.len()];
         for (index, group) in groups.iter().enumerate() {
-            let own = patches.get(group.first as usize..(group.first + group.count) as usize);
+            let last = group.first.checked_add(group.count).ok_or_else(damaged)?;
+            let own = patches.get(group.first as usize..last as usize);
             for patch in own.ok_or_else(damaged)? {
+                if u64::from(patch.indices) > u64::from(patch.index_bytes) * 3 {
+                    return Err(damaged());
+                }
                 if patch.finer == NONE {
                     continue;
                 }
@@ -446,7 +450,8 @@ impl Carving {
                     above.push(index as u32);
                 }
             }
-            if start + group.start + group.bytes > length {
+            let end = (start.checked_add(group.start)).and_then(|from| from.checked_add(group.bytes));
+            if end.is_none_or(|end| end > length) {
                 return Err(damaged());
             }
         }

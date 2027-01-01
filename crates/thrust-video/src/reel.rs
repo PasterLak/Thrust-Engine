@@ -130,5 +130,8 @@ mod tests {
         let mut other = good.to_vec();
         other[16..20].fill(0);
         assert!(Reel::new(other).is_err());
+        thrust_counting::harm(good, 5000, 1 << 24, |bytes| {
+            let _ = Reel::new(bytes);
+        });
     }
 }

@@ -1,8 +1,10 @@
 #![allow(unsafe_code)]
 
 mod bench;
+mod harm;
 
 pub use bench::{bench, bench_fresh};
+pub use harm::{harm, harm_text};
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -13,7 +15,10 @@ static FREED: AtomicUsize = AtomicUsize::new(0);
 static LIVE: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
 
-thread_local!(static HERE: Cell<usize> = const { Cell::new(0) });
+thread_local! {
+    static HERE: Cell<usize> = const { Cell::new(0) };
+    static ALLOWED: Cell<usize> = const { Cell::new(usize::MAX) };
+}
 
 struct Counting;
 
@@ -24,6 +29,13 @@ unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         EVERYWHERE.fetch_add(1, Ordering::Relaxed);
         let _ = HERE.try_with(|here| here.set(here.get() + 1));
+        if ALLOWED
+            .try_with(|allowed| layout.size() > allowed.get())
+            .unwrap_or(false)
+        {
+            ALLOWED.set(usize::MAX);
+            return std::ptr::null_mut();
+        }
         let live = LIVE.fetch_add(layout.size(), Ordering::Relaxed) + layout.size();
         if live > PEAK.load(Ordering::Relaxed) {
             PEAK.fetch_max(live, Ordering::Relaxed);

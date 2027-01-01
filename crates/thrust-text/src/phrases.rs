@@ -323,4 +323,13 @@ mod tests {
         assert_eq!(choose(&["pt_br"]), Some("pt-BR"));
         assert_eq!(choose(&["fi"]), None);
     }
+
+    #[test]
+    fn damaged_phrases_do_no_harm() {
+        thrust_counting::harm_text(RUSSIAN, 20_000, 1 << 24, |text| {
+            if let Ok(phrases) = Phrases::new(&NAMES, "ru", text) {
+                phrases.get(1, &[("count", Value::Count(5))]);
+            }
+        });
+    }
 }

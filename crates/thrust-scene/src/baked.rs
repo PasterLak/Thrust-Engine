@@ -122,7 +122,10 @@ pub(crate) struct Corners {
 impl BakedLight {
     pub(crate) fn empty(origin: Vec3, cell: f32, size: UVec3, suns: Vec<Vec3>) -> Result<Self> {
         let refuse = |what: &str| Err(Error::new("light.size", what.to_string()));
-        let count = u64::from(size.x) * u64::from(size.y) * u64::from(size.z);
+        let count = size
+            .to_array()
+            .iter()
+            .fold(1u64, |count, side| count.saturating_mul(u64::from(*side)));
         if size.min_element() < 2 || !(cell.is_finite() && cell > 0.0) || !origin.is_finite() {
             return refuse("baked light needs two probes in every direction and a cell above zero");
         }

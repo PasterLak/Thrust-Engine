@@ -485,6 +485,15 @@ mod tests {
         for length in [0, 7, 15, 40, bytes.len() - 1] {
             assert!(read_table(MAGIC, &mut &bytes[..length], length as u64).is_none());
         }
+        let hurt = root.join("hurt.pak");
+        thrust_counting::harm(&bytes, 400, 1 << 24, |bytes| {
+            fs::write(&hurt, bytes).unwrap();
+            if let Ok(pack) = AssetStore::pack(&hurt) {
+                let _ = pack.cooked("a.txt", "x", |_| Ok(Vec::new()));
+                let _ = pack.packed_start::<4>("a.txt", "x");
+                let _ = pack.embedded("shader");
+            }
+        });
         fs::remove_dir_all(&root).unwrap();
     }
 }

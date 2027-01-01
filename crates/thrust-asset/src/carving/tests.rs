@@ -121,3 +121,20 @@ fn closed_everywhere(count: usize) {
     }
     std::fs::remove_file(&path).unwrap();
 }
+
+#[test]
+fn a_damaged_carving_does_no_harm() {
+    let mut mesh = ball(12);
+    snap(&mut mesh);
+    let path = std::env::temp_dir().join(format!("thrust-hurt-{}.bin", std::process::id()));
+    thrust_counting::harm(&carve(mesh).unwrap(), 400, 1 << 24, |bytes| {
+        std::fs::write(&path, bytes).unwrap();
+        if let Ok(carving) = Carving::open(&path) {
+            for index in 0..=carving.root() {
+                carving.patches(index);
+                let _ = carving.read(index);
+            }
+        }
+    });
+    std::fs::remove_file(&path).unwrap();
+}

@@ -193,3 +193,10 @@ fn limits_stop_rules_that_grow_too_far() {
         assert!(rules.put(n, &[1.into()]).is_err());
     }
 }
+
+#[test]
+fn damaged_rules_do_no_harm() {
+    thrust_counting::harm_text(VILLAGE, 5000, 1 << 26, |text| {
+        let _ = Rules::new(text, Limits::default()).and_then(|mut rules| rules.solve());
+    });
+}
