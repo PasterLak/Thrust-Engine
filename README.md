@@ -55,6 +55,7 @@
 - **Navigation:** walkable ground rebuilt while the game runs, crowds, sight, patrol and search
 - **Multiplayer:** server with prediction for 200 players, replays, rollback, lockstep, encryption, room codes, voice chat
 - **Sound and video:** sound around the head with walls and echo, layered music, AV1 video, pictures of cameras on screens in the world
+- **Updates and mods:** signed updates of packs that hold only what changed, mods as WebAssembly without files and network, with limits of work and memory
 - **VR:** OpenXR with controllers, haptics and optional foveation
 - **Core:** optional main loop with fixed steps, archetype ECS, work-stealing jobs, asset cache, hot reload, saves that still load after types change, also of falling and jointed bodies, translations, crash reports
 
@@ -195,7 +196,7 @@ Small crates in layers. A crate depends only on the layers below it.
 |---|---|
 | **Pictures** | `thrust-render` ray-traced renderer · `thrust-gl` OpenGL · `thrust-metal` Metal · `thrust-webgpu` WebGPU · `thrust-raster` what those three share · `thrust-gl-kit` OpenGL building blocks · `thrust-graph` render graph · `thrust-gpu` Vulkan · `thrust-shader` Slang and shader cache · `thrust-ngx-relay` helper for NVIDIA NGX |
 | **Simulation** | `thrust-physics` bodies and cloth · `thrust-animation` skeletons · `thrust-character` third-person character · `thrust-navigation` ways and crowds · `thrust-voxel` ground that is dug |
-| **Content** | `thrust-scene` scene description · `thrust-asset` models and textures · `thrust-audio` sound and music · `thrust-video` AV1 clips · `thrust-text` scripts and translations · `thrust-ui` widgets |
+| **Content** | `thrust-scene` scene description · `thrust-asset` models and textures · `thrust-audio` sound and music · `thrust-mods` mods in a sandbox · `thrust-video` AV1 clips · `thrust-text` scripts and translations · `thrust-ui` widgets |
 | **Devices and network** | `thrust-platform` windows and input · `thrust-xr` headsets · `thrust-net` multiplayer |
 | **Foundation** | `thrust-app` optional main loop, with and without a window · `thrust-world` entities shown by any renderer · `thrust-ecs` world and systems · `thrust-jobs` job system · `thrust-spatial` spatial structures · `thrust-rules` facts and rules as text for quests and decisions · `thrust-minds` behaviour as text · `thrust-patterns` maps by sample · `thrust-reflect` type data · `thrust-core` errors, events, random numbers |
 | **Development** | `thrust-agent` observe, control, replay · `thrust-mcp` the same as MCP tools · `thrust-reload` hot reload |

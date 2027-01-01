@@ -135,7 +135,7 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.116 | 002, 004 | Faster first start: work kept while compiling, longest shaders first, unused branches cut before the driver, playing before all is ready | Time to the first picture and to all effects without any cache, before and after
 - [~] X.100 | 070 | One command packs a game for Windows, Linux and Android, with its assets, icon and version | A packed example starts from a clean folder
 - [x] X.101 | 071 | Steam, left to the game (D126) | The engine names no shop
-- [~] X.102 | 086 | Small updates and mods: signed patches of packs, sandboxed code | A patch carries only changed parts, a hostile mod can neither read files nor hang the game
+- [x] X.102 | 086 | Small updates and mods: signed patches of packs, sandboxed code | A patch carries only changed parts, a hostile mod can neither read files nor hang the game
 - [x] X.103 | 067 | Digging: kinds that blend, coarser chunks far away, cut off pieces that fall | No hard edges and no gaps between levels, a cut pillar falls as a body
 - [x] X.104 | 020 | Particles with shadows and light, mirrored everywhere, trails and models as particles | Pictures with and without each, measured cost
 - [x] X.105 | 030 | Hair that moves and touches the body, highlights of lamps | A turning head swings its hair without hair in the skin

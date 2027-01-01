@@ -79,6 +79,8 @@ snow = { version = "0.10.3", default-features = false, features = ["std", "use-c
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["AudioBuffer", "AudioBufferSourceNode", "AudioContext", "AudioContextState", "AudioDestinationNode", "Document", "Element", "Gamepad", "GamepadButton", "GamepadMappingType", "HtmlCanvasElement", "Location", "Navigator", "Performance", "Response", "Clipboard", "Storage", "WebGl2RenderingContext", "Window", "console"] }
+wasmi = { version = "2.0", default-features = false, features = ["std", "validate", "auto-dispatch"] }
+wat = { version = "1", default-features = false }
 web-time = "1.1"
 winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita"] }
 

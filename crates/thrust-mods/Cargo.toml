@@ -1,0 +1,17 @@
+[package]
+name = "thrust-mods"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+thrust-core.workspace = true
+wasmi.workspace = true
+
+[dev-dependencies]
+thrust-counting.workspace = true
+wat.workspace = true
+
+[lints]
+workspace = true
