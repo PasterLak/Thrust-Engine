@@ -40,7 +40,7 @@ fn side(text: &str) -> f32 {
     Align::Start.share(reads_from_right(text))
 }
 
-fn ink(color: Color) -> Color {
+pub(crate) fn ink(color: Color) -> Color {
     let [red, green, blue, _] = color.map(u32::from);
     if red * 3 + green * 6 + blue > 1400 {
         [20, 22, 28, 255]

@@ -82,6 +82,7 @@
 | 082 | 082-zones.md | who enters a place, which bodies meet |
 | 083 | 083-world.md | entities of a world shown by any renderer |
 | 084 | 084-virtual-shadows.md | sun shadows of direct light in pages that are kept, at the sharpness of the pixel |
+| 085 | 085-accessibility.md | contrast of colours, what helps players who see, hear or move differently |
 | - | decisions.md | choices made, open questions |
 | - | research.md | papers and talks by topic, with priority |
 | - | safety.md | invariants behind `unsafe` |

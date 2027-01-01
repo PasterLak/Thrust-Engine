@@ -1,5 +1,6 @@
 mod asks;
 mod choices;
+mod contrast;
 mod cursor;
 mod draft;
 mod fields;
@@ -29,6 +30,7 @@ mod writing;
 
 pub use asks::{Ask, Sign};
 pub use choices::Menu;
+pub use contrast::{READABLE, Weak, contrast};
 pub use cursor::Cursor;
 pub use draft::{Draft, Line};
 pub use fields::Number;
