@@ -5,6 +5,7 @@ pub mod android;
 mod clipboard;
 mod clock;
 mod combos;
+mod composing;
 mod console;
 mod cores;
 #[cfg(not(target_family = "wasm"))]

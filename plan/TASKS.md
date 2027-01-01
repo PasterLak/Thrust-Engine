@@ -157,7 +157,7 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.123 | 009 | Fuzz targets for packets, packs, snapshots, IVF and rules. `tools/pictures.sh` runs the examples that check their own pictures | A planted error is found
 - [~] X.124 | 009 | `MemoryReport` in `thrust-core`, filled by each owner of memory and shown by the agent | A planted increase is reported with its owner
 - [x] X.125 | 002, 069 | Reports for a lost GPU with the last finished pass, and for native crashes on Linux | The marks of real frames name the pass, no loss was forced because it hangs the driver, a bad pointer in a test process leaves a report
-- [ ] X.126 | 061 | Input methods for Chinese, Japanese and Korean, the clipboard on Linux, and a spec for accessibility | Text typed through an input method reaches a field
+- [~] X.126 | 061 | Input methods for Chinese, Japanese and Korean, the clipboard on Linux, and a spec for accessibility | Text typed through an input method reaches a field
 - [x] X.127 | 001 | Typed ids such as `LampId`. The same calls for both renderers exist as `SceneHost` | A lamp id where a mesh id belongs does not compile
 - [x] X.128 | 080 | `thrust-minds`: behaviour of characters as text with conditions, wishes and deeds | 10 000 characters under 1 ms a step, errors with lines, a new text while the game runs
 - [x] X.129 | 081 | `thrust-patterns`: maps grown from a sample | Every small square of a new map occurs in the sample, fixed cells stay, equal seeds give equal maps

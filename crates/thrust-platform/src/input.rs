@@ -97,7 +97,7 @@ pub enum Key {
 
 const KEY_COUNT: usize = Key::Pause as usize + 1;
 const MOST_PRESSES: usize = 32;
-const MOST_TEXT: usize = 256;
+pub(crate) const MOST_TEXT: usize = 256;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Press {
@@ -119,6 +119,7 @@ pub struct Input {
     pub modifiers: Modifiers,
     pub typed: Vec<Stroke>,
     text: String,
+    pub(crate) composing: String,
     presses: Vec<Press>,
     pub touches: Vec<Touch>,
     pub(crate) pointer: Option<u64>,
@@ -140,6 +141,7 @@ impl Default for Input {
             modifiers: Modifiers::default(),
             typed: Vec::new(),
             text: String::with_capacity(MOST_TEXT),
+            composing: String::new(),
             presses: Vec::with_capacity(MOST_PRESSES),
             touches: Vec::new(),
             pointer: None,
@@ -279,6 +281,7 @@ impl Input {
         self.held = [false; KEY_COUNT];
         self.button_held = [false; KEY_COUNT];
         self.modifiers = Modifiers::default();
+        self.composing.clear();
         self.touches.clear();
         self.pointer = None;
         for gamepad in self.gamepads.iter_mut().flatten() {

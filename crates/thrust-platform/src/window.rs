@@ -1,4 +1,5 @@
 use crate::Instant;
+use crate::composing::belongs_to_method;
 use crate::cursor::{CursorId, CursorImage, Cursors};
 use crate::entry;
 use crate::gamepad::Pads;
@@ -39,6 +40,7 @@ pub struct Window(Arc<Shared>);
 struct Shared {
     window: winit::window::Window,
     cursors: Mutex<Cursors>,
+    writing: Mutex<Option<[i32; 4]>>,
     _display: OwnedDisplayHandle,
 }
 
@@ -103,6 +105,16 @@ impl Window {
 
     fn cursors(&self) -> MutexGuard<'_, Cursors> {
         self.0.cursors.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn replace_writing(&self, place: Option<[i32; 4]>) -> Option<[i32; 4]> {
+        let mut writing = self.0.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::replace(&mut *writing, place)
+    }
+
+    fn is_writing(&self) -> bool {
+        let writing = self.0.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        writing.is_some()
     }
 
     pub fn add_cursor(&self, image: CursorImage) -> Result<CursorId> {
@@ -251,6 +263,7 @@ impl<H: Host> Runner<'_, H> {
         let window = Window(Arc::new(Shared {
             window,
             cursors: Mutex::default(),
+            writing: Mutex::default(),
             _display: target.owned_display_handle(),
         }));
         #[cfg(windows)]
@@ -324,6 +337,9 @@ impl<H: Host> Runner<'_, H> {
         }
         let result = self.host.frame(window, &self.input);
         self.input.end_frame();
+        if !window.is_writing() {
+            self.input.compose("");
+        }
         window.dress_cursor(target);
         let sleep = match result {
             Ok(Flow::Wait) => Some(ControlFlow::Wait),
@@ -470,9 +486,13 @@ impl<H: Host> ApplicationHandler for Runner<'_, H> {
                     self.input.touch(touch.id, touch.phase, place);
                 }
             }
+            WindowEvent::Ime(event) => self.input.ime(&event),
             WindowEvent::ModifiersChanged(modifiers) => self.input.modifiers = (&modifiers).into(),
             WindowEvent::KeyboardInput { event, .. } => {
                 let down = event.state == ElementState::Pressed;
+                if down && (belongs_to_method(&event) || !self.input.composing().is_empty()) {
+                    return;
+                }
                 let modifiers = self.input.modifiers;
                 let input = &mut self.input;
                 strokes(&event, modifiers, |stroke| input.stroke(stroke));

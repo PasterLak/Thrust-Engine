@@ -217,6 +217,7 @@ impl Host for Game {
         background(painter, wide(size));
         let look = Look::for_screen(&Screen::of(window, self.menu.input.finger));
         self.menu.show_in(painter, &look, wide(size));
+        window.write_at(self.menu.memory.writing_at());
         if let Some(text) = self.menu.memory.copied() {
             thrust_platform::set_clipboard(&text);
         }

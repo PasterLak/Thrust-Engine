@@ -240,6 +240,10 @@ impl Memory {
         self.writing.id.is_some()
     }
 
+    pub fn writing_at(&self) -> Option<Rect> {
+        self.writing.at
+    }
+
     pub fn stop_writing(&mut self) {
         self.writing.left = self.writing.id.take().or(self.writing.left);
     }
@@ -289,7 +293,7 @@ impl Memory {
             away[0].max(away[1]) < look.px(SWIPE)
         });
         self.twice = self.fresh && near && self.since_press < TWICE;
-        self.writing.left = None;
+        (self.writing.left, self.writing.at) = (None, None);
         if self.fresh {
             (self.grabbed, self.fling, self.held_time) = (None, None, 0.0);
             self.since_press = 0.0;

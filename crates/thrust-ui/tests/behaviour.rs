@@ -416,3 +416,39 @@ fn looks_follow_density_fingers_and_safe_edges() {
     };
     assert_eq!(Look::for_screen(&wide).inset, [880.0, 0.0, 880.0, 0.0]);
 }
+
+#[test]
+fn a_word_in_the_making_is_shown_in_its_place_and_not_kept() {
+    let (mut stage, name, long) = (
+        Stage::new(),
+        RefCell::new(String::from("ab")),
+        RefCell::new(String::from("one two")),
+    );
+    let mut show = |ui: &mut Ui<'_>| {
+        ui.panel("menu", Place::Middle, 500.0, |ui| {
+            ui.field("Name", &mut name.borrow_mut(), 9);
+            ui.area("Story", &mut long.borrow_mut(), 200.0, 99);
+        });
+    };
+    stage.run(3, &mut show);
+    assert_eq!(stage.memory.writing_at(), None);
+    for (shown, whole) in [("ab", "a你好b"), ("one two", "o你好ne two")] {
+        stage.click(stage.place(shown), &mut show);
+        stage.edit(Edit::Move(thrust_ui::Step::Home), &mut show);
+        stage.edit(Edit::Move(thrust_ui::Step::Right), &mut show);
+        let before = stage.memory.writing_at().unwrap();
+        stage.input.composing.push_str("你好");
+        stage.run(1, &mut show);
+        assert!(stage.shows(whole), "{:?}", stage.notes.texts);
+        let after = stage.memory.writing_at().unwrap();
+        assert!(after[0] > before[0] && after[1] == before[1]);
+        stage.run(1, &mut show);
+        assert!(stage.shows(shown));
+    }
+    assert_eq!(
+        (name.borrow().as_str(), long.borrow().as_str()),
+        ("ab", "one two")
+    );
+    stage.write("你", &mut show);
+    assert_eq!(long.borrow().as_str(), "o你ne two");
+}

@@ -75,6 +75,13 @@ panel menu place=middle width=640
 - A hint belongs to what stands before it, and is also shown for resting widgets and for the focus of keys.
 - A text that is too long ends with an ellipsis. A `text` and a hint break into lines by the rules of `specs/052-scripts.md`. Titles, labels and texts in Arabic or Hebrew start on the right.
 
+## Input methods
+Chinese, Japanese and Korean are typed through the input method of the system. `window.write_at(memory.writing_at())` once a frame turns it on while a field is open and puts its list of words beside the caret.
+- The word in the making is shown in the field, marked like chosen text, and is not in the value until the player accepts it. It replaces chosen text only then.
+- `Input::composing` holds that word, a finished one comes as letters in `Input::typed`. Keys that the input method uses never reach the game.
+- On phones `write_at` also shows and hides the keyboard of the system. Browsers have no input method here.
+- Tested headless. Not tried yet with a real input method on any system, nor on phones.
+
 ## Pictures
 A `PictureId` belongs to its pen. On Vulkan it is `picture_id(image)` of a loaded picture. `Painter::add_picture` puts one into a store of 2048 by 2048 pixels (16 MiB), made when the first picture comes, with up to three smaller versions for sharp drawing below its size. A full store is an error. `BoardPen` takes a list.
 
@@ -83,7 +90,7 @@ A `PictureId` belongs to its pen. On Vulkan it is `picture_id(image)` of a loade
 
 ## Limits
 - Joined scripts are drawn right, but widgets are not mirrored for them, and the caret of a field counts from the left.
-- No input windows of Asian languages, one font per pen, and signs of gamepad buttons have the letters of Xbox. `rich` texts are written from the left only.
+- One font per pen, and signs of gamepad buttons have the letters of Xbox. `rich` texts are written from the left only.
 - The clipboard of the system works on Windows and macOS, on Linux through `wl-copy` or `xclip`. Browsers take what a game copies, but give nothing back. On phones it lasts only inside the game.
 - On OpenGL and Metal corners with a radius over 64 pixels are stretched, so their edge shows steps, and pictures have no round corners.
 - `format!` in the program allocates, widgets at rest do not.

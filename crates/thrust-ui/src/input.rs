@@ -49,6 +49,7 @@ pub struct UiInput {
     pub delta: f32,
     pub edits: Vec<Edit>,
     pub pasted: String,
+    pub composing: String,
 }
 
 #[cfg(feature = "window")]
@@ -99,6 +100,8 @@ impl UiInput {
         use thrust_platform::{Key, Typed};
         self.edits.clear();
         self.pasted.clear();
+        self.composing.clear();
+        self.composing.push_str(input.composing());
         self.step = [0; 2];
         self.delta = delta;
         self.tab = 0;

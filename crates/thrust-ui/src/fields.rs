@@ -200,6 +200,25 @@ impl Ui<'_> {
         self.memory.writing.blink < BLINK * 0.6
     }
 
+    fn compose(&mut self, value: &str) -> (Option<String>, Caret) {
+        let (word, writing) = (&self.input.composing, &mut self.memory.writing);
+        let caret = writing.caret.kept(value);
+        if word.is_empty() {
+            return (None, caret);
+        }
+        let hidden = caret.range();
+        let mut shown = std::mem::take(&mut writing.composed);
+        shown.clear();
+        for part in [&value[..hidden.start], word, &value[hidden.end..]] {
+            shown.push_str(part);
+        }
+        let caret = Caret {
+            place: hidden.start + word.len(),
+            from: hidden.start,
+        };
+        (Some(shown), caret)
+    }
+
     fn show_edited(&mut self, value: &str, area: Rect, size: f32) {
         let line = Line {
             area,
@@ -211,8 +230,11 @@ impl Ui<'_> {
             caret: self.look.paint.accent,
             blink: self.blinks(),
         };
+        let (composed, caret) = self.compose(value);
         let writing = &mut self.memory.writing;
-        line.show(self.pen, value, writing.caret, &mut writing.shift);
+        let text = composed.as_deref().unwrap_or(value);
+        writing.at = Some(line.show(self.pen, text, caret, &mut writing.shift));
+        writing.composed = composed.unwrap_or_default();
         self.restore_clip();
     }
 
@@ -345,11 +367,16 @@ impl Ui<'_> {
                 }
             }
             let editing = ui.memory.writing.id == Some(id);
-            if editing {
-                ui.show_chosen(value, origin, size, step);
-            }
             let color = ui.text_color();
-            ui.lines_of(value, origin, size, step, color);
+            if editing {
+                let (composed, caret) = ui.compose(value);
+                let text = composed.as_deref().unwrap_or(value);
+                ui.show_chosen(text, caret, origin, size, step);
+                ui.lines_of(text, origin, size, step, color);
+                ui.memory.writing.composed = composed.unwrap_or_default();
+            } else {
+                ui.lines_of(value, origin, size, step, color);
+            }
         });
         self.look.gap = gap;
         self.last = last;
@@ -385,8 +412,7 @@ impl Ui<'_> {
         self.flow.y = top + step * count as f32;
     }
 
-    fn show_chosen(&mut self, text: &str, [left, top]: [f32; 2], size: f32, step: f32) {
-        let caret = self.memory.writing.caret.kept(text);
+    fn show_chosen(&mut self, text: &str, caret: Caret, [left, top]: [f32; 2], size: f32, step: f32) {
         let (room, frame) = (self.flow.width, self.memory.frame);
         let count = self.memory.texts.rows(self.pen, text, size, room, frame).len();
         let chosen = caret.range();
@@ -408,8 +434,9 @@ impl Ui<'_> {
                 self.tile([left + from, top + step * index as f32, wide, step], 0.0, lit);
             }
         }
+        let bar = self.look.px(2.0).max(1.0);
+        self.memory.writing.at = seen.map(|[x, y]| [x, y, bar, step]);
         if let Some([x, y]) = seen.filter(|_| self.blinks()) {
-            let bar = self.look.px(2.0).max(1.0);
             self.tile([x, y, bar, step], 0.0, accent);
         }
     }

@@ -1,4 +1,4 @@
-use crate::{Edit, Step};
+use crate::{Edit, Rect, Step};
 
 const MOST_UNDO: usize = 128;
 
@@ -127,6 +127,8 @@ pub(crate) struct Writing {
     pub blink: f32,
     pub draft: String,
     pub number: String,
+    pub composed: String,
+    pub at: Option<Rect>,
     pub copied: Option<String>,
     pub accepted: Option<u64>,
     pub done: Option<u64>,

@@ -54,7 +54,7 @@ fn flat(pen: &mut dyn Pen, place: Rect, color: Color) {
 }
 
 impl Line {
-    pub(crate) fn show(&self, pen: &mut dyn Pen, text: &str, caret: Caret, shift: &mut f32) {
+    pub(crate) fn show(&self, pen: &mut dyn Pen, text: &str, caret: Caret, shift: &mut f32) -> Rect {
         let caret = caret.kept(text);
         let ([left, top, width, height], size) = (self.area, self.size);
         let whole = pen.width(text, size);
@@ -62,11 +62,12 @@ impl Line {
         let (at, from) = (along(caret.place), along(caret.from));
         *shift = shift.max(at + self.bar - width).min(at);
         *shift = shift.clamp(0.0, (whole + self.bar - width).max(0.0));
-        if self.clip[2] <= 0.0 || self.clip[3] <= 0.0 {
-            return;
-        }
         let high = size * 1.2;
         let upper = top + (height - high) * 0.5;
+        let bar = [left + at - *shift, upper, self.bar, high];
+        if self.clip[2] <= 0.0 || self.clip[3] <= 0.0 {
+            return bar;
+        }
         pen.clip(Some(self.clip));
         if at != from {
             let start = left + at.min(from) - *shift;
@@ -75,8 +76,9 @@ impl Line {
         let baseline = top + height * 0.5 + size * 0.35;
         pen.text(text, [left - *shift, baseline], size, self.text);
         if self.blink {
-            flat(pen, [left + at - *shift, upper, self.bar, high], self.caret);
+            flat(pen, bar, self.caret);
         }
+        bar
     }
 }
 
