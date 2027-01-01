@@ -1,5 +1,8 @@
+use crate::attached::{is_attached, picture_bytes};
 use crate::{AssetStore, etc2};
 use image::imageops::{FilterType, resize};
+use image::{ImageDecoder, ImageReader};
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use thrust_core::{Error, Result, parallel};
 
@@ -183,8 +186,32 @@ pub(crate) fn alpha_path(albedo: &Path) -> PathBuf {
     albedo.with_extension("alpha.png")
 }
 
+fn has_mask_beside(albedo: &Path) -> bool {
+    !is_attached(albedo) && alpha_path(albedo).is_file()
+}
+
+fn reader(bytes: &[u8]) -> Option<ImageReader<Cursor<&[u8]>>> {
+    ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()
+}
+
+pub(crate) fn has_holes(albedo: &Path, mode: gltf::material::AlphaMode) -> bool {
+    let own = || {
+        let bytes = picture_bytes(albedo).ok()?;
+        let decoder = reader(&bytes)?.into_decoder().ok()?;
+        Some(decoder.color_type().has_alpha())
+    };
+    match mode {
+        gltf::material::AlphaMode::Opaque => false,
+        gltf::material::AlphaMode::Blend => has_mask_beside(albedo),
+        gltf::material::AlphaMode::Mask => has_mask_beside(albedo) || own().unwrap_or(false),
+    }
+}
+
 fn open(path: &Path) -> Result<image::DynamicImage> {
-    image::open(path).map_err(Error::wrap("asset.image", path.display()))
+    if !is_attached(path) {
+        return image::open(path).map_err(Error::wrap("asset.image", path.display()));
+    }
+    image::load_from_memory(&picture_bytes(path)?).map_err(Error::wrap("asset.image", path.display()))
 }
 
 fn fitting(side: u32) -> u32 {
@@ -193,8 +220,10 @@ fn fitting(side: u32) -> u32 {
 }
 
 fn cook(path: &Path, kind: TextureKind, coding: TextureCoding) -> Result<Vec<u8>> {
-    let mut image = open(path)?.to_rgba8();
-    if kind == TextureKind::ColorCutout {
+    let picture = open(path)?;
+    let own_mask = picture.color().has_alpha() && !has_mask_beside(path);
+    let mut image = picture.into_rgba8();
+    if kind == TextureKind::ColorCutout && !own_mask {
         let mask = open(&alpha_path(path))?.to_luma8();
         if mask.dimensions() != image.dimensions() {
             return Err(Error::new(

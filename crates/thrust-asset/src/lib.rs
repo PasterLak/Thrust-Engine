@@ -1,3 +1,4 @@
+mod attached;
 mod backdrop;
 #[cfg(not(target_family = "wasm"))]
 mod carving;

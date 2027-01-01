@@ -89,7 +89,25 @@ pub(crate) fn read_gltf(bytes: &[u8], name: &str) -> Result<Gltf> {
     let mut parts = root.meshes.iter().flat_map(|mesh| &mesh.primitives);
     let known = |index: usize| index < root.accessors.len();
     let mut animations = root.animations.iter();
-    let whole = parts.all(|part| part.attributes.values().all(|index| known(index.value())))
+    let pictures = root.materials.iter().flat_map(|material| {
+        let surface = &material.pbr_metallic_roughness;
+        let looks = [&surface.base_color_texture, &surface.metallic_roughness_texture];
+        let looks = looks.into_iter().flatten().map(|info| info.index);
+        looks.chain(material.normal_texture.as_ref().map(|info| info.index))
+    });
+    let drawn = pictures
+        .into_iter()
+        .all(|index| index.value() < root.textures.len())
+        && root
+            .textures
+            .iter()
+            .all(|texture| texture.source.value() < root.images.len())
+        && root.images.iter().all(|image| match &image.buffer_view {
+            Some(view) => view.value() < root.buffer_views.len() && image.mime_type.is_some(),
+            None => image.uri.is_some(),
+        });
+    let whole = drawn
+        && parts.all(|part| part.attributes.values().all(|index| known(index.value())))
         && animations.all(|animation| {
             let samplers = &animation.samplers;
             samplers.iter().all(|sampler| {

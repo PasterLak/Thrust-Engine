@@ -1,15 +1,15 @@
 use crate::AssetStore;
+use crate::attached::{buffer_bytes, local_path, picture_name};
 use crate::mesh::{Mesh, Vertex, encode_normal};
 use crate::needles::draw_needles;
 use crate::scene_file::open_gltf;
 use crate::simplify::{simplify, simplify_smooth, thin_foliage};
-use crate::texture::alpha_path;
-use std::fs;
+use crate::texture::{alpha_path, has_holes};
 use std::path::Path;
 use thrust_core::math::{Mat3, Mat4, Vec3};
 use thrust_core::{Error, Result};
 
-const COOK: &str = "placed";
+const COOK: &str = "placed 2";
 
 #[derive(Clone, Copy, Debug)]
 pub enum Detail {
@@ -28,6 +28,10 @@ pub struct MaterialSource {
     pub arm: Option<String>,
     pub cutout: bool,
     pub transparent: bool,
+    pub color: [f32; 3],
+    pub roughness: f32,
+    pub metal: f32,
+    pub emissive: [f32; 3],
 }
 
 #[derive(Clone)]
@@ -48,29 +52,44 @@ pub fn load_model(store: &AssetStore, source: &str, detail: Detail) -> Result<Mo
     decode(&bytes, folder).ok_or_else(|| Error::new("asset.model", format!("{source} is damaged")))
 }
 
-pub(crate) fn read_material(material: &gltf::Material<'_>, folder: &Path) -> MaterialSource {
-    let file = |texture: gltf::Texture<'_>| match texture.source().source() {
-        gltf::image::Source::Uri { uri, .. } => Some(uri.to_owned()),
-        gltf::image::Source::View { .. } => None,
+pub(crate) fn read_material(material: &gltf::Material<'_>, file: &str) -> MaterialSource {
+    let path = |texture: gltf::Texture<'_>| {
+        let picture = texture.source();
+        match picture.source() {
+            gltf::image::Source::Uri { uri, .. } if !uri.starts_with("data:") => local_path(uri),
+            _ => picture_name(file, picture.index()),
+        }
     };
     let surface = material.pbr_metallic_roughness();
     let name = material.name().unwrap_or("").to_owned();
-    let albedo = surface.base_color_texture().and_then(|info| file(info.texture()));
-    let transparent = name.ends_with("_glass");
+    let [red, green, blue, _] = surface.base_color_factor();
+    let glow = match material.emissive_texture() {
+        Some(_) => 0.0,
+        None => material.emissive_strength().unwrap_or(1.0),
+    };
     MaterialSource {
-        cutout: material.alpha_mode() != gltf::material::AlphaMode::Opaque
-            && !transparent
-            && albedo
-                .as_deref()
-                .is_some_and(|uri| alpha_path(&folder.join(uri)).is_file()),
-        transparent,
-        normal: material.normal_texture().and_then(|info| file(info.texture())),
+        cutout: false,
+        transparent: name.ends_with("_glass"),
+        albedo: surface.base_color_texture().map(|info| path(info.texture())),
+        normal: material.normal_texture().map(|info| path(info.texture())),
         arm: surface
             .metallic_roughness_texture()
-            .and_then(|info| file(info.texture())),
-        albedo,
+            .map(|info| path(info.texture())),
+        color: [red, green, blue],
+        roughness: surface.roughness_factor(),
+        metal: surface.metallic_factor(),
+        emissive: material.emissive_factor().map(|part| part * glow),
         name,
     }
+}
+
+pub(crate) fn is_cutout(material: &gltf::Material<'_>, found: &MaterialSource, folder: &Path) -> bool {
+    let albedo = found.albedo.as_ref().filter(|_| !found.transparent);
+    albedo.is_some_and(|albedo| has_holes(&folder.join(albedo), material.alpha_mode()))
+}
+
+pub(crate) fn file_name(path: &Path) -> &str {
+    path.file_name().and_then(|name| name.to_str()).unwrap_or("")
 }
 
 fn is_twig(material: &MaterialSource) -> bool {
@@ -83,18 +102,22 @@ fn cook(path: &Path, detail: Detail) -> Result<Vec<u8>> {
     let conifer = matches!(detail, Detail::Conifer { .. });
     let mut materials: Vec<_> = document
         .materials()
-        .map(|material| read_material(&material, folder))
+        .map(|material| {
+            let mut found = read_material(&material, file_name(path));
+            found.cutout = is_cutout(&material, &found, folder);
+            found
+        })
         .collect();
     for material in &mut materials {
         material.cutout &= !(conifer && is_twig(material));
     }
     let mut buffers = Vec::new();
     for buffer in document.buffers() {
-        let gltf::buffer::Source::Uri(uri) = buffer.source() else {
-            return Err(Error::new("asset.gltf", "embedded buffers are not supported"));
+        let uri = match buffer.source() {
+            gltf::buffer::Source::Uri(uri) => Some(uri),
+            gltf::buffer::Source::Bin => None,
         };
-        let file = folder.join(uri);
-        buffers.push(fs::read(&file).map_err(Error::wrap("asset.missing", file.display()))?);
+        buffers.push(buffer_bytes(uri, document.blob.as_deref(), folder)?);
     }
     let mut output = Vec::new();
     encode_materials(&mut output, &materials);
@@ -147,10 +170,21 @@ pub(crate) fn read_primitive(
     place: Mat4,
 ) -> Result<Mesh> {
     let missing = |what: &str| Error::new("asset.gltf", format!("primitive has no {what}"));
+    if primitive.mode() != gltf::mesh::Mode::Triangles {
+        let text = format!("{:?} are not supported, only triangles", primitive.mode());
+        return Err(Error::new("asset.gltf", text));
+    }
     let reader = primitive.reader(|buffer| buffers.get(buffer.index()).map(Vec::as_slice));
     let positions = reader.read_positions().ok_or_else(|| missing("positions"))?;
-    let normals = reader.read_normals().ok_or_else(|| missing("normals"))?;
     let count = positions.len();
+    let mut indices: Vec<u32> = match reader.read_indices() {
+        Some(indices) => indices.into_u32().collect(),
+        None => (0..count as u32).collect(),
+    };
+    let normals = match reader.read_normals() {
+        Some(normals) => normals.collect(),
+        None => smooth_normals(&positions.clone().collect::<Vec<_>>(), &indices),
+    };
     if normals.len() != count {
         let text = format!("{count} positions have {} normals", normals.len());
         return Err(Error::new("asset.gltf", text));
@@ -163,11 +197,6 @@ pub(crate) fn read_primitive(
         let text = format!("{count} positions have {} texture coordinates", uvs.len());
         return Err(Error::new("asset.gltf", text));
     }
-    let mut indices: Vec<u32> = reader
-        .read_indices()
-        .ok_or_else(|| missing("indices"))?
-        .into_u32()
-        .collect();
     let [x, y, z] = Mat3::from_mat4(place).to_cols_array_2d().map(Vec3::from);
     let side = if x.cross(y).dot(z) < 0.0 { -1.0 } else { 1.0 };
     let turn = Mat3::from_cols(y.cross(z), z.cross(x), x.cross(y)) * side;
@@ -198,6 +227,23 @@ pub(crate) fn read_primitive(
     let mesh = Mesh { vertices, indices };
     mesh.check()?;
     Ok(mesh)
+}
+
+fn smooth_normals(points: &[[f32; 3]], indices: &[u32]) -> Vec<[f32; 3]> {
+    let mut sums = vec![Vec3::ZERO; points.len()];
+    for triangle in indices.as_chunks::<3>().0 {
+        let [Some(a), Some(b), Some(c)] = triangle.map(|index| points.get(index as usize)) else {
+            continue;
+        };
+        let [a, b, c] = [a, b, c].map(|point| Vec3::from(*point));
+        let wide = (b - a).cross(c - a);
+        for index in triangle {
+            sums[*index as usize] += wide;
+        }
+    }
+    sums.into_iter()
+        .map(|sum| sum.normalize_or(Vec3::Y).to_array())
+        .collect()
 }
 
 fn map_texture(uv: [f32; 2], (offset, rotation, scale): ([f32; 2], f32, [f32; 2])) -> [f32; 2] {
@@ -247,6 +293,18 @@ fn encode_materials(output: &mut Vec<u8>, materials: &[MaterialSource]) {
         for path in [&material.albedo, &material.normal, &material.arm] {
             encode_text(output, path.as_deref().unwrap_or(""));
         }
+        let [[red, green, blue], glow] = [material.color, material.emissive];
+        let looks = [
+            red,
+            green,
+            blue,
+            material.roughness,
+            material.metal,
+            glow[0],
+            glow[1],
+            glow[2],
+        ];
+        output.extend_from_slice(bytemuck::cast_slice(&looks));
     }
 }
 
@@ -293,6 +351,9 @@ fn decode(bytes: &[u8], folder: &str) -> Option<Model> {
             Some((!uri.is_empty()).then(|| beside(folder, uri)))
         };
         let (albedo, normal, arm) = (path()?, path()?, path()?);
+        let mut looks = [0.0; 8];
+        bytemuck::cast_slice_mut(&mut looks).copy_from_slice(reader.take(size_of::<[f32; 8]>())?);
+        let [red, green, blue, roughness, metal, glow @ ..] = looks;
         materials.push(MaterialSource {
             name,
             albedo,
@@ -300,6 +361,10 @@ fn decode(bytes: &[u8], folder: &str) -> Option<Model> {
             arm,
             cutout: flags & 1 != 0,
             transparent: flags & 2 != 0,
+            color: [red, green, blue],
+            roughness,
+            metal,
+            emissive: glow,
         });
     }
     let mut parts = Vec::new();
@@ -320,6 +385,7 @@ fn decode(bytes: &[u8], folder: &str) -> Option<Model> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn nested_stretched_and_mirrored_nodes_are_placed() {
@@ -376,6 +442,10 @@ mod tests {
             arm: None,
             cutout: true,
             transparent: false,
+            color: [0.5, 0.25, 1.0],
+            roughness: 0.3,
+            metal: 0.7,
+            emissive: [0.0, 2.0, 0.0],
         };
         let mut bytes = Vec::new();
         encode_materials(&mut bytes, &[material]);
@@ -389,6 +459,9 @@ mod tests {
         );
         let model = decode(&bytes, "models/a").unwrap();
         assert_eq!(model.materials[0].albedo.as_deref(), Some("models/a/leaf.jpg"));
+        let found = &model.materials[0];
+        assert_eq!((found.color, found.emissive), ([0.5, 0.25, 1.0], [0.0, 2.0, 0.0]));
+        assert_eq!((found.roughness, found.metal), (0.3, 0.7));
         assert!(model.materials[0].cutout && model.materials[0].normal.is_none());
         assert_eq!(
             (model.parts[0].node, &model.parts[0].mesh.vertices),

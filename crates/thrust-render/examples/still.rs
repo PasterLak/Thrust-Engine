@@ -142,7 +142,10 @@ fn read_scene(store: &AssetStore, file: &str) -> Result<(SceneDesc, [Vec3; 2])> 
         .materials
         .into_iter()
         .map(|source| Material {
-            metal: f32::from(u8::from(source.arm.is_some())),
+            color: source.color,
+            roughness: source.roughness,
+            metal: source.metal,
+            emissive: source.emissive.into_iter().fold(0.0, f32::max),
             albedo: source.albedo,
             normal: source.normal,
             arm: source.arm,

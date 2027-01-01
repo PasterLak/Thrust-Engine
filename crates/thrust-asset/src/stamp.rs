@@ -1,3 +1,4 @@
+use crate::attached::{file_on_disk, local_path};
 use crate::texture::alpha_path;
 use std::fs::{self, Metadata};
 use std::path::{Path, PathBuf};
@@ -7,6 +8,7 @@ use thrust_core::{Error, Fnv, Result};
 const PICTURES: [&str; 9] = ["png", "jpg", "jpeg", "tga", "bmp", "tif", "tiff", "webp", "dds"];
 
 pub(crate) fn stamp(key: u64, file: &Path) -> Result<u64> {
+    let file = &*file_on_disk(file);
     let metadata = fs::metadata(file).map_err(Error::wrap("asset.missing", file.display()))?;
     let mut hash = write(Fnv::default().write(&key.to_le_bytes()), &metadata);
     for companion in companions(file) {
@@ -47,8 +49,12 @@ fn companions(file: &Path) -> Vec<PathBuf> {
     let outside = |uri: &String| !uri.starts_with("data:");
     buffers
         .filter(outside)
-        .map(|uri| folder.join(uri))
-        .chain(pictures.filter(outside).map(|uri| alpha_path(&folder.join(uri))))
+        .map(|uri| folder.join(local_path(&uri)))
+        .chain(
+            pictures
+                .filter(outside)
+                .map(|uri| alpha_path(&folder.join(local_path(&uri)))),
+        )
         .collect()
 }
 

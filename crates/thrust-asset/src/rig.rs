@@ -1,11 +1,11 @@
 use crate::AssetStore;
+use crate::attached::{buffer_bytes, picture_uri};
 use crate::mesh::Mesh;
-use crate::model::{MaterialSource, beside, read_material, read_primitive};
+use crate::model::{MaterialSource, beside, file_name, is_cutout, read_material, read_primitive};
 use crate::scene_file::{open_gltf, read_gltf};
 use bytemuck::{Pod, Zeroable};
 use gltf::animation::util::ReadOutputs;
 use std::borrow::Cow;
-use std::fs;
 use std::path::Path;
 use thrust_core::math::{Affine3A, Mat4, Quat, Vec3};
 use thrust_core::{Error, Result};
@@ -114,7 +114,7 @@ pub struct Rig {
 }
 
 pub fn load_rig(store: &AssetStore, source: &str) -> Result<Rig> {
-    let bytes = store.cooked(source, "rig", cook)?;
+    let bytes = store.cooked(source, "rig 2", cook)?;
     let folder = source.rsplit_once('/').map_or("", |(folder, _)| folder);
     read_rig(&bytes, folder)
 }
@@ -128,10 +128,10 @@ fn cook(path: &Path) -> Result<Vec<u8>> {
     let folder = path.parent().unwrap_or(Path::new("."));
     let mut root = document.document.clone().into_json();
     for material in document.materials() {
-        let found = read_material(&material, folder);
+        let found = read_material(&material, file_name(path));
         if let Some(index) = material.index()
-            && !found.cutout
             && !found.transparent
+            && !is_cutout(&material, &found, folder)
         {
             root.materials[index].alpha_mode =
                 gltf::json::validation::Checked::Valid(gltf::material::AlphaMode::Opaque);
@@ -142,16 +142,11 @@ fn cook(path: &Path) -> Result<Vec<u8>> {
     for buffer in document.buffers() {
         data.resize(data.len().next_multiple_of(16), 0);
         starts.push(data.len());
-        let source = match buffer.source() {
-            gltf::buffer::Source::Bin => document
-                .blob
-                .clone()
-                .ok_or_else(|| damaged("the binary chunk is missing"))?,
-            gltf::buffer::Source::Uri(uri) => {
-                let file = folder.join(uri);
-                fs::read(&file).map_err(Error::wrap("asset.missing", file.display()))?
-            }
+        let uri = match buffer.source() {
+            gltf::buffer::Source::Uri(uri) => Some(uri),
+            gltf::buffer::Source::Bin => None,
         };
+        let source = buffer_bytes(uri, document.blob.as_deref(), folder)?;
         data.extend_from_slice(&source);
     }
     for view in &mut root.buffer_views {
@@ -161,6 +156,13 @@ fn cook(path: &Path) -> Result<Vec<u8>> {
         let offset = view.byte_offset.map_or(0, |offset| offset.0) + *start as u64;
         view.byte_offset = Some(offset.into());
         view.buffer = gltf::json::Index::new(0);
+    }
+    for (index, picture) in root.images.iter_mut().enumerate() {
+        let within = picture.uri.as_ref().is_none_or(|uri| uri.starts_with("data:"));
+        if within {
+            picture.uri = Some(picture_uri(file_name(path), index));
+            picture.buffer_view = None;
+        }
     }
     root.buffers.truncate(1);
     if let Some(buffer) = root.buffers.first_mut() {
@@ -208,7 +210,7 @@ pub fn read_rig(glb: &[u8], folder: &str) -> Result<Rig> {
     let materials = document
         .materials()
         .map(|material| {
-            let found = read_material(&material, Path::new(folder));
+            let found = read_material(&material, "");
             MaterialSource {
                 cutout: material.alpha_mode() != gltf::material::AlphaMode::Opaque && !found.transparent,
                 albedo: place(found.albedo),
@@ -495,6 +497,7 @@ fn pack_delta(normal: [f32; 3]) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn weights_sum_to_one() {
