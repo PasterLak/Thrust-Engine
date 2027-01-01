@@ -29,6 +29,10 @@ fn over(color: Color, behind: f32) -> [f32; 3] {
     [0, 1, 2].map(|part| f32::from(color[part]) * share + behind * (1.0 - share))
 }
 
+pub(crate) fn brightness(color: Color) -> f32 {
+    light(over(color, 0.0))
+}
+
 pub fn contrast(front: Color, back: Color) -> f32 {
     let between = |behind: f32| {
         let (front, back) = (light(over(front, behind)), light(over(back, behind)));
@@ -82,8 +86,8 @@ mod tests {
             let weak = paint.weak(READABLE).into_iter();
             weak.map(|weak| (weak.front, weak.back)).collect()
         };
-        assert_eq!(names(Paint::default()), [("label", "danger")]);
-        assert_eq!(names(Paint::light()), [("label", "accent")]);
+        assert_eq!(names(Paint::default()), []);
+        assert_eq!(names(Paint::light()), []);
         let pale = Paint {
             faint: [70, 75, 84, 255],
             ..Paint::default()

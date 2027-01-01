@@ -14,9 +14,9 @@ A game made with the engine can be played by people who see, hear or move differ
 
 - `contrast(front, back)` is the ratio of WCAG 2, from 1 to 21. A colour that lets the game through is judged over black and over white, and the worse one counts.
 - `paint.weak(READABLE)` lists pairs below 4.5 for letters and below 3 for marks: text and faint text on panels and widgets, labels on coloured buttons, the accent and danger colours on what lies under them. A game with its own `Paint` asserts that the list is empty. Pictures of a `Skin` are not judged.
+- The paints of the engine have no weak pair, `Paint::contrast()` none even at a ratio of 6. Labels on coloured buttons are dark or light, whichever reads better.
 
 ## Limits
-- The dark paint is weak for labels of danger buttons and the light one for labels of accent buttons. `Paint::contrast()` has no weak pair, even at a ratio of 6.
 - Nothing is read aloud: the interface is not told to the screen readers of the systems.
 - There is no filter for colour blindness. Games must not tell things by colour alone.
 

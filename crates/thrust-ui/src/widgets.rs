@@ -1,3 +1,4 @@
+use crate::contrast::brightness;
 use crate::look::{faded, mix};
 use crate::memory::mark;
 use crate::ui::{Role, Touch, Ui, common};
@@ -40,9 +41,10 @@ fn side(text: &str) -> f32 {
     Align::Start.share(reads_from_right(text))
 }
 
+const HALF_BRIGHT: f32 = 0.19;
+
 pub(crate) fn ink(color: Color) -> Color {
-    let [red, green, blue, _] = color.map(u32::from);
-    if red * 3 + green * 6 + blue > 1400 {
+    if brightness(color) > HALF_BRIGHT {
         [20, 22, 28, 255]
     } else {
         [248, 249, 252, 255]
