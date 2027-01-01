@@ -59,6 +59,8 @@ pub use download::Download;
 pub use entry::Play;
 pub use font::system_font;
 pub use gamepad::{Button, GAMEPADS, Gamepad, GamepadState, Rumble};
+#[cfg(all(feature = "gl", not(target_family = "wasm")))]
+pub use gl::GuestGl;
 #[cfg(feature = "gl")]
 pub use gl::{GlConfig, GlContext, GlFlavor, GlHelper};
 pub use headset::headset_runtime;

@@ -1,5 +1,6 @@
 #![allow(unsafe_code)]
 
+mod guest;
 mod helper;
 #[cfg(target_os = "android")]
 mod surfaces;
@@ -12,6 +13,7 @@ use glutin::context::{
 };
 use glutin::display::{Display, DisplayApiPreference, GlDisplay};
 use glutin::surface::{GlSurface, Surface, SurfaceAttributesBuilder, SwapInterval, WindowSurface};
+pub use guest::GuestGl;
 pub use helper::GlHelper;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
 use std::cell::RefCell;
@@ -237,10 +239,15 @@ mod hidden {
     unsafe extern "system" {
         fn wglGetCurrentDC() -> *const c_void;
         fn wglGetCurrentContext() -> *const c_void;
+        fn wglMakeCurrent(device: *const c_void, context: *const c_void) -> i32;
     }
 
     pub fn current() -> [*const c_void; 2] {
         unsafe { [wglGetCurrentDC(), wglGetCurrentContext()] }
+    }
+
+    pub fn choose([device, context]: [*const c_void; 2]) -> bool {
+        unsafe { wglMakeCurrent(device, context) != 0 }
     }
 
     #[link(name = "kernel32")]
