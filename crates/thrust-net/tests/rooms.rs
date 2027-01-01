@@ -422,13 +422,19 @@ fn rubbish_does_not_stop_the_broker() {
 
 #[test]
 fn games_on_the_same_network_are_found() -> Result<()> {
-    let port = 47000 + (std::process::id() % 1000) as u16 * 4;
     let reach = Reach::ThisComputer;
-    let mut beacons = vec![
-        LanBeacon::new(port, 7, 5000, b"first", reach)?,
-        LanBeacon::new(port, 7, 5001, b"second", reach)?,
-        LanBeacon::new(port, 8, 5002, b"another game", reach)?,
-    ];
+    let open = |port| {
+        Ok::<_, thrust_core::Error>(vec![
+            LanBeacon::new(port, 7, 5000, b"first", reach)?,
+            LanBeacon::new(port, 7, 5001, b"second", reach)?,
+            LanBeacon::new(port, 8, 5002, b"another game", reach)?,
+        ])
+    };
+    let start = std::process::id() % 1000;
+    let mut ports = (0..50).map(|step| 20000 + ((start + step * 97) % 1000) as u16 * 4);
+    let (port, mut beacons) = ports
+        .find_map(|port| open(port).ok().map(|beacons| (port, beacons)))
+        .expect("four free ports in a row");
     let mut search = LanSearch::new(port, 7, reach)?;
     let mut now = 0.0;
     let mut run = |beacons: &mut [LanBeacon], search: &mut LanSearch| {

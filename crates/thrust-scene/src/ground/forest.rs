@@ -11,6 +11,7 @@ const FACES: usize = 6;
 const MOST_WISHES: usize = 256;
 const SMALLEST_REACH: f64 = 1.1;
 const DEEPEST: u8 = 24;
+const FRAMES_TO_FREE: u64 = 3;
 
 #[derive(Clone, Copy, Debug)]
 pub struct ShownPatch {
@@ -59,6 +60,7 @@ pub struct Forest {
     reach: f64,
     sight: f64,
     starved: bool,
+    shrunk: u64,
 }
 
 impl Forest {
@@ -93,6 +95,7 @@ impl Forest {
             reach: SPLIT_REACH,
             sight: 0.0,
             starved: false,
+            shrunk: 0,
             ground,
         })
     }
@@ -143,27 +146,28 @@ impl Forest {
         mut write: impl FnMut(usize, &[GroundVertex]) -> Result<()>,
     ) -> Result<()> {
         let mut idle = 0;
-        loop {
+        while idle < 3 {
+            while self.spare.len() < JOBS {
+                let job = self.workers.wait()?;
+                self.keep(job, &mut write)?;
+            }
             self.follow(eye, &mut write)?;
-            if self.spare.len() == JOBS && (!self.starved || self.reach <= SMALLEST_REACH) {
-                idle += 1;
-                if idle > 2 {
-                    return Ok(());
-                }
-                continue;
-            }
-            idle = 0;
-            if self.spare.len() == JOBS {
-                continue;
-            }
-            let job = self.workers.wait()?;
-            self.keep(job, &mut write)?;
+            let settled = !self.starved || self.reach <= SMALLEST_REACH;
+            idle = if settled && self.spare.len() == JOBS {
+                idle + 1
+            } else {
+                0
+            };
         }
+        Ok(())
     }
 
     fn fit(&mut self) {
         if self.starved {
-            self.reach = (self.reach * 0.98).max(SMALLEST_REACH);
+            if self.frame >= self.shrunk + FRAMES_TO_FREE {
+                self.reach = (self.reach * 0.98).max(SMALLEST_REACH);
+                self.shrunk = self.frame;
+            }
         } else if !self.behind && self.shown.len() * 3 < self.trees.len() * 2 {
             self.reach = (self.reach * 1.002).min(SPLIT_REACH);
         }

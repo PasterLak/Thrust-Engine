@@ -72,3 +72,12 @@ fn neighbours_meet_without_cracks() {
         }
     }
 }
+
+#[test]
+fn a_finished_ground_does_not_depend_on_the_threads() {
+    let relief = Rough::earth(6.371e6, 11);
+    let first = widest(relief, 1024, DVec3::Y, 2.0);
+    for _ in 0..3 {
+        assert_eq!(widest(relief, 1024, DVec3::Y, 2.0), first);
+    }
+}
