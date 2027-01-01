@@ -25,6 +25,8 @@ mod stamp;
 mod store;
 mod strands;
 mod texture;
+#[cfg(feature = "updates")]
+mod update;
 #[cfg(target_family = "wasm")]
 mod without_meshopt;
 
@@ -56,3 +58,5 @@ pub use texture::{
     Texture, TextureCoding, TextureJob, TextureKind, decode_heights, decode_picture, load_texture,
     load_texture_as, load_textures, mean_color, texture_size,
 };
+#[cfg(feature = "updates")]
+pub use update::{UpdateKey, UpdateProof, apply_update, make_update};

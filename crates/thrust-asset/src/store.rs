@@ -9,7 +9,7 @@ use std::sync::{Mutex, PoisonError};
 use thrust_core::{Error, Fnv, Result};
 
 const VERSION: &[u8] = b"cook-4";
-const MAGIC: &[u8; 8] = b"THRPAK01";
+pub(crate) const MAGIC: &[u8; 8] = b"THRPAK01";
 const ENTRY_BYTES: usize = 32;
 #[cfg(not(target_family = "wasm"))]
 const LEVEL: i32 = 19;
@@ -36,7 +36,7 @@ enum Source {
     },
 }
 
-type Table = HashMap<u64, (Range<u64>, usize)>;
+pub(crate) type Table = HashMap<u64, (Range<u64>, usize)>;
 
 pub struct AssetStore(Source);
 

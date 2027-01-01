@@ -34,15 +34,18 @@ thrust-asset = { path = "crates/thrust-asset" }
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
 ash = { version = "0.38", default-features = false, features = ["loaded", "std", "debug"] }
 ash-window = "0.13"
+blake2 = { version = "0.11", default-features = false }
 bytemuck = { version = "1.25", features = ["derive", "min_const_generics"] }
 opus-pure = "0.2.7"
 symphonia = { version = "0.6.1", default-features = false, features = ["flac", "mp3", "ogg", "opt-simd", "pcm", "vorbis", "wav"] }
 cpal = { version = "0.18", default-features = false }
 crossbeam-deque = "0.8"
+ed25519-dalek = { version = "3.0", default-features = false, features = ["fast", "zeroize"] }
 fontdue = "0.9"
 glam = { version = "0.34", features = ["bytemuck"] }
 glow = "0.18"
 glutin = { version = "0.32", default-features = false, features = ["egl", "wayland", "wgl"] }
+getrandom = "0.4"
 gltf = { version = "1.4", default-features = false, features = ["utils", "names", "extras", "KHR_materials_emissive_strength", "KHR_texture_transform"] }
 image = { version = "0.25", default-features = false, features = ["hdr", "jpeg", "png"] }
 js-sys = "0.3"
