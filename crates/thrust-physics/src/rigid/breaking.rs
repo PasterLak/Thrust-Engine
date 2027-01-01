@@ -8,6 +8,7 @@ const MOST_HITS: usize = 4;
 const SLACK: f32 = 0.97;
 
 #[derive(Clone)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Piece {
     pub shape: Shape,
     pub center: Vec3,
@@ -16,6 +17,7 @@ pub struct Piece {
 }
 
 #[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Seam {
     pub pieces: [usize; 2],
     pub middle: Vec3,
@@ -23,6 +25,7 @@ pub struct Seam {
 }
 
 #[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct BreakDesc {
     pub rotation: Quat,
     pub position: Vec3,
@@ -34,6 +37,7 @@ pub struct BreakDesc {
 }
 
 #[derive(Clone)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct Breakable {
     pieces: Vec<Piece>,
     seams: Vec<Seam>,
@@ -46,6 +50,7 @@ pub(super) struct Breakable {
 }
 
 #[derive(Clone, Copy)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 struct Hit {
     piece: usize,
     point: Vec3,

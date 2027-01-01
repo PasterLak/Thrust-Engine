@@ -15,6 +15,8 @@ mod feeling;
 mod floating;
 mod holding;
 mod joints;
+#[cfg(feature = "bytes")]
+mod keeping;
 mod layers;
 mod muscles;
 mod quiet;
@@ -56,6 +58,7 @@ const WALKER: Group = Group::GROUP_1;
 const REST: Group = Group::GROUP_2;
 
 #[derive(Clone)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Shape {
     shape: SharedShape,
     center: Vec3,
@@ -82,6 +85,7 @@ pub struct Terrain<'a> {
 }
 
 #[derive(Clone)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 struct Body {
     handle: RigidBodyHandle,
     before: (Quat, Vec3),
@@ -99,6 +103,7 @@ struct Body {
     wet: bool,
 }
 
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct RigidBodies {
     world: PhysicsWorld,
     bodies: Vec<Body>,
@@ -125,6 +130,7 @@ pub struct RigidBodies {
     dips: Vec<Dip>,
     joints: joints::Joints,
     zones: zones::Zones,
+    #[cfg_attr(feature = "bytes", serde(skip))]
     crew: cores::Crew,
 }
 

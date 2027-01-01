@@ -1,4 +1,6 @@
 mod drops;
+#[cfg(feature = "bytes")]
+mod keeping;
 mod shares;
 mod sheets;
 mod shores;
@@ -26,6 +28,7 @@ const SHEAR: f32 = 0.1;
 const GOLDEN: f32 = 2.4;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct WaterDesc {
     pub spacing: f32,
     pub most: usize,
@@ -35,12 +38,17 @@ pub struct WaterDesc {
 }
 
 #[derive(Clone, Default)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct Waters {
     list: Vec<Water>,
     sheets: Sheets,
 }
 
-#[derive(Clone)]
+#[cfg_attr(
+    feature = "bytes",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(into = "keeping::Kept", try_from = "keeping::Kept")
+)]
 pub(super) struct Water {
     desc: WaterDesc,
     drops: Drops,
@@ -69,7 +77,40 @@ impl Default for WaterDesc {
     }
 }
 
+impl Clone for Water {
+    fn clone(&self) -> Self {
+        let mut water = Self::with(&self.desc, self.drops.empty_like(self.desc.most));
+        water.drops.places.extend(&self.drops.places);
+        water.drops.before.extend(&self.drops.before);
+        water.drops.speeds.extend(&self.drops.speeds);
+        (water.owed, water.layer, water.still) = (self.owed, self.layer, self.still);
+        water
+    }
+}
+
 impl Water {
+    fn new(desc: &WaterDesc) -> Self {
+        Self::with(desc, Drops::new(desc.most, desc.spacing))
+    }
+
+    fn with(desc: &WaterDesc, drops: Drops) -> Self {
+        Self {
+            desc: *desc,
+            coasts: drops.shares.iter().map(|_| Coast::new(drops.each)).collect(),
+            knots: Vec::new(),
+            used: Vec::new(),
+            drops,
+            shores: Vec::with_capacity(desc.most * TOUCHES),
+            first: Vec::with_capacity(desc.most + 1),
+            partners: Vec::new(),
+            free: Vec::with_capacity(desc.most),
+            leans: Vec::with_capacity(desc.most),
+            owed: 0.0,
+            layer: 0,
+            still: 0.0,
+        }
+    }
+
     fn asleep(&self) -> bool {
         self.still >= PATIENCE
     }
@@ -229,22 +270,7 @@ impl Water {
 
 impl RigidBodies {
     pub fn add_water(&mut self, desc: &WaterDesc) -> usize {
-        let drops = Drops::new(desc.most, desc.spacing);
-        self.waters.list.push(Water {
-            desc: *desc,
-            coasts: drops.shares.iter().map(|_| Coast::new(drops.each)).collect(),
-            knots: Vec::new(),
-            used: Vec::new(),
-            drops,
-            shores: Vec::with_capacity(desc.most * TOUCHES),
-            first: Vec::with_capacity(desc.most + 1),
-            partners: Vec::new(),
-            free: Vec::with_capacity(desc.most),
-            leans: Vec::with_capacity(desc.most),
-            owed: 0.0,
-            layer: 0,
-            still: 0.0,
-        });
+        self.waters.list.push(Water::new(desc));
         self.waters.list.len() - 1
     }
 

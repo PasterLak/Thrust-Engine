@@ -19,6 +19,7 @@ const MOST_PIECES: usize = 512;
 const BENDS: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub enum Hold {
     #[default]
     Free,
@@ -27,6 +28,7 @@ pub enum Hold {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct RopeDesc {
     pub ends: [Vec3; 2],
     pub holds: [Hold; 2],
@@ -43,6 +45,7 @@ pub struct RopeDesc {
 }
 
 #[derive(Clone)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct Rope {
     desc: RopeDesc,
     chain: Chain,
@@ -61,6 +64,7 @@ pub(super) struct Rope {
 }
 
 #[derive(Clone, Copy)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 struct Held {
     hold: Hold,
     local: Vec3,

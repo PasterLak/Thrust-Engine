@@ -10,6 +10,7 @@ const DAMPING: f32 = 1.4;
 const BENDS: [JointAxis; 3] = [JointAxis::AngX, JointAxis::AngY, JointAxis::AngZ];
 
 #[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Bone {
     pub parent: Option<usize>,
     pub place: Place,
@@ -22,6 +23,7 @@ pub struct Bone {
 }
 
 #[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct Muscle {
     handle: ImpulseJointHandle,
     bones: [usize; 2],

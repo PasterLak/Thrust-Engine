@@ -6,6 +6,7 @@ use thrust_core::math::{Affine3A, Quat, Vec3};
 pub(super) const PARKED: f32 = -500.0;
 
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Ragdoll {
     bodies: Vec<usize>,
     muscles: Vec<Muscle>,

@@ -17,7 +17,6 @@ pub struct Walls {
     taken: [f32; GAPS + 1],
 }
 
-#[derive(Clone)]
 pub struct Drops {
     pub spacing: f32,
     pub places: Vec<Vec3>,
@@ -83,6 +82,14 @@ impl Walls {
 
 impl Drops {
     pub fn new(most: usize, spacing: f32) -> Self {
+        Self::with(most, spacing, Walls::new())
+    }
+
+    pub fn empty_like(&self, most: usize) -> Self {
+        Self::with(most, self.spacing, self.walls.clone())
+    }
+
+    fn with(most: usize, spacing: f32, walls: Walls) -> Self {
         let side = REACH as i32;
         let near = (0..(2 * side + 1).pow(3)).map(|index| {
             let wide = 2 * side + 1;
@@ -105,7 +112,7 @@ impl Drops {
             ways: Vec::with_capacity(most),
             keys: Vec::with_capacity(most),
             spare: Vec::with_capacity(most),
-            walls: Walls::new(),
+            walls,
         }
     }
 

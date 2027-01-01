@@ -11,6 +11,7 @@ const CLOSE: f32 = 1e-5;
 const EVENS: f32 = 0.2;
 
 #[derive(Clone)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct End {
     partner: Option<Partner>,
     way: Option<[Vec3; 2]>,
@@ -18,6 +19,7 @@ pub struct End {
 }
 
 #[derive(Clone, Copy, Default)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 struct Link {
     way: Vec3,
     over: f32,
@@ -28,6 +30,7 @@ struct Link {
 }
 
 #[derive(Clone)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Chain {
     pub nodes: Vec<Node>,
     links: Vec<Link>,

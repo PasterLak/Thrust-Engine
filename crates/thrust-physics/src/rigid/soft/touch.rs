@@ -17,6 +17,7 @@ pub fn plain(value: Vector) -> Vec3 {
 }
 
 #[derive(Clone)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Partner {
     handle: Option<RigidBodyHandle>,
     middle: Vec3,
@@ -30,6 +31,7 @@ pub struct Partner {
 }
 
 #[derive(Clone, Copy)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Touch {
     feeler: u16,
     partner: u16,
@@ -41,6 +43,7 @@ pub struct Touch {
 }
 
 #[derive(Clone, Default)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Touches {
     pub partners: Vec<Partner>,
     pub list: Vec<Touch>,

@@ -19,6 +19,7 @@ const FLATTEST: f32 = 0.3;
 const FREE_SPIN: f32 = 60.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct WheelDesc {
     pub mount: Vec3,
     pub radius: f32,
@@ -45,6 +46,7 @@ pub struct VehicleDesc<'a> {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Controls {
     pub throttle: f32,
     pub brake: f32,
@@ -53,6 +55,7 @@ pub struct Controls {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct WheelState {
     pub place: Affine3A,
     pub ground: Option<Vec3>,
@@ -60,6 +63,7 @@ pub struct WheelState {
 }
 
 #[derive(Clone)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 struct Touch {
     point: Vec3,
     normal: Vec3,
@@ -69,6 +73,7 @@ struct Touch {
 }
 
 #[derive(Clone)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 struct Wheel {
     desc: WheelDesc,
     length: [f32; 2],
@@ -80,6 +85,7 @@ struct Wheel {
 }
 
 #[derive(Clone)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct Vehicle {
     body: usize,
     wheels: Vec<Wheel>,

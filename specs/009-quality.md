@@ -48,7 +48,7 @@ Reference machine: RTX 3060 Ti, Windows 11, release build. These are targets, no
 - Every benchmark gives time, heap allocations and the peak of the memory. The least time of three separate runs counts, a suspect gets three more. Allocations and memory may grow by 2%.
 - The benchmark `machine` never changes. The times are divided by its change, because one PC runs a few percent faster or slower from hour to hour.
 - `bench.sh keep` stores new numbers: after a gain, or after a loss that a decision accepts. `bench.sh all` prints every number. Both take names of crates.
-- `rapier3d` allocates on its own in every step in which bodies move, about 16 times with 200 of them. This is the one known exception to the budget.
+- `rapier3d` allocates on its own in every step in which bodies move, from about 16 times with 200 of them to about 510 times with 1000 falling crates. This is the one known exception to the budget.
 
 GPU numbers come from timestamps, with fixed resolution and camera.
 

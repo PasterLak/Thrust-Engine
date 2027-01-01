@@ -15,6 +15,7 @@ const SEARCHES: usize = 3;
 const STEP: f32 = std::f32::consts::TAU / TILE;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct SwellDesc {
     pub wind: f32,
     pub heading: Vec2,
@@ -46,6 +47,11 @@ struct Source {
 }
 
 #[derive(Clone)]
+#[cfg_attr(
+    feature = "bytes",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(into = "Moment", from = "Moment")
+)]
 pub struct Swell {
     desc: SwellDesc,
     sources: Arc<[Source]>,
@@ -54,6 +60,35 @@ pub struct Swell {
     key: i64,
     time: f64,
     origin: Vec2,
+}
+
+#[cfg(feature = "bytes")]
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Moment {
+    desc: SwellDesc,
+    time: f64,
+    origin: Vec2,
+}
+
+#[cfg(feature = "bytes")]
+impl From<Swell> for Moment {
+    fn from(swell: Swell) -> Self {
+        Self {
+            desc: swell.desc,
+            time: swell.time,
+            origin: swell.origin,
+        }
+    }
+}
+
+#[cfg(feature = "bytes")]
+impl From<Moment> for Swell {
+    fn from(moment: Moment) -> Self {
+        let mut swell = Self::new(moment.desc);
+        swell.go(moment.time);
+        swell.origin = moment.origin;
+        swell
+    }
 }
 
 fn times(a: Vec2, b: Vec2) -> Vec2 {

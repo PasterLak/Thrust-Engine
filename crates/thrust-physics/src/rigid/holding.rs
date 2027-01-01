@@ -9,12 +9,14 @@ const JUMP: f32 = 1.0;
 const AWAY: Vec3 = Vec3::new(0.0, -400.0, 0.0);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Surroundings {
     pub water: Option<f32>,
     pub fastest: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Contact {
     pub body: Option<usize>,
     pub distance: f32,
@@ -22,6 +24,7 @@ pub struct Contact {
 }
 
 #[derive(Clone)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct Pusher {
     pub handle: RigidBodyHandle,
     pub from: Vec3,
@@ -32,6 +35,7 @@ pub(super) struct Pusher {
 }
 
 #[derive(Clone, Copy)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct Held {
     from: Place,
     goal: Place,

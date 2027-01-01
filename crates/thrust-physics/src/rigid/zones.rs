@@ -6,12 +6,14 @@ use thrust_core::math::{Quat, Vec3};
 const NOBODY: u32 = u32::MAX;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub enum Visitor {
     Walker,
     Body(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Crossing {
     pub zone: usize,
     pub visitor: Visitor,
@@ -19,6 +21,7 @@ pub struct Crossing {
 }
 
 #[derive(Clone)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 struct Zone {
     shape: SharedShape,
     center: Vec3,
@@ -28,6 +31,7 @@ struct Zone {
 }
 
 #[derive(Clone, Default)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct Zones {
     list: Vec<Option<Zone>>,
     crossings: Vec<Crossing>,

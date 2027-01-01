@@ -8,6 +8,7 @@ const PATIENCE: f32 = 0.5;
 const SLACK: f32 = 0.5;
 
 #[derive(Clone)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct Calm {
     anchor: (Quat, Vec3),
     time: f32,

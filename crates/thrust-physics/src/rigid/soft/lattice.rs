@@ -6,12 +6,14 @@ const MOST_NODES: usize = 8192;
 const THIN: f32 = 1e-3;
 
 #[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Bound {
     pub nodes: [u16; 8],
     pub shares: [f32; 8],
 }
 
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Cell {
     pub nodes: [u16; 8],
     pub turn: Quat,
@@ -19,6 +21,7 @@ pub struct Cell {
 }
 
 #[derive(Clone)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Lattice {
     pub size: Vec3,
     pub nodes: Vec<Vec3>,

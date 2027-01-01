@@ -5,7 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+serde = ["dep:serde", "thrust-core/serde"]
+
 [dependencies]
+serde = { workspace = true, optional = true }
 thrust-core.workspace = true
 
 [dev-dependencies]

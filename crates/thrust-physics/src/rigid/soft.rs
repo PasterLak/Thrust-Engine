@@ -16,6 +16,7 @@ const STIRS: f32 = 0.1;
 const MARGIN: f32 = 0.06;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct SoftDesc {
     pub rotation: Quat,
     pub position: Vec3,
@@ -31,6 +32,7 @@ pub struct SoftDesc {
 }
 
 #[derive(Clone)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct Soft {
     gel: Gel,
     skin: Vec<Bound>,

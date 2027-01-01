@@ -8,6 +8,7 @@ use thrust_core::math::{Quat, Vec3};
 use thrust_core::{Error, Result};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub enum JointKind {
     Fixed,
     Hinge {
@@ -27,6 +28,7 @@ pub enum JointKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct JointDesc {
     pub body: usize,
     pub other: Option<usize>,
@@ -39,6 +41,7 @@ pub struct JointDesc {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub enum Motor {
     #[default]
     Off,
@@ -54,6 +57,7 @@ pub enum Motor {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct JointState {
     pub place: f32,
     pub speed: f32,
@@ -61,6 +65,7 @@ pub struct JointState {
 }
 
 #[derive(Clone)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct Joint {
     handle: ImpulseJointHandle,
     ends: [RigidBodyHandle; 2],
@@ -74,6 +79,7 @@ pub(super) struct Joint {
 }
 
 #[derive(Clone, Default)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct Joints {
     list: Vec<Joint>,
     ground: Option<RigidBodyHandle>,

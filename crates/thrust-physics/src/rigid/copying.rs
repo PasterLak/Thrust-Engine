@@ -43,11 +43,11 @@ impl Clone for RigidBodies {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use crate::{BodyDesc, Hold, RigidBodies, RopeDesc, Shape, Terrain};
     use thrust_core::math::{Quat, Vec3, vec3};
 
-    fn scene() -> RigidBodies {
+    pub fn scene() -> RigidBodies {
         let mut bodies = RigidBodies::new(0.3, 1.7);
         bodies.add_terrain(&Terrain {
             heights: &[0.0; 32 * 32],
@@ -80,7 +80,7 @@ mod tests {
         bodies
     }
 
-    fn run(bodies: &mut RigidBodies, frames: usize) -> Vec<(usize, [u32; 12])> {
+    pub fn run(bodies: &mut RigidBodies, frames: usize) -> Vec<(usize, [u32; 12])> {
         let mut seen = Vec::new();
         for frame in 0..frames {
             let feet = vec3(frame as f32 * 0.03 - 1.0, 0.0, 0.0);

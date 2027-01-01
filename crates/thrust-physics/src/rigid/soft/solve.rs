@@ -7,6 +7,7 @@ const LEAST_VOLUME: f32 = 0.05;
 const FASTEST: f32 = 60.0;
 
 #[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Node {
     pub place: Vec3,
     pub before: Vec3,
@@ -15,6 +16,7 @@ pub struct Node {
 }
 
 #[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Anchor {
     pub node: usize,
     pub body: Option<usize>,
@@ -22,6 +24,7 @@ pub struct Anchor {
 }
 
 #[derive(Clone)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Gel {
     pub size: Vec3,
     pub nodes: Vec<Node>,

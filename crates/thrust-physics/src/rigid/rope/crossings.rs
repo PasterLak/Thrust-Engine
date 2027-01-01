@@ -11,12 +11,14 @@ const LEAVES: f32 = 1.0;
 const UNSURE: f32 = 1e-4;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 struct Pair {
     ropes: [u32; 2],
     pieces: [u16; 2],
 }
 
 #[derive(Clone, Copy)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 struct Crossing {
     pair: Pair,
     group: u32,
@@ -31,6 +33,7 @@ struct Crossing {
 }
 
 #[derive(Clone, Copy)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 struct Sliver {
     low: f32,
     high: f32,
@@ -41,6 +44,7 @@ struct Sliver {
 }
 
 #[derive(Clone, Copy)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 struct Place {
     rope: u32,
     piece: u16,
@@ -48,6 +52,7 @@ struct Place {
 }
 
 #[derive(Clone)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 struct Meeting {
     shares: [f32; 2],
     away: Vec3,
@@ -55,6 +60,7 @@ struct Meeting {
 }
 
 #[derive(Clone, Default)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Crossings {
     pub on: bool,
     list: Vec<Crossing>,
@@ -73,6 +79,7 @@ fn nodes(ropes: &[Rope]) -> usize {
 }
 
 #[derive(Clone, Default)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 struct Travels {
     first: Vec<u32>,
     seen: Vec<Vec3>,

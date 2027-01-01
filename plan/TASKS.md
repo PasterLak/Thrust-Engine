@@ -152,7 +152,7 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.118 | 020, 022, 026 | Particles in OpenGL and Metal cast shadows, light the scene, leave trails and fly as models; Metal is checked without a Mac | `embers` shows each extra and allocates nothing, `tools/apple.sh` and the shader test pass
 - [x] X.119 | 075 | `thrust-rules`: a small optional module for facts and rules in the way of Datalog, for quests, dialogues and decisions | Rules load from text and again while running, only what changed is computed, fixed limits, every answer can be explained, a program without it does not grow
 - [x] X.120 | 001, 010, 076 | `thrust-app`: an optional main loop with fixed step, interpolation, commands and orderly end | `kickabout` gives the same state hash without a window, with uneven frames and with a loop of its own
-- [ ] X.121 | 058, 064 | Bytes for `RigidBodies`: the state of `rapier3d` and everything around it, with a version | A world loaded in a new process goes on bit by bit
+- [x] X.121 | 058, 064 | Bytes for `RigidBodies`: the state of `rapier3d` and everything around it, with a version | A world loaded in a new process goes on bit by bit
 - [ ] X.122 | 005 | `portable` determinism, only when a game needs lockstep between systems (D116) | Windows and Linux give one hash after 10 minutes of a strategy game
 - [x] X.123 | 009 | Fuzz targets for packets, packs, snapshots, IVF and rules. `tools/pictures.sh` runs the examples that check their own pictures | A planted error is found
 - [ ] X.124 | 009 | `MemoryReport` in `thrust-core`, filled by each owner of memory and shown by the agent | A planted increase is reported with its owner

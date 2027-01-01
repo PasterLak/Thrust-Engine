@@ -3,6 +3,7 @@ use rapier3d::prelude::RigidBodyHandle;
 use thrust_core::math::Vec3;
 
 #[derive(Clone, Default)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Echoes {
     changes: Vec<(Option<RigidBodyHandle>, [Vec3; 4])>,
 }

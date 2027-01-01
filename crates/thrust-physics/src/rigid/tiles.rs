@@ -9,6 +9,7 @@ const CORNERS: usize = 33;
 const REACH: f32 = 12.0;
 const MOST_TILES: usize = 64;
 
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 struct Tile {
     key: [i64; 2],
     collider: ColliderHandle,
@@ -16,6 +17,7 @@ struct Tile {
 }
 
 #[derive(Default)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct GroundTiles {
     tiles: Vec<Tile>,
     frame: u64,

@@ -7,9 +7,11 @@ use thrust_core::{Error, Result};
 use thrust_spatial::{DistanceField, FieldDesc};
 
 #[derive(Debug)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct SolidGround(ColliderHandle);
 
 #[derive(Clone, Default)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct Fields(Vec<Option<Arc<DistanceField>>>);
 
 impl Fields {

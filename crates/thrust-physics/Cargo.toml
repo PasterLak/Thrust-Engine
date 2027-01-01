@@ -6,12 +6,15 @@ rust-version.workspace = true
 publish.workspace = true
 
 [features]
+bytes = ["dep:postcard", "dep:serde", "rapier3d/serde-serialize", "thrust-core/serde", "thrust-spatial/serde"]
 cores = ["rapier3d/parallel", "dep:rayon"]
 
 [dependencies]
 thrust-core.workspace = true
 thrust-spatial.workspace = true
+postcard = { workspace = true, optional = true }
 rapier3d.workspace = true
+serde = { workspace = true, optional = true }
 rayon = { workspace = true, optional = true }
 
 [dev-dependencies]

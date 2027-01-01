@@ -14,6 +14,7 @@ const DRY: f32 = 0.05;
 const SPLASHING: f32 = 0.45;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Dip {
     pub body: usize,
     pub place: Vec3,

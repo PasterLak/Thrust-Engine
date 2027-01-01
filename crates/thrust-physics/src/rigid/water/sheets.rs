@@ -6,6 +6,7 @@ use thrust_core::math::Vec3;
 const HARDEST: f32 = 2.0;
 
 #[derive(Clone)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Sheet {
     key: u64,
     turn: u32,
@@ -21,6 +22,7 @@ pub struct Sheet {
 }
 
 #[derive(Clone, Default)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Sheets {
     list: Vec<Sheet>,
     turn: u32,

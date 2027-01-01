@@ -8,6 +8,7 @@ pub const MOST_LAYERS: u32 = 32 - FIRST;
 pub const EVERY_LAYER: u32 = u32::MAX >> FIRST;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "bytes", derive(serde::Serialize, serde::Deserialize))]
 pub struct Layers {
     pub on: u32,
     pub meets: u32,
