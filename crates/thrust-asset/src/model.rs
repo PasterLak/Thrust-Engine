@@ -1,15 +1,16 @@
 use crate::AssetStore;
-use crate::attached::{buffer_bytes, local_path, picture_name};
+use crate::attached::buffer_bytes;
+use crate::material::{MaterialSource, is_cutout, is_twig, read_material};
 use crate::mesh::{Mesh, Vertex, encode_normal};
 use crate::needles::draw_needles;
 use crate::scene_file::open_gltf;
 use crate::simplify::{simplify, simplify_smooth, thin_foliage};
-use crate::texture::{alpha_path, has_holes};
+use crate::texture::alpha_path;
 use std::path::Path;
 use thrust_core::math::{Mat3, Mat4, Vec3};
 use thrust_core::{Error, Result};
 
-const COOK: &str = "placed 2";
+const COOK: &str = "placed 3";
 
 #[derive(Clone, Copy, Debug)]
 pub enum Detail {
@@ -18,20 +19,6 @@ pub enum Detail {
     Smooth(f32),
     Tree { wood: f32, leaves: f32, growth: f32 },
     Conifer { wood: f32, needles: f32, growth: f32 },
-}
-
-#[derive(Clone, Debug)]
-pub struct MaterialSource {
-    pub name: String,
-    pub albedo: Option<String>,
-    pub normal: Option<String>,
-    pub arm: Option<String>,
-    pub cutout: bool,
-    pub transparent: bool,
-    pub color: [f32; 3],
-    pub roughness: f32,
-    pub metal: f32,
-    pub emissive: [f32; 3],
 }
 
 #[derive(Clone)]
@@ -52,48 +39,8 @@ pub fn load_model(store: &AssetStore, source: &str, detail: Detail) -> Result<Mo
     decode(&bytes, folder).ok_or_else(|| Error::new("asset.model", format!("{source} is damaged")))
 }
 
-pub(crate) fn read_material(material: &gltf::Material<'_>, file: &str) -> MaterialSource {
-    let path = |texture: gltf::Texture<'_>| {
-        let picture = texture.source();
-        match picture.source() {
-            gltf::image::Source::Uri { uri, .. } if !uri.starts_with("data:") => local_path(uri),
-            _ => picture_name(file, picture.index()),
-        }
-    };
-    let surface = material.pbr_metallic_roughness();
-    let name = material.name().unwrap_or("").to_owned();
-    let [red, green, blue, _] = surface.base_color_factor();
-    let glow = match material.emissive_texture() {
-        Some(_) => 0.0,
-        None => material.emissive_strength().unwrap_or(1.0),
-    };
-    MaterialSource {
-        cutout: false,
-        transparent: name.ends_with("_glass"),
-        albedo: surface.base_color_texture().map(|info| path(info.texture())),
-        normal: material.normal_texture().map(|info| path(info.texture())),
-        arm: surface
-            .metallic_roughness_texture()
-            .map(|info| path(info.texture())),
-        color: [red, green, blue],
-        roughness: surface.roughness_factor(),
-        metal: surface.metallic_factor(),
-        emissive: material.emissive_factor().map(|part| part * glow),
-        name,
-    }
-}
-
-pub(crate) fn is_cutout(material: &gltf::Material<'_>, found: &MaterialSource, folder: &Path) -> bool {
-    let albedo = found.albedo.as_ref().filter(|_| !found.transparent);
-    albedo.is_some_and(|albedo| has_holes(&folder.join(albedo), material.alpha_mode()))
-}
-
 pub(crate) fn file_name(path: &Path) -> &str {
     path.file_name().and_then(|name| name.to_str()).unwrap_or("")
-}
-
-fn is_twig(material: &MaterialSource) -> bool {
-    material.name.ends_with("twig") || material.name.ends_with("twigs")
 }
 
 fn cook(path: &Path, detail: Detail) -> Result<Vec<u8>> {

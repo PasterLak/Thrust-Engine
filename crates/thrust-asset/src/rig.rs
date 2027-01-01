@@ -1,7 +1,8 @@
 use crate::AssetStore;
 use crate::attached::{buffer_bytes, picture_uri};
+use crate::material::{MaterialSource, is_cutout, read_material};
 use crate::mesh::Mesh;
-use crate::model::{MaterialSource, beside, file_name, is_cutout, read_material, read_primitive};
+use crate::model::{beside, file_name, read_primitive};
 use crate::scene_file::{open_gltf, read_gltf};
 use bytemuck::{Pod, Zeroable};
 use gltf::animation::util::ReadOutputs;
@@ -115,8 +116,8 @@ pub struct Rig {
 
 pub fn load_rig(store: &AssetStore, source: &str) -> Result<Rig> {
     let bytes = store.cooked(source, "rig 2", cook)?;
-    let folder = source.rsplit_once('/').map_or("", |(folder, _)| folder);
-    read_rig(&bytes, folder)
+    let (folder, file) = source.rsplit_once('/').unwrap_or(("", source));
+    rig_of(&bytes, folder, file)
 }
 
 fn damaged(what: &str) -> Error {
@@ -193,6 +194,10 @@ struct Reading<'a> {
 }
 
 pub fn read_rig(glb: &[u8], folder: &str) -> Result<Rig> {
+    rig_of(glb, folder, "")
+}
+
+fn rig_of(glb: &[u8], folder: &str, file: &str) -> Result<Rig> {
     let gltf::Gltf { document, blob } = read_gltf(glb, folder)?;
     let mut reading = Reading {
         data: vec![blob.unwrap_or_default()],
@@ -210,7 +215,7 @@ pub fn read_rig(glb: &[u8], folder: &str) -> Result<Rig> {
     let materials = document
         .materials()
         .map(|material| {
-            let found = read_material(&material, "");
+            let found = read_material(&material, file);
             MaterialSource {
                 cutout: material.alpha_mode() != gltf::material::AlphaMode::Opaque && !found.transparent,
                 albedo: place(found.albedo),

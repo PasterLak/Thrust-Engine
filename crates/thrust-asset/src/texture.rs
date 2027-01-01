@@ -1,4 +1,4 @@
-use crate::attached::{is_attached, picture_bytes};
+use crate::attached::{is_attached, open_blend, picture_bytes};
 use crate::{AssetStore, etc2};
 use image::imageops::{FilterType, resize};
 use image::{ImageDecoder, ImageReader};
@@ -208,6 +208,9 @@ pub(crate) fn has_holes(albedo: &Path, mode: gltf::material::AlphaMode) -> bool 
 }
 
 fn open(path: &Path) -> Result<image::DynamicImage> {
+    if let Some(blend) = open_blend(path, open) {
+        return blend;
+    }
     if !is_attached(path) {
         return image::open(path).map_err(Error::wrap("asset.image", path.display()));
     }

@@ -31,21 +31,31 @@ pub(crate) fn picture_uri(model: &str, index: usize) -> String {
     picture_name(&model.replace('%', "%25"), index)
 }
 
-fn inside(path: &Path) -> Option<(PathBuf, usize)> {
-    let (model, index) = path.file_name()?.to_str()?.rsplit_once('#')?;
+fn inside_name(path: &Path) -> Option<(PathBuf, &str)> {
+    let (model, part) = path.file_name()?.to_str()?.rsplit_once('#')?;
     let ending = Path::new(model).extension()?.to_str()?;
     let known = ["glb", "gltf"]
         .iter()
         .any(|known| ending.eq_ignore_ascii_case(known));
-    known.then_some((path.with_file_name(model), index.parse().ok()?))
+    known.then(|| (path.with_file_name(model), part))
+}
+
+fn inside(path: &Path) -> Option<(PathBuf, usize)> {
+    let (model, part) = inside_name(path)?;
+    Some((model, part.parse().ok()?))
 }
 
 pub(crate) fn is_attached(path: &Path) -> bool {
-    inside(path).is_some()
+    file_on_disk(path) != path
 }
 
 pub(crate) fn file_on_disk(path: &Path) -> Cow<'_, Path> {
-    inside(path).map_or(Cow::Borrowed(path), |(model, _)| Cow::Owned(model))
+    match inside_name(path) {
+        Some((model, part)) if part.parse::<usize>().is_ok() || Blend::parse(part).is_some() => {
+            Cow::Owned(model)
+        }
+        _ => Cow::Borrowed(path),
+    }
 }
 
 fn from_base64(text: &str) -> Option<Vec<u8>> {
@@ -116,6 +126,9 @@ pub(crate) fn picture_bytes(path: &Path) -> Result<Vec<u8>> {
         .ok_or_else(missing)?;
     bytes.get(start..end).map(<[u8]>::to_vec).ok_or_else(missing)
 }
+
+mod blend;
+pub(crate) use blend::{Blend, blend_pictures, open_blend};
 
 #[cfg(test)]
 mod tests;

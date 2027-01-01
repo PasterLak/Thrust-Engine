@@ -31,7 +31,9 @@ Saved pictures can hold named notes as PNG text (`save_png_with_notes`, `read_pn
 - `MaterialSource` holds the textures and the factors for colour, roughness, metal and light. `emissive` includes `KHR_materials_emissive_strength`. It is zero when the model has a texture for it, because the renderers have none and the whole surface would shine.
 - `cutout` needs `*.alpha.png` beside the picture, or the mode `MASK` and a picture with alpha of its own.
 - Without indices the vertices are taken in order, without normals smooth ones are made. Lines, points and strips are refused.
-- Not read: textures for light and occlusion, other extensions than `KHR_texture_transform`, pictures in KTX2 and WebP, compressed meshes.
+- The renderers read occlusion, roughness and metal from one map, `arm`. A model with a separate picture for occlusion, a strength below 1, or no occlusion gets a map named `model.glb#arm<surface>-<occlusion>-<percent>`, mixed when it is cooked. Without this the unused red channel would darken the model. A picture whose name holds `arm`, `orm` or `occlusion` is taken as it is, since many libraries do not name its occlusion in the file.
+- Occlusion on a second set of coordinates is left out.
+- Not read: textures for light, other extensions than `KHR_texture_transform`, pictures in KTX2 and WebP, compressed meshes.
 
 ## Untrusted data
 Package headers and offsets are validated on load. A primitive with indices beyond its vertices, a part of a triangle or arrays of different length is an error, and `Mesh::check` guards every call into meshoptimizer. Every entry carries a checksum, and a wrong size is an error instead of a huge allocation. Tests cut and alter files with `thrust_counting::harm` (`009-quality.md`).

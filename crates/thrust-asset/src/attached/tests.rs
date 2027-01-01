@@ -127,3 +127,87 @@ fn letters_become_the_same_bytes() {
     assert_eq!(from_base64("ab c"), None);
     assert_eq!(local_path("a%20b%2"), "a b%2");
 }
+
+fn plain(color: [u8; 3]) -> String {
+    let image = RgbaImage::from_pixel(4, 4, Rgba([color[0], color[1], color[2], 255]));
+    let mut bytes = Cursor::new(Vec::new());
+    image.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+    format!("data:image/png;base64,{}", to_base64(&bytes.into_inner()))
+}
+
+#[test]
+fn light_kept_in_corners_comes_only_from_its_own_map() {
+    let root = std::env::temp_dir().join(format!("thrust-blend-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    let rough = r#""pbrMetallicRoughness":{"metallicRoughnessTexture":{"index":0}}"#;
+    let shade = r#""occlusionTexture":{"index":1,"strength":0.5}"#;
+    let materials = [
+        format!("{{{rough}}}"),
+        format!("{{{rough},{shade}}}"),
+        format!("{{{shade}}}"),
+        format!(r#"{{{rough},"occlusionTexture":{{"index":0}}}}"#),
+        r#"{"pbrMetallicRoughness":{"metallicRoughnessTexture":{"index":2}}}"#.to_owned(),
+        format!(r#"{{{rough},"occlusionTexture":{{"index":1,"texCoord":1}}}}"#),
+    ];
+    let text = format!(
+        r#"{{"asset":{{"version":"2.0"}},"materials":[{}],
+        "textures":[{{"source":0}},{{"source":1}},{{"source":2}}],
+        "images":[{{"uri":"{}"}},{{"uri":"shade.png"}},{{"name":"wall_arm","uri":"{}"}}]}}"#,
+        materials.join(","),
+        plain([0, 128, 255]),
+        plain([64, 128, 0])
+    );
+    fs::write(root.join("arm.gltf"), text).unwrap();
+    let paint = |level: u8| {
+        let picture = [level, 9, 9, 255].repeat(64);
+        crate::save_png(&root.join("shade.png"), [8, 8], &picture).unwrap();
+    };
+    paint(55);
+    let store = AssetStore::folder(&root, &root.join("cache"));
+    let maps: Vec<_> = load_model(&store, "arm.gltf", Detail::Full)
+        .unwrap()
+        .materials
+        .into_iter()
+        .map(|material| material.arm.unwrap())
+        .collect();
+    let rig = load_rig(&store, "arm.gltf").unwrap().materials;
+    assert!(
+        rig.iter()
+            .map(|material| material.arm.as_ref())
+            .eq(maps.iter().map(Some))
+    );
+    let wanted = [
+        "#arm0-x-100",
+        "#arm0-1-50",
+        "#armx-1-50",
+        "#0",
+        "#2",
+        "#arm0-x-100",
+    ];
+    assert_eq!(maps, wanted.map(|part| format!("arm.gltf{part}")));
+    let look = |map: &str| {
+        let job = TextureJob {
+            path: map.to_owned(),
+            kind: TextureKind::Data,
+        };
+        let plain = crate::TextureCoding::Plain;
+        let texture = crate::load_texture_as(&job, &store, 64, plain).unwrap();
+        [texture.data[0], texture.data[1], texture.data[2]]
+    };
+    assert_eq!(look(&maps[0]), [255, 128, 255]);
+    assert_eq!(look(&maps[1]), [155, 128, 255]);
+    assert_eq!(look(&maps[2]), [155, 255, 255]);
+    assert_eq!(look(&maps[3]), [0, 128, 255]);
+    assert_eq!(look(&maps[4]), [64, 128, 0]);
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    paint(255);
+    assert_eq!(look(&maps[1]), [255, 128, 255]);
+    for part in ["armx-x-50", "arm0-1", "arm0-1-101", "arm0-1-5-5", "arm0-7-50"] {
+        let job = TextureJob {
+            path: format!("arm.gltf#{part}"),
+            kind: TextureKind::Data,
+        };
+        assert!(load_texture(&job, &store, 64).is_err(), "{part}");
+    }
+    fs::remove_dir_all(&root).unwrap();
+}
