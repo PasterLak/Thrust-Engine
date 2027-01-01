@@ -18,13 +18,15 @@ A few buckets of water that pour, fill vessels to the right level, spill over an
 - Still water sleeps after a second and costs a search of its bounds.
 
 ## Cost
-One core of an i7-12700K, a falling block of water at 60 Hz, `cost_of_water`:
+An i7-12700K, a falling block of water at 60 Hz, `cost_of_water`. Several cores need the feature `cores` and `RigidBodies::use_cores`, any number gives the same drops:
 
-| Drops | Physics | Surface |
-|---:|---:|---:|
-| 1000 | 0.9 ms | 0.9 ms |
-| 4000 | 3.8 ms | 2.3 ms |
-| 8000 | 7.9 ms | 3.2 ms |
+| Drops | One core | Four cores | Eight cores | Surface, one core |
+|---:|---:|---:|---:|---:|
+| 1000 | 0.9 ms | 0.8 ms | 0.7 ms | 0.7 ms |
+| 4000 | 3.8 ms | 2.2 ms | 2.0 ms | 1.8 ms |
+| 8000 | 8.1 ms | 3.9 ms | 3.5 ms | 2.9 ms |
+
+Of 8000 drops on eight cores, 0.4 ms sort the drops and 0.5 ms meet walls and things on one core.
 
 ## Sea
 - `RigidBodies::set_swell` makes bodies ride the waves of the picture instead of the flat `Surroundings::water`. `SwellDesc` takes `wind` and `heading` of the `Environment`. Give `Swell::go` the time of the first view once, after that the steps count on.
@@ -38,8 +40,7 @@ One core of an i7-12700K, a falling block of water at 60 Hz, `cost_of_water`:
 
 ## Limits
 - Gaps smaller than a spacing stay dry. A thing that lies flat on the bottom has no water below it and is not lifted.
-- Drops do not feel soft bodies or cloth. A thing that floats keeps the water awake.
-- One core only.
+- A thing that floats keeps the water awake.
 - Drops beyond the box of the skin are not shown. The surface moves without motion vectors of its own.
 
 ## Acceptance

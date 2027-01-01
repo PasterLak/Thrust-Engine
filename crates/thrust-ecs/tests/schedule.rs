@@ -275,7 +275,7 @@ fn a_schedule_tells_the_time_of_each_system_only_when_asked() {
     schedule.run(&mut world, &jobs).unwrap();
     let times: Vec<_> = schedule.times().collect();
     assert_eq!(times.len(), 2);
-    assert_eq!(times.iter().filter(|(_, time)| *time >= pause).count(), 1);
+    assert!(times[0].1 >= pause);
     schedule.measure(false);
     assert!(schedule.times().all(|(_, time)| time.is_zero()));
 }

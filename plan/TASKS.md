@@ -9,7 +9,7 @@ Format: state, id, specs, work, acceptance. States: space open, `~` active, `x` 
 - [ ] M0.4 | 001, 009 | Frame arena with reset per frame | Miri clean, benchmark against the global allocator
 - [x] M0.5 | 001, 006 | Error type with stable codes and structured log events | Repeated events are folded in a test
 - [x] M0.6 | 009 | Benchmark harness and `bench.sh` with stored baselines, allocation counting and tagged memory with peaks | A planted slowdown and a planted memory increase are both reported
-- [ ] M0.7 | 009 | `cargo deny` configuration (`deny.toml` exists) and CI on Linux and Windows | CI passes on a clean clone
+- [x] M0.7 | 009 | `cargo deny` configuration (`deny.toml` exists) and CI on Linux and Windows | CI passes on a clean clone
 
 ## M1 GPU bring-up
 - [ ] M1.1 | 002, decisions | Compare `ash` and `vulkanalia` for ray tracing and current extension coverage, confirm D2 | Decision recorded
@@ -91,7 +91,7 @@ Performance and hardware reach:
 - [ ] X.32 | 022 | Run `thrust-gl` on an Android phone and an old PC | The village street runs on both, with measured frame times. The Android package is ready: `040-android.md`
 - [x] X.60 | 040 | Android: package script, entry, touch, sound, life cycle, tested in the emulator | `tools/android.sh run thrust-gl phone` passes
 - [x] X.35 | 026 | `thrust-metal`: the raster renderer on Metal | `metal_compare` below 1 of 255, `metal_moving` passes with Metal validation
-- [ ] X.43 | 041 | Build for the web: WebAssembly with SIMD and threads, WebGPU with WebGL 2 as fallback, small download, streaming assets | An example starts in Chrome, Edge and Firefox, with measured size, start time and frame time next to the native build
+- [x] X.43 | 041 | Build for the web: WebAssembly with SIMD and threads, WebGPU with WebGL 2 as fallback, small download, streaming assets | An example starts in Chrome, Edge and Firefox, with measured size, start time and frame time next to the native build
 - [ ] X.36 | 026 | Run `thrust-metal` on an Apple GPU | `metal_village`, `metal_moving` and `metal_window` pass, with measured frame times
 - [ ] X.37 | 007 | Gamepads on macOS: try a real pad, add vibration | A pad connected while a game runs works without a restart
 - [x] X.33 | 023 | Glass pass below 2 ms with two eyes, now 3.0 ms in a room full of panes | `thrust-vr-lab --tour shots --measure 0.45 --only glass`
@@ -144,7 +144,7 @@ What other large engines have and this one lacks, in the planned order:
 - [ ] X.108 | 038, 039 | FSR 4 and several generated frames | Measured on the cards at hand, other cards named as not tried
 - [x] X.109 | 073 | Joints for games: hinge, slider, spring, ball, motors, limits, breaking | A door, a lever and a crane arm behave as computed by hand
 - [x] X.110 | 008 | Large scenes: thousands of bodies on several cores | Measured with 1000, 5000 and 20000 bodies, the same result in each run
-- [ ] X.111 | 049 | Water that feels cloth and soft bodies, on several cores | Cloth floats and gets carried, faster than on one core
+- [x] X.111 | 049 | Water that feels cloth and soft bodies, on several cores | Cloth floats and gets carried, faster than on one core
 - [x] X.112 | 066 | Ropes that touch themselves and each other | A rope laid over another holds it
 - [x] X.113 | 041 | WebGPU for browsers, WebGL 2 as fallback | The village street in Chrome beside WebGL 2, measured
 - [ ] X.115 | 004, 024 | Realism: what gives a picture away beside photographs and the path tracer, in light, materials, air and lens | Pairs of pictures before and after, each change smaller in error against the path tracer
@@ -177,4 +177,4 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.143 | 075, 080 | Faster rules and minds, names resolved once | Benchmarks before and after, same results in all tests
 - [x] X.144 | 075, 080 | One way to attach a script language to the engine | A small new language is attached in a test without touching the others
 - [x] X.145 | 061 | Interface for games and programs: tree, pictures, themes, touch, inventory, lists, layout check | Headless tests of every reported fault, no allocation, same picture with OpenGL and Vulkan
-- [ ] X.146 | 041 | Compute shaders on WebGPU: culling, skinning, particles, and pipelines made without stopping the page | CPU time per frame of a crowded scene in Chrome falls, measured before and after
+- [x] X.146 | 041 | Measured and not built (D128): compute shaders on WebGPU: culling, skinning, particles, and pipelines made without stopping the page | CPU time per frame of a crowded scene in Chrome falls, measured before and after

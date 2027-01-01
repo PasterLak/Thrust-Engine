@@ -48,6 +48,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup toolchain install nightly --component miri,rust-src
       - run: bash tools/miri.sh
+      - if: failure()
+        run: bash tools/annotate.sh
   dependencies:
     runs-on: ubuntu-latest
     steps:

@@ -12,9 +12,24 @@ const fail = (error) => {
   root.dataset.thrust = "failed";
 };
 
+const PATIENCE = 30000;
+const startAgain = (reason) => {
+  const last = Number(sessionStorage.getItem("thrust-started-again") ?? -PATIENCE);
+  if (Date.now() - last < PATIENCE) {
+    fail(`The browser took the graphics card away. Load the page again. ${reason}`);
+    return;
+  }
+  const load = () => {
+    if (document.visibilityState !== "visible") return;
+    sessionStorage.setItem("thrust-started-again", String(Date.now()));
+    location.reload();
+  };
+  document.addEventListener("visibilitychange", load);
+  load();
+};
 canvas.addEventListener("webglcontextlost", (event) => {
   event.preventDefault();
-  fail("The browser took the graphics context away. Load the page again.");
+  startAgain("");
 });
 canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 
@@ -29,7 +44,7 @@ const findGpu = async () => {
   device.addEventListener("uncapturederror", ({ error }) => {
     if (found.problems++ < 20) console.error(error.message);
   });
-  device.lost.then(({ message }) => fail(`The browser took the graphics device away. Load the page again. ${message}`));
+  device.lost.then(({ message }) => startAgain(message));
   globalThis.thrustGpu = found;
 };
 

@@ -63,11 +63,12 @@ const expect = () => (finished = new Promise((resolve) => {
 expect();
 const pause = (time) => new Promise((resolve) => setTimeout(resolve, time));
 const lines = new Map();
+let losing = false;
 const heard = (level, text) => {
   const line = `${level}: ${text}`;
   if (lines.has(line) || lines.size < 40) lines.set(line, (lines.get(line) ?? 0) + 1);
   if (/^report /.test(text)) finish(true);
-  if (level === "error" || level === "exception") setTimeout(() => finish(false), 1000);
+  if (!losing && (level === "error" || level === "exception")) setTimeout(() => finish(false), 1000);
 };
 
 let passed = false;
@@ -169,6 +170,14 @@ try {
     expect();
     await load();
     passed = await finished;
+    if (passed) {
+      lines.set("the graphics card is taken away", 1);
+      losing = true;
+      expect();
+      await evaluate("globalThis.thrustGpu ? thrustGpu.device.destroy() : document.getElementById('thrust').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()");
+      passed = await finished;
+      lines.set(passed ? "the page started again" : "the page did not start again", 1);
+    }
   }
 } finally {
   for (const [line, count] of lines) console.log(count > 1 ? `${count} x ${line}` : line);

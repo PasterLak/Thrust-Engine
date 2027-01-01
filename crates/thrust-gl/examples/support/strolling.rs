@@ -120,7 +120,8 @@ impl<B: Backend> Walk<B> {
         match self.stage {
             Stage::First if arrived => {
                 let Some(store) = &self.store else { return Ok(()) };
-                renderer.load_scene(&village(20_000, 600), store)?;
+                let plants = value("plants").and_then(|count| count.parse().ok());
+                renderer.load_scene(&village(plants.unwrap_or(20_000), 600), store)?;
                 self.fetch(renderer.coding(), "rest");
                 self.stage = Stage::Rest;
             }

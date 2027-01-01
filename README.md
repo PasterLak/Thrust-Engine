@@ -212,7 +212,7 @@ Still open:
 - [ ] Metal on Apple GPUs. Tested on one Intel Mac so far
 - [ ] OpenGL renderer on old PCs and phones. Android packages build with `bash tools/android.sh build thrust-gl phone` and run in the emulator, a real phone is still missing
 - [ ] Packed games on Windows and Android. The Linux package was started in a clean sandbox, the Windows one was only built, on Linux
-- [ ] More for browsers: compute shaders on WebGPU, phones and Safari
+- [ ] More for browsers: a test on phones and in Safari
 - [ ] A longer VR test while worn. The session starts on a Quest 3 over Link
 - [ ] Multiplayer between real homes. So far tested on one PC and with simulated networks and routers
 
