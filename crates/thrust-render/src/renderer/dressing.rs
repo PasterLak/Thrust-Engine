@@ -7,9 +7,21 @@ use std::sync::Arc;
 use thrust_asset::AssetStore;
 use thrust_core::{Error, Result};
 use thrust_gpu::Gpu;
-use thrust_scene::{MaterialId, SurfaceShader};
+use thrust_scene::{MaterialId, SceneDesc, SurfaceShader};
 
 impl Renderer {
+    pub fn for_scene(
+        gpu: &mut Gpu,
+        config: &RendererConfig,
+        store: &Arc<AssetStore>,
+        desc: &SceneDesc,
+    ) -> Result<Self> {
+        let mut renderer = Self::prepare(gpu, config, store, MaterialFlags::needs(desc))?;
+        gpu.finish_pipelines()?;
+        renderer.load_scene(gpu, desc, store)?;
+        Ok(renderer)
+    }
+
     pub fn with_surfaces(
         gpu: &mut Gpu,
         config: &RendererConfig,

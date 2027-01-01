@@ -215,9 +215,8 @@ impl Lab {
             target_milliseconds: 100.0,
             fixed_scale: Some(1.0),
         };
-        let mut renderer = Renderer::new(&mut gpu, &config, &store)?;
         let (desc, movers) = yard();
-        renderer.load_scene(&mut gpu, &desc, &store)?;
+        let renderer = Renderer::for_scene(&mut gpu, &config, &store, &desc)?;
         Ok(Self {
             readback: gpu.create_buffer(u64::from(SIZE[0] * SIZE[1] * 16), BufferKind::Readback)?,
             gpu,

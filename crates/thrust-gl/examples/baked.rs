@@ -149,8 +149,7 @@ fn traced(desc: &SceneDesc, folder: &Path) -> Result<Vec<Vec<u8>>> {
         target_milliseconds: 100.0,
         fixed_scale: Some(1.0),
     };
-    let mut renderer = thrust_render::Renderer::new(&mut gpu, &config, &store)?;
-    renderer.load_scene(&mut gpu, desc, &store)?;
+    let mut renderer = thrust_render::Renderer::for_scene(&mut gpu, &config, &store, desc)?;
     let bytes = SIZE[0] as usize * SIZE[1] as usize * 4;
     let readback = gpu.create_buffer(bytes as u64, BufferKind::Readback)?;
     let mut pictures = Vec::new();

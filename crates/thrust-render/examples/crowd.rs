@@ -111,8 +111,7 @@ fn main() -> Result<()> {
         target_milliseconds: 100.0,
         fixed_scale: Some(1.0),
     };
-    let mut renderer = Renderer::new(&mut gpu, &config, &store)?;
-    renderer.load_scene(&mut gpu, &scene(), &store)?;
+    let mut renderer = Renderer::for_scene(&mut gpu, &config, &store, &scene())?;
     for raster in [true, false] {
         renderer.apply(
             &mut gpu,

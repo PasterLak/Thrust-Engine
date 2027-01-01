@@ -293,8 +293,7 @@ fn main() -> Result<()> {
         target_milliseconds: 1000.0,
         fixed_scale: Some(1.0),
     };
-    let mut renderer = Renderer::new(&mut gpu, &config, &store)?;
-    renderer.load_scene(&mut gpu, &scene, &store)?;
+    let mut renderer = Renderer::for_scene(&mut gpu, &config, &store, &scene)?;
     let settings = Settings {
         texture_budget: 1024,
         depth_of_field: options.aperture,

@@ -132,9 +132,7 @@ impl Shown {
             target_milliseconds: 9.0,
             fixed_scale: window.is_none().then_some(1.0),
         };
-        let mut renderer = Renderer::new(&mut gpu, &config, &store)?;
-        gpu.finish_pipelines()?;
-        renderer.load_scene(&mut gpu, desc, &store)?;
+        let mut renderer = Renderer::for_scene(&mut gpu, &config, &store, desc)?;
         let bytes = FONTS.iter().find_map(|path| std::fs::read(path).ok());
         let font = bytes.map(|bytes| renderer.sheet().add_font(&bytes)).transpose()?;
         let readback = match window {

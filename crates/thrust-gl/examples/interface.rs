@@ -53,8 +53,7 @@ impl Traced {
             target_milliseconds: 100.0,
             fixed_scale: Some(1.0),
         };
-        let mut renderer = Renderer::new(&mut gpu, &config, &store)?;
-        renderer.load_scene(&mut gpu, &SceneDesc::default(), &store)?;
+        let mut renderer = Renderer::for_scene(&mut gpu, &config, &store, &SceneDesc::default())?;
         renderer.sheet().add_font(font)?;
         let icons = (0..4).map(|kind| {
             let image = renderer.load_picture(&mut gpu, [ICON; 2], &icon(kind))?;
