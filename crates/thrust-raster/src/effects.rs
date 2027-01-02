@@ -17,6 +17,7 @@ pub struct Effects {
     pub shafts: f32,
     pub sun_radius: f32,
     pub motion_blur: f32,
+    pub panini: f32,
 }
 
 impl Default for Effects {
@@ -32,6 +33,7 @@ impl Default for Effects {
             shafts: 0.0,
             sun_radius: 0.0,
             motion_blur: 0.0,
+            panini: 0.0,
         }
     }
 }
@@ -57,6 +59,7 @@ impl Effects {
             shafts: held(self.shafts, plain.shafts, 0.0, 1.0),
             sun_radius: held(self.sun_radius, plain.sun_radius, 0.0, LARGEST_SUN),
             motion_blur: held(self.motion_blur, plain.motion_blur, 0.0, 1.0),
+            panini: held(self.panini, plain.panini, 0.0, 1.0),
         }
     }
 
@@ -84,6 +87,7 @@ pub(crate) struct Looks {
     pub backdrop: [f32; 4],
     pub before: Mat4,
     pub moved: Vec3,
+    pub bend: [f32; 4],
 }
 
 #[cfg(test)]

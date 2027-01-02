@@ -3,6 +3,7 @@ use super::{Lens, Pane, Renderer, View, unusable};
 use crate::frame::FrameData;
 use thrust_core::math::{Vec2, Vec3, Vec4, vec2};
 use thrust_core::{Error, Result};
+use thrust_scene::Panini;
 
 const LEAST_AHEAD: f32 = 0.01;
 
@@ -18,31 +19,23 @@ pub(crate) fn bent(bend: Vec2, clip: Vec4) -> Vec4 {
     clip.truncate().extend(clip.w + (level - clip.w) * bend.x)
 }
 
-fn ahead(strength: f32, across: f32) -> f32 {
-    let k = (across / (1.0 + strength)).powi(2);
-    let root = (1.0 + k * (1.0 - strength * strength)).max(0.0).sqrt();
-    let cosine = (root - k * strength) / (k + 1.0);
-    cosine * (1.0 + strength) / (strength + cosine)
-}
-
 pub(super) fn fits(camera: &Camera) -> bool {
-    (0.0..=1.0).contains(&camera.panini) && ahead(camera.panini, camera.half[0]) > LEAST_AHEAD
+    Panini::new(camera.panini).is_some_and(|panini| panini.ahead(camera.half[0]) > LEAST_AHEAD)
 }
 
 impl FrameData {
     pub(crate) fn widest(&self) -> [f32; 2] {
         let share = self.bend.x;
-        let ahead = ahead(share / (1.0 - share), self.tan_x);
+        let strength = share / (1.0 - share);
+        let ahead = Panini { strength }.ahead(self.tan_x);
         [self.tan_x / ahead, self.tan_y / ahead]
     }
 }
 
 impl Lens {
     pub fn panini(horizontal_fov: f32, strength: f32, size: [u32; 2]) -> Self {
-        let (sine, cosine) = (horizontal_fov * 0.5).sin_cos();
-        let across = (1.0 + strength) * sine / (strength + cosine);
         Self::Panini {
-            vertical_fov: 2.0 * (across * size[1] as f32 / size[0] as f32).atan(),
+            vertical_fov: Panini { strength }.vertical_fov(horizontal_fov, size),
             strength,
         }
     }
@@ -65,7 +58,8 @@ impl Pane {
         if camera.parallel {
             return (camera.eye + aside, camera.forward);
         }
-        let ray = aside + camera.forward * ahead(camera.panini, across);
+        let strength = camera.panini;
+        let ray = aside + camera.forward * Panini { strength }.ahead(across);
         (camera.eye, ray.normalize())
     }
 }

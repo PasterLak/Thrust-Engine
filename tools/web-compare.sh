@@ -6,7 +6,7 @@ for example in parade webgpu_parade; do
   bash tools/web.sh "$example" --build >"$LOGS/web-compare.log" 2>&1 || die "$example does not build (.cache/logs/web-compare.log)"
 done
 failed=0
-for scene in plain rich planet=ground planet=orbit planet=saturn; do
+for scene in plain rich panini planet=ground planet=orbit planet=saturn; do
   name="${scene//[^a-z0-9]/-}"
   for example in parade webgpu_parade; do
     log="$LOGS/$example-$name.log"

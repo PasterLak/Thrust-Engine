@@ -1,3 +1,4 @@
+mod bending;
 mod drawing;
 mod effects;
 mod ground;

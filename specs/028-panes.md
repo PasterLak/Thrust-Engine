@@ -21,6 +21,7 @@ One frame shows the scene from several places: split screen, a map from above, t
 - `Settings::panini` is the same strength for `Renderer::render`, with the field of view of `View`. It works with every upscaler but not with ray reconstruction, whose matrices cannot hold it.
 - Triangles with straight edges cannot show it, so rays find every surface: no raster path, no direct light, and a card without rays returns `render.panini`. Debug lines are cut into 16 pieces. Particles and sprites turn towards the eye around the upright axis.
 - `Pane::place` tells where a point of the world is in the picture, `Pane::ray` what lies under a place such as the mouse. Both work for every lens.
+- The raster renderers have the same lens as `Effects::panini`, made in another way (`027-shared-raster.md`).
 
 ## Limits
 - At most 4 panes, each at least 128 pixels on both sides and inside the output.

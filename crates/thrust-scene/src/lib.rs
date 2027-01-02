@@ -17,6 +17,7 @@ mod lamps;
 #[cfg(test)]
 mod open_tests;
 mod own_air;
+mod panini;
 mod particles;
 mod planting;
 mod roads;
@@ -48,6 +49,7 @@ pub use ids::{DecalId, InstanceId, LampId, MaterialId, MeshId};
 pub use interior::Interior;
 pub use lamps::{Lamp, Panel, Spot};
 pub use own_air::OwnAir;
+pub use panini::Panini;
 pub use particles::{Burst, Impact, ParticleExtras, ParticleKind, ParticleRoom, ParticleShape};
 pub use planting::{Planted, Rule, rolling, turf};
 pub use roads::{Road, Roads};

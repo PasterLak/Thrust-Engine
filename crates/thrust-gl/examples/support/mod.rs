@@ -8,6 +8,7 @@ pub mod layers;
 pub mod lighting;
 pub mod looks;
 pub mod moving;
+pub mod panini;
 pub mod planets;
 pub mod scene;
 pub mod screens;

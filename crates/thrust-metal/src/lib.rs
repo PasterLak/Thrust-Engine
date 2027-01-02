@@ -19,9 +19,9 @@ pub use canvas::MetalCanvas;
 pub use context::{MetalConfig, MetalContext};
 pub use thrust_raster::{
     Actor, Beam, Board, Burst, Decal, Environment, Eyes, FrameStats, Globe, Ground, GroundLook, Haze, Impact,
-    Instance, Lamp, LightSource, Material, MaterialFlags, MemoryUse, Motion, Overlay, OwnAir, ParticleExtras,
-    ParticleKind, ParticleRoom, ParticleShape, Quality, Relief, RendererConfig, Ring, Room, Rough, SceneDesc,
-    SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Space, Studio, View, Visibility,
+    Instance, Lamp, LightSource, Material, MaterialFlags, MemoryUse, Motion, Overlay, OwnAir, Panini,
+    ParticleExtras, ParticleKind, ParticleRoom, ParticleShape, Quality, Relief, RendererConfig, Ring, Room,
+    Rough, SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Space, Studio, View, Visibility,
 };
 pub use thrust_raster::{DecalId, InstanceId, LampId, MaterialId, MeshId, SceneHost};
 

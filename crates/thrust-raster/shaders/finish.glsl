@@ -33,7 +33,18 @@ vec3 blurred(vec2 uv, vec3 color) {
 }
 #endif
 
+vec2 flattened(vec2 uv) {
+    float strength = frame.bend.x;
+    vec2 place = (uv * 2.0 - 1.0) * vec2(frame.bend.y, frame.bend.z);
+    float across = place.x / (1.0 + strength);
+    float k = across * across;
+    float cosine = (sqrt(max(1.0 + k * (1.0 - strength * strength), 0.0)) - k * strength) / (k + 1.0);
+    vec2 flat_place = place * ((strength + cosine) / (cosine * (1.0 + strength)));
+    return flat_place / vec2(frame.tanX, frame.tanY) * 0.5 + 0.5;
+}
+
 vec4 finishPicture(vec2 uv, vec2 texel, float sharpening) {
+    if (frame.bend.x > 0.0) uv = flattened(uv);
     vec3 color = copyPicture(uv, texel, sharpening).rgb;
 #ifdef MOTION_BLUR
     if (frame.moved.w > 0.0) color = blurred(uv, color);

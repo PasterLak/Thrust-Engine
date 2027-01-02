@@ -31,6 +31,7 @@ struct Parade<B: Backend> {
     frame: usize,
     planet: Option<String>,
     rich: bool,
+    bent: bool,
 }
 
 fn color(color: [f32; 3], roughness: f32) -> Material {
@@ -378,6 +379,12 @@ impl<B: Backend> Host for Parade<B> {
                 ..Effects::default()
             });
         }
+        if self.bent {
+            renderer.set_effects(Effects {
+                panini: 1.0,
+                ..Effects::default()
+            });
+        }
         let painter = renderer.painter(FONT.to_vec(), 64)?;
         self.stage = Some((renderer, painter));
         Ok(())
@@ -392,7 +399,7 @@ impl<B: Backend> Host for Parade<B> {
         let view = View {
             eye: self.eye,
             forward: (self.target - self.eye).normalize(),
-            vertical_fov: 0.9,
+            vertical_fov: if self.bent { 1.15 } else { 0.9 },
             time: self.frame.min(PLAYED) as f32 / 60.0,
             delta: if playing { 1.0 / 60.0 } else { 0.0 },
             reset: self.frame == 0,
@@ -435,6 +442,7 @@ pub fn start<B: Backend>(open: fn(&Window) -> Result<B::Context>) -> Result<()> 
         frame: 0,
         planet,
         rich: arguments().iter().any(|word| word == "rich"),
+        bent: arguments().iter().any(|word| word == "panini"),
     };
     thrust_platform::run(config, &mut parade)
 }

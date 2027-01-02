@@ -123,7 +123,11 @@ impl Metal {
         }
         let encoder = self.encoder(&self.targets.copy)?;
         let [width, height] = self.targets.inner.map(|side| 1.0 / side as f32);
-        let sharpening = if scaled { SHARPENING } else { 0.0 };
+        let sharpening = if self.targets.inner[1] < self.targets.output[1] {
+            SHARPENING
+        } else {
+            0.0
+        };
         fragment_bytes(
             &encoder,
             Slot::Texel,

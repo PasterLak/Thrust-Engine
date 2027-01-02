@@ -58,7 +58,18 @@ Both backends have decals, glass, lamp shadows, reflections, mirrors, roofs, the
 
 It lowers only the cost of pixels. A scene that is limited by its vertices needs a shorter `shadow_distance` or fewer cascades.
 
+A scale up to 2 draws more pixels than the output has, for a picture that is bent afterwards.
+
+## Panini lens
+`Effects::panini` from 0 to 1 is the lens of `028-panes.md` for every raster renderer. `View::vertical_fov` holds for the middle column, `Panini::vertical_fov(horizontal_fov, size)` finds it for an angle across.
+- Triangles keep straight edges, so the scene is drawn with a flat eye that is wide enough for the edges, and `finish.glsl` takes each pixel from its exact place there. Culling, shadows, mirrors and motion blur know only the flat eye.
+- The middle is enlarged, 1.5 times at 120 degrees and strength 1. `Quality::render_scale` of 1.5 makes it sharp again at 2.25 times the pixels. It is not raised by itself.
+- Above about 160 degrees `render` returns `raster.panini`. Headsets ignore the setting. `Painter` and the overlay stay straight.
+- `Renderer::place` tells where a point of the world is in the picture, `Renderer::ray` what lies under a place.
+- RTX 3060 Ti, OpenGL, 1280x720: the difference to perspective is below the noise between two runs of perspective (0.34 to 0.38 ms).
+
 ## Acceptance
+- `gl_panini` and `metal_panini`: a ball near the edge is round and where `Renderer::place` expects it, perspective is the same afterwards, no heap allocation. `tools/web-compare.sh` compares the lens in WebGPU and WebGL 2.
 - `metal_compare`: mean difference below 1 of 255 between both renderers, also for balls with material layers, which must differ from plain ones, and for effects, boards, the overlay, roofs, the studio, planets and ground.
 - `every_shader_is_valid_for_desktop_and_embedded` passes with `glslangValidator`.
 - `far_cascades_rest_until_the_view_leaves_them`, and the tests of `ScaleController`.

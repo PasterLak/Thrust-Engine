@@ -115,7 +115,7 @@ impl WebGpu {
         self.shown = Some(view);
         let targets = &self.targets;
         let [width, height] = targets.inner.map(|side| 1.0 / side as f32);
-        let sharpening = if targets.inner == targets.output {
+        let sharpening = if targets.inner[1] >= targets.output[1] {
             0.0
         } else {
             SHARPENING

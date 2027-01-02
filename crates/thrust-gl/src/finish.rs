@@ -36,7 +36,7 @@ pub(crate) fn finish(
         (None, None, true) => None,
         _ => return,
     };
-    let scaled = targets.inner != targets.output;
+    let scaled = targets.inner[1] < targets.output[1];
     let texel = |side: u32| 1.0 / side as f32;
     device.depth_state(false, false, None);
     device.begin(target, targets.output, true, false);

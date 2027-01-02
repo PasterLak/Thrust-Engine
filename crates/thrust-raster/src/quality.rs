@@ -1,5 +1,6 @@
 use crate::lamp_shadows::FRESH_FACES;
 
+const LARGEST_SCALE: f32 = 2.0;
 const MOST_FACES: u32 = 96;
 const MOST_STEPS: u32 = 32;
 
@@ -94,7 +95,7 @@ impl Quality {
     }
 
     pub fn checked(mut self, samples: u32, largest: u32) -> Self {
-        self.render_scale = self.render_scale.clamp(0.25, 1.0);
+        self.render_scale = self.render_scale.clamp(0.25, LARGEST_SCALE);
         self.frame_budget = self.frame_budget.max(0.0);
         self.samples = self.samples.clamp(1, samples);
         self.shadow_side = self.shadow_side.clamp(256, largest.min(4096));

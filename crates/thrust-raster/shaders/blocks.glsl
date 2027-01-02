@@ -74,6 +74,7 @@ BLOCK(Frame) {
     vec4 looks;
     vec4 moved;
     mat4 before;
+    vec4 bend;
 } NAMED(frame);
 
 BLOCK(Surface) {

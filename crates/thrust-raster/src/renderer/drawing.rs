@@ -32,6 +32,7 @@ struct Shot<'a> {
     time: f32,
     delta: f32,
     reset: bool,
+    bend: [f32; 4],
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -54,13 +55,15 @@ struct Angle {
 
 impl<B: Backend> Renderer<B> {
     pub fn render(&mut self, view: &View, environment: &Environment) -> Result<()> {
+        let (eye, bend) = self.bent_eye(view)?;
         let shot = Shot {
-            eyes: &[Eye::on_monitor(view, self.roll, self.device.output())],
+            eyes: &[eye],
             layers: &[],
             edges: DARK_EDGES,
             time: view.time,
             delta: view.delta,
             reset: view.reset,
+            bend,
         };
         self.draw(&shot, environment)
     }
@@ -81,6 +84,7 @@ impl<B: Backend> Renderer<B> {
             time: view.time,
             delta: view.delta,
             reset: view.reset,
+            bend: [0.0; 4],
         };
         self.draw(&shot, environment)
     }
@@ -395,6 +399,7 @@ impl<B: Backend> Renderer<B> {
                     },
                     before: before.matrix(NEAR, FAR),
                     moved: eye.place - before.place,
+                    bend: shot.bend,
                 },
                 size: angle.size,
                 shadow_side: self.quality.shadow_side,
@@ -427,7 +432,7 @@ impl<B: Backend> Renderer<B> {
                     && effect.occlusion > 0.0
                     && matches!(angle.purpose, Use::Eye(_)),
                 blurs: effect.motion_blur > 0.0 && matches!(angle.purpose, Use::Eye(_)),
-                grades: effect.grades(),
+                grades: effect.grades() || shot.bend[0] > 0.0,
                 index: self.index,
                 view: angle.view,
                 shadows,

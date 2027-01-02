@@ -13,9 +13,9 @@ pub use canvas::GlCanvas;
 pub use thrust_raster::{
     Actor, Beam, Board, Burst, Decal, Effects, Environment, Eyes, Film, FrameStats, Globe, Ground,
     GroundLook, GuiseRoom, Haze, Impact, Instance, Lamp, LightSource, Material, MaterialFlags, MemoryUse,
-    Motion, Overlay, OwnAir, ParticleExtras, ParticleKind, ParticleRoom, ParticleShape, Quality, Relief,
-    RendererConfig, Ring, Room, Rough, SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart, Space,
-    SplatPlace, Studio, SurfaceShader, View, Visibility, cook_textures,
+    Motion, Overlay, OwnAir, Panini, ParticleExtras, ParticleKind, ParticleRoom, ParticleShape, Quality,
+    Relief, RendererConfig, Ring, Room, Rough, SceneDesc, SceneMesh, SceneRoom, SceneStats, Skin, SkinPart,
+    Space, SplatPlace, Studio, SurfaceShader, View, Visibility, cook_textures,
 };
 #[cfg(not(target_family = "wasm"))]
 pub use thrust_raster::{BakeDesc, Detail, DetailDesc, DetailHost, DetailStats, DetailView, bake};

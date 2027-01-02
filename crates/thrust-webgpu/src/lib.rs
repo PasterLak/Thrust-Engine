@@ -21,7 +21,7 @@ pub use canvas::WebGpuCanvas;
 pub use context::WebGpuContext;
 pub use thrust_raster::{
     Actor, Beam, Board, Burst, Decal, Environment, FrameStats, Globe, Haze, Impact, Instance, Lamp,
-    LightSource, Material, MaterialFlags, MemoryUse, Motion, OwnAir, ParticleExtras, ParticleKind,
+    LightSource, Material, MaterialFlags, MemoryUse, Motion, OwnAir, Panini, ParticleExtras, ParticleKind,
     ParticleRoom, ParticleShape, Quality, Relief, RendererConfig, Ring, Room, Rough, SceneDesc, SceneMesh,
     SceneRoom, SceneStats, Skin, SkinPart, Space, Studio, View, Visibility,
 };

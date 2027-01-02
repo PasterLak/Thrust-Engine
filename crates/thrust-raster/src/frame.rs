@@ -72,6 +72,7 @@ pub struct FrameData {
     looks: [f32; 4],
     moved: [f32; 4],
     before: Mat4,
+    bend: [f32; 4],
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -235,6 +236,7 @@ impl FrameData {
             ],
             moved: input.looks.moved.extend(effects.motion_blur).to_array(),
             before: input.looks.before,
+            bend: input.looks.bend,
             ..data
         }
     }

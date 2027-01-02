@@ -64,7 +64,8 @@ expect();
 const pause = (time) => new Promise((resolve) => setTimeout(resolve, time));
 const lines = new Map();
 let losing = false;
-const heard = (level, text) => {
+const heard = (told, text) => {
+  const level = losing && text.includes("took the graphics c") ? "expected" : told;
   const line = `${level}: ${text}`;
   if (lines.has(line) || lines.size < 40) lines.set(line, (lines.get(line) ?? 0) + 1);
   if (/^report /.test(text)) finish(true);
