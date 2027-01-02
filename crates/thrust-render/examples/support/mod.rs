@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub mod hall;
 pub mod yard;
 
 use std::f32::consts::{PI, TAU};

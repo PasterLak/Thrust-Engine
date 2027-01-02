@@ -30,8 +30,8 @@ raster/cull 100000 for 5 views, many seen	985784.4	0.002	0.00	0
 rules/1 of 1000 fighters moves	1850.4	0.002	0.00	7168
 rules/100 of 1000 fighters move	239012.5	0.001	0.00	7168
 rules/1000 of 1000 fighters move	568650.0	0.002	0.00	0
-spatial/1000 places in a field	33003.1	0.012	0.00	0
-spatial/build a field	154201800.0	0.005	57.00	1160384
+spatial/1000 places in a field	33842.2	0.000	0.00	0
+spatial/build a field	37000277.4	0.001	58.00	1392832
 text/shape 100 known lines	2139.4	0.010	0.00	0
 text/shape 100 new lines	1464300.0	0.000	7276.00	209062
 ui/1000 nodes in a grid of a tree	77954.2	0.032	0.00	0
@@ -39,5 +39,5 @@ ui/1000 rows in a scroll	55979.3	0.002	0.00	0
 ui/100000 rows in a list	1035.1	0.000	0.00	0
 ui/5000 letters of text	11565.0	0.000	0.00	0
 ui/graph 800 wide	5141.4	0.000	0.00	0
-voxel/10 digs with new meshes	34689400.0	0.012	1430.00	4500092
-voxel/build the ground around a player	316903600.0	0.000	2831.00	4500092
+voxel/10 digs with new meshes	21329364.9	0.009	1455.00	4500092
+voxel/build the ground around a player	69629369.9	0.014	2899.00	4500092

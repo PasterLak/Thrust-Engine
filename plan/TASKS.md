@@ -180,3 +180,4 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.146 | 041 | Measured and not built (D128): compute shaders on WebGPU: culling, skinning, particles, and pipelines made without stopping the page | CPU time per frame of a crowded scene in Chrome falls, measured before and after
 - [x] X.147 | 028 | Panini lens for wide pictures: `Lens::Panini`, `Settings::panini`, `Pane::place`, `Pane::ray` | `panini` matches the path tracer, a ball near the edge stays round, history follows a turning camera
 - [x] X.148 | 027 | The Panini lens in OpenGL, Metal and WebGPU: `Effects::panini`, `Renderer::place`, `Renderer::ray` | `gl_panini` finds a round ball near the edge, WebGPU and WebGL 2 draw the same picture, Metal is checked by types only
+- [x] X.149 | 012, 067 | Distance fields and dug ground are built faster with the same result | `bench.sh` before and after, equality tests to the byte

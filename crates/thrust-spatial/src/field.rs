@@ -6,6 +6,9 @@ use thrust_core::{Error, Result};
 
 const CELLS: u32 = 8;
 const POINTS: u32 = CELLS + 1;
+const BLOCK: u32 = 3;
+const DOUBT: f32 = 0.01;
+const NOISE: f32 = 4.0 * f32::EPSILON;
 const SAMPLES: usize = (POINTS * POINTS * POINTS) as usize;
 const OUTSIDE: u32 = u32::MAX;
 const INSIDE: u32 = u32::MAX - 1;
@@ -45,6 +48,12 @@ pub struct DistanceField {
     samples: Vec<i16>,
 }
 
+struct Close {
+    away: f32,
+    way: Vec3,
+    index: u32,
+}
+
 fn sample_of(cell: UVec3) -> usize {
     ((cell.z * POINTS + cell.y) * POINTS + cell.x) as usize
 }
@@ -73,11 +82,11 @@ impl DistanceField {
         {
             return wrong("a triangle names a point that does not exist");
         }
-        let triangles = triangle::read(points, triangles);
+        let mut triangles = triangle::read(points, triangles);
         let Some(first) = triangles.first() else {
             return wrong("a field needs triangles");
         };
-        let bounds: Vec<_> = triangles
+        let mut bounds: Vec<_> = triangles
             .iter()
             .map(|triangle| {
                 let [a, b, c] = triangle.corners;
@@ -103,17 +112,23 @@ impl DistanceField {
             bricks: Vec::with_capacity(size.element_product() as usize),
             samples: Vec::new(),
         };
+        for triangle in &mut triangles {
+            triangle.shift(-field.corner);
+        }
+        for own in &mut bounds {
+            *own = Aabb::new(own.min - field.corner, own.max - field.corner);
+        }
         let tree = Bvh::build(&bounds);
-        let mut close = Vec::new();
+        let (mut close, mut kept) = (Vec::new(), Vec::new());
         for brick in grid(size) {
-            let low = field.corner + brick.as_vec3() * side;
+            let low = brick.as_vec3() * side;
             let own = Aabb::new(low, low + side);
             close.clear();
             tree.query(&own.expand(desc.band), |index| close.push(index));
             let state = if close.is_empty() {
                 field.beside(brick)
             } else {
-                field.fill(low, &close, &triangles)
+                field.fill(low, &close, &triangles, &mut kept)
             };
             field.bricks.push(state);
             if field.bytes() > desc.most_bytes {
@@ -137,19 +152,58 @@ impl DistanceField {
         }
     }
 
-    fn fill(&mut self, low: Vec3, close: &[u32], triangles: &[triangle::Triangle]) -> u32 {
+    fn fill(
+        &mut self,
+        low: Vec3,
+        close: &[u32],
+        triangles: &[triangle::Triangle],
+        kept: &mut Vec<Close>,
+    ) -> u32 {
         let start = self.samples.len();
-        for cell in grid(UVec3::splat(POINTS)) {
-            let place = low + cell.as_vec3() * self.spacing;
-            let (mut least, mut side) = (f32::MAX, 0.0f32);
+        self.samples.resize(start + SAMPLES, 0);
+        let noise = low.abs().max_element() * NOISE;
+        let doubt = self.spacing * DOUBT + 4.0 * noise;
+        let blurred = noise / DOUBT;
+        for block in grid(UVec3::splat(POINTS / BLOCK)) {
+            let middle = block * BLOCK + 1;
+            let around = low + middle.as_vec3() * self.spacing;
+            let (mut nearest, mut shore) = (f32::MAX, around);
+            kept.clear();
             for index in close {
-                let (squared, facing) = triangles[*index as usize].distance(place);
-                if squared < least {
-                    (least, side) = (squared, facing);
+                let triangle = &triangles[*index as usize];
+                let found = triangle::closest(triangle.corners, around).0;
+                let (way, away) = (around - found).normalize_and_length();
+                let way = if away > blurred { way } else { Vec3::ZERO };
+                if away < nearest {
+                    (nearest, shore) = (away, found);
                 }
+                kept.push(Close {
+                    away,
+                    way,
+                    index: *index,
+                });
             }
-            let share = (least.sqrt() / self.band).min(1.0) * WHOLE;
-            self.samples.push(share.copysign(side) as i16);
+            let widest = nearest + 2.0 * self.spacing * Vec3::ONE.length() + doubt;
+            kept.retain(|close| close.away.is_nan() || close.away <= widest);
+            for step in grid(UVec3::splat(BLOCK)) {
+                let cell = block * BLOCK + step;
+                let place = low + cell.as_vec3() * self.spacing;
+                let moved = (step.as_vec3() - 1.0) * self.spacing;
+                let mut reach = place.distance(shore) + doubt;
+                let (mut least, mut side) = (f32::MAX, 0.0f32);
+                for close in &*kept {
+                    if close.away + close.way.dot(moved) > reach {
+                        continue;
+                    }
+                    let (squared, facing) = triangles[close.index as usize].distance(place);
+                    if squared < least {
+                        (least, side) = (squared, facing);
+                        reach = reach.min(squared.sqrt() + doubt);
+                    }
+                }
+                let share = (least.sqrt() / self.band).min(1.0) * WHOLE;
+                self.samples[start + sample_of(cell)] = share.copysign(side) as i16;
+            }
         }
         (start / SAMPLES) as u32
     }

@@ -22,6 +22,7 @@ One frame shows the scene from several places: split screen, a map from above, t
 - Triangles with straight edges cannot show it, so rays find every surface: no raster path, no direct light, and a card without rays returns `render.panini`. Debug lines are cut into 16 pieces. Particles and sprites turn towards the eye around the upright axis.
 - `Pane::place` tells where a point of the world is in the picture, `Pane::ray` what lies under a place such as the mouse. Both work for every lens.
 - The raster renderers have the same lens as `Effects::panini`, made in another way (`027-shared-raster.md`).
+- `panini enlarged` compares a turning camera with DLSS, FSR, XeSS and the built-in upscaler: Panini loses no more than perspective. The vendors need `--features dlss,upscalers`.
 
 ## Limits
 - At most 4 panes, each at least 128 pixels on both sides and inside the output.

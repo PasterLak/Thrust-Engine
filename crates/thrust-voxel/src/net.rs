@@ -113,9 +113,27 @@ impl Net<'_> {
 
     fn find_corners(&mut self) {
         let room = self.room;
+        let mut solid = vec![0u8; self.grid.span.x as usize];
         for z in 0..room.z {
             for y in 0..room.y {
+                let rows = [
+                    ivec3(0, y, z),
+                    ivec3(0, y + 1, z),
+                    ivec3(0, y, z + 1),
+                    ivec3(0, y + 1, z + 1),
+                ];
+                let rows = rows.map(|row| &self.grid.grains[index(row, self.grid.span)..][..solid.len()]);
+                let [a, b, c, d] = rows;
+                for (x, solid) in solid.iter_mut().enumerate() {
+                    *solid = [a[x], b[x], c[x], d[x]]
+                        .map(|grain| u8::from(grain.is_solid()))
+                        .iter()
+                        .sum();
+                }
                 for x in 0..room.x {
+                    if matches!(solid[x as usize] + solid[x as usize + 1], 0 | 8) {
+                        continue;
+                    }
                     let at = ivec3(x, y, z);
                     if let Some((place, normal)) = self.crossing(at) {
                         self.cells[index(at, room)] = self.corners.len() as u32;
@@ -158,15 +176,10 @@ impl Net<'_> {
     }
 
     fn join(&mut self, outer: bool) {
-        let room = self.room;
-        for z in 1..room.z {
-            for y in 1..room.y {
-                for x in 1..room.x {
-                    let at = ivec3(x, y, z);
-                    if self.is_inner(at, 1) != outer {
-                        self.join_at(at);
-                    }
-                }
+        for number in 0..self.corners.len() {
+            let at = self.corners[number].at;
+            if at.min_element() > 0 && self.is_inner(at, 1) != outer {
+                self.join_at(at);
             }
         }
     }

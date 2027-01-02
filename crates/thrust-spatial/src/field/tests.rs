@@ -82,6 +82,39 @@ fn distances_and_sides_match_brute_force() {
 }
 
 #[test]
+fn leaving_out_far_triangles_changes_no_sample() {
+    let (mut points, triangles) = cup(60);
+    let mut random = Random::new(9);
+    for point in &mut points {
+        *point += vec3(random.unit(), random.unit(), random.unit()) * 0.02;
+    }
+    for shift in [0.0, 7.0, 300.0, 3000.0] {
+        let points: Vec<_> = points.iter().map(|point| *point + Vec3::splat(shift)).collect();
+        let field = DistanceField::new(&points, &triangles, &FieldDesc::default()).unwrap();
+        let mut all = triangle::read(&points, &triangles);
+        all.iter_mut().for_each(|triangle| triangle.shift(-field.corner));
+        for (brick, state) in grid(field.size).zip(&field.bricks) {
+            if *state >= INSIDE || brick.x % 2 == 1 {
+                continue;
+            }
+            let low = brick.as_vec3() * (field.spacing * CELLS as f32);
+            for cell in grid(UVec3::splat(POINTS)) {
+                let place = low + cell.as_vec3() * field.spacing;
+                let (mut least, mut side) = (f32::MAX, 0.0);
+                for (squared, facing) in all.iter().map(|triangle| triangle.distance(place)) {
+                    if squared < least {
+                        (least, side) = (squared, facing);
+                    }
+                }
+                let share = (least.sqrt() / field.band).min(1.0) * WHOLE;
+                let sample = field.samples[*state as usize * SAMPLES + sample_of(cell)];
+                assert_eq!(sample, share.copysign(side) as i16, "{place}");
+            }
+        }
+    }
+}
+
+#[test]
 fn normals_lead_out_of_the_mesh() {
     let (points, triangles) = cup(128);
     let field = DistanceField::new(&points, &triangles, &FieldDesc::default()).unwrap();

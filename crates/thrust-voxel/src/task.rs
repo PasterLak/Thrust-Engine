@@ -4,6 +4,8 @@ use std::sync::Arc;
 use thrust_asset::Mesh;
 use thrust_core::math::{DVec3, IVec3, Vec3};
 
+const BLOCK: i32 = 4;
+
 pub struct Task {
     pub(crate) key: Key,
     pub(crate) version: u32,
@@ -54,15 +56,7 @@ impl Task {
         } else {
             let span = IVec3::splat(CHUNK + 2 + 2 * self.margin);
             let low = self.key.at * CHUNK - 1 - self.margin;
-            let mut near = (IVec3::MAX, None);
-            let mut grains = Vec::with_capacity(span.element_product() as usize);
-            for voxel in between(low, low + span - 1) {
-                let at = home(voxel * self.key.scale());
-                if near.0 != at {
-                    near = (at, self.chunk(at));
-                }
-                grains.push(self.grain(voxel, near.1));
-            }
+            let grains = self.grains(low, span);
             let finer =
                 |place: Vec3, normal: Vec3| self.finer_kind(corner + place.as_dvec3(), normal.as_dvec3());
             let grid = Grid {
@@ -83,6 +77,45 @@ impl Task {
             cores,
             version: self.version,
         }
+    }
+
+    fn grains(&self, low: IVec3, span: IVec3) -> Vec<Grain> {
+        let mut grains = vec![Grain::default(); span.element_product() as usize];
+        let mut near = (IVec3::MAX, None);
+        for block in between(IVec3::ZERO, (span - 1) / BLOCK) {
+            let from = low + block * BLOCK;
+            let to = (from + BLOCK - 1).min(low + span - 1);
+            let far = self.far(from, to);
+            for voxel in between(from, to) {
+                let at = voxel - low;
+                let grain = &mut grains[(at.x + span.x * (at.y + span.y * at.z)) as usize];
+                if let Some(far) = far {
+                    *grain = far;
+                    continue;
+                }
+                let at = home(voxel * self.key.scale());
+                if near.0 != at {
+                    near = (at, self.chunk(at));
+                }
+                *grain = self.grain(voxel, near.1);
+            }
+        }
+        grains
+    }
+
+    fn far(&self, from: IVec3, to: IVec3) -> Option<Grain> {
+        let scale = self.key.scale();
+        if !self.known.is_empty()
+            && between(home(from * scale), home(to * scale)).any(|at| self.chunk(at).is_some())
+        {
+            return None;
+        }
+        let step = self.step();
+        let middle = (from + to).as_dvec3() * 0.5 * f64::from(step);
+        let sample = self.ground.sample(middle);
+        let reach = (to - from).as_vec3().length() * 0.5;
+        let least = (reach * self.ground.steepness() + DEEP + 0.1) * step;
+        (sample.distance.abs() > least).then(|| Grain::new(sample, step))
     }
 
     fn chunk(&self, at: IVec3) -> Option<&Chunk> {

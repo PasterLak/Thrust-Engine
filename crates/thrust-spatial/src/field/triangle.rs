@@ -41,6 +41,10 @@ pub fn closest([a, b, c]: [Vec3; 3], place: Vec3) -> (Vec3, usize) {
 }
 
 impl Triangle {
+    pub fn shift(&mut self, way: Vec3) {
+        self.corners = self.corners.map(|corner| corner + way);
+    }
+
     pub fn distance(&self, place: Vec3) -> (f32, f32) {
         let (near, part) = closest(self.corners, place);
         let away = place - near;

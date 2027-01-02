@@ -1,147 +1,24 @@
 mod support;
 
 use std::time::Instant;
-use support::{SIZE, Stage, Timing, ball, changed, colored, difference, single};
-use thrust_asset::{Mesh, save_png};
-use thrust_core::math::{Affine3A, Vec2, Vec3, vec2, vec3};
+use support::hall::{RED, scene};
+use support::{SIZE, Stage, Timing, changed, difference};
+use thrust_asset::save_png;
+use thrust_core::math::{Vec2, Vec3, vec2, vec3};
 use thrust_core::{Error, Result};
 use thrust_gpu::{BufferId, BufferKind};
-use thrust_render::{
-    Instance, Lens, Material, MaterialId, MeshId, Pane, Panes, SceneDesc, SceneMesh, Settings, SpriteShape,
-    SpritesDesc, View, WorldSprite,
-};
+use thrust_render::{Lens, Pane, Panes, Settings, SpriteShape, SpritesDesc, Upscaler, View, WorldSprite};
 
 const SPAN: f32 = 2.094_395;
 const WIDE: f32 = 2.617_994;
 const SETTLE: u32 = 60;
 const PATHS: u32 = 64;
-const RED: Vec3 = vec3(3.4, 1.7, 3.3);
 const EYE: Vec3 = vec3(0.0, 1.7, 6.0);
-const TILE: f32 = 1.0;
 
 struct Show {
     stage: Stage,
     readback: BufferId,
     frame: u32,
-}
-
-fn block(low: Vec3, high: Vec3, mesh: &mut Mesh) {
-    let (middle, half) = ((low + high) * 0.5, (high - low) * 0.5);
-    for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
-        for normal in [axis, -axis] {
-            let up = if axis == Vec3::Y { Vec3::NEG_Z } else { Vec3::Y };
-            let right = up.cross(normal);
-            let corner = |u: f32, v: f32| (middle + (normal + right * u + up * v) * half).to_array();
-            let corners = [
-                corner(-1.0, -1.0),
-                corner(1.0, -1.0),
-                corner(1.0, 1.0),
-                corner(-1.0, 1.0),
-            ];
-            let uvs = [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]];
-            mesh.quad(corners, uvs, normal.to_array());
-        }
-    }
-}
-
-fn tiles(odd: i32) -> Mesh {
-    let mut mesh = Mesh::default();
-    for (x, z) in (-12..12).flat_map(|x| (-30..12).map(move |z| (x, z))) {
-        if (x + z) & 1 == odd {
-            let low = vec3(x as f32, -0.2, z as f32) * vec3(TILE, 1.0, TILE);
-            block(low, low + vec3(TILE, 0.2, TILE), &mut mesh);
-        }
-    }
-    mesh
-}
-
-fn hall() -> Mesh {
-    let mut mesh = Mesh::default();
-    for side in [-1.0, 1.0] {
-        for step in 0..11 {
-            let foot = vec3(side * 4.6, 0.0, 6.0 - step as f32 * 3.0);
-            block(
-                foot - vec3(0.45, 0.0, 0.45),
-                foot + vec3(0.45, 0.25, 0.45),
-                &mut mesh,
-            );
-            block(foot - vec3(0.3, 0.0, 0.3), foot + vec3(0.3, 4.4, 0.3), &mut mesh);
-        }
-        let beam = vec3(side * 4.6, 4.4, -12.0);
-        block(
-            beam - vec3(0.45, 0.0, 19.0),
-            beam + vec3(0.45, 0.6, 19.0),
-            &mut mesh,
-        );
-    }
-    for step in 0..11 {
-        let beam = vec3(0.0, 5.0, 6.0 - step as f32 * 3.0);
-        block(
-            beam - vec3(5.0, 0.0, 0.15),
-            beam + vec3(5.0, 0.3, 0.15),
-            &mut mesh,
-        );
-    }
-    mesh
-}
-
-fn stands() -> Mesh {
-    let mut mesh = Mesh::default();
-    for spot in balls() {
-        let foot = vec3(spot.x, 0.0, spot.z);
-        block(
-            foot - vec3(0.25, 0.0, 0.25),
-            foot + vec3(0.25, spot.y - 0.5, 0.25),
-            &mut mesh,
-        );
-    }
-    mesh
-}
-
-fn balls() -> Vec<Vec3> {
-    let mirrored = |step: i32| {
-        let z = RED.z - step as f32 * 3.0;
-        [vec3(RED.x, RED.y, z), vec3(-RED.x, RED.y, z)]
-    };
-    (0..6).flat_map(mirrored).collect()
-}
-
-fn scene() -> SceneDesc {
-    let materials = vec![
-        colored([0.62, 0.6, 0.55], 0.8),
-        colored([0.12, 0.13, 0.15], 0.6),
-        colored([0.7, 0.66, 0.58], 0.9),
-        colored([0.1, 0.25, 0.55], 0.5),
-        Material {
-            emissive: 1.5,
-            ..colored([0.8, 0.02, 0.02], 0.9)
-        },
-    ];
-    let mut round = ball(48, 0.0);
-    for vertex in &mut round.vertices {
-        vertex.position = (Vec3::from_array(vertex.position) * 0.5).to_array();
-    }
-    let meshes = vec![
-        single(0, tiles(0)),
-        single(1, tiles(1)),
-        single(2, hall()),
-        single(2, stands()),
-        SceneMesh::new(MaterialId(3), round.clone()),
-        SceneMesh::new(MaterialId(4), round),
-    ];
-    let still = (0..4).map(|mesh| Instance::new(MeshId(mesh), Affine3A::IDENTITY));
-    let round = balls().into_iter().map(|spot| {
-        Instance::new(
-            MeshId(4 + usize::from(spot == RED)),
-            Affine3A::from_translation(spot),
-        )
-    });
-    SceneDesc {
-        instances: still.chain(round).collect(),
-        materials,
-        meshes,
-        ..SceneDesc::default()
-    }
 }
 
 fn pane(lens: Lens) -> Pane {
@@ -217,26 +94,36 @@ impl Show {
         self.save(name)
     }
 
-    fn monitor(&mut self, lens: Lens, name: &str) -> Result<Vec<u8>> {
-        let Lens::Panini {
-            vertical_fov,
-            strength,
-        } = lens
-        else {
-            return Err(Error::new("panini.example", "a Panini lens is needed"));
+    fn trail(&mut self, lens: Lens, still: &[u8], name: &str) -> Result<f32> {
+        let moved = self.after_a_turn(lens, name)?;
+        let trails = changed(still, &moved, 24);
+        Ok(trails.iter().filter(|spot| **spot).count() as f32 * 100.0 / trails.len() as f32)
+    }
+
+    fn monitor(&mut self, lens: Lens, settings: Settings, turns: bool, name: &str) -> Result<Vec<u8>> {
+        let (vertical_fov, strength) = match lens {
+            Lens::Panini {
+                vertical_fov,
+                strength,
+            } => (vertical_fov, strength),
+            Lens::Perspective { vertical_fov } => (vertical_fov, 0.0),
+            _ => return Err(Error::new("panini.example", "a monitor has no such lens")),
         };
         let stage = &mut self.stage;
-        stage.renderer.apply(
-            &mut stage.gpu,
-            Settings {
-                panini: strength,
-                ..Settings::default()
-            },
-        )?;
+        let settings = Settings {
+            panini: strength,
+            ..settings
+        };
+        stage.renderer.apply(&mut stage.gpu, settings)?;
         for frame in 0..=SETTLE {
+            let angle = if turns {
+                (SETTLE - frame) as f32 * 0.01
+            } else {
+                0.0
+            };
             let view = View {
                 eye: EYE,
-                forward: Vec3::NEG_Z,
+                forward: vec3(angle.sin(), 0.0, -angle.cos()),
                 vertical_fov,
                 time: 0.0,
                 delta: 1.0 / 60.0,
@@ -336,13 +223,8 @@ fn motion(show: &mut Show, flat: Lens, curved: Lens) -> Result<()> {
     let everywhere = vec![true; (SIZE[0] * SIZE[1]) as usize];
     let plain = show.picture(flat, "still-perspective")?;
     let quick = show.picture(curved, "still-panini")?;
-    let blur = |show: &mut Show, lens, still: &[u8], name| -> Result<f32> {
-        let moved = show.after_a_turn(lens, name)?;
-        let trails = changed(still, &moved, 24);
-        Ok(trails.iter().filter(|spot| **spot).count() as f32 * 100.0 / trails.len() as f32)
-    };
-    let usual = blur(show, flat, &plain, "turned-perspective")?;
-    let bent = blur(show, curved, &quick, "turned-panini")?;
+    let usual = show.trail(flat, &plain, "turned-perspective")?;
+    let bent = show.trail(curved, &quick, "turned-panini")?;
     println!("after a turn: {usual:.2} % of perspective is off, {bent:.2} % of panini");
     expect(bent < usual * 1.25, "history follows a turning camera")?;
     let ends = [vec3(-4.0, 3.2, 4.6), vec3(4.0, 0.9, 4.4)];
@@ -363,7 +245,7 @@ fn motion(show: &mut Show, flat: Lens, curved: Lens) -> Result<()> {
         drawn > 800 && off * 10 < drawn,
         "a long line bends with the picture",
     )?;
-    let single = show.monitor(curved, "panini-120-monitor")?;
+    let single = show.monitor(curved, Settings::default(), false, "panini-120-monitor")?;
     let apart = difference(&quick, &single, &everywhere);
     println!("the simple view differs from the pane by {apart:.2}");
     expect(apart < 2.0, "Settings::panini gives the same picture")?;
@@ -420,6 +302,48 @@ fn glowing(show: &mut Show, curved: Lens) -> Result<()> {
     )
 }
 
+fn enlarged(show: &mut Show, flat: Lens, curved: Lens) -> Result<()> {
+    let everywhere = vec![true; (SIZE[0] * SIZE[1]) as usize];
+    let modes = [
+        Upscaler::BuiltIn,
+        Upscaler::DlssQuality,
+        Upscaler::FsrQuality,
+        Upscaler::XessQuality,
+    ];
+    let whole = [flat, curved].map(|lens| show.monitor(lens, Settings::default(), false, "enlarged-whole"));
+    for upscaler in modes {
+        let settings = Settings {
+            upscaler,
+            scale: (upscaler == Upscaler::BuiltIn).then_some(0.667),
+            ..Settings::default()
+        };
+        let mut off = [[0.0; 2]; 2];
+        let mut missing = None;
+        for (index, (lens, whole)) in [flat, curved].into_iter().zip(&whole).enumerate() {
+            let whole = whole.as_ref().map_err(Clone::clone)?;
+            for turns in [false, true] {
+                let name = format!("enlarged-{upscaler:?}-{index}-{turns}");
+                match show.monitor(lens, settings, turns, &name) {
+                    Ok(picture) => off[index][usize::from(turns)] = difference(whole, &picture, &everywhere),
+                    Err(error) => missing = Some(error),
+                }
+            }
+        }
+        if let Some(error) = missing {
+            println!("{upscaler:?} not tried: {}", error.message);
+            continue;
+        }
+        let [usual, bent] = off;
+        println!("{upscaler:?}: still and after a turn, perspective {usual:.2?}, panini {bent:.2?}");
+        expect(
+            bent[0] < usual[0] * 1.25 + 0.1 && bent[1] < usual[1] * 1.25 + 0.1,
+            "a smaller picture is enlarged as well as perspective",
+        )?;
+    }
+    let stage = &mut show.stage;
+    stage.renderer.apply(&mut stage.gpu, Settings::default())
+}
+
 fn wide(show: &mut Show) -> Result<()> {
     let tan = (WIDE * 0.5).tan() * SIZE[1] as f32 / SIZE[0] as f32;
     let wide = Lens::Perspective {
@@ -451,7 +375,7 @@ fn main() -> Result<()> {
     if std::env::args().any(|argument| argument == "timings") {
         return timings(&mut show, flat, curved);
     }
-    let parts = ["shape", "motion", "sprite", "wide", "paths"];
+    let parts = ["shape", "motion", "sprite", "wide", "enlarged", "paths"];
     let chosen = std::env::args().find(|argument| parts.contains(&argument.as_str()));
     for part in parts {
         if chosen.as_deref().is_some_and(|chosen| chosen != part) {
@@ -462,6 +386,7 @@ fn main() -> Result<()> {
             "motion" => motion(&mut show, flat, curved)?,
             "sprite" => glowing(&mut show, curved)?,
             "wide" => wide(&mut show)?,
+            "enlarged" => enlarged(&mut show, flat, curved)?,
             _ => against_paths(&mut show, flat, curved)?,
         }
     }

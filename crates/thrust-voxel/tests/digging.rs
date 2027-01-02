@@ -4,7 +4,7 @@ use thrust_asset::decode_normal;
 use thrust_core::Random;
 use thrust_core::math::{DVec3, IVec3, Quat, Vec3, dvec3, vec3};
 use thrust_physics::{BodyDesc, RigidBodies, Shape};
-use thrust_voxel::{Brush, Built, Sample, Soil, SoilDesc};
+use thrust_voxel::{Brush, Built, Ground, Look, Sample, Soil, SoilDesc};
 
 const EARTH: u8 = 1;
 const STONE: u8 = 2;
@@ -297,6 +297,51 @@ fn cost() {
         mesh / f64::from(count as u32),
         count / 50
     );
+}
+
+struct Careful;
+
+impl Ground for Careful {
+    fn sample(&self, place: DVec3) -> Sample {
+        hills(place)
+    }
+
+    fn steepness(&self) -> f32 {
+        f32::INFINITY
+    }
+}
+
+#[test]
+fn far_ground_is_left_out_without_a_trace() {
+    for look in [Look::Separate, Look::Layered] {
+        let desc = SoilDesc {
+            levels: 3,
+            look,
+            ..SoilDesc::default()
+        };
+        let [mut quick, mut careful] = [Soil::new(desc, hills), Soil::new(desc, Careful)];
+        for step in 0..4 {
+            let center = dvec3(f64::from(step) * 5.0, 0.0, 3.0);
+            let built = [&mut quick, &mut careful].map(|soil| {
+                soil.follow(&[center], 12.0);
+                soil.dig(&Brush::Ball { center, radius: 1.5 }, |_| true).unwrap();
+                build_all(soil)
+            });
+            let [quick, careful] = &built;
+            assert_eq!(quick.len(), careful.len());
+            for (quick, careful) in quick.iter().zip(careful) {
+                assert_eq!(quick.key, careful.key);
+                assert_eq!(quick.parts.len(), careful.parts.len());
+                for ((kind, one), (other, two)) in quick.parts.iter().zip(&careful.parts) {
+                    assert_eq!((kind, &one.indices), (other, &two.indices));
+                    let bytes = |mesh: &thrust_asset::Mesh| {
+                        thrust_core::bytemuck::cast_slice::<_, u8>(&mesh.vertices).to_vec()
+                    };
+                    assert!(bytes(one) == bytes(two));
+                }
+            }
+        }
+    }
 }
 
 #[test]
