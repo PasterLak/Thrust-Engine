@@ -32,7 +32,7 @@ int2 flowOffset(uint flow) {
 }
 
 float2 projectNow(Frame* frame, float3 position) {
-    return screenPlace(transform(frame->viewProjection, position));
+    return screenPlace(projectClip(frame, position));
 }
 
 float3 withPanel(Frame* frame, uint2 panel, uint2 pixel, float3 color) {

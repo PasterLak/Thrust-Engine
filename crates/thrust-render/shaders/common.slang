@@ -874,6 +874,8 @@ struct Frame {
     SmokeBox* smoke;
     uint smokeCount;
     uint smokeSpare;
+    float2 bend;
+    float2 previousBend;
     float3 studioSky;
     float studioGlow;
     float3 studioAmbient;
@@ -1207,10 +1209,39 @@ float gust(Frame* frame, float2 p, float time) {
     return frame->wind * (0.55 + 0.3 * wide + quick);
 }
 
+float bentAhead(Frame* frame, float across) {
+    float share = frame->bend.x;
+    if (share <= 0.0) return 1.0;
+    float rest = 1.0 - share;
+    float strength = share / rest;
+    float k = across * across * rest * rest;
+    float cosine = (sqrt(max(1.0 + k * (1.0 - strength * strength), 0.0)) - k * strength) / (k + 1.0);
+    return cosine / (share + rest * cosine);
+}
+
+float4 bent(float2 bend, float4 clip) {
+    if (bend.x <= 0.0 || clip.w <= 0.0) return clip;
+    clip.w = lerp(clip.w, length(float2(clip.x * bend.y, clip.w)), bend.x);
+    return clip;
+}
+
+float4 projectClip(Frame* frame, float3 position) {
+    return bent(frame->bend, transform(frame->viewProjection, position));
+}
+
+float3 sideways(Frame* frame, float3 position) {
+    if (frame->bend.x <= 0.0) return frame->right;
+    float3 away = position - frame->eye;
+    float2 flat = float2(dot(away, frame->right), dot(away, frame->forward));
+    return (frame->right * flat.y - frame->forward * flat.x) * rsqrt(max(dot(flat, flat), 1e-12));
+}
+
 float3 primaryDirection(Frame* frame, float2 uv) {
     if (frame->parallel != 0) return frame->forward;
-    float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-    return normalize(frame->axis + frame->right * (ndc.x * frame->tanX) + frame->up * (ndc.y * frame->tanY));
+    float2 flat = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0) * float2(frame->tanX, frame->tanY);
+    float3 ray = frame->axis + frame->right * flat.x + frame->up * flat.y;
+    if (frame->bend.x > 0.0) ray += frame->forward * (bentAhead(frame, flat.x) - 1.0);
+    return normalize(ray);
 }
 
 float3 primaryOrigin(Frame* frame, float2 uv) {
@@ -1239,7 +1270,7 @@ float2 screenPlace(float4 clip) {
 }
 
 float2 projectPrevious(Frame* frame, float3 position) {
-    return screenPlace(transform(frame->previousViewProjection, position));
+    return screenPlace(bent(frame->previousBend, transform(frame->previousViewProjection, position)));
 }
 
 float markMoving(float depth, bool moving) {

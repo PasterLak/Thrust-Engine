@@ -36,6 +36,10 @@ float scatterRadius(float u, float span) {
 float2 pixelAt(Frame* frame, float3 position) {
     float3 away = position - frame->eye;
     float3 flat = frame->parallel != 0 ? away : away * (dot(frame->axis, frame->forward) / max(dot(away, frame->forward), 1e-4)) - frame->axis;
+    if (frame->bend.x > 0.0) {
+        float4 clip = projectClip(frame, position);
+        return screenPlace(clip) * float2(frame->size) - 0.5 - frame->jitter;
+    }
     float2 ndc = float2(dot(flat, frame->right) / frame->tanX, dot(flat, frame->up) / frame->tanY);
     return float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * float2(frame->size) - 0.5 - frame->jitter;
 }

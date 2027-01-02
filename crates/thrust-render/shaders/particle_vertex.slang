@@ -35,7 +35,7 @@ Corner drawTrail(Frame* frame, uint vertex) {
     float radius = look.radius * (1.0 - 0.6 * along);
     float shown = max(radius, ahead * pixelCone(frame, ahead, frame->size.y) * THINNEST);
     float strength = look.strength * radius / max(shown, 1e-6);
-    float4 clip = transform(frame->viewProjection, position + normalize(side) * (shown * (float(place.x) * 2.0 - 1.0)));
+    float4 clip = projectClip(frame, position + normalize(side) * (shown * (float(place.x) * 2.0 - 1.0)));
     float2 shift = frame->jitter * -2.0 / float2(frame->size);
     float3 middle = points[(vertex / 6) % SEGMENTS];
     if (dot(middle - frame->eye, frame->forward) <= NEAREST || dot(points[(vertex / 6) % SEGMENTS + 1] - frame->eye, frame->forward) <= NEAREST) return corner;
@@ -80,13 +80,14 @@ Corner main(uint vertex: SV_VulkanVertexID) {
         tail = length(swept) * 0.5;
         if (tail > 1e-5) along = swept / (tail * 2.0);
     }
+    float3 right = sideways(frame, particle.position);
     float3 side;
     if (tail > 1e-5) {
-        side = normalize(cross(along, frame->forward));
+        side = normalize(cross(along, cross(frame->up, right)));
     } else {
         float turn = seed * 2.0 * PI + kind.spin * (isResting(particle) ? 0.0 : particle.age) * (seed - 0.5) * 2.0;
-        along = frame->up * cos(turn) + frame->right * sin(turn);
-        side = frame->right * cos(turn) - frame->up * sin(turn);
+        along = frame->up * cos(turn) + right * sin(turn);
+        side = right * cos(turn) - frame->up * sin(turn);
         cover *= cover;
     }
     if (kind.shape == SHAPE_CHIP) side *= 0.55 + 0.45 * abs(sin(seed * 40.0 + (isResting(particle) ? 0.0 : particle.age * kind.spin)));
@@ -99,12 +100,12 @@ Corner main(uint vertex: SV_VulkanVertexID) {
         center = float3(real.x, -real.y, real.z);
         spread = min(real.y * 0.35, length(away) * 0.08) + tail;
         tail = 0.0;
-        side = frame->right;
+        side = right;
         along = frame->up;
     }
     float2 place = float2(float(i & 1), float(i >> 1)) * 2.0 - 1.0;
     float3 world = center + side * (place.x * (shown + spread * 0.5)) + along * (place.y * (tail + shown + spread * 2.0));
-    float4 clip = transform(frame->viewProjection, world);
+    float4 clip = projectClip(frame, world);
     float2 shift = frame->jitter * -2.0 / float2(frame->size);
     Corner corner;
     corner.position = seen ? float4(clip.x + shift.x * clip.w, -clip.y + shift.y * clip.w, clip.w * 0.5, clip.w) : float4(0.0, 0.0, 0.0, 1.0);

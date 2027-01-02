@@ -1,7 +1,7 @@
 use super::eyes::{Camera, Moment, SecondEye};
 use super::passes::{Declaring, image};
 use super::shaders::Shader;
-use super::{Renderer, unusable};
+use super::{Renderer, panini, unusable};
 use crate::frame::{FrameData, PushData};
 use crate::sun::Environment;
 use thrust_core::math::Vec3;
@@ -20,6 +20,7 @@ const COVER: u32 = 2;
 pub enum Lens {
     Perspective { vertical_fov: f32 },
     Orthographic { height: f32 },
+    Panini { vertical_fov: f32, strength: f32 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -41,12 +42,16 @@ pub struct Panes<'a> {
 }
 
 impl Pane {
-    fn camera(&self, index: usize) -> Camera {
+    pub(super) fn camera(&self, index: usize) -> Camera {
         let forward = self.forward.normalize();
         let right = forward.cross(self.up).normalize();
-        let (parallel, down) = match self.lens {
-            Lens::Perspective { vertical_fov } => (false, (vertical_fov * 0.5).tan()),
-            Lens::Orthographic { height } => (true, height * 0.5),
+        let (parallel, down, panini) = match self.lens {
+            Lens::Perspective { vertical_fov } => (false, (vertical_fov * 0.5).tan(), 0.0),
+            Lens::Orthographic { height } => (true, height * 0.5, 0.0),
+            Lens::Panini {
+                vertical_fov,
+                strength,
+            } => (false, (vertical_fov * 0.5).tan(), strength),
         };
         Camera {
             eye: self.eye,
@@ -58,10 +63,11 @@ impl Pane {
             order: 0,
             pane: index as u32,
             parallel,
+            panini,
         }
     }
 
-    fn check(&self, output: [u32; 2]) -> Result<()> {
+    pub(super) fn check(&self, output: [u32; 2]) -> Result<()> {
         let corner = self.corner.unwrap_or_default();
         let fits = |axis: usize| corner[axis].saturating_add(self.size[axis]) <= output[axis];
         if self.size.iter().any(|side| *side < SMALLEST) {
@@ -73,9 +79,15 @@ impl Pane {
         let open = match self.lens {
             Lens::Perspective { vertical_fov } => vertical_fov > 0.0 && vertical_fov < std::f32::consts::PI,
             Lens::Orthographic { height } => height > 0.0 && height.is_finite(),
+            Lens::Panini { vertical_fov, .. } => {
+                let sane = vertical_fov > 0.0 && vertical_fov < std::f32::consts::PI;
+                sane && panini::fits(&self.camera(0))
+            }
         };
         if !open {
-            return Err(bad("a lens needs a field of view below 180 degrees or a height"));
+            return Err(bad(
+                "a lens needs a field of view below 180 degrees both ways or a height",
+            ));
         }
         let across = self
             .forward

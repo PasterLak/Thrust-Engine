@@ -19,7 +19,7 @@ impl Renderer {
         let [width, height] = self.internal_size();
         let worthwhile = self.settings.raster && width * height >= FEWEST_PIXELS;
         let useful = self.lights_directly() || worthwhile && self.rooms.is_none();
-        if self.headset || self.composed || !useful {
+        if self.headset || self.composed || self.settings.panini > 0.0 || !useful {
             return None;
         }
         self.pipelines.clusters?;

@@ -1,7 +1,7 @@
 use crate::Canvas;
 use crate::frame::{FrameData, PushData};
 use crate::live::{limit, unknown};
-use crate::renderer::MAX_PANES;
+use crate::renderer::{MAX_PANES, bent};
 use crate::scene::Board;
 use crate::turns::Turns;
 use thrust_core::bytemuck::{Pod, Zeroable, cast_slice};
@@ -13,6 +13,8 @@ pub(crate) const MAX_BOARDS: usize = 32;
 const MAX_PIXELS: usize = 8 << 20;
 const GROUP: u32 = 8;
 const NEAR: f32 = 0.02;
+const BENT_PIECES: u32 = 8;
+const BENT_SLACK: f32 = 4.0;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -218,8 +220,10 @@ fn area(board: &Board, data: &FrameData) -> Option<([u32; 2], [u32; 2])> {
         return None;
     }
     let output = Vec2::from_array(data.output_size.map(|side| side as f32));
-    let clip =
-        |u: f32, v: f32| -> Vec4 { data.view_projection * (corner + right * u + down * v).extend(1.0) };
+    let clip = |u: f32, v: f32| -> Vec4 {
+        let flat = data.view_projection * (corner + right * u + down * v).extend(1.0);
+        bent(data.bend, flat)
+    };
     let corners = [clip(0.0, 0.0), clip(1.0, 0.0), clip(1.0, 1.0), clip(0.0, 1.0)];
     let ahead = corners.iter().filter(|corner| corner.w > NEAR).count();
     if ahead == 0 {
@@ -227,13 +231,22 @@ fn area(board: &Board, data: &FrameData) -> Option<([u32; 2], [u32; 2])> {
     }
     let (mut low, mut high) = (Vec2::ZERO, output);
     if ahead == corners.len() {
-        let places = corners.map(|corner| {
-            let place = vec2(corner.x, -corner.y) / corner.w * 0.5 + 0.5;
-            place * output
-        });
-        let first = places[0];
-        low = places.iter().fold(first, |low, place| low.min(*place)) - 1.0;
-        high = places.iter().fold(first, |high, place| high.max(*place)) + 1.0;
+        let place = |corner: Vec4| (vec2(corner.x, -corner.y) / corner.w * 0.5 + 0.5) * output;
+        (low, high) = (Vec2::INFINITY, Vec2::NEG_INFINITY);
+        let (pieces, slack) = if data.bend.x > 0.0 {
+            (BENT_PIECES, BENT_SLACK)
+        } else {
+            (1, 1.0)
+        };
+        for piece in 0..pieces {
+            let part = piece as f32 / pieces as f32;
+            let back = 1.0 - part;
+            for (u, v) in [(part, 0.0), (1.0, part), (back, 1.0), (0.0, back)] {
+                let spot = place(clip(u, v));
+                (low, high) = (low.min(spot), high.max(spot));
+            }
+        }
+        (low, high) = (low - slack, high + slack);
         low = low.max(Vec2::ZERO);
         high = high.min(output);
     }
@@ -274,6 +287,28 @@ mod tests {
         assert_eq!(groups, [26, 13]);
         assert!(area(&board(), &seen(vec3(0.0, 0.0, -4.0))).is_none());
         assert!(area(&board(), &seen(vec3(9.0, 0.0, 0.0))).is_none());
+    }
+
+    #[test]
+    fn the_bent_edges_of_a_wide_board_stay_inside_its_area() {
+        let mut data = seen(Vec3::ZERO);
+        data.bend = vec2(0.5, 1.0);
+        let wide = Board {
+            transform: Affine3A::from_translation(vec3(0.0, 0.8, -1.5)),
+            size: [2.0, 0.4],
+            opacity: 1.0,
+        };
+        let (first, groups) = area(&wide, &data).unwrap();
+        let low = Vec2::from_array(first.map(|side| side as f32));
+        let high = low + Vec2::from_array(groups.map(|side| (side * GROUP) as f32));
+        for step in 0..=200 {
+            let x = step as f32 * 0.01 - 1.0;
+            for y in [0.6, 1.0] {
+                let clip = bent(data.bend, data.view_projection * vec3(x, y, -1.5).extend(1.0));
+                let spot = (vec2(clip.x, -clip.y) / clip.w * 0.5 + 0.5) * 800.0;
+                assert!(spot.cmpge(low).all() && spot.cmple(high).all());
+            }
+        }
     }
 
     #[test]

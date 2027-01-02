@@ -1,5 +1,6 @@
 use super::Renderer;
 use super::eyes::{Camera, Moment};
+use super::panini::bend;
 use super::projection::halton;
 use crate::backdrops::NO_BACKDROP;
 use crate::frame::FrameData;
@@ -269,6 +270,8 @@ impl Renderer {
             smoke: 0,
             smoke_count: 0,
             smoke_spare: 0,
+            bend: bend(camera.panini, tan_x),
+            previous_bend: bend(camera.panini, tan_x),
             studio: StudioData::zeroed(),
             interior: InteriorData::zeroed(),
             paths: self.paths.settings.data(),
@@ -287,6 +290,7 @@ impl Renderer {
             && !moment.reset
         {
             data.previous_view_projection = previous.view_projection;
+            data.previous_bend = previous.bend;
             data.previous_eye = previous.eye;
             data.previous_time = previous.time;
             data.previous_size = previous.size;

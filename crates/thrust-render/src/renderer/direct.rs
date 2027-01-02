@@ -15,7 +15,8 @@ const SHADOW_RAYS: u32 = 1 << 14;
 
 impl Renderer {
     pub fn lights_directly(&self) -> bool {
-        let single = !self.headset && !self.composed && self.studio.is_none();
+        let flat = self.settings.panini <= 0.0;
+        let single = flat && !self.headset && !self.composed && self.studio.is_none();
         let able = self.pipelines.clusters.is_some() && single && !self.paths.wanted;
         let drawn = self.scene.as_ref().is_some_and(Scene::rasterizes);
         able && drawn && self.settings.lighting != Lighting::Traced

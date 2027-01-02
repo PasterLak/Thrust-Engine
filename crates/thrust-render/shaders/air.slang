@@ -108,7 +108,7 @@ float3 airSpecks(Frame* frame, float2 uv, float3 direction, float distance) {
 }
 
 float4 onScreen(Frame* frame, float3 position) {
-    float4 clip = transform(frame->viewProjection, position);
+    float4 clip = projectClip(frame, position);
     float depth = max(clip.w, 1e-3);
     return float4(clip.x / depth * 0.5 + 0.5, 0.5 - clip.y / depth * 0.5, clip.w, 0.0);
 }

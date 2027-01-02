@@ -14,6 +14,7 @@ mod moving;
 mod output;
 mod pace;
 mod panes;
+mod panini;
 mod passes;
 mod pipelines;
 mod population;
@@ -80,6 +81,7 @@ use crate::turns::COPIES as FRAME_COPIES;
 pub(crate) use eyes::Camera;
 pub use hosting::Traced;
 pub use panes::{Lens, MAX_PANES, Pane, Panes};
+pub(crate) use panini::bent;
 #[cfg(test)]
 pub(crate) use projection::projection;
 pub use still::{Still, StillDesc, StillProgress};
@@ -351,7 +353,7 @@ impl Renderer {
     ) -> Result<Commands<'a>> {
         self.second.iter_mut().for_each(SecondEye::forget);
         self.leave_panes(gpu)?;
-        let camera = Camera::on_monitor(view, self.roll, self.output);
+        let camera = self.monitor(view)?;
         self.render_cameras(gpu, &[camera], &Moment::of(view), environment)
     }
 

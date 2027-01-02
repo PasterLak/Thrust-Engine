@@ -86,6 +86,7 @@ pub struct Settings {
     pub foveation: Option<f32>,
     pub shared_light: bool,
     pub generate_frames: bool,
+    pub panini: f32,
 }
 
 const SIMPLE_SKY_RATE: f32 = 15.0;
@@ -130,6 +131,7 @@ impl Default for Settings {
             foveation: None,
             shared_light: true,
             generate_frames: false,
+            panini: 0.0,
         }
     }
 }

@@ -22,6 +22,7 @@ pub(crate) struct Camera {
     pub order: u32,
     pub pane: u32,
     pub parallel: bool,
+    pub panini: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -43,7 +44,7 @@ pub(super) struct SecondEye {
 }
 
 impl Camera {
-    pub fn on_monitor(view: &View, roll: f32, output: [u32; 2]) -> Self {
+    pub fn on_monitor(view: &View, roll: f32, panini: f32, output: [u32; 2]) -> Self {
         let aspect = output[0] as f32 / output[1] as f32;
         let tan_y = (view.vertical_fov * 0.5).tan();
         let level = view.forward.cross(Vec3::Y).normalize_or(Vec3::X);
@@ -59,6 +60,7 @@ impl Camera {
             order: 0,
             pane: 0,
             parallel: false,
+            panini,
         }
     }
 
@@ -73,6 +75,7 @@ impl Camera {
             order: index as u32 + 1,
             pane: index as u32,
             parallel: false,
+            panini: 0.0,
         }
     }
 

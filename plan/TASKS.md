@@ -178,3 +178,4 @@ What other large engines have and this one lacks, in the planned order:
 - [x] X.144 | 075, 080 | One way to attach a script language to the engine | A small new language is attached in a test without touching the others
 - [x] X.145 | 061 | Interface for games and programs: tree, pictures, themes, touch, inventory, lists, layout check | Headless tests of every reported fault, no allocation, same picture with OpenGL and Vulkan
 - [x] X.146 | 041 | Measured and not built (D128): compute shaders on WebGPU: culling, skinning, particles, and pipelines made without stopping the page | CPU time per frame of a crowded scene in Chrome falls, measured before and after
+- [x] X.147 | 028 | Panini lens for wide pictures: `Lens::Panini`, `Settings::panini`, `Pane::place`, `Pane::ray` | `panini` matches the path tracer, a ball near the edge stays round, history follows a turning camera

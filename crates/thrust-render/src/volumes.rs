@@ -129,6 +129,7 @@ fn distance_seen(record: &VolumeRecord, data: &FrameData) -> Option<(bool, f32)>
     let center = (record.low + record.high) * 0.5 - data.eye;
     let radius = record.low.distance(record.high) * 0.5;
     let ahead = center.dot(data.forward);
+    let [across, down] = data.widest();
     let outside = |side: Vec3, tan: f32| {
         if data.parallel != 0 {
             return center.dot(side).abs() > tan + radius;
@@ -138,7 +139,7 @@ fn distance_seen(record: &VolumeRecord, data: &FrameData) -> Option<(bool, f32)>
         (center.dot(side) - ahead * shift).abs() > ahead * tan + radius * (1.0 + widest * widest).sqrt()
     };
     let widest = record.radius.max(record.radius + record.spread * record.reach);
-    let aside = ahead < -radius || outside(data.right, data.tan_x) || outside(data.up, data.tan_y);
+    let aside = ahead < -radius || outside(data.right, across) || outside(data.up, down);
     let missing =
         record.reach <= 0.0 || record.density <= 0.0 || center.length() - radius > widest * FARTHEST_RADII;
     let middle = record.position + record.axis * record.reach * 0.5;

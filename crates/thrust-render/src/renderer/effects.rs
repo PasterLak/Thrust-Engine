@@ -186,6 +186,7 @@ impl Renderer {
                 before.eye == data.eye
                     && before.forward == data.forward
                     && before.tan_y == data.tan_y
+                    && before.bend == data.bend
                     && before.up == data.up
             });
             self.paths.gather(still && data.reset == 0);

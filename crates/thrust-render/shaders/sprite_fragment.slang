@@ -141,7 +141,7 @@ float4 smoke(Frame* frame, Spot spot, Sprite sprite, float r, float soft) {
     if (alpha < 0.003) discard;
     float2 turn = sprite.axis.xy;
     float2 turned = float2(p.x * turn.x - p.y * turn.y, p.x * turn.y + p.y * turn.x);
-    float3 normal = normalize(frame->right * turned.x + frame->up * turned.y + toEye / distance * sqrt(max(0.08, 1.0 - r * r)));
+    float3 normal = normalize(sideways(frame, sprite.position) * turned.x + frame->up * turned.y + toEye / distance * sqrt(max(0.08, 1.0 - r * r)));
     float diffuse = saturate(dot(normal, frame->lightDirection) * 0.6 + 0.4);
     float shade = lerp(0.42, 1.15, n) * lerp(0.65, 1.05, n2.b);
     float sky = 0.6 + 0.4 * saturate(normal.y);

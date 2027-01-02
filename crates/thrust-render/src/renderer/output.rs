@@ -103,7 +103,7 @@ impl Renderer {
                 .reads(Usage::Compute, &[image(depth)])
                 .writes(Usage::Compute, &screen);
         }
-        self.declare_lines(declaring, push);
+        self.declare_lines(declaring, push, data.bend.x > 0.0);
         if self.neural_size.is_some() {
             self.declare_neural(declaring, data, push);
         }

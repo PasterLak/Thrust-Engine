@@ -60,6 +60,7 @@ void main() {
         if (ahead > 0.0 && frame->parallel == 0) {
             float3 aside = toward - frame->axis * ahead;
             uv = float2(dot(aside, frame->right) / (ahead * frame->tanX) * 0.5 + 0.5, 0.5 - dot(aside, frame->up) / (ahead * frame->tanY) * 0.5);
+            if (frame->bend.x > 0.0) uv = screenPlace(projectClip(frame, frame->eye + toward));
             for (int tap = 0; tap < 16; tap++) {
                 float turn = float(tap) * 2.4;
                 float2 spot = uv + float2(cos(turn), sin(turn) * 1.78) * 0.0018 * sqrt(float(tap));

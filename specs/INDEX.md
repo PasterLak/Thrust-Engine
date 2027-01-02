@@ -28,7 +28,7 @@
 | 025 | 025-gl-kit.md | OpenGL 3.3 building blocks for games with their own shaders |
 | 026 | 026-metal.md | Metal renderer for Macs |
 | 027 | 027-shared-raster.md | What OpenGL and Metal share: passes, shader formulas, render scale. How to add a feature once |
-| 028 | 028-panes.md | split screen, maps with an orthographic lens, camera pictures on materials |
+| 028 | 028-panes.md | split screen, maps with an orthographic lens, wide views with the Panini lens, camera pictures on materials |
 | 029 | 029-sheet.md | sprites, shapes and text over the picture, drawn on the GPU |
 | 030 | 030-hair.md | hair, fur and wool made of strands |
 | 031 | 031-large-worlds.md | worlds without edges: exact places, shifting origin, true size planets, landing |

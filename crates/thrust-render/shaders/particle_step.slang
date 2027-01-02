@@ -9,7 +9,7 @@ bool meets(Frame* frame, float3 from, float3 stride, out float travelled, out fl
     travelled = 0.0;
     normal = float3(0.0);
     float3 position = from + stride;
-    float4 clip = transform(frame->viewProjection, position);
+    float4 clip = projectClip(frame, position);
     if (clip.w <= 0.0) return false;
     float2 uv = float2(clip.x, -clip.y) / clip.w * 0.5 + 0.5;
     if (any(uv < 0.0) || any(uv >= 1.0)) return false;

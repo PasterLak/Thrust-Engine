@@ -12,6 +12,7 @@ use thrust_graph::Graph;
 
 pub(super) const QUAD: u32 = 6;
 const TRAIL: u32 = 42;
+const LINE_PIECES: u32 = 16;
 
 fn draw(push: PushData, vertices: u32) -> Work {
     Work::DrawParticles { push, vertices }
@@ -169,11 +170,12 @@ impl Renderer {
             .writes(Usage::Compute, &[image(now)]);
     }
 
-    pub(super) fn declare_lines(&self, declaring: &mut Declaring<'_>, push: PushData) {
+    pub(super) fn declare_lines(&self, declaring: &mut Declaring<'_>, push: PushData, curved: bool) {
         let Some((pipeline, address)) = self.pipelines.flat(Flat::Lines).zip(self.line_records) else {
             return;
         };
         let count = self.lines.count();
+        let pieces = if curved { LINE_PIECES } else { 1 };
         let work = Work::DrawLines {
             push: PushData {
                 source: address as u32,
@@ -183,7 +185,7 @@ impl Renderer {
             },
             pipeline,
             screen: self.screen(),
-            vertices: count as u32 * QUAD,
+            vertices: count as u32 * QUAD * pieces,
         };
         declaring
             .graph

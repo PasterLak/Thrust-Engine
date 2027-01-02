@@ -30,7 +30,8 @@ void main(uint3 id: SV_DispatchThreadID) {
     float2 slant = float2(ndc.x, -ndc.y) * across;
     float2 stepped = float2(2.0, -2.0) / extent * across * float(push.stepSize);
     float3 facing = float3(dot(frame->right, normal), dot(frame->up, normal), dot(frame->forward, normal));
-    float height = (dot(slant, facing.xy) + facing.z) * rsqrt(dot(slant, slant) + 1.0) * distance;
+    float ahead = bentAhead(frame, slant.x);
+    float height = (dot(slant, facing.xy) + facing.z * ahead) * rsqrt(dot(slant, slant) + ahead * ahead) * distance;
     float4 stats = images[frame->moments][id.xy];
     float stride = float(push.stepSize);
     float sigma = 3.0 * sqrt(stats.w / max(stats.z, 1.0) + 1e-8) + 0.25 * stats.x / sqrt(stats.z) + 1e-5;
@@ -54,7 +55,8 @@ void main(uint3 id: SV_DispatchThreadID) {
             float other = images[frame->depth][pixel].r;
             if (other >= FAR) continue;
             float2 aside = slant + stepped * float2(x, y);
-            float otherHeight = (dot(aside, facing.xy) + facing.z) * rsqrt(dot(aside, aside) + 1.0) * other;
+            float beside = bentAhead(frame, aside.x);
+            float otherHeight = (dot(aside, facing.xy) + facing.z * beside) * rsqrt(dot(aside, aside) + beside * beside) * other;
             float gap = abs(otherHeight - height) * planeScale;
             float alike = power24(saturate(dot(shading, decodeOct(images[frame->normals][pixel].xy))));
             float weight = (lean ? LEAN_SHARE : KERNEL[abs(x)] * KERNEL[abs(y)]) * alike;

@@ -179,6 +179,8 @@ pub(crate) struct FrameData {
     pub smoke: u64,
     pub smoke_count: u32,
     pub smoke_spare: u32,
+    pub bend: Vec2,
+    pub previous_bend: Vec2,
     pub studio: StudioData,
     pub interior: InteriorData,
     pub paths: PathData,
